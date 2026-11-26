@@ -81,7 +81,11 @@ def run(
                 for chunking in arguments.chunking or CHUNKINGS
             ]
             measured = evaluate(settings, questions, to_evaluate, time.perf_counter, built_at)
-    except (ModelError, EvaluationError, RepresentationError, TimeoutError) as error:
+    except TimeoutError as error:
+        reason = f"{error}; wait for the kb-mcp embed or the prune that holds it to end, or stop it"
+        structlog.get_logger().error("eval.not_evaluated", reason=reason)
+        return ExitStatus.FAILED, None
+    except (ModelError, EvaluationError, RepresentationError) as error:
         structlog.get_logger().error("eval.not_evaluated", reason=str(error))
         return ExitStatus.FAILED, None
     results = settings.evaluations / "results" / f"{built_at.strftime(STAMP)}.json"

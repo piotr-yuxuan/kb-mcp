@@ -29,6 +29,7 @@ from kb_mcp.evaluation.app.reranked import (
     recorded,
 )
 from kb_mcp.evaluation.domain.evaluation import Verdict
+from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import BAR_DEPTHS, RERANKING, STAMP, ExitStatus
 from kb_mcp.kernel.records import Record
 from kb_mcp.mcp.app.tools import Library, UnanswerableError
@@ -90,7 +91,11 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, Dept
             evaluated = EvaluatedIndex(connect(opened, settings.model), settings.chunking)
             arms = Arms(settings.search_mode, depths, score, built_at)
             of_index, found = measured(evaluated, settings, questions, arms, time.perf_counter)
-    except (ModelError, EvaluationError) as error:
+    except TimeoutError as error:
+        reason = f"{error}; wait for the kb-mcp embed or the prune that holds it to end, or stop it"
+        structlog.get_logger().error("eval.not_evaluated", reason=reason)
+        return ExitStatus.FAILED, None
+    except (ModelError, EvaluationError, RepresentationError) as error:
         structlog.get_logger().error("eval.not_evaluated", reason=str(error))
         return ExitStatus.FAILED, None
     ruled = [depth_verdict(found, questions)]
