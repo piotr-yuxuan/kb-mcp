@@ -19,19 +19,11 @@ from itertools import pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO, cast, override
 
+import rich.progress
 import structlog
 from opentelemetry import metrics, trace
 from pydantic import AwareDatetime, ConfigDict
 from rich.console import Console
-from rich.progress import (
-    BarColumn,
-    MofNCompleteColumn,
-    Progress,
-    ProgressColumn,
-    TaskID,
-    TextColumn,
-    TimeElapsedColumn,
-)
 from rich.table import Column
 from rich.text import Text
 from structlog.processors import ExceptionRenderer, JSONRenderer
@@ -44,15 +36,10 @@ from kb_mcp.observability import SDK, progress
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
 
-    from rich.progress import Task
     from structlog.typing import Processor
 
     from kb_mcp.kernel.records import Invocation
 
-# What exports telemetry, imported only for a run that has an endpoint: the SDK, its
-# exporters and requests take a tenth of a second to import, which a run without would
-# pay for nothing.
-TELEMETRY = "kb_mcp.observability.telemetry"
 # How long each run lasted, by its command and its exit status: made once, as the API
 # would have an instrument, and recorded once the SDK, if any, is behind it.
 RUN_DURATION = metrics.get_meter(__name__).create_histogram(
@@ -63,9 +50,7 @@ TRACER = trace.get_tracer(__name__)
 QUIET = ("httpx", "httpcore", "urllib3", "requests")
 # The most that a run's file holds of lines, in bytes, before the line log.capped.
 CAP = 256 * 2**20
-# How long a log file is kept after its run started; its name: a subcommand's name, its
-# run's start and its process's id.
-KEPT = timedelta(days=30)
+# A log file's name: a subcommand's name, its run's start and its process's id.
 LOG_FILE = re.compile(r"([a-z][a-z0-9-]*)-([0-9]{8}T[0-9]{6}Z)-[0-9]+\.jsonl")
 # The fields of an event that carry text of the site or of the mirror, which a line on a
 # terminal cuts to its width; every other, such as a reason or a path, is whole.
@@ -78,8 +63,6 @@ BIDI_CONTROLS = "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2
 # sequences, bells and backspaces; those that are white space become a space instead.
 CONTROLS = [code for code in (*range(0x20), *range(0x7F, 0xA0)) if not chr(code).isspace()]
 REMOVED = dict.fromkeys([*CONTROLS, *map(ord, BIDI_CONTROLS)])
-SPACES = re.compile(r"\s+")
-REDACTED = "[redacted]"
 # The words that name a secret on their own; ``api`` names one only before ``key``.
 SECRET_WORDS = frozenset({"authorization", "cookie", "token", "password", "secret"})
 WORD_SEPARATORS = re.compile(r"[-_.]+")
@@ -87,7 +70,7 @@ WORD_SEPARATORS = re.compile(r"[-_.]+")
 
 def printable(text: str, *, width: int) -> str:
     """Show a text without its controls, its white space one space, cut with an ellipsis."""
-    flat = SPACES.sub(" ", text.translate(REMOVED)).strip()
+    flat = " ".join(text.translate(REMOVED).split())
     return flat if len(flat) <= width else flat[: width - 1] + "…"
 
 
@@ -98,20 +81,17 @@ def redacted(value: object) -> object:
         for key, item in value.items():
             words = WORD_SEPARATORS.split(str(key).lower())
             secret = not SECRET_WORDS.isdisjoint(words) or ("api", "key") in pairwise(words)
-            kept[key] = REDACTED if secret else redacted(item)
+            kept[key] = "[redacted]" if secret else redacted(item)
         return kept
-    if isinstance(value, list):
-        return [redacted(item) for item in value]
-    if isinstance(value, tuple):
-        return tuple(redacted(item) for item in value)
+    if isinstance(value, list | tuple):
+        items = [redacted(item) for item in value]
+        return items if isinstance(value, list) else tuple(items)
     return value
 
 
-def redact_secrets(
-    _logger: object, _method_name: str, event_dict: Mapping[str, object]
-) -> dict[str, object]:
+def redact_secrets(_logger: object, _method: str, event: Mapping[str, object]) -> dict[str, object]:
     """Redact an event's secrets: a structlog processor, before every sink."""
-    return cast("dict[str, object]", redacted(event_dict))
+    return cast("dict[str, object]", redacted(event))
 
 
 # What an event or a library's record gets before any sink renders it, redaction last.
@@ -141,11 +121,9 @@ def expired(name: str, commands: Collection[str], now: datetime) -> bool:
     match = LOG_FILE.fullmatch(name)
     if match is None or match[1] not in commands:
         return False
-    try:
-        start = datetime.fromisoformat(match[2])
-    except ValueError:
-        return False
-    return now - start > KEPT
+    with suppress(ValueError):  # a start off the calendar
+        return now - datetime.fromisoformat(match[2]) > timedelta(days=30)
+    return False
 
 
 class CappedFile(logging.StreamHandler[TextIO]):
@@ -166,9 +144,8 @@ class CappedFile(logging.StreamHandler[TextIO]):
         self.room = -1
         with suppress(OSError):
             self.stream.close()
-        structlog.get_logger().warning(
-            "log.unwritable", folder=str(Path(self.stream.name).parent), reason=str(error)
-        )
+        folder = Path(self.stream.name).parent
+        structlog.get_logger().warning("log.unwritable", folder=str(folder), reason=str(error))
 
     @override
     def emit(self, record: logging.LogRecord) -> None:
@@ -208,10 +185,9 @@ def log_file(
     First removes the expired files of ``commands``; raises OSError if ``folder`` fails.
     """
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    for old in folder.iterdir():
-        if expired(old.name, commands, now):
-            with suppress(OSError):
-                old.unlink()
+    for old in [old for old in folder.iterdir() if expired(old.name, commands, now)]:
+        with suppress(OSError):
+            old.unlink()
     path = folder / log_file_name(command, now, os.getpid())
 
     def stamped(_logger: object, _method: str, event: Mapping[str, object]) -> dict[str, object]:
@@ -226,12 +202,11 @@ def log_file(
         handler = CappedFile(stream, CAP)
         tracebacks = ExceptionRenderer(ExceptionDictTransformer(show_locals=False))
         handler.setFormatter(formatter(stamped, tracebacks, JSONRenderer()))
-        root = logging.getLogger()
-        root.addHandler(handler)
+        logging.getLogger().addHandler(handler)
         try:
             yield path
         finally:
-            root.removeHandler(handler)
+            logging.getLogger().removeHandler(handler)
             handler.close()
 
 
@@ -272,12 +247,11 @@ class ConsoleLines(logging.Handler):
             self.handleError(record)
 
 
-class Remaining(ProgressColumn):
+class Remaining(rich.progress.ProgressColumn):
     """A task's time left by ``remaining``, in hours, minutes and seconds; dashes if unknown."""
 
     @override
-    def render(self, task: Task) -> Text:
-        """Show the time that the task has left, at the pace it has kept."""
+    def render(self, task: rich.progress.Task) -> Text:
         left = progress.remaining(task.completed, task.total, task.elapsed or 0.0)
         shown = "-:--:--" if left is None else str(timedelta(seconds=round(left)))
         return Text(shown, style="progress.remaining")
@@ -289,13 +263,13 @@ class Bars(progress.Display):
     def __init__(self, console: Console, *, shown: bool) -> None:
         """Draw on ``console``, if ``shown``."""
         item = Column(no_wrap=True, overflow="ellipsis", ratio=1)
-        self.progress = Progress(
-            TextColumn("{task.description}", markup=False),
-            BarColumn(bar_width=None, table_column=Column(ratio=1)),
-            MofNCompleteColumn(),
-            TimeElapsedColumn(),
+        self.progress = rich.progress.Progress(
+            rich.progress.TextColumn("{task.description}", markup=False),
+            rich.progress.BarColumn(bar_width=None, table_column=Column(ratio=1)),
+            rich.progress.MofNCompleteColumn(),
+            rich.progress.TimeElapsedColumn(),
             Remaining(),
-            TextColumn("{task.fields[item]}", markup=False, table_column=item),
+            rich.progress.TextColumn("{task.fields[item]}", markup=False, table_column=item),
             console=console,
             redirect_stdout=False,
             disable=not shown,
@@ -303,7 +277,7 @@ class Bars(progress.Display):
         )
 
     @override
-    def bar(self, what: str, total: int | None) -> TaskID:
+    def bar(self, what: str, total: int | None) -> rich.progress.TaskID:
         """Begin the line of a task, below those of the tasks under way; give Rich's id of it."""
         self.progress.start()
         return self.progress.add_task(what, total=total, item="")
@@ -311,14 +285,14 @@ class Bars(progress.Display):
     @override
     def show(self, bar: int, done: int, item: str) -> None:
         """Show the items done, and the item that the task is at, inert on one line."""
-        width = self.progress.console.width
-        self.progress.update(TaskID(bar), completed=done, item=printable(item, width=width))
+        shown = printable(item, width=self.progress.console.width)
+        self.progress.update(rich.progress.TaskID(bar), completed=done, item=shown)
 
     @override
     def close(self, bar: int) -> None:
         """Draw the task's line once more, then take it away, and the bars with the last."""
         self.progress.refresh()
-        self.progress.remove_task(TaskID(bar))
+        self.progress.remove_task(rich.progress.TaskID(bar))
         if not self.progress.task_ids:
             self.progress.stop()
 
@@ -379,8 +353,10 @@ def observed(invocation: Invocation, folder: Path, endpoint: str | None) -> Iter
         except OSError as error:
             log.warning("log.unwritable", folder=str(folder), reason=str(error))
         if endpoint is not None:
+            # The SDK, its exporters and requests take a tenth of a second to import, which
+            # a run without an endpoint would pay for nothing.
             try:
-                exporting = importlib.import_module(TELEMETRY).exporting
+                exporting = importlib.import_module("kb_mcp.observability.telemetry").exporting
                 stack.enter_context(exporting(endpoint, running.id, command, redacted))
             except OSError as error:
                 log.warning("telemetry.undelivered", endpoint=endpoint, reason=str(error))
@@ -406,8 +382,6 @@ def observed(invocation: Invocation, folder: Path, endpoint: str | None) -> Iter
             log.exception("run.failed", seconds=round(time.monotonic() - began, 3))
         else:
             log.info("run.end", status=running.status, seconds=round(time.monotonic() - began, 3))
+        ended = {"kb_mcp.command": command, "kb_mcp.exit_status": int(running.status)}
         span.set_attribute("kb_mcp.exit_status", int(running.status))
-        RUN_DURATION.record(
-            time.monotonic() - began,
-            {"kb_mcp.command": command, "kb_mcp.exit_status": int(running.status)},
-        )
+        RUN_DURATION.record(time.monotonic() - began, ended)

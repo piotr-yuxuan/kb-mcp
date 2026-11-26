@@ -62,8 +62,7 @@ class Task:
         """Count ``count`` more items done; log ``progress`` if 10 s passed since it last did."""
         self.done += count
         self.show()
-        now = self.clock()
-        if now - self.said >= HEARTBEAT:
+        if (now := self.clock()) - self.said >= HEARTBEAT:
             self.say(now)
 
     def each[T](self, items: Iterable[T], name: Callable[[T], str]) -> Iterator[T]:
