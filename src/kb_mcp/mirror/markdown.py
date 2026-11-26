@@ -274,9 +274,8 @@ Dumper.add_representer(
 
 def dump(front_matter: FrontMatter, body: str) -> str:
     """Write a document: its front matter, times in UTC to the second, a blank line, its body."""
-    text = yaml.dump(
-        dict(front_matter), Dumper=Dumper, sort_keys=False, allow_unicode=True, width=1_000_000
-    )
+    values = {key: getattr(front_matter, key) for key in FRONT_MATTER_KEYS}
+    text = yaml.dump(values, Dumper=Dumper, sort_keys=False, allow_unicode=True, width=1_000_000)
     return f"{OPENING}{text}{CLOSING.lstrip()}\n{body}"
 
 
