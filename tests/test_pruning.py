@@ -35,15 +35,7 @@ from kb_mcp.search.app.indexing import (
     fill_and_prune,
     update_index,
 )
-from kb_mcp.search.app.pruning import (
-    DEFERRED,
-    NO_DOCUMENT,
-    SKIPPED,
-    UNLISTED,
-    UNREADABLE,
-    Pruned,
-    prune,
-)
+from kb_mcp.search.app.pruning import Pruned, prune
 from tests.endpoint import Scripted, scripted, serving, tiny
 from tests.mirrors import MOMENT, fillers, issue, page, write
 from tests.test_evaluate import GOLDEN, golden, ticking
@@ -68,18 +60,48 @@ FILLER_PAGES = 5
 INCREMENTAL = 2
 # How long a test waits for another thread or process to reach a point, in seconds.
 PATIENCE_S = 10.0
+# Why a prune deletes nothing, or what it says of the space, written out.
+DEFERRED = "a build, or another prune, is using the vector cache; the next embed prunes it"
+SKIPPED = "the index skipped a file, so it lacks documents of the mirror"
+NO_DOCUMENT = "the index holds no document"
+UNREADABLE = (
+    "it cannot say which vectors it reads, built by words alone or by an earlier version, or"
+    " damaged: rebuild the index with index --rebuild, then embed, an evaluation's with"
+    " eval and its model and chunking, or delete it"
+)
+UNLISTED = (
+    "it cannot be reached or listed, or it is a link below the evaluation's folder, which"
+    " is not followed: make it readable, or put what it points to in its place; deleting it"
+    " would let the next prune delete the vectors of the indexes it holds"
+)
+CONVERTED = "; converted, as made by an earlier version, so that it gives freed space back"
+SHRINKS_NOT = (
+    "; made by an earlier version, it is not yet converted to give freed space back ({}):"
+    " the next prune tries again, given about the vector cache's size free on disk"
+)
 
 
-def test_the_indexes_under_a_folder_leave_builds_out(tmp_path: Path) -> None:
-    """Indexes at any depth, in order; a build's empty file, a WAL and others are not."""
-    folder = tmp_path / "indexes"
+def test_the_indexes_under_a_folder_leave_builds_out(data: Path) -> None:
+    """Indexes at any depth, in order; a build's empty file, a WAL and others are not.
+
+    Through the prune, which reads the indexes listed in order and is held back by the
+    first that is no index, naming it: each empty file listed in turn, then none.
+    """
+    done = filled(data)
+    store, index = data / "vectors.sqlite", data / "index.sqlite"
+    folder = data / "eval" / "indexes"
     wanted = [folder / "sections" / "tiny.sqlite", folder / "tiny.sqlite"]
     others = [folder / "windows" / ".index-1234.sqlite", folder / "windows" / "tiny.sqlite-wal"]
     for path in [*wanted, *others, folder / "notes.txt"]:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"")
-    assert indexes_in(folder) == sorted(wanted)
-    assert indexes_in(tmp_path / "missing") == []
+    named = []
+    for path in sorted(wanted):
+        named.append(prune(store, index, folder, done).file)
+        path.unlink()
+    assert named == [str(path) for path in sorted(wanted)]
+    assert prune(store, index, folder, done).outcome == "pruned"
+    assert prune(store, index, data / "missing", done).outcome == "pruned"
 
 
 @pytest.mark.parametrize("target", ["sections", "sections/tiny.sqlite", "gone"])
@@ -94,30 +116,48 @@ def test_a_link_below_the_folder_is_named_and_not_followed(tmp_path: Path, targe
     assert raised.value.filename == str(folder / "linked")
 
 
-def test_the_folder_and_its_parent_may_be_links_but_not_dangling_ones(tmp_path: Path) -> None:
-    """Reached through links, the indexes are listed; a parent whose target is gone raises."""
-    disk = tmp_path / "disk"
+def test_the_folder_and_its_parent_may_be_links_but_not_dangling_ones(data: Path) -> None:
+    """Reached through links, the indexes are listed; a parent whose target is gone raises.
+
+    Through the prune, held back by the empty file that it lists, named by the links.
+    """
+    done = filled(data)
+    store, index = data / "vectors.sqlite", data / "index.sqlite"
+    disk = data.parent / "disk"
     (disk / "indexes" / "sections").mkdir(parents=True)
     (disk / "indexes" / "sections" / "tiny.sqlite").write_bytes(b"")
-    (tmp_path / "eval").symlink_to(disk)
-    listed = [tmp_path / "eval" / "indexes" / "sections" / "tiny.sqlite"]
-    assert indexes_in(tmp_path / "eval" / "indexes") == listed
-    (tmp_path / "top").symlink_to(disk / "indexes")
-    assert indexes_in(tmp_path / "top") == [tmp_path / "top" / "sections" / "tiny.sqlite"]
+    (data / "eval").symlink_to(disk)
+    listed = data / "eval" / "indexes" / "sections" / "tiny.sqlite"
+    assert prune(store, index, data / "eval" / "indexes", done).file == str(listed)
+    (data / "top").symlink_to(disk / "indexes")
+    top = prune(store, index, data / "top", done)
+    assert top.file == str(data / "top" / "sections" / "tiny.sqlite")
     (disk / "indexes").rename(disk / "elsewhere")
-    assert indexes_in(tmp_path / "eval" / "indexes") == []
-    disk.rename(tmp_path / "away")
+    assert prune(store, index, data / "eval" / "indexes", done).outcome == "pruned"
+    disk.rename(data.parent / "away")
     with pytest.raises(FileNotFoundError):
-        indexes_in(tmp_path / "eval" / "indexes")
+        indexes_in(data / "eval" / "indexes")
 
 
-def test_only_regular_files_are_indexes(tmp_path: Path) -> None:
-    """A FIFO named as an index is none: reading it would block the prune, and the lock."""
-    folder = tmp_path / "indexes"
-    folder.mkdir()
-    os.mkfifo(folder / "x.sqlite")
+def test_only_regular_files_are_indexes(data: Path) -> None:
+    """A FIFO named as an index is none: reading it would block the prune, and the lock.
+
+    Listed, it would be read first of its folder: the prune, in a thread lest it block the
+    test, is held back by the empty file after it alone.
+    """
+    done = filled(data)
+    folder = data / "eval" / "indexes"
+    folder.mkdir(parents=True)
+    os.mkfifo(folder / "a.sqlite")
     (folder / "tiny.sqlite").write_bytes(b"")
-    assert indexes_in(folder) == [folder / "tiny.sqlite"]
+    found: list[Pruned] = []
+    store, index = data / "vectors.sqlite", data / "index.sqlite"
+    thread = threading.Thread(
+        target=lambda: found.append(prune(store, index, folder, done)), daemon=True
+    )
+    thread.start()
+    thread.join(PATIENCE_S)
+    assert [each.file for each in found] == [str(folder / "tiny.sqlite")]
 
 
 @pytest.fixture
@@ -433,6 +473,13 @@ def index_then_embed(indexing: Indexing) -> Outcome[Filled]:
     return fill_and_prune(indexing)
 
 
+def filled(data: Path) -> Filled:
+    """Index the data directory by meaning, then fill it; give the fill, as a prune reads it."""
+    indexed = index_then_embed(indexing(data))
+    assert indexed.counts is not None
+    return indexed.counts
+
+
 def evaluated(data: Path, store: Path, chunking: Chunking) -> Path:
     """Build an evaluation's index of the mirror as eval lays it out, with ``store``."""
     index = data / "eval" / "indexes" / chunking / "tiny.sqlite"
@@ -449,8 +496,8 @@ def stored(store: Path) -> set[str]:
 
 def read_by(index: Path) -> set[str]:
     """Give the keys of the vectors that an index reads."""
-    with reading(index) as reader:
-        return reader.keys()
+    with closing(sqlite3.connect(index)) as connection:
+        return {key for (key,) in connection.execute("SELECT key FROM chunks")}
 
 
 def pruned(indexed: Outcome[Filled]) -> Pruned:
@@ -908,7 +955,7 @@ def test_a_store_made_before_023_is_converted_and_said_so_once(data: Path) -> No
         True,
     )
     assert indexed is not None
-    assert indexed.text("detailed").endswith(f"{pruning.CONVERTED}\n")
+    assert indexed.text("detailed").endswith(f"{CONVERTED}\n")
     assert not pruned(index_then_embed(indexing(data))).converted
 
 
@@ -929,7 +976,7 @@ def test_a_store_not_yet_converted_is_said_so_with_the_reason(
     indexed = index_then_embed(indexing(data))
     assert indexed is not None
     said_fully = indexed.text("detailed")
-    assert said_fully.endswith(f"{pruning.SHRINKS_NOT.format('disk is full')}\n")
+    assert said_fully.endswith(f"{SHRINKS_NOT.format('disk is full')}\n")
 
 
 def test_a_vacuum_that_fails_is_said_with_its_reason(data: Path, monkeypatch: MonkeyPatch) -> None:
@@ -1015,6 +1062,6 @@ def test_a_file_named_in_bytes_that_are_not_utf_8_is_said_all_the_same(
 
 def test_what_a_prune_says_to_run_is_what_prunes_and_what_has_vectors() -> None:
     """Plans 031 and 035: ``embed`` prunes; ``index --rebuild`` rebuilds, then ``embed`` fills."""
-    assert "the next embed prunes it" in DEFERRED
-    assert "rebuild the index with index --rebuild, then embed," in UNREADABLE
-    assert "index prunes" not in DEFERRED
+    assert "the next embed prunes it" in pruning.DEFERRED
+    assert "rebuild the index with index --rebuild, then embed," in pruning.UNREADABLE
+    assert "index prunes" not in pruning.DEFERRED
