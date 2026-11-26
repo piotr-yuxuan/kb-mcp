@@ -39,7 +39,7 @@ from kb_mcp.search.app.indexing import (
     update_index,
 )
 from kb_mcp.search.app.pruning import Pruned, prune
-from tests.endpoint import DIMENSIONS, Scripted, scripted, serving, tiny, vector
+from tests.endpoint import DIGEST, DIMENSIONS, Scripted, scripted, serving, tiny, vector
 from tests.mirrors import MOMENT, fillers, issue, page, write
 from tests.test_evaluate import GOLDEN, golden, ticking
 from tests.test_observed import said
@@ -1100,20 +1100,39 @@ def test_a_file_named_in_bytes_that_are_not_utf_8_is_said_all_the_same(
     assert result["file"] == f"{folder}/w\ufffd\ufffd.sqlite"
 
 
-def test_vectors_sqlite_is_the_data_layout_s(data: Path, capsys: CaptureFixture[str]) -> None:
+# A model without a prefix, and one whose card asks for one before a query and before each
+# text embedded: EmbeddingGemma's, as its card writes them.
+PREFIXED = [
+    pytest.param("tiny", "", "", id="no prefix"),
+    pytest.param(
+        "embeddinggemma:300m",
+        "task: search result | query: ",
+        "title: none | text: ",
+        id="prefixed",
+    ),
+]
+
+
+@pytest.mark.parametrize(("model", "query", "document"), PREFIXED)
+def test_vectors_sqlite_is_the_data_layout_s(
+    data: Path, capsys: CaptureFixture[str], model: str, query: str, document: str
+) -> None:
     """The vector cache as embed writes it, as the data layout's "The vector cache" says.
 
     One table, ``vectors``: ``key``, the primary key, and ``vector``, never null; in WAL
     mode, giving freed pages back (``auto_vacuum = INCREMENTAL``). Each key the SHA-256,
-    in hex, of the fingerprint, a NUL and a text embedded (the tiny model has no prefix);
-    each vector that text's vector of unit length, as little-endian float32, four bytes a
-    dimension. The fingerprint is the index's meta row, and the texts those the endpoint
-    was asked to embed, its probe aside.
+    in hex, of the fingerprint, a NUL and a text embedded, without the prefix that the
+    endpoint was asked it with; each vector that of the prefixed text, of unit length, as
+    little-endian float32, four bytes a dimension. The fingerprint is the index's meta
+    row, and the texts those the endpoint was asked to embed, its probe aside. The
+    index's ``chunks`` hold those keys, each with the same bytes, as the prune leaves
+    the vectors that the index reads.
     """
-    answers = Scripted()
+    answers = Scripted({"tiny:latest": DIGEST, "embeddinggemma:300m": DIGEST})
     config = data.parent / "config.toml"
     with serving(answers) as url:
-        config.write_text(f'model = "tiny"\nembedding_url = {json.dumps(url)}\n', encoding="utf-8")
+        settings = f"model = {json.dumps(model)}\nembedding_url = {json.dumps(url)}\n"
+        config.write_text(settings, encoding="utf-8")
         options = ["--yes", "--config", str(config), "--data-dir", str(data)]
         assert main(["index", *options]) == 0
         assert main(["embed", *options]) == 0
@@ -1121,6 +1140,7 @@ def test_vectors_sqlite_is_the_data_layout_s(data: Path, capsys: CaptureFixture[
     with closing(sqlite3.connect(data / "index.sqlite")) as connection:
         meta = "SELECT value FROM meta WHERE name = 'fingerprint'"
         (fingerprint,) = connection.execute(meta).fetchone()
+        chunks = connection.execute("SELECT key, vector FROM chunks").fetchall()
     with closing(sqlite3.connect(data / "vectors.sqlite")) as connection:
         tables = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
         assert [name for (name,) in tables] == ["vectors"]
@@ -1133,16 +1153,22 @@ def test_vectors_sqlite_is_the_data_layout_s(data: Path, capsys: CaptureFixture[
         assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
         assert connection.execute("PRAGMA auto_vacuum").fetchone() == (INCREMENTAL,)
         stored = dict(connection.execute("SELECT key, vector FROM vectors").fetchall())
-    texts = {text for asked in answers.asked if asked != ["probe"] for text in asked}
+    asked = [text for each in answers.asked if each != [f"{query}probe"] for text in each]
+    assert asked
+    assert all(text.startswith(document) for text in asked)
     unit = {
-        hashlib.sha256(f"{fingerprint}\0{text}".encode()).hexdigest(): np.array(vector(text))
-        / np.linalg.norm(vector(text))
-        for text in texts
+        hashlib.sha256(f"{fingerprint}\0{text.removeprefix(document)}".encode()).hexdigest(): (
+            np.array(vector(text)) / np.linalg.norm(vector(text))
+        )
+        for text in asked
     }
     assert set(stored) == set(unit)
     for key, written in stored.items():
         assert len(written) == 4 * DIMENSIONS
         assert np.allclose(np.frombuffer(written, dtype="<f4"), unit[key])
+    assert chunks
+    assert {key for key, _ in chunks} == set(stored)
+    assert [key for key, held in chunks if held != stored[key]] == []
 
 
 def test_what_a_prune_says_to_run_is_what_prunes_and_what_has_vectors() -> None:

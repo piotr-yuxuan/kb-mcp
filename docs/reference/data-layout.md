@@ -1483,9 +1483,10 @@ converts it ([above](#models-and-vectors)).
   chunking gives it, not the body's text between `chunks.start` and `chunks.end`, and
   without the prefix that the model's card asks for before each text embedded, which the
   fingerprint holds. The index's `chunks.key` is that key.
-- **The vector** is the model's vector of that text, made of unit length, as
-  little-endian float32, four bytes a dimension, with nothing before or after: a vector
-  of 1,024 dimensions is 4,096 bytes. The index's `chunks.vector` holds the same bytes.
+- **The vector** is the model's vector of that text, asked after the card's prefix,
+  made of unit length, as little-endian float32, four bytes a dimension, with nothing
+  before or after: a vector of 1,024 dimensions is 4,096 bytes. The index's
+  `chunks.vector` holds the same bytes.
 - **The embedding's fingerprint**, the index's meta row `fingerprint`, is the SHA-256, in
   hex, of the bytes of one JSON object, its keys in this order
   (`search.adapters.embedding.ApiEmbedder.fingerprint`): `model`, the model's name as the
