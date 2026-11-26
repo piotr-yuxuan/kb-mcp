@@ -31,9 +31,9 @@ type Target = tuple[int, int, int, int]  # lines, files, types, largest
 CEILINGS = {
     "sources/atlassian": (4_900, 35, 79, 1_000, 170),
     "search": (4_250, 20, 77, 1_250, 220),
-    "cli": (4_150, 55, 30, 300, 60),
+    "cli": (3_600, 49, 27, 300, 60),
     "sources/worklog": (2_000, 24, 24, 650, 90),
-    "evaluation": (2_050, 12, 33, 600, 60),
+    "evaluation": (2_100, 6, 36, 700, 70),
     "mcp": (1_500, 6, 11, 1_000, 50),
     "config": (700, 5, 16, 550, 40),
     "observability": (700, 6, 11, 400, 40),
@@ -58,11 +58,15 @@ TARGETS = {
     "sources": (150, 4, 8, 700),
     "(root)": (10, 2, 0, 700),
     "sources:shared": (120, 3, 6, 700),
+    "cli:evaluate": (259, 1, 0, 700),
 }
 BUDGET = (12_000, 70, 160, 700)
 # Each part of a context that a plan converges apart, as "<context>:<part>", by the paths
 # of its modules under the package, each a module or a package, without ".py".
-PARTS = {"sources:shared": ("sources/__init__", "sources/declaration", "sources/stages")}
+PARTS = {
+    "sources:shared": ("sources/__init__", "sources/declaration", "sources/stages"),
+    "cli:evaluate": ("cli/options/evaluate",),
+}
 # The contexts and parts that plans have converged, which their targets hold.
 CONVERGED = ()
 
