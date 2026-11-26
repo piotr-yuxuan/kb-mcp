@@ -79,7 +79,7 @@ links followed, and judged by
 git working tree that holds each, if any
 ([`git_root`](../../src/kb_mcp/config/file.py)). Under a
 synchronised folder, or inside a git tree, the run stops with
-[`UnsafeDataDirError`](../../src/kb_mcp/config/load.py), exit 2,
+a [`SettingsError`](../../src/kb_mcp/config/settings.py), exit 2,
 before anything is written.
 
 Then what fetch cannot run with. Its

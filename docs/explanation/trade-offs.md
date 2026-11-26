@@ -1206,7 +1206,7 @@ The data directory and the log folder are refused under a synchronised folder (i
 or inside a git working tree
 ([`unsafe_location`](../../src/kb_mcp/config/settings.py)); a
 command then stops with
-[`UnsafeDataDirError`](../../src/kb_mcp/config/load.py) before
+a [`SettingsError`](../../src/kb_mcp/config/settings.py) before
 anything is written.
 
 - **Why.** The mirror is the company's content. A synchronised folder would copy it off

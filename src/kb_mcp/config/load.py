@@ -26,10 +26,6 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 
-class UnsafeDataDirError(SettingsError):
-    """A data directory, or a log folder, where company data could leave the machine."""
-
-
 def default_log_folder() -> Path:
     """Return the user's log folder for this program, as platformdirs places it."""
     return Path(platformdirs.user_log_dir(PROGRAM, appauthor=False))
@@ -85,7 +81,7 @@ def load_settings(
         problem = unsafe_location(resolved, home, git_root(resolved))
         if problem is not None:
             message = f"{setting} ({loaded.layer(setting)}): {where}{problem}"
-            raise UnsafeDataDirError(message)
+            raise SettingsError(message)
     return Loaded(
         settings=settings,
         layers=loaded.layers,

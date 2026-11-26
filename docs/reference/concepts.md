@@ -775,10 +775,10 @@ cache's key, each the SHA-256 of a fingerprint, a NUL and the input. A server th
 no digest of its model leaves the embedding's fingerprint blind to new weights under one
 name. The writers' lock refuses a second writer by
 [`StoreBusyError`](../../src/kb_mcp/kernel/names.py); the data directory's guard refuses
-a place where data could leave the machine by
-[`UnsafeDataDirError`](../../src/kb_mcp/config/load.py).
+a place where data could leave the machine as it refuses a setting, by
+[`load_settings`](../../src/kb_mcp/config/load.py).
 
-**Home.** `Pandoc`, `PandocError`, `StoreBusyError` and `UnsafeDataDirError`.
+**Home.** `Pandoc`, `PandocError` and `StoreBusyError`.
 
 ### service
 
