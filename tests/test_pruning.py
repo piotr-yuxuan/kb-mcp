@@ -254,7 +254,11 @@ def test_a_build_waits_for_a_prune_at_most_wait_s_then_names_the_lock(
 
 
 def test_a_build_killed_while_it_holds_the_lock_leaves_it_free(data: Path) -> None:
-    """The kernel releases a killed process's lock: no stale holder defers a prune."""
+    """The kernel releases a killed process's lock: no stale holder defers a prune.
+
+    Beside an index built by meaning, so that a prune that takes the lock prunes.
+    """
+    built(data)
     # A build's process, in the data directory, holding the lock of the store v.db shared.
     with subprocess.Popen(
         [
@@ -275,7 +279,7 @@ def test_a_build_killed_while_it_holds_the_lock_leaves_it_free(data: Path) -> No
         assert prune_now(data / "v.db") == "deferred"
         child.kill()
         child.wait(PATIENCE_S)
-    assert prune_now(data / "v.db") != "deferred"
+    assert prune_now(data / "v.db") == "pruned"
 
 
 def modes(path: Path) -> tuple[int, str]:
