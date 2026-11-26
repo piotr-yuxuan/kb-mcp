@@ -22,8 +22,8 @@ from typing import TYPE_CHECKING, NoReturn
 import pytest
 from structlog.testing import capture_logs
 
-from kb_mcp.mirror.adapters import conversions
-from kb_mcp.mirror.adapters.pandoc import Pandoc, PandocError
+from kb_mcp.mirror import conversions
+from kb_mcp.mirror.conversions import Pandoc, PandocError
 from tests.test_pruning import events_named
 
 if TYPE_CHECKING:

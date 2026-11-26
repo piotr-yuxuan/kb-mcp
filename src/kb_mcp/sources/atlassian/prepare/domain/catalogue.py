@@ -19,8 +19,7 @@ from pydantic import Field, model_validator
 
 from kb_mcp.kernel.names import ATLASSIAN_ISSUER, RefusedError, require
 from kb_mcp.kernel.records import Record
-from kb_mcp.mirror.domain.mirror import FrontMatter, Mention, document_id, scope_name
-from kb_mcp.mirror.domain.mirror_text import one_line
+from kb_mcp.mirror.markdown import FrontMatter, Mention, document_id, one_line, scope_name
 from kb_mcp.sources.atlassian.fetch.domain.content import (
     REVISION,
     BlogPost,

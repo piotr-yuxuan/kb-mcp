@@ -24,8 +24,8 @@ from structlog.testing import capture_logs
 
 from kb_mcp.config.settings import Settings
 from kb_mcp.kernel.records import Problem
-from kb_mcp.mirror.adapters.markdown import dump, load
-from kb_mcp.mirror.adapters.source_files import SOURCE_FILE
+from kb_mcp.mirror.files import SOURCE_FILE
+from kb_mcp.mirror.markdown import dump, load
 from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.registry import SOURCES
 from kb_mcp.sources.stages import SourceRun

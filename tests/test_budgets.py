@@ -12,7 +12,7 @@ from kb_mcp.mcp.app.responses import LABELS as REFS
 from kb_mcp.mcp.app.responses import NAMES, cut
 from kb_mcp.mcp.app.responses import page as fitted
 from kb_mcp.mcp.app.tools import SEARCH_LIMIT, Library, UnanswerableError
-from kb_mcp.mirror.domain.mirror import PARTICIPANT, RELATIONS, ROLES, SOLE, Link, Mention
+from kb_mcp.mirror.markdown import PARTICIPANT, RELATIONS, ROLES, SOLE, Link, Mention
 from kb_mcp.search.adapters.model_api import ModelError
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.meaning import Meaning
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 
     from _pytest.tempdir import TempPathFactory
 
-    from kb_mcp.mirror.domain.mirror import FrontMatter
+    from kb_mcp.mirror.markdown import FrontMatter
     from kb_mcp.search.adapters.embedding import Embedder
 
 SIZE = 300_000

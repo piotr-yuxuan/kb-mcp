@@ -31,8 +31,8 @@ from structlog.testing import capture_logs
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.kernel.records import Problem
-from kb_mcp.mirror.adapters.markdown import load
-from kb_mcp.mirror.adapters.pandoc import Pandoc, PandocError
+from kb_mcp.mirror.conversions import Pandoc, PandocError
+from kb_mcp.mirror.markdown import load
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore

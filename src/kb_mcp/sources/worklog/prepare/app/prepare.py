@@ -26,20 +26,25 @@ from opentelemetry import trace
 
 from kb_mcp.kernel.names import WORKLOG_SCOPE_TYPE
 from kb_mcp.kernel.records import Outcome, Problem, Record
-from kb_mcp.mirror.adapters.instruments import CONVERSION_DURATION, DOCUMENTS
-from kb_mcp.mirror.adapters.markdown import dump
-from kb_mcp.mirror.adapters.mirror_files import PrepareCounts, write_changed
-from kb_mcp.mirror.adapters.pandoc import PandocError
-from kb_mcp.mirror.adapters.source_files import SOURCE_FILE, dumped
-from kb_mcp.mirror.domain.mirror import (
+from kb_mcp.mirror.conversions import PandocError
+from kb_mcp.mirror.files import (
+    CONVERSION_DURATION,
+    DOCUMENTS,
+    SOURCE_FILE,
+    PrepareCounts,
+    dumped,
+    write_changed,
+)
+from kb_mcp.mirror.markdown import (
     PARTICIPANT,
     Link,
     Mention,
     SourceFile,
     document_id,
+    dump,
+    one_line,
     scope_name,
 )
-from kb_mcp.mirror.domain.mirror_text import one_line
 from kb_mcp.observability.progress import task
 from kb_mcp.sources.worklog.fetch.domain.worklog import TYPE_ROLES, WorklogFrontMatter
 from kb_mcp.sources.worklog.prepare.adapters.owned import worklog_owned
@@ -49,8 +54,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from kb_mcp.kernel.names import Detail
-    from kb_mcp.mirror.adapters.conversions import Conversions
-    from kb_mcp.mirror.domain.mirror import FrontMatter
+    from kb_mcp.mirror.conversions import Conversions
+    from kb_mcp.mirror.markdown import FrontMatter
     from kb_mcp.sources.worklog.fetch.domain.copies import Copies
 
 TRACER = trace.get_tracer(__name__)

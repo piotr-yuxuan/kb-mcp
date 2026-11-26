@@ -15,7 +15,7 @@ from structlog.testing import capture_logs
 
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.records import Problem
-from kb_mcp.mirror.adapters.pandoc import PandocError
+from kb_mcp.mirror.conversions import PandocError
 from kb_mcp.search.adapters.sqlite_index import reading
 from kb_mcp.search.app.indexing import build_index, updated
 from kb_mcp.sources.atlassian.declared import JIRA

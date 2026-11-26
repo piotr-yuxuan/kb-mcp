@@ -29,8 +29,8 @@ import numpy as np
 from opentelemetry import trace
 
 from kb_mcp.kernel.names import CHUNKINGS
-from kb_mcp.mirror.adapters.conversions import damaged
-from kb_mcp.mirror.domain.mirror import FrontMatter, Link, Mention, SourceFile
+from kb_mcp.mirror.conversions import damaged
+from kb_mcp.mirror.markdown import FrontMatter, Link, Mention, SourceFile
 from kb_mcp.search.adapters import vector_cache
 from kb_mcp.search.domain import people
 from kb_mcp.search.domain.chunking import CHUNKERS

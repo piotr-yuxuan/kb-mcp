@@ -18,7 +18,7 @@ from kb_mcp.mcp.app.tools import (
     UnanswerableError,
     search_filters,
 )
-from kb_mcp.mirror.domain.mirror import ROLES, Link, Mention
+from kb_mcp.mirror.markdown import ROLES, Link, Mention
 from kb_mcp.search.adapters import sqlite_index
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.indexing import build_index
@@ -52,7 +52,7 @@ if TYPE_CHECKING:
 
     from _pytest.monkeypatch import MonkeyPatch
 
-    from kb_mcp.mirror.domain.mirror import FrontMatter
+    from kb_mcp.mirror.markdown import FrontMatter
 
 NEWER = MOMENT + timedelta(days=1)
 # A hit's ref, its source then its key or id, of which the key or id is kept.
