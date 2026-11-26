@@ -70,6 +70,8 @@ FILE_TYPES = frozenset({"file", "file+sys", "file+emacs"})
 FILE_TARGETS = ("./", "../", "/", "~")
 # What follows a file link's path when it holds a search within the file, as ::*Heading.
 SEARCH = "::"
+# What begins an item of a plain list.
+ITEM = "- "
 # The lines that open and close a quote block, in any case, its options after a blank.
 QUOTE_START = re.compile(r"[ \t]*#\+begin_quote(?:[ \t].*)?", re.IGNORECASE)
 QUOTE_END = re.compile(r"[ \t]*#\+end_quote[ \t]*", re.IGNORECASE)

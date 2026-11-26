@@ -1350,7 +1350,12 @@ def test_the_plan_s_sample_is_a_day_a_meeting_and_a_range() -> None:
     ]
     condensed, day, meeting = found
     assert body(condensed) == [f"* {CONDENSED}"]
-    assert body(day) == ["* <2026-10-27 Tue>", "A note of the day.", "** Payments stand-up"]
+    assert body(day) == [
+        "* <2026-10-27 Tue>",
+        "A note of the day.",
+        "** Meetings",
+        "- Payments stand-up",
+    ]
     assert body(meeting) == [
         "* Payments stand-up",
         ":PROPERTIES:",
@@ -1408,7 +1413,8 @@ def test_a_day_is_a_date_alone_at_level_one_or_two() -> None:
 def test_a_meeting_is_a_child_of_a_day_with_a_meeting_s_property() -> None:
     """:MEETING: or :PARTICIPANTS: alone; another drawer, or a grandchild, stays in the day.
 
-    So does an archived heading with a meeting's property whose path runs below the day.
+    So does an archived heading with a meeting's property whose path runs below the day;
+    the day lists its meetings by title.
     """
     found, _ = journal(
         todo(
@@ -1426,14 +1432,51 @@ def test_a_meeting_is_a_child_of_a_day_with_a_meeting_s_property() -> None:
         transcripts={},
     )
     assert [each.title for each in found] == ["<2026-10-27 Tue>", "Linked", "Named"]
-    assert [line for line in body(found[0]) if line.startswith("*")] == [
+    assert [line for line in body(found[0]) if line.startswith(("*", "-"))] == [
         "* <2026-10-27 Tue>",
-        "** Linked",
-        "** Named",
         "** TODO Task",
         "*** Deeper",
         "** Call",
+        "** Meetings",
+        "- Linked",
+        "- Named",
     ]
+
+
+def test_a_day_lists_its_meetings_by_title() -> None:
+    """A day ends with a section Meetings: each of its meetings by title, in their order.
+
+    Those among its children, wherever they fall among its other children, and a meeting
+    archived alone that joins it; no meeting's heading line stays in the day, and a day
+    without meetings has no such section.
+    """
+    found, _ = journal(
+        todo(
+            DECLARED + "* Entries\n** <2026-10-27 Tue>\nThe day's own note.\n"
+            "*** TODO [#A] Stand-up :daily:\n:PROPERTIES:\n:PARTICIPANTS: Sam\n:END:\n"
+            "**** Summary\nShort.\n"
+            "*** A task between\n"
+            "*** Review [1/2]\n:PROPERTIES:\n:MEETING: [[./x.org]]\n:END:\n"
+            "** <2026-10-28 Wed>\nNo meeting today.\n"
+        ),
+        archived(
+            "* Late call\n:PROPERTIES:\n:PARTICIPANTS: Kim\n"
+            ":ARCHIVE_OLPATH: Entries/<2026-10-27 Tue>\n:END:\n"
+        ),
+        archives=True,
+        transcripts={},
+    )
+    days = {each.title: body(each) for each in found if each.type == "day"}
+    assert days["<2026-10-27 Tue>"] == [
+        "* <2026-10-27 Tue>",
+        "The day's own note.",
+        "** A task between",
+        "** Meetings",
+        "- Stand-up",
+        "- Review",
+        "- Late call",
+    ]
+    assert days["<2026-10-28 Wed>"] == ["* <2026-10-28 Wed>", "No meeting today."]
 
 
 def test_days_meetings_and_entries_take_the_tags_of_the_headings_above_them() -> None:
@@ -1794,7 +1837,10 @@ ARCHIVED = (
 
 
 def test_archived_headings_join_their_day_or_the_meeting_their_path_names() -> None:
-    """A meeting alone is one of its day; else the meeting named next, else the day, at level 2."""
+    """A meeting alone is one of its day; else the meeting named next, else the day, at level 2.
+
+    The day lists its meetings by title last, those of the journal first.
+    """
     found, _ = journal(todo(DECLARED + JOINED), archived(ARCHIVED), archives=True, transcripts={})
     assert [(each.type, each.id, each.labels) for each in found] == [
         ("day", "d-20261027", ()),
@@ -1805,11 +1851,12 @@ def test_archived_headings_join_their_day_or_the_meeting_their_path_names() -> N
     assert [line for line in body(day) if not line.startswith(":")] == [
         "* <2026-10-27 Tue>",
         "The day.",
-        "** Stand-up",
-        "** Retro :ops:",
         "** DONE Pay",
         "Paid.",
         "** DONE Lost",
+        "** Meetings",
+        "- Stand-up",
+        "- Retro",
     ]
     assert [line for line in body(standup) if not line.startswith(":")] == [
         "* Stand-up",
@@ -1867,12 +1914,13 @@ def test_an_archived_task_joins_the_meeting_whose_title_its_path_holds_as_org_wr
     }
     assert held == {
         "<2026-10-27 Tue>": [
-            "** 1/1 with Robin",
-            "** 1",
-            "** A/B review",
-            "** Sync on [[https://example.invalid/PRB-1][PRB-1]]",
-            "** Ledger review [/]",
             "** DONE Seventh",
+            "** Meetings",
+            "- 1/1 with Robin",
+            "- 1",
+            "- A/B review",
+            "- Sync on [[https://example.invalid/PRB-1][PRB-1]]",
+            "- Ledger review",
         ],
         "1/1 with Robin": ["** DONE Fourth", "** DONE Sixth"],
         "1": ["** DONE Fifth"],

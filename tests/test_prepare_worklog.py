@@ -933,7 +933,8 @@ def test_a_fetch_then_a_prepare_write_the_base_s_files_but_for_the_revision(run:
     """Plan 060, criterion 1: byte for byte what the base wrote, its pandoc writing back.
 
     Each revision is now the digest of the document's text alone, the store's; each
-    transcript holds the headings of its turn groups and notes, as plan 089 adds them.
+    transcript holds the headings of its turn groups and notes, and each day ends with
+    the section that lists its meetings, as plan 089 adds them.
     """
     assert run.fetch().problems == ()
     assert run.prepare(echo=True).problems == ()
@@ -1647,8 +1648,8 @@ def test_a_meeting_s_file_keeps_its_sections_as_headings_from_level_one(run: Run
     ]
 
 
-def test_a_day_holds_its_meetings_heading_lines_and_none_of_their_text(run: Run) -> None:
-    """Its note and task whole; each meeting, the one archived alone too, by its title."""
+def test_a_day_lists_its_meetings_and_none_of_their_text(run: Run) -> None:
+    """Its note and task whole; then each meeting, the one archived alone too, by its title."""
     run()
     day = run.by_id("d-20261027")
     assert day.path == "worklog/days/d-20261027.md"
@@ -1657,7 +1658,10 @@ def test_a_day_holds_its_meetings_heading_lines_and_none_of_their_text(run: Run)
     assert headings == [
         "# \\<2026-10-27 Tue\\>",
         "## TODO Book a room for the retrospective",
-        *(f"## {title}" for title in titles),
+        "## Meetings",
+    ]
+    assert [line for line in day.body.splitlines() if line.startswith("- ")] == [
+        f"- {title}" for title in titles
     ]
     assert "A note of the Tuesday" in day.body
     for text in ("My own note", "rollback is done", "schema owner", "two more nodes", "closed"):
@@ -1671,7 +1675,8 @@ def test_one_date_s_parts_make_one_day_todo_org_first(run: Run) -> None:
     assert monday.matter.id == "d-20261026"
     body = monday.body
     assert body.index("A note of the Monday") < body.index("Archived text of the Monday")
-    assert "## Incident review" in body
+    assert "## Meetings" in body
+    assert "- Incident review" in body
     assert "the alert fired twice" in run.by_id("m-20261026-incident-review").body
 
 
