@@ -205,17 +205,10 @@ def endpoint_host(value: object) -> str | None:
         return None
     try:
         parts = urlsplit(value)
-        usable = (
-            parts.scheme in {"http", "https"}
-            and bool(parts.hostname)
-            and "@" not in parts.netloc
-            and not parts.query
-            and not parts.fragment
-            and parts.port != 0
-        )
+        usable = parts.scheme in {"http", "https"} and parts.port != 0 and "@" not in parts.netloc
     except ValueError:  # an unclosed [ in the host, or a port that is not a number
         return None
-    return parts.hostname if usable else None
+    return parts.hostname if usable and not (parts.query or parts.fragment) else None
 
 
 def loopback(url: str) -> bool:

@@ -2,15 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from typing import TYPE_CHECKING, Protocol, Self, runtime_checkable
+from collections.abc import Iterable, Mapping
+from typing import Protocol, Self, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from kb_mcp.kernel.names import Detail, Ending, Format, Level, RefusedError
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable
 
 # How many problems, and how many warnings, the short text names; the rest it counts.
 SHOWN = 3
@@ -97,12 +94,8 @@ class Outcome[C: Counts](Record):
     ) -> Self:
         """Give an outcome that ends failed when it holds a problem, else ``otherwise``."""
         found = tuple(problems)
-        return cls(
-            ending="failed" if found else otherwise,
-            counts=counts,
-            problems=found,
-            warnings=tuple(warnings),
-        )
+        ending = "failed" if found else otherwise
+        return cls(ending=ending, counts=counts, problems=found, warnings=tuple(warnings))
 
     @model_validator(mode="after")
     def check_outcome(self) -> Self:
@@ -117,16 +110,12 @@ class Outcome[C: Counts](Record):
     def text(self, detail: Detail) -> str:
         """Write the counts, the problems and warnings, ``SHOWN`` of each if short, then totals."""
         shown = len(self.problems) + len(self.warnings) if detail == "detailed" else SHOWN
-        said = ""
+        said = "" if self.counts is None else self.counts.text(detail)
         for kind, items in (("problem", self.problems), ("warning", self.warnings)):
             said += "".join(f"{kind}: {each.where}: {each.reason}\n" for each in items[:shown])
             said += f"and {len(items) - shown} more {kind}s\n" if len(items) > shown else ""
         totals = {"problems": len(self.problems), "warnings": len(self.warnings)}
-        return (
-            ("" if self.counts is None else self.counts.text(detail))
-            + said
-            + "".join(f"{name}: {count}\n" for name, count in totals.items() if count)
-        )
+        return said + "".join(f"{name}: {count}\n" for name, count in totals.items() if count)
 
 
 class Invocation(Record):

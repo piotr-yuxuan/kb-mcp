@@ -11,17 +11,18 @@ from kb_mcp.kernel.names import RefusedError
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-KIND_NAMES = {
-    str: "a string",
-    int: "an integer",
-    bool: "a boolean",
-    dict: "an object",
-    list: "a list",
-}
+KINDS = {str: "a string", int: "an integer", bool: "a boolean", dict: "an object", list: "a list"}
 
 
 class RepresentationError(ValueError):
     """A response without the shape that its adapter expects."""
+
+
+def _checked(value: object, kind: type, path: str) -> object:
+    if type(value) is not kind:
+        message = f"{path}: expected {KINDS[kind]}"
+        raise RepresentationError(message)
+    return value
 
 
 class Fields:
@@ -29,19 +30,14 @@ class Fields:
 
     def __init__(self, value: object, path: str) -> None:
         """Wrap a decoded JSON object, which ``path`` names in errors."""
-        if type(value) is not dict:
-            message = f"{path}: expected an object"
-            raise RepresentationError(message)
-        self.value = cast("dict[str, object]", value)
+        self.value = cast("dict[str, object]", _checked(value, dict, path))
         self.path = path
 
     @classmethod
     def each(cls, value: object, path: str) -> list[Fields]:
         """Read a JSON list of objects."""
-        if type(value) is not list:
-            message = f"{path}: expected a list"
-            raise RepresentationError(message)
-        return [cls(item, f"{path}[{index}]") for index, item in enumerate(value)]
+        items = cast("list[object]", _checked(value, list, path))
+        return [cls(item, f"{path}[{index}]") for index, item in enumerate(items)]
 
     @contextmanager
     def refusals(self) -> Iterator[None]:
@@ -53,18 +49,11 @@ class Fields:
             raise RepresentationError(message) from None
 
     def _typed(self, key: str, kind: type, *, nullable: bool, absent: bool = False) -> object:
-        if key not in self.value:
-            if absent:
-                return None
+        if key not in self.value and not absent:
             message = f"{self.path}.{key}: missing"
             raise RepresentationError(message)
-        value = self.value[key]
-        if value is None and nullable:
-            return None
-        if type(value) is not kind:
-            message = f"{self.path}.{key}: expected {KIND_NAMES[kind]}"
-            raise RepresentationError(message)
-        return value
+        value = self.value.get(key)  # absent: a missing key reads as null
+        return None if value is None and nullable else _checked(value, kind, f"{self.path}.{key}")
 
     def text(self, key: str) -> str:
         """Read a string."""
