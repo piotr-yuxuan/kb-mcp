@@ -312,7 +312,7 @@ def refusal(path: str, paragraph: str) -> str:
 
 
 @pytest.mark.parametrize(
-    ("module", "source", "name", "line"),
+    ("module", "code", "name", "line"),
     [
         pytest.param(
             TOOLS, "def people_count() -> int:\n    return 0\n", "people_count", 1, id="def"
@@ -385,7 +385,7 @@ def refusal(path: str, paragraph: str) -> str:
     ],
 )
 def test_a_new_name_holding_a_word_to_avoid_is_refused(
-    tmp_path: Path, module: str, source: str, name: str, line: int
+    tmp_path: Path, module: str, code: str, name: str, line: int
 ) -> None:
     """Each form of binding brings in a name; one whose words hold each group is refused.
 
@@ -393,7 +393,7 @@ def test_a_new_name_holding_a_word_to_avoid_is_refused(
     ``repair``, under a header naming the module and HEAD.
     """
     repo = repository(tmp_path, BASE)
-    written(repo, {module.removeprefix("src/"): source})
+    written(repo, {module.removeprefix("src/"): code})
     gate = gated(repo, edited(repo / module))
     paragraph = (
         f"Line {line}: `{name}` holds a word to avoid.\n"
@@ -424,7 +424,7 @@ def test_a_word_to_avoid_passes_where_its_rule_allows_it(
 
 
 @pytest.mark.parametrize(
-    ("source", "name", "line"),
+    ("code", "name", "line"),
     [
         pytest.param("excerpts = []\n", "excerpts", 1, id="top level"),
         pytest.param("class VectorStore:\n    pass\n", "VectorStore", 1, id="class"),
@@ -443,11 +443,11 @@ def test_a_word_to_avoid_passes_where_its_rule_allows_it(
     ],
 )
 def test_a_retired_name_bound_again_is_refused_with_its_replacement(
-    tmp_path: Path, source: str, name: str, line: int
+    tmp_path: Path, code: str, name: str, line: int
 ) -> None:
     """A retired name is refused wherever the module binds it, its replacement the repair."""
     repo = repository(tmp_path, BASE)
-    (repo / TOOLS).write_text(source, "utf-8")
+    (repo / TOOLS).write_text(code, "utf-8")
     gate = gated(repo, edited(repo / TOOLS))
     replacement = tomllib.loads(EXAMPLE_NAMES)["retired"][name]
     paragraph = (
@@ -904,7 +904,7 @@ def test_the_project_settings_run_the_gate_after_each_edit(
     assert gate_hooks == [("Edit|Write|MultiEdit", hook)]
 
 
-def declared(command: str, project: Path, stdin: str) -> subprocess.CompletedProcess[str]:
+def shelled(command: str, project: Path, stdin: str) -> subprocess.CompletedProcess[str]:
     """Run the settings' command by the shell, as Claude Code does, for ``project``."""
     return subprocess.run(  # noqa: S603 the shell on the settings' command, as Claude Code runs it
         ["/usr/bin/env", "sh", "-c", command],
@@ -933,7 +933,7 @@ def test_the_settings_command_hands_a_refusal_to_the_agent(
     (project / ".venv" / "bin" / "python").symlink_to(sys.executable)
     (project / "scripts").mkdir()
     (project / "scripts" / "edit_gate.py").symlink_to(SCRIPT)
-    run = declared(hook["command"], project, edited(repo / TOOLS))
+    run = shelled(hook["command"], project, edited(repo / TOOLS))
     paragraph = (
         "Line 1: `excerpts` is a retired name.\nWhy: the concepts retired it.\n"
         "Repair: use `passages`."
@@ -952,7 +952,7 @@ def test_the_settings_command_fails_open_without_a_venv(
     ((_, hook),) = gate_hooks
     project = tmp_path / "project"
     project.mkdir()
-    run = declared(hook["command"], project, edited(project / TOOLS))
+    run = shelled(hook["command"], project, edited(project / TOOLS))
     line = (
         "edit gate: not checked: no .venv/bin/python or scripts/edit_gate.py in"
         f" {project}; run uv sync there\n"
