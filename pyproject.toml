@@ -84,6 +84,7 @@ containers = [
 ]
 layers = ["(main)", "(commands)", "(options)", "(app)", "(adapters)", "(domain)"]
 exhaustive = true
+exhaustive_ignores = ["planned", "recorded", "runs"]
 
 [[tool.importlinter.contracts]]
 id = "C"
@@ -96,6 +97,7 @@ source_modules = [
   "kb_mcp.config.settings",
   "kb_mcp.mirror.markdown",
   "kb_mcp.**.domain",
+  "kb_mcp.cli.runs",
   "kb_mcp.sources.declaration",
   "kb_mcp.sources.registry",
   "kb_mcp.sources.stages",
@@ -104,6 +106,8 @@ source_modules = [
 forbidden_modules = [
   "kb_mcp.**.adapters",
   "kb_mcp.**.app",
+  "kb_mcp.cli.planned",
+  "kb_mcp.cli.recorded",
   "kb_mcp.observability",
   "kb_mcp.config.load",
   "kb_mcp.config.file",
@@ -166,6 +170,8 @@ type = "forbidden"
 source_modules = [
   "kb_mcp.**.app",
   "kb_mcp.cli.commands",
+  "kb_mcp.cli.planned",
+  "kb_mcp.cli.recorded",
   "kb_mcp.kernel",
   "kb_mcp.config",
   "kb_mcp.observability.observed",

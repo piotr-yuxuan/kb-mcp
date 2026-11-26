@@ -36,8 +36,16 @@ CONTRACTS = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["tool"][
 KEPT = re.compile(r"^\| `([\w.]+)` \| ", re.MULTILINE)
 # A row of the layout page's table of contracts: its letter.
 LETTER = re.compile(r"^\| ([A-Z]) \| ", re.MULTILINE)
-# What knows no source by name: plan 030's criterion 6.
-NAMELESS = ("cli/app", "cli/domain", "config", "mirror")
+# What knows no source by name: plan 030's criterion 6; a folder, or a module by its file.
+NAMELESS = (
+    "cli/app",
+    "cli/domain",
+    "cli/planned.py",
+    "cli/recorded.py",
+    "cli/runs.py",
+    "config",
+    "mirror",
+)
 SOURCE_NAMED = re.compile(r"\b(?:confluence|jira|worklog)\b|sources\.atlassian", re.IGNORECASE)
 # The lines of NAMELESS that name one all the same, by file.
 NAMING = {
@@ -188,7 +196,9 @@ def test_no_context_above_the_sources_names_one_but_the_plan_s_exceptions() -> N
     found = {
         path.relative_to(PACKAGE).as_posix(): lines
         for root in NAMELESS
-        for path in sorted((PACKAGE / root).rglob("*.py"))
+        for path in (
+            [PACKAGE / root] if root.endswith(".py") else sorted((PACKAGE / root).rglob("*.py"))
+        )
         if (lines := sum(map(bool, map(SOURCE_NAMED.search, path.read_text("utf-8").splitlines()))))
     }
     assert found == NAMING

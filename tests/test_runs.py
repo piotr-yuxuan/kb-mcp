@@ -27,10 +27,11 @@ from typing import TYPE_CHECKING, override
 import pytest
 from structlog.testing import capture_logs
 
-from kb_mcp.cli.adapters.run_record import RunRecord
-from kb_mcp.cli.app.units import Planned, run_units
-from kb_mcp.cli.domain.runs import (
+from kb_mcp.cli.main import main
+from kb_mcp.cli.recorded import Planned, RunRecord, run_units
+from kb_mcp.cli.runs import (
     Configuration,
+    Outcomes,
     Recorded,
     Unit,
     attempted,
@@ -38,7 +39,6 @@ from kb_mcp.cli.domain.runs import (
     resume_said,
     units_of,
 )
-from kb_mcp.cli.main import main
 from kb_mcp.config.settings import with_secrets, without_secrets
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import ExitStatus, RefusedError
@@ -205,10 +205,10 @@ def test_the_record_reads_back_what_it_wrote_and_refuses_a_damaged_file_by_its_f
         invocation=datetime(2026, 11, 16, 10, tzinfo=UTC),
     )
     with record.holding():
-        before = record.read_outcomes()
-        record.write_configuration(configuration())
-        record.write_outcomes([entry])
-    read = (record.read_configuration(), record.read_outcomes())
+        before = record.read(Outcomes).units
+        record.write(configuration())
+        record.write(Outcomes(units=(entry,)))
+    read = (record.read(Configuration), record.read(Outcomes).units)
     assert before == ()
     assert read == (configuration(), (entry,))
     assert sorted(path.name for path in (tmp_path / RUN).iterdir()) == [
@@ -220,20 +220,20 @@ def test_the_record_reads_back_what_it_wrote_and_refuses_a_damaged_file_by_its_f
     damaged["units"][0]["ending"] = "value-sentinel"
     (tmp_path / RUN / "outcomes.json").write_text(json.dumps(damaged), "utf-8")
     with pytest.raises(RepresentationError) as refused:
-        record.read_outcomes()
+        record.read(Outcomes)
     assert str(refused.value).startswith(f"runs/{RUN}/outcomes.json: units.0.ending: ")
     assert "value-sentinel" not in str(refused.value)
     with pytest.raises(FileNotFoundError):
-        RunRecord(tmp_path / "fedcba9876543210").read_configuration()
+        RunRecord(tmp_path / "fedcba9876543210").read(Configuration)
 
 
 def test_a_record_without_a_folder_reads_back_what_it_kept() -> None:
     """A dry run's: its configuration read back as any run's is, by no folder."""
     record = RunRecord(None)
     with record.holding():
-        before = record.read_outcomes()
-        record.write_configuration(configuration())
-        read = record.read_configuration()
+        before = record.read(Outcomes).units
+        record.write(configuration())
+        read = record.read(Configuration)
     assert (before, read) == ((), configuration())
     assert record.folder is None
 
@@ -286,7 +286,9 @@ def test_each_entry_is_written_as_its_unit_ends_and_ctrl_c_ends_the_invocation()
         planned,
         (),
         datetime(2026, 11, 16, 10, tzinfo=UTC),
-        lambda entries: written.append([(each.stage, str(each.source)) for each in entries]),
+        lambda outcomes: written.append(
+            [(each.stage, str(each.source)) for each in outcomes.units]
+        ),
     )
     endings = [entry.ending for entry in done.units]
     assert acting == ["fetch jira", "fetch worklog"]
@@ -323,7 +325,13 @@ def test_an_error_that_no_unit_catches_passes_once_its_unit_is_recorded_failed()
         acted("done"),
     ]
     with capture_logs() as events, pytest.raises(OSError, match="value-sentinel-062"):
-        run_units(configuration(), planned, (), datetime(2026, 11, 16, tzinfo=UTC), written.append)
+        run_units(
+            configuration(),
+            planned,
+            (),
+            datetime(2026, 11, 16, tzinfo=UTC),
+            lambda outcomes: written.append(outcomes.units),
+        )
     assert [len(entries) for entries in written] == [1, 3]
     fetched, failed, indexed = written[-1]
     assert (fetched.ending, failed.ending, indexed.ending) == ("done", "failed", "not run")
@@ -751,7 +759,7 @@ def test_a_resume_runs_again_a_unit_done_before_that_an_error_stopped_and_those_
         raise OSError(message)
 
     with monkeypatch.context() as patch:
-        patch.setattr("kb_mcp.cli.commands._runs.update_index", full)
+        patch.setattr("kb_mcp.cli.recorded.update_index", full)
         assert main(["refresh", "--yes", "--resume", run, *options]) == ExitStatus.FAILED
     capsys.readouterr()
     _, entries = record_of(home, run)
@@ -793,29 +801,34 @@ def test_a_run_that_an_error_stops_says_it_resumable_whatever_its_record_then_do
     """
     options = given(home, endpoint)
 
-    def full(*_: object) -> None:
-        message = "no space left"
-        raise OSError(message)
+    write = RunRecord.write
+
+    def full(record: RunRecord, written: Configuration | Outcomes) -> None:
+        if isinstance(written, Outcomes):
+            message = "no space left"
+            raise OSError(message)
+        write(record, written)
 
     with monkeypatch.context() as patch:
-        patch.setattr(RunRecord, "write_outcomes", full)
+        patch.setattr(RunRecord, "write", full)
         assert main(["refresh", "--yes", *options, *SINCE]) == ExitStatus.FAILED
     assert len(logged_as(home, "run.resumable")) == 1
-    read = RunRecord.read_outcomes
+    read = RunRecord.read
 
-    def gone(record: RunRecord) -> tuple[Recorded, ...]:
-        if record.folder is not None and (record.folder / "outcomes.json").exists():
+    def gone(record: RunRecord, kind: type[Configuration | Outcomes]) -> Configuration | Outcomes:
+        exists = record.folder is not None and (record.folder / "outcomes.json").exists()
+        if kind is Outcomes and exists:
             message = "outcomes.json: not read: OSError"
             raise RepresentationError(message)
-        return read(record)
+        return read(record, kind)
 
     def broken(*_: object, **__: object) -> None:
         message = "value-sentinel-062"
         raise OSError(message)
 
     with monkeypatch.context() as patch:
-        patch.setattr(RunRecord, "read_outcomes", gone)
-        patch.setattr("kb_mcp.cli.commands._runs.update_index", broken)
+        patch.setattr(RunRecord, "read", gone)
+        patch.setattr("kb_mcp.cli.recorded.update_index", broken)
         assert main(["refresh", "--yes", *options, *SINCE]) == ExitStatus.FAILED
     capsys.readouterr()
     # The traceback's first exception is the one that passed; those it was raised from follow.
@@ -845,15 +858,19 @@ def test_since_7d_is_recorded_as_a_time_which_the_first_attempt_and_the_resume_u
 
     monkeypatch.setattr(fetcher, "run_fetch", fetched)
     recorded = datetime(2026, 9, 1, tzinfo=UTC)
-    written = RunRecord.write_configuration
+    written = RunRecord.write
 
-    def rewritten(self: RunRecord, configuration: Configuration) -> None:
-        fetch = {**configuration.options["fetch"], "--since": recorded.isoformat()}
-        written(self, replace(configuration, options={**configuration.options, "fetch": fetch}))
+    def rewritten(self: RunRecord, configuration: Configuration | Outcomes) -> None:
+        if isinstance(configuration, Configuration):
+            fetch = {**configuration.options["fetch"], "--since": recorded.isoformat()}
+            configuration = replace(
+                configuration, options={**configuration.options, "fetch": fetch}
+            )
+        written(self, configuration)
 
     options = [*given(home, endpoint), "jira", "--since", "7d"]
     with monkeypatch.context() as patch:
-        patch.setattr(RunRecord, "write_configuration", rewritten)
+        patch.setattr(RunRecord, "write", rewritten)
         status, first = refreshed(capsys, *options)
     run = first["run"]
     assert status == ExitStatus.FAILED
@@ -885,16 +902,18 @@ def test_the_settings_recorded_are_those_that_the_first_attempt_and_the_resume_u
         return Outcome(ending="failed", problems=(Problem(where="jira", reason="told"),))
 
     monkeypatch.setattr(fetcher, "run_fetch", fetched)
-    written = RunRecord.write_configuration
+    written = RunRecord.write
 
-    def rewritten(self: RunRecord, configuration: Configuration) -> None:
-        settings = json.loads(json.dumps(configuration.settings))
-        settings["sources"]["jira"]["projects"] = ["REC"]
-        written(self, replace(configuration, settings=settings))
+    def rewritten(self: RunRecord, configuration: Configuration | Outcomes) -> None:
+        if isinstance(configuration, Configuration):
+            settings = json.loads(json.dumps(configuration.settings))
+            settings["sources"]["jira"]["projects"] = ["REC"]
+            configuration = replace(configuration, settings=settings)
+        written(self, configuration)
 
     options = given(home, endpoint)
     with monkeypatch.context() as patch:
-        patch.setattr(RunRecord, "write_configuration", rewritten)
+        patch.setattr(RunRecord, "write", rewritten)
         status, first = refreshed(capsys, *options, "jira", *SINCE)
     assert (status, seen) == (ExitStatus.INTERRUPTED, [["REC"]])
     run = first["run"]
