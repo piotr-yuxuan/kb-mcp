@@ -288,27 +288,6 @@ class Remaining(ProgressColumn):
         return Text(shown, style="progress.remaining")
 
 
-class TaskBar(Record):
-    """A task's line among the bars, from its start to its end."""
-
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
-    progress: Progress
-    id: TaskID
-
-    def show(self, done: int, item: str) -> None:
-        """Show the items done, and the item that the task is at, inert on one line."""
-        width = self.progress.console.width
-        self.progress.update(self.id, completed=done, item=printable(item, width=width))
-
-    def close(self) -> None:
-        """Draw the task's line once more, then take it away, and the bars with the last."""
-        self.progress.refresh()
-        self.progress.remove_task(self.id)
-        if not self.progress.task_ids:
-            self.progress.stop()
-
-
 class Bars(progress.Display):
     """Tasks' bars, drawn with Rich below a console's log lines while a task runs, if ``shown``."""
 
@@ -332,12 +311,24 @@ class Bars(progress.Display):
         )
 
     @override
-    def bar(self, what: str, total: int | None) -> progress.Bar:
-        """Begin the line of a task, below those of the tasks under way."""
+    def bar(self, what: str, total: int | None) -> TaskID:
+        """Begin the line of a task, below those of the tasks under way; give Rich's id of it."""
         self.progress.start()
-        return TaskBar(
-            progress=self.progress, id=self.progress.add_task(what, total=total, item="")
-        )
+        return self.progress.add_task(what, total=total, item="")
+
+    @override
+    def show(self, bar: int, done: int, item: str) -> None:
+        """Show the items done, and the item that the task is at, inert on one line."""
+        width = self.progress.console.width
+        self.progress.update(TaskID(bar), completed=done, item=printable(item, width=width))
+
+    @override
+    def close(self, bar: int) -> None:
+        """Draw the task's line once more, then take it away, and the bars with the last."""
+        self.progress.refresh()
+        self.progress.remove_task(TaskID(bar))
+        if not self.progress.task_ids:
+            self.progress.stop()
 
 
 class Running(Record):
