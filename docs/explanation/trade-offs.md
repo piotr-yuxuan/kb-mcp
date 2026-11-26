@@ -317,7 +317,7 @@ The mirror is a folder of Markdown files, one per document with its front matter
 `<data>/docs/`; the MCP server searches and reads an index built from those files alone.
 
 - **Why.** Rendered HTML is a poor input for a language model, and pandoc
-  ([`Pandoc.markdown`](../../src/kb_mcp/mirror/adapters/pandoc.py)) writes
+  ([`Pandoc.markdown`](../../src/kb_mcp/mirror/conversions.py)) writes
   the site's HTML as GitHub's Markdown. Files serve agents that prefer to search and read
   files, and any other tool; the server adds ranking, budgets and citations. As the index
   reads the files alone, the two never disagree.
@@ -333,10 +333,10 @@ The mirror is a folder of Markdown files, one per document with its front matter
 
 `prepare` keeps each conversion that pandoc makes in `<data>/conversions.sqlite`, under
 the SHA-256 of pandoc's version line, its arguments and the HTML it was given
-([`Conversions.markdown`](../../src/kb_mcp/mirror/adapters/conversions.py)),
+([`Conversions.markdown`](../../src/kb_mcp/mirror/conversions.py)),
 so that a run converts only the HTML that it has not converted before. Once its files
 are written, each source's prepare deletes those of its rows that it did not use
-([`Conversions.drop_unused`](../../src/kb_mcp/mirror/adapters/conversions.py)).
+([`Conversions.drop_unused`](../../src/kb_mcp/mirror/conversions.py)).
 Every run still reads the store and builds every document's HTML.
 
 - **Why.** Pandoc was most of a mirror's time, one process a document whether it had
@@ -345,7 +345,7 @@ Every run still reads the store and builds every document's HTML.
   a cache, wary that "cache invalidation is hard". Keyed by the whole of pandoc's input,
   this one has nothing to invalidate: with `--sandbox`, pandoc reads its standard input
   alone, and its version and arguments are in the key
-  ([`Pandoc.html_converter`](../../src/kb_mcp/mirror/adapters/pandoc.py));
+  ([`Pandoc.html_converter`](../../src/kb_mcp/mirror/conversions.py));
   what else a file depends on, a link made relative, a user's name, the site, is inside
   the HTML that each run builds afresh, or in the front matter, which pandoc never
   reads. On that store, a mirror with nothing changed took 2.3 seconds, against 31.2
@@ -360,7 +360,7 @@ Every run still reads the store and builds every document's HTML.
   the same version line, such as another package of one release: delete the file, which
   costs one conversion of everything and downloads nothing. A damaged file costs the
   same, as the run replaces it, says so, and converts everything
-  ([`opened`](../../src/kb_mcp/mirror/adapters/conversions.py)). The
+  ([`opened`](../../src/kb_mcp/mirror/conversions.py)). The
   check that finds it sees the file's structure, each index against its table, not the
   text of each row: a row damaged in place would be given as it is, which deleting the
   file mends.
@@ -380,19 +380,19 @@ Every run still reads the store and builds every document's HTML.
 
 A document's front matter names its people under one key, `people`, one entry per
 person and role, in place of the keys `author` and `assignee` that Atlassian shaped
-([`FrontMatter.people`](../../src/kb_mcp/mirror/domain/mirror.py)). An
+([`FrontMatter.people`](../../src/kb_mcp/mirror/markdown.py)). An
 entry gives the role, one of a closed set
-([`ROLES`](../../src/kb_mcp/mirror/domain/mirror.py)), the name as the
+([`ROLES`](../../src/kb_mcp/mirror/markdown.py)), the name as the
 source gives it, its identity when the source gives one, and a commenter's comment
-times ([`Mention`](../../src/kb_mcp/mirror/domain/mirror.py)). Each
+times ([`Mention`](../../src/kb_mcp/mirror/markdown.py)). Each
 entry is one line of the file
-([`Dumper`](../../src/kb_mcp/mirror/adapters/markdown.py)), read
-strictly ([`load`](../../src/kb_mcp/mirror/adapters/markdown.py)), as
+([`Dumper`](../../src/kb_mcp/mirror/markdown.py)), read
+strictly ([`load`](../../src/kb_mcp/mirror/markdown.py)), as
 [the data layout](../reference/data-layout.md#people) gives it. Names are kept as
 written, never normalised, merged or masked
 ([`Catalogue.name`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py)).
 `FrontMatter.author` and `FrontMatter.assignee` name the one person of each role
-([`FrontMatter.author`](../../src/kb_mcp/mirror/domain/mirror.py)), so
+([`FrontMatter.author`](../../src/kb_mcp/mirror/markdown.py)), so
 that what read the two keys, a hit's line among them
 ([`facts`](../../src/kb_mcp/mcp/app/responses.py)), reads on.
 
@@ -450,7 +450,7 @@ that what read the two keys, a hit's line among them
 ## Refs by source, parents by document id, breadcrumbs by title
 
 Every answer cites a document by its ref, its source, a colon, then its key or else its
-id, such as `jira:PRB-12` ([`FrontMatter.ref`](../../src/kb_mcp/mirror/domain/mirror.py));
+id, such as `jira:PRB-12` ([`FrontMatter.ref`](../../src/kb_mcp/mirror/markdown.py));
 `read` takes that, or the key or id alone where no other document holds it, else refuses
 with the refs of those that do. The front matter names a parent and a link by document
 id, `<source>:<id>`, which `read` shows as the other document's ref while it is
@@ -495,7 +495,7 @@ known complete, else `as of: unknown`. Each prepare writes its source's scopes' 
 into the source's file of the mirror, Confluence's and Jira's copied from the coverage,
 the work log's the moment of its read, written only by a run without a problem, so
 that one with a problem leaves the last such read's time; `index` holds them beside the
-documents ([`SourceFile`](../../src/kb_mcp/mirror/domain/mirror.py)).
+documents ([`SourceFile`](../../src/kb_mcp/mirror/markdown.py)).
 
 - **Why.** A snapshot's time of fetch says when one document was read, not whether its
   scope is complete: a fetch that failed midway leaves older copies beside newer ones.
