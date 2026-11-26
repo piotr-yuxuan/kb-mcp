@@ -1251,3 +1251,31 @@ a concept declared and approved raises ([`ENTRIES`](../../tests/test_concepts.py
   whole grew. A budget on lines alone, which large modules, comments or data files could
   meet while fragmentation and dilution went on.
 - **Settled** by the user, in plan 074.
+
+## Each edit checked against the concepts
+
+After each edit that Claude Code's Edit, Write or MultiEdit tool makes to a module under
+`src/kb_mcp/`, a project hook runs [the edit gate](../reference/edit-gate.md),
+[`scripts/edit_gate.py`](../../scripts/edit_gate.py), which compares the module with its
+version at HEAD. It refuses a class that [the concepts page](../reference/concepts.md)
+names nowhere, a name that holds a word to avoid, and a name that the concepts retired,
+each with its reason and its repair, within milliseconds and alike at every run. Its
+tree mode holds the words to avoid and the retired names over the whole package in
+[its tests](../../tests/test_edit_gate.py), and so in CI.
+
+- **Why.** The owner's three loops: the concepts page, read before writing, is pull; the
+  questions of a plan's outline and its critics come next; the gate after each edit is
+  push, telling the agent while the edit is still before it. Names are what an agent
+  invents unseen: a new class or a synonym comes in by its name before any review reads
+  it.
+- **Cost.** A refusal names only what names show: a duplicate under a new and dissimilar
+  name, or duplicated logic, passes. The hook serves Claude Code's three edit tools
+  alone: an edit by Bash, by NotebookEdit or by git, or by another agent, is checked
+  only by the tree mode's rules on words and retired names in CI and, for a class, by
+  the check of homes of [`tests/test_concepts.py`](../../tests/test_concepts.py), within
+  the contexts of [`CONVERGED`](../../tests/test_code_size.py) and
+  [`HOMED`](../../tests/test_concepts.py) only.
+- **Rejected.** A review alone, which comes after the code; parsing the whole package at
+  each edit, about half a second; a model judging each edit, neither fast nor
+  deterministic.
+- **Settled** by the coordinator under the owner's word, in plan 090.

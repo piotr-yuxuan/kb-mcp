@@ -9,6 +9,8 @@ script is [`scripts/edit_gate.py`](../../scripts/edit_gate.py); the names to avo
 [`docs/reference/names-to-avoid.toml`](names-to-avoid.toml);
 [`tests/test_edit_gate.py`](../../tests/test_edit_gate.py) holds both to this page. The script imports the standard library alone, nothing of the
 package, so that a module that an edit broke never stops it.
+[The trade-offs](../explanation/trade-offs.md#each-edit-checked-against-the-concepts) say
+why the gate is so and what it costs.
 
 ## When it runs
 
