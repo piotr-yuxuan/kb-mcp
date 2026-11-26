@@ -196,6 +196,8 @@ NUMBER = re.compile(r"([0-9]+)")
 WORDS = "1"
 # Reciprocal rank fusion's constant: a document's share of a list is 1 / (FUSION + rank).
 FUSION = 60
+# The places, from the first, within which both searches make a document a strong match.
+STRONG_PLACE = 3
 # How a search orders what it finds: by relevance, or by a date, newest first.
 Sort = Literal["relevance", "updated", "created"]
 # A document's place in its scope's tree: each node from the top down to the document,
@@ -632,3 +634,16 @@ def fuse(rankings: Iterable[Sequence[str]], updated: Mapping[str, datetime]) -> 
         for rank, path in enumerate(ranking, 1):
             score[path] = score.get(path, 0.0) + 1 / (FUSION + rank)
     return sorted(score, key=lambda path: (-score[path], -updated[path].timestamp(), path))
+
+
+def strong(*, named: bool, found: int, searched: int, by_words: int, by_meaning: int) -> bool:
+    """Judge a document a strong match: named, found by every word, or high in both searches.
+
+    ``found`` counts the searched words that found it; ``by_words`` and ``by_meaning`` are
+    its places from 1, 0 where that search left it out, high within STRONG_PLACE.
+    """
+    return (
+        named
+        or found == searched
+        or (0 < by_words <= STRONG_PLACE and 0 < by_meaning <= STRONG_PLACE)
+    )
