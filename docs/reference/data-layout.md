@@ -374,7 +374,7 @@ place, so that it is the last write or the one before it, never part of one.
 |---|---|
 | `as_of` | the moment at which the last read of the work log that met no problem began, the as-of time of its one scope; before any, the one that the source's file of the mirror held as the store began ([a source's file](#a-sources-file)), else `null` |
 | `migrated` | by document id, what the mirror held of each document that no read has taken since the store began: the `path` of its file, from `<data>/docs/`, and the `created` and `updated` of its front matter ([the work log](#the-work-log)) |
-| `documents` | each document as the last read that took it found it, in the order read: its `type`, `id` and `title`, its `status`, `labels`, `breadcrumb` and `people`, each name as written, its `links`, each a relation and the id of the other document, of the same source, its `created` and `updated`, `file`, the org file that holds it, from the work log's folder, and `text`, what pandoc converts |
+| `documents` | each document as the last read that took it found it, in the order read: its `type`, `id` and `title`, its `status`, `labels`, `breadcrumb` and `people`, each name as written, its `links`, each a relation and the id of the other document, of the same source, its `created` and `updated`, `file`, the org file that holds it, from the work log's folder, and `text`, the org text that the read kept, which determines what pandoc reads: a transcript's once prepare has headed its turn groups and notes ([the work log](#the-work-log)), any other's as it is |
 
 Times are ISO 8601 with their offset, to the microsecond. A document's revision is the
 first 16 hex digits of the SHA-256 of its `text` alone
@@ -805,7 +805,8 @@ mirror that does not read then is a problem of the fetch by its path, never its 
 what it holds is lost, a document dated afresh when read, and, as by any problem, the
 read finds no document gone and leaves `as_of`.
 
-Prepare converts each document's text through the source's rows of the cache of
+Prepare converts each document's text, a transcript's once its turn groups and notes are
+headed (below), through the source's rows of the cache of
 conversions ([below](#pandocs-conversions)), and writes every file again, those whose
 bytes changed: deleting `<data>/docs/worklog/` and preparing again gives the same files
 back, converting nothing, but while a carried date waits: the file of a document that no
@@ -889,6 +890,42 @@ a document of the store not written, or carried over, also begins stays, such as
   begins with a letter and holds no colon or bracket, then `: `, blanks before the
   colon not the name's; the name is none of `SCHEDULED`, `DEADLINE`, `CLOSED` and
   `CLOCK`.
+- A transcript's body is cut into **turn groups** and **notes**, each under a heading of
+  its kind, which prepare writes into its org text before pandoc converts it, so that
+  its sections, and so search and `read(section=n)`, are a turn group's or a run of
+  notes. Its **speech** is what its people are read from: the lines inside its closed
+  quote blocks when it has any, a `#+begin_quote` line with a later `#+end_quote`, one
+  never closed being text; else every line of text, below. A **turn** is a line of
+  speech that names a speaker, as above, with the lines of speech after it up to the
+  next turn; a line of speech before any turn of its run is a unit alone. A run is a
+  quote block, or, in a transcript without one, the speech between two headings, and a
+  quote block with no turn, such as a capture without speakers, is speech too. Each run
+  is cut into turn groups of consecutive units: a group ends before the unit that would
+  take it past 900 characters of org text, each line's line feed counted, about what a
+  window of 1,200 holds once the heading, each line's `> ` and Markdown's escapes are
+  added; a unit longer alone is a group alone, and no unit is split.
+- A turn group's heading is `Transcript HH:MM: <speakers>`: `HH:MM` is the first time
+  that one of its turns gives, the `H:MM` or `HH:MM` that begins its brackets, as
+  written, `[01:02:03.5]` giving `01:02` and `[Capture 2: resumed]` none, left out with
+  its blank when none does; `<speakers>` are its speakers, in order of first speech,
+  each once, joined by `, `, left out with `: ` when it has none, so that a quote block
+  without turns is under `Transcript` alone. A quote block cut into several groups is
+  closed and opened again, by its own delimiter lines, around each heading, since pandoc
+  drops a block that holds a heading.
+- A line of **text** is one that is not blank and that org does not read as a setting,
+  such as `#+TITLE:`, a drawer's line, such as `:PROPERTIES:`, a planning or clock line,
+  `SCHEDULED:`, `DEADLINE:`, `CLOSED:` or `CLOCK:`, a comment, `#` alone or before a
+  blank, or a heading. In a transcript with quote blocks, each line of text outside them
+  is the user's **notes**: a heading `Notes` goes before it when the last heading before
+  it is a turn group's, or there is none, so that notes never sit under a turn group
+  and the text before the first heading is headed too; under the user's own heading it
+  takes none, that heading delimiting it already. A transcript without quote blocks takes
+  no `Notes` heading: its notes cannot be told from its speech, as its people are read
+  from every line.
+- A heading that prepare adds is one level below the user's heading that it follows, at
+  most 6, the deepest that pandoc reads here, else at level 2, the document's title
+  standing for level 1; the user's own headings keep their levels, and every line of the
+  org text stays, in its order.
 - The rule of an id is its type's, `sources.worklog.WORKLOG_TYPES`:
   `e-[0-9a-f]{16}(?:-[0-9]+)?` for an entry;
   `t-(?:[0-9]{8}-[A-Za-z0-9_-]{1,64}|[0-9a-f]{16})` for a transcript; `d-[0-9]{8}` for
@@ -896,11 +933,13 @@ a document of the store not written, or carried over, also begins stays, such as
   title's slug. A front matter whose id has another type's shape is refused. The id
   names the file, with the title's slug for an entry or a transcript, as for a page,
   and alone for a day or a meeting.
-- `revision` is the first 16 hex digits of the SHA-256 of the org text that pandoc
-  converts, and of nothing else: a document whose revision has not changed keeps its
-  stored dates, and one that its store's first read takes, those carried over from the
-  mirror, but a day's, a meeting's and a dated transcript's, their day, found at each
-  read. So a revision says no more than the text: what the text does not hold, such
+- `revision` is the first 16 hex digits of the SHA-256 of the org text that the fetch
+  kept, which determines what pandoc reads, and of nothing else, as an Atlassian
+  document's revision is its origin's state and its conversion comes later: the
+  headings that prepare adds to a transcript are not in it. A document whose revision
+  has not changed keeps its stored dates, and one that its store's first read takes,
+  those carried over from the mirror, but a day's, a meeting's and a dated
+  transcript's, their day, found at each read. So a revision says no more than the text: what the text does not hold, such
   as a transcript's links back to the meetings that name it, its labels inherited from
   above, or its breadcrumb, may change while its revision holds, and is written all the
   same.
@@ -911,10 +950,11 @@ a document of the store not written, or carried over, also begins stays, such as
   document's lines, as written, up to its file's modification time, a later one being a
   plan; else, without any, the modification time, `created` keeping the stored copy's.
   A file of the mirror, edited by hand or not reading, is written again from the store.
-- The body is pandoc's GitHub Markdown of the org text, its lines as written. `COMMENT`
-  and `noexport` subtrees are kept; with `sources.worklog.archives = false`, the archive
-  file, `transcripts/archive/`, `meetings/archive/` and subtrees tagged `ARCHIVE` are
-  left out, and so the days and meetings below one.
+- The body is pandoc's GitHub Markdown of the org text, a transcript's with its
+  headings, its lines as written. `COMMENT` and `noexport` subtrees are kept; with
+  `sources.worklog.archives = false`, the archive file, `transcripts/archive/`,
+  `meetings/archive/` and subtrees tagged `ARCHIVE` are left out, and so the days and
+  meetings below one.
 
 An entry, a day and a meeting hold the user's notes and summaries an AI wrote; a
 transcript, the word-by-word record. The MCP server says so to agents in its

@@ -917,7 +917,12 @@ excluded, and why the period starts there.
 
 One [source](#source) of the `worklog` connector: the user's folder of Org files, read
 in place and never written, with one scope, whose documents are days, meetings, entries
-and transcripts.
+and transcripts. A transcript's body is cut into turn groups and notes, each under a
+heading of its kind: a **turn** is one speaker's line of a transcript with the lines
+that follow it up to the next turn; a **turn group**, consecutive turns under one
+heading that names its first time and its speakers; the **notes**, the user's own lines
+beside the speech, under a heading of their own. The bound of a group and the heading's
+form are the [data layout](data-layout.md#the-work-log)'s.
 
 - **In the code.** [`WORKLOG`](../../src/kb_mcp/sources/worklog/declared.py),
   [`OrgFile`](../../src/kb_mcp/sources/worklog/fetch/domain/org.py),

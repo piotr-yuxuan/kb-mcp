@@ -171,6 +171,17 @@ links:
 
 The transcript's file has `{relation: summary, ref: m-20261027-payments-stand-up}`.
 
+A transcript's file is cut into sections, which search finds and `read` opens by number.
+Before each group of consecutive turns, of about 900 characters, a turn longer alone
+being a group alone, goes a heading that names its first time and its speakers, such as
+`## Transcript 09:31: Alex Example, Sam Sample`, or `## Transcript: Alex, Sam` for
+turns without times, or `## Transcript` for a capture without speakers; before your
+notes outside the `#+begin_quote` blocks, `## Notes`. Under one of your own headings,
+those added go one level below it, and your notes take none. A transcript without quote
+blocks is grouped all the same, its notes among its turns, with no `Notes` heading. The
+headings are prepare's alone: your org file is never written, and its revision, the
+digest of what fetch kept, does not change.
+
 Dates, as `created` and `updated`:
 
 - An entry: its earliest and latest timestamps (a timestamp after the file's last change
