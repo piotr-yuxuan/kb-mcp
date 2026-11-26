@@ -83,12 +83,9 @@ class Task:
         """Log ``progress``: the items done, of how many, and the whole seconds left."""
         self.said = now
         left = remaining(self.done, self.total, now - self.began)
+        seconds = None if left is None else round(left)
         structlog.get_logger(__name__).info(
-            "progress",
-            task=self.what,
-            done=self.done,
-            total=self.total,
-            remaining=None if left is None else round(left),
+            "progress", task=self.what, done=self.done, total=self.total, remaining=seconds
         )
 
 
@@ -114,8 +111,5 @@ def task(
 @contextmanager
 def drawn(display: Display) -> Iterator[None]:
     """Draw on ``display`` the bars of the tasks begun within."""
-    installed = DISPLAY.set(display)
-    try:
+    with DISPLAY.set(display):
         yield
-    finally:
-        DISPLAY.reset(installed)

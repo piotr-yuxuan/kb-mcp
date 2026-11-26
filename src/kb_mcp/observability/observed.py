@@ -11,7 +11,7 @@ import sys
 import time
 import traceback
 from collections.abc import Mapping
-from contextlib import ExitStack, contextmanager, nullcontext, suppress
+from contextlib import ExitStack, contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from importlib.metadata import version
@@ -34,6 +34,7 @@ from rich.progress import (
 )
 from rich.table import Column
 from rich.text import Text
+from structlog.processors import ExceptionRenderer, JSONRenderer
 from structlog.tracebacks import ExceptionDictTransformer
 
 from kb_mcp.kernel.names import PROGRAM, STAMP, ExitStatus
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
 
     from rich.progress import Task
+    from structlog.typing import Processor
 
     from kb_mcp.kernel.records import Invocation
 
@@ -56,6 +58,7 @@ TELEMETRY = "kb_mcp.observability.telemetry"
 RUN_DURATION = metrics.get_meter(__name__).create_histogram(
     "kb_mcp.run.duration", unit="s", description="How long a run lasted"
 )
+TRACER = trace.get_tracer(__name__)
 # Libraries that name each request at INFO or DEBUG, with its query: from WARNING only.
 QUIET = ("httpx", "httpcore", "urllib3", "requests")
 # The most that a run's file holds of lines, in bytes, before the line log.capped.
@@ -118,6 +121,14 @@ SHARED = (
     structlog.processors.TimeStamper(fmt="iso", utc=True),
     redact_secrets,
 )
+
+
+def formatter(*processors: Processor) -> structlog.stdlib.ProcessorFormatter:
+    """Render each event and record by ``SHARED``, then ``processors``, structlog's meta removed."""
+    return structlog.stdlib.ProcessorFormatter(
+        foreign_pre_chain=SHARED,
+        processors=[structlog.stdlib.ProcessorFormatter.remove_processors_meta, *processors],
+    )
 
 
 def log_file_name(command: str, start: datetime, pid: int) -> str:
@@ -213,19 +224,8 @@ def log_file(
 
     with open(path, "a", encoding="utf-8", opener=partial(os.open, mode=0o600)) as stream:
         handler = CappedFile(stream, CAP)
-        handler.setFormatter(
-            structlog.stdlib.ProcessorFormatter(
-                foreign_pre_chain=SHARED,
-                processors=[
-                    structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-                    stamped,
-                    structlog.processors.ExceptionRenderer(
-                        ExceptionDictTransformer(show_locals=False)
-                    ),
-                    structlog.processors.JSONRenderer(),
-                ],
-            )
-        )
+        tracebacks = ExceptionRenderer(ExceptionDictTransformer(show_locals=False))
+        handler.setFormatter(formatter(stamped, tracebacks, JSONRenderer()))
         root = logging.getLogger()
         root.addHandler(handler)
         try:
@@ -242,28 +242,23 @@ class ConsoleLines(logging.Handler):
         """Draw on ``console`` what is of ``level`` or above."""
         super().__init__(level)
         self.console = console
-        colours = console.is_terminal and not console.no_color
         width = console.width if console.is_terminal else sys.maxsize
         self.setFormatter(
-            structlog.stdlib.ProcessorFormatter(
-                foreign_pre_chain=SHARED,
-                processors=[
-                    structlog.stdlib.ProcessorFormatter.remove_processors_meta,
-                    lambda _logger, _method, event: {
-                        key: printable(value, width=width if key in SITE_TEXT else sys.maxsize)
-                        if isinstance(value, str)
-                        else value
-                        for key, value in event.items()
-                    },
-                    structlog.dev.ConsoleRenderer(
-                        colors=colours,
-                        exception_formatter=lambda out, exc_info: out.writelines(
-                            f"\n{line[: len(line) - len(line.lstrip(' '))]}"
-                            f"{printable(line, width=sys.maxsize)}"
-                            for line in "".join(traceback.format_exception(*exc_info)).splitlines()
-                        ),
+            formatter(
+                lambda _logger, _method, event: {
+                    key: printable(value, width=width if key in SITE_TEXT else sys.maxsize)
+                    if isinstance(value, str)
+                    else value
+                    for key, value in event.items()
+                },
+                structlog.dev.ConsoleRenderer(
+                    colors=console.is_terminal and not console.no_color,
+                    exception_formatter=lambda out, exc_info: out.writelines(
+                        f"\n{line[: len(line) - len(line.lstrip(' '))]}"
+                        f"{printable(line, width=sys.maxsize)}"
+                        for line in "".join(traceback.format_exception(*exc_info)).splitlines()
                     ),
-                ],
+                ),
             )
         )
         self.addFilter(lambda record: record.name.partition(".")[0] != SDK)
@@ -293,17 +288,14 @@ class Bars(progress.Display):
 
     def __init__(self, console: Console, *, shown: bool) -> None:
         """Draw on ``console``, if ``shown``."""
+        item = Column(no_wrap=True, overflow="ellipsis", ratio=1)
         self.progress = Progress(
             TextColumn("{task.description}", markup=False),
             BarColumn(bar_width=None, table_column=Column(ratio=1)),
             MofNCompleteColumn(),
             TimeElapsedColumn(),
             Remaining(),
-            TextColumn(
-                "{task.fields[item]}",
-                markup=False,
-                table_column=Column(no_wrap=True, overflow="ellipsis", ratio=1),
-            ),
+            TextColumn("{task.fields[item]}", markup=False, table_column=item),
             console=console,
             redirect_stdout=False,
             disable=not shown,
@@ -392,15 +384,10 @@ def observed(invocation: Invocation, folder: Path, endpoint: str | None) -> Iter
                 stack.enter_context(exporting(endpoint, running.id, command, redacted))
             except OSError as error:
                 log.warning("telemetry.undelivered", endpoint=endpoint, reason=str(error))
-        spanned = (
-            trace.get_tracer(__name__).start_as_current_span(
-                command,
-                attributes={"kb_mcp.command": command, "kb_mcp.dry_run": invocation.dry_run},
-            )
-            if invocation.traced
-            else nullcontext(trace.INVALID_SPAN)
-        )
-        span = stack.enter_context(spanned)
+        span = trace.INVALID_SPAN
+        if invocation.traced:
+            attributes = {"kb_mcp.command": command, "kb_mcp.dry_run": invocation.dry_run}
+            span = stack.enter_context(TRACER.start_as_current_span(command, attributes=attributes))
         log.info(
             "run.start",
             version=version(PROGRAM),

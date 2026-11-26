@@ -56,11 +56,11 @@ NATIVE = frozenset({"event", "level", "logger", "timestamp"})
 STRUCTLOG_EXTRA = frozenset({"_logger", "_name"})
 
 
-def direct() -> requests.Session:
-    """Make a session that takes nothing from the environment: no proxy, netrc, nor bundle."""
+def exporter[T](kind: Callable[..., T], endpoint: str, signal: str) -> T:
+    """Make ``kind``'s exporter of ``signal`` to ``endpoint``, taking no proxy, netrc nor bundle."""
     session = requests.Session()
     session.trust_env = False
-    return session
+    return kind(f"{endpoint}/v1/{signal}", timeout=TIMEOUT_S, session=session)
 
 
 class Exported(LoggingHandler):
@@ -121,26 +121,14 @@ def exporting(
         {SERVICE_NAME: PROGRAM, SERVICE_VERSION: version(PROGRAM), SERVICE_INSTANCE_ID: run}
     )
     tracers = TracerProvider(resource=resource, shutdown_on_exit=False)
-    tracers.add_span_processor(
-        BatchSpanProcessor(
-            OTLPSpanExporter(f"{endpoint}/v1/traces", timeout=TIMEOUT_S, session=direct())
-        )
+    tracers.add_span_processor(BatchSpanProcessor(exporter(OTLPSpanExporter, endpoint, "traces")))
+    reader = PeriodicExportingMetricReader(
+        exporter(OTLPMetricExporter, endpoint, "metrics"), export_interval_millis=METRICS_EVERY_MS
     )
-    meters = MeterProvider(
-        [
-            PeriodicExportingMetricReader(
-                OTLPMetricExporter(f"{endpoint}/v1/metrics", timeout=TIMEOUT_S, session=direct()),
-                export_interval_millis=METRICS_EVERY_MS,
-            )
-        ],
-        resource=resource,
-        shutdown_on_exit=False,
-    )
+    meters = MeterProvider([reader], resource=resource, shutdown_on_exit=False)
     loggers = LoggerProvider(resource=resource, shutdown_on_exit=False)
     loggers.add_log_record_processor(
-        BatchLogRecordProcessor(
-            OTLPLogExporter(f"{endpoint}/v1/logs", timeout=TIMEOUT_S, session=direct())
-        )
+        BatchLogRecordProcessor(exporter(OTLPLogExporter, endpoint, "logs"))
     )
     trace.set_tracer_provider(tracers)
     metrics.set_meter_provider(meters)
