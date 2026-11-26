@@ -365,7 +365,8 @@ build is read from the next call on, and each answer stays within its budget, wi
 it copies from the site inside a block marked as untrusted
 ([`answer`](../../src/kb_mcp/mcp/app/responses.py)). Each document is cited by its ref,
 `<source>:<key or id>`, and served with the time that it is as of, its scope's, or
-`as of: unknown` ([`as_of`](../../src/kb_mcp/mcp/app/responses.py)). In the lexical mode
+unknown: in a tree by [`as_of`](../../src/kb_mcp/mcp/app/responses.py), once per scope
+above hits by [`as_of_days`](../../src/kb_mcp/mcp/app/responses.py). In the lexical mode
 it never opens the endpoint. A search ranks in the mode that `search_mode` sets
 ([`ranking`](../../src/kb_mcp/mcp/app/tools.py)); refs, issue keys and page ids
 named in a query put their documents first, in every mode, in the order of their first
