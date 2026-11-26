@@ -549,8 +549,7 @@ def test_an_index_names_the_store_s_key_of_each_chunk_s_vector(
     """Its keys are the store's keys of the texts that its chunking embeds, and no other."""
     embedder = counting()
     chunked(data, embedder, chunking)
-    with closing(sqlite3.connect(data / "index.sqlite")) as connection:
-        keys = {key for (key,) in connection.execute("SELECT key FROM chunks")}
+    keys = read_by(data / "index.sqlite")
     assert keys == {vector_cache.vector_key(tiny().fingerprint, text) for text in embedder.texts}
 
 
@@ -684,6 +683,12 @@ def snapshot(index: Path) -> tuple[bytes, int, str]:
     """Give an index's bytes, its time and its build: what a run that writes nothing keeps."""
     with reading(index) as reader:
         return index.read_bytes(), index.stat().st_mtime_ns, reader.build()
+
+
+def read_by(index: Path) -> set[str]:
+    """Give the keys of the vectors that an index reads."""
+    with closing(sqlite3.connect(index)) as connection:
+        return {key for (key,) in connection.execute("SELECT key FROM chunks")}
 
 
 def chunks_of(index: Path) -> list[Chunk]:

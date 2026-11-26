@@ -43,7 +43,7 @@ from tests.endpoint import DIGEST, DIMENSIONS, Scripted, scripted, serving, tiny
 from tests.mirrors import MOMENT, fillers, issue, page, write
 from tests.test_evaluate import GOLDEN, golden, ticking
 from tests.test_observed import said
-from tests.test_vectors import BODY, Counting, as_schema_6
+from tests.test_vectors import BODY, Counting, as_schema_6, read_by
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, MutableMapping, Sequence
@@ -536,12 +536,6 @@ def stored(store: Path) -> set[str]:
     """Give the keys of the vectors that a store holds."""
     with closing(sqlite3.connect(store)) as connection:
         return {row[0] for row in connection.execute("SELECT key FROM vectors")}
-
-
-def read_by(index: Path) -> set[str]:
-    """Give the keys of the vectors that an index reads."""
-    with closing(sqlite3.connect(index)) as connection:
-        return {key for (key,) in connection.execute("SELECT key FROM chunks")}
 
 
 def pruned(indexed: Outcome[Filled]) -> Pruned:
