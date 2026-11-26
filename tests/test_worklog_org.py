@@ -580,21 +580,21 @@ def test_without_bare_paths_only_a_link_in_org_s_file_forms_names_a_file(
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("Alex: x\n", None),
-        ("a\n#+begin_quote\nb\n#+end_quote\nc\n#+BEGIN_QUOTE\nd\n#+END_QUOTE\n", ["b", "d"]),
-        ("  #+Begin_Quote :x y\nb\n  #+end_quote  \n", ["b"]),
-        ("#+begin_quote\n#+end_quote\n", []),
-        ("#+begin_quote\nb\n", None),
-        ("#+begin_quote\nb\n#+end_quote\n#+begin_quote\nc\n", ["b"]),
-        ("#+begin_quotes\nb\n#+end_quote\n", None),
-        ("#+begin_quote\n#+begin_quote\nb\n#+end_quote\nc\n#+end_quote\n", ["#+begin_quote", "b"]),
+        ("Alex: x\n", []),
+        ("a\n#+begin_quote\nb\n#+end_quote\nc\n#+BEGIN_QUOTE\nd\n#+END_QUOTE\n", [(1, 3), (5, 7)]),
+        ("  #+Begin_Quote :x y\nb\n  #+end_quote  \n", [(0, 2)]),
+        ("#+begin_quote\n#+end_quote\n", [(0, 1)]),
+        ("#+begin_quote\nb\n", []),
+        ("#+begin_quote\nb\n#+end_quote\n#+begin_quote\nc\n", [(0, 2)]),
+        ("#+begin_quotes\nb\n#+end_quote\n", []),
+        ("#+begin_quote\n#+begin_quote\nb\n#+end_quote\nc\n#+end_quote\n", [(0, 3)]),
     ],
 )
 def test_quote_blocks_are_the_lines_between_their_begin_and_end(
-    text: str, expected: list[str] | None
+    text: str, expected: list[tuple[int, int]]
 ) -> None:
-    """None without a block; in any case, indented; one never closed, or inside one, is text."""
-    assert org.quoted(org.read(text).lines) == expected
+    """By their delimiters' lines; in any case, indented; one never closed, or inside, is text."""
+    assert org.quote_blocks(org.read(text).lines) == expected
 
 
 # Blocks of one line, about 6 MB, as a file of 32 MiB may hold, and the seconds they
@@ -604,12 +604,12 @@ BLOCKS, BLOCKS_S = 200_000, 5
 
 
 def test_many_quote_blocks_are_read_in_time_that_grows_with_them() -> None:
-    """Each block's lines in order, within seconds."""
+    """Each block in order, within seconds."""
     lines = [
         line for number in range(BLOCKS) for line in ("#+begin_quote", f"{number}", "#+end_quote")
     ]
     began = time.perf_counter()
-    assert org.quoted(lines) == [f"{number}" for number in range(BLOCKS)]
+    assert org.quote_blocks(lines) == [(3 * number, 3 * number + 2) for number in range(BLOCKS)]
     assert time.perf_counter() - began < BLOCKS_S
 
 
