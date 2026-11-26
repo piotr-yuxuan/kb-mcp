@@ -176,7 +176,7 @@ Evidence is sought as a reader would find it: both texts are read without Markdo
 backslash escapes, emphasis and code marks, and table pipes, links and images as their
 words, in one case and with spaces as one; then the phrase must be there as whole words,
 so that "art the brokers" is not found in "Restart the brokers". One function
-does it ([`holds`](../../src/kb_mcp/evaluation/domain/evaluation.py)) for Section@10,
+does it ([`holds`](../../src/kb_mcp/evaluation/golden.py)) for Section@10,
 Evidence@ask, the records of each hit, and the grading of agents' quotes.
 
 `eval` averages each measure over all questions, and over each group, but Section@10:
@@ -390,7 +390,7 @@ model below was made. A results file written before plan 054 names its evaluated
 ```python
 import json, math, statistics, sys
 
-from kb_mcp.evaluation.domain.evaluation import paired_test
+from kb_mcp.evaluation.measures import paired_test
 
 
 def reciprocal(ranks):  # MRR@10 of one question: 1 over its best rank, else 0
@@ -446,8 +446,8 @@ the owner's bar for the embedding model are now the default rules.
 A **default rule** keeps a setting's value unless a challenger, measured on the same
 golden questions, qualifies. There is one per decision, written before the runs, as
 data that `eval` and `eval-rerank` apply
-([`RULES`](../../src/kb_mcp/evaluation/domain/evaluation.py),
-[`verdict`](../../src/kb_mcp/evaluation/domain/evaluation.py)). Each has:
+([`RULES`](../../src/kb_mcp/evaluation/measures.py),
+[`verdict`](../../src/kb_mcp/evaluation/measures.py)). Each has:
 
 - a **control**, the value in use, and a **family**, the values that may replace it;
 - a **deciding measure**, on which the rule may ask a **gain**: a challenger must then
@@ -856,7 +856,7 @@ p-value, then the questions where meaning alone did better, worse and the same; 
 uv run python - <data>/eval/results/<time>.json <<'EOF'
 import json, sys
 from statistics import fmean
-from kb_mcp.evaluation.domain.evaluation import paired_test
+from kb_mcp.evaluation.measures import paired_test
 indexes = json.load(open(sys.argv[1]))["indexes"]
 ranks = next(run["ranks"] for run in indexes if run["chunking"] == "windows")
 mrr = {
