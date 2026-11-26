@@ -348,6 +348,13 @@ def refusal(path: str, paragraph: str) -> str:
         pytest.param(
             "src/kb_mcp/mcp/app/people_count.py", '"""Who."""\n', "people_count", 1, id="stem"
         ),
+        pytest.param(
+            "src/kb_mcp/mcp/people_count/__init__.py",
+            '"""Who."""\n',
+            "people_count",
+            1,
+            id="package",
+        ),
         pytest.param(TOOLS, "peopleCount = 0\n", "peopleCount", 1, id="camel case"),
         pytest.param(TOOLS, "PEOPLE_COUNT = 0\n", "PEOPLE_COUNT", 1, id="capitals"),
         pytest.param(TOOLS, "NPeople = 0\n", "NPeople", 1, id="run of capitals"),
@@ -362,7 +369,7 @@ def test_a_new_name_holding_a_word_to_avoid_is_refused(
     ``repair``, under a header naming the module and HEAD.
     """
     repo = repository(tmp_path, BASE)
-    (repo / module).write_text(source, "utf-8")
+    written(repo, {module.removeprefix("src/"): source})
     gate = gated(repo, edited(repo / module))
     paragraph = (
         f"Line {line}: `{name}` holds a word to avoid.\n"
@@ -426,11 +433,16 @@ def test_a_retired_name_bound_again_is_refused_with_its_replacement(
     assert (gate.returncode, gate.stderr) == (REFUSING, refusal(TOOLS, paragraph))
 
 
-def test_a_new_module_of_a_retired_name_is_refused(tmp_path: Path) -> None:
-    """A new module whose file name is retired is refused at line 1, its code to go elsewhere."""
+@pytest.mark.parametrize(
+    "module", ["src/kb_mcp/search/summary.py", "src/kb_mcp/search/summary/__init__.py"]
+)
+def test_a_new_module_of_a_retired_name_is_refused(tmp_path: Path, module: str) -> None:
+    """A new module whose file name is retired is refused at line 1, its code to go elsewhere.
+
+    A package is named by its folder, so the retired module never comes back as one.
+    """
     repo = repository(tmp_path, BASE)
-    module = "src/kb_mcp/search/summary.py"
-    written(repo, {"kb_mcp/search/summary.py": '"""What came before."""\n'})
+    written(repo, {module.removeprefix("src/"): '"""What came before."""\n'})
     gate = gated(repo, edited(repo / module))
     paragraph = (
         "Line 1: `summary.py` is a retired name.\nWhy: the concepts retired it.\n"
