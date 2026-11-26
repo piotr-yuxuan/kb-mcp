@@ -61,7 +61,7 @@ repair = "use the concepts' words, such as scope and document; \
 an origin's own words stay in its connector's package"
 
 [retired]
-Document = "FrontMatter"
+VectorStore = "VectorCache"
 excerpts = "passages"
 "summary.py" = "before"
 """
@@ -396,7 +396,7 @@ def test_a_word_to_avoid_passes_where_its_rule_allows_it(
     ("source", "name", "line"),
     [
         pytest.param("excerpts = []\n", "excerpts", 1, id="top level"),
-        pytest.param("class Document:\n    pass\n", "Document", 1, id="class"),
+        pytest.param("class VectorStore:\n    pass\n", "VectorStore", 1, id="class"),
         pytest.param(
             "class Ranking:\n    def excerpts(self) -> list[str]:\n        return []\n",
             "excerpts",
@@ -441,7 +441,7 @@ def test_a_new_module_of_a_retired_name_is_refused(tmp_path: Path) -> None:
 
 def test_what_head_already_holds_is_never_refused(tmp_path: Path) -> None:
     """Names that HEAD's version binds, bound again elsewhere, and a module at HEAD, pass."""
-    held = "people_count = 0\nexcerpts = []\n\n\nclass Document:\n    pass\n"
+    held = "people_count = 0\nexcerpts = []\n\n\nclass VectorStore:\n    pass\n"
     repo = repository(tmp_path, {"kb_mcp/search/summary.py": held})
     written(
         repo,
