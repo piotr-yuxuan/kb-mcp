@@ -88,6 +88,8 @@ container types,
 index gives no section
 ([`read_document`](../../src/kb_mcp/search/app/indexing.py)).
 
+**Home.** `Connector`, `ScopeType` and `DocumentType`.
+
 ### source
 
 **Definition.** One configured instance of one connector, with a name that the user
@@ -112,6 +114,8 @@ which binds it to its settings;
 [`search_filters`](../../src/kb_mcp/mcp/app/tools.py) gives the sources that
 [`Source.prepared_by_default`](../../src/kb_mcp/sources/declaration.py) takes, then those
 that the index holds.
+
+**Home.** `Source` and `SourceFile`.
 
 ### scope
 
@@ -273,6 +277,8 @@ and the filter `subtype`; the wrapper `<untrusted-reference-data>` of
 [`answer`](../../src/kb_mcp/mcp/app/responses.py) and the text
 [`UNTRUSTED`](../../src/kb_mcp/mcp/app/surface.py).
 
+**Home.** `FrontMatter` and `Link`.
+
 ### section
 
 **Definition.** One part of a document's body, from one heading to the next, numbered
@@ -407,6 +413,8 @@ hashed before identities had an issuer, the word `account` and its value alone
 ([`LEGACY_BARE_ISSUERS`](../../src/kb_mcp/search/domain/people.py)), and any other
 identity under the word `identity`.
 
+**Home.** `Mention`.
+
 ### ranking
 
 **Definition.** The ordered answer to a query: a sequence of sections, at most one per
@@ -524,7 +532,7 @@ Of the stages, embed alone calls a service that computes; index asks none.
 [`cli/commands/`](../../src/kb_mcp/cli/commands/); [`STAGES`](../../src/kb_mcp/cli/domain/command.py);
 embed's chunkings, [`Chunking`](../../src/kb_mcp/kernel/names.py).
 
-**Home.** `Chunking`.
+**Home.** `Fetcher`, `Preparer`, `SourceRun` and `Chunking`.
 
 ### run
 
@@ -663,8 +671,9 @@ absolute by [`Option.absolute`](../../src/kb_mcp/sources/declaration.py). The un
 [`Outcome`](../../src/kb_mcp/kernel/records.py), with
 [`OutcomeWarning`](../../src/kb_mcp/kernel/records.py), whose counts are each
 stage's record, such as
-[`FetchCounts`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) and
-[`IndexCounts`](../../src/kb_mcp/search/app/indexing.py); embed's
+[`FetchCounts`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py),
+[`PrepareCounts`](../../src/kb_mcp/mirror/files.py), which each connector's prepare
+extends, and [`IndexCounts`](../../src/kb_mcp/search/app/indexing.py); embed's
 [`Filled`](../../src/kb_mcp/search/app/indexing.py). The ending:
 [`Ending`](../../src/kb_mcp/kernel/names.py) and
 [`folded`](../../src/kb_mcp/kernel/names.py),
@@ -675,7 +684,8 @@ stage's record, such as
 [`Problem`](../../src/kb_mcp/kernel/records.py).
 
 **Home.** `Invocation`, `Running`, `Level`, `Format`, `ConsoleLines`, `CappedFile`,
-`Outcome`, `Counts`, `Problem`, `OutcomeWarning`, `Ending` and `ExitStatus`.
+`Outcome`, `Counts`, `PrepareCounts`, `Changes`, `Problem`, `OutcomeWarning`, `Ending`,
+`Check` and `ExitStatus`.
 
 ### store
 
@@ -763,7 +773,7 @@ name. The writers' lock refuses a second writer by
 a place where data could leave the machine by
 [`UnsafeDataDirError`](../../src/kb_mcp/config/load.py).
 
-**Home.** `StoreBusyError` and `UnsafeDataDirError`.
+**Home.** `Pandoc`, `PandocError`, `StoreBusyError` and `UnsafeDataDirError`.
 
 ### service
 
@@ -897,6 +907,7 @@ The memo [store](#store) of pandoc's output, under `<data>/conversions.sqlite`, 
 conversion under its cache key; prepare reads and fills it.
 
 - **In the code.** [`Conversions`](../../src/kb_mcp/mirror/conversions.py).
+- **Home.** `Conversions`.
 
 ### index
 
@@ -1001,18 +1012,19 @@ value.
   [`Ignored`](../../src/kb_mcp/config/settings.py), by
   [`load_settings`](../../src/kb_mcp/config/load.py).
 - **Home.** `Settings`, `Sources`, `Logs`, `Telemetry`, `Rerank`, `LocalPath`,
-  `SettingKind`, `Loaded`, `LayerValue`, `Ignored` and `SettingsError`.
+  `SettingKind`, `Loaded`, `LayerValue`, `Ignored`, `SettingsError` and `Option`.
 
 ## Mechanics
 
 The types that carry no concept: the base of the records, the strict reader of JSON,
-and how a run tells of itself.
+the writer of YAML, and how a run tells of itself.
 
 | Role | Home | Why |
 |---|---|---|
 | utility | `Record` | the base of every record: built by keyword, checked, frozen |
 | utility | `RefusedError` | a value that a record's rule refuses, named by its field, never its value |
 | adapter | `Fields` and `RepresentationError` | the strict reader of decoded JSON, and what it refuses |
+| adapter | `Dumper` | the writer of a front matter's YAML: each person and link on one line, times in UTC |
 | telemetry | `ObservedTransport` | each request to another program, as a span, a duration and an event |
 | telemetry | `Task`, `Bar`, `Display` and `Unseen` | a long task's progress, as events, and as bars where a display draws them |
 | telemetry | `Bars`, `TaskBar` and `Remaining` | the bars that Rich draws on a terminal |
@@ -1029,3 +1041,7 @@ and how a run tells of itself.
   that it compares, where a default rule weighs a family of a setting's values by its
   guards, its bound and its deciding measure, which it tests for a gain only if it asks
   one.
+- `PrepareCounts` and `WorklogPlanned`: what a prepare did, its documents, the
+  conversions that it ran and reused and the files that it changed, which each
+  connector's counts extend; what a dry run of the work log's prepare would do, which
+  opens no conversion cache and so counts no conversion.
