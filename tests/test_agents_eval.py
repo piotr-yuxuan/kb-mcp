@@ -30,7 +30,7 @@ from kb_mcp.mcp.app.tools import Library
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.indexing import Embedding, build_index
 from kb_mcp.search.app.meaning import Meaning
-from tests.answers import estimate, parts
+from tests.answers import estimate, hits_of, parts
 from tests.endpoint import Scripted, connect_scripted, serving, tiny
 from tests.mirrors import MOMENT, fillers, issue, page, write
 from tests.reference import Emitted, undocumented
@@ -615,15 +615,17 @@ def test_a_scripted_agent_reads_its_prompt_runs_its_bridge_and_is_graded(
             assert main([*bridge[3:], tool, json.dumps(arguments)]) == 0
             return capsys.readouterr().out.removesuffix("\n")
 
+        # The first passage, or the first hit's section read: its last line holds the answer.
         if run["surface"] == "B":
             got = [through("ask", {"question": question})]
-            ref = re.findall(r"^1\. .*? \| (\S+) \| section", parts(got[0])[1], re.MULTILINE)[0]
+            first = hits_of(got[0])[0]
+            ref, quoted = first.ref, first.passage
         else:
             found = through("search", {"query": question})
-            [(ref, section)] = re.findall(r'read\(ref="([^"]+)", section=(\d+)\)', found)[:1]
-            got = [found, through("read", {"ref": ref, "section": int(section)})]
-        # The first passage, or the section read: its last line holds the answer here.
-        quoted = parts(got[-1])[1].split("\n\n2. ")[0]
+            first = hits_of(found)[0]
+            ref = first.ref
+            got = [found, through("read", {"ref": ref, "section": first.section})]
+            quoted = parts(got[-1])[1]
         sentence = [line for line in quoted.splitlines() if line.strip()][-1]
         reply = {"found": True, "answer": sentence, "sources": [ref]}
         reply["quotes"] = [{"ref": ref, "text": sentence}]
