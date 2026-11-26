@@ -819,7 +819,7 @@ skipped; the commands `model` and `reranker`; the telemetry exporter
 ([the telemetry reference](telemetry/README.md)),
 [`exporting`](../../src/kb_mcp/observability/telemetry.py).
 
-**Home.** `Service`, `Exported`, `Direct` and `Stopping`.
+**Home.** `Service` and `Exported`.
 
 ## Context vocabulary
 
