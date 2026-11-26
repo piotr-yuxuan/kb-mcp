@@ -7,9 +7,11 @@ import json
 import os
 import re
 from collections import Counter
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import count
 from pathlib import Path
+from string import Template
 from typing import TYPE_CHECKING
 
 import pytest
@@ -34,8 +36,9 @@ from kb_mcp.evaluation.app.evaluation import (
 from kb_mcp.evaluation.domain import evaluation as rules
 from kb_mcp.evaluation.domain.evaluation import Question
 from kb_mcp.evaluation.domain.grading import AgentAnswer, grade
-from kb_mcp.kernel.names import CHARACTERS_PER_TOKEN, CHUNKINGS
+from kb_mcp.kernel.names import CHARACTERS_PER_TOKEN, CHUNKINGS, ExitStatus
 from kb_mcp.mcp.app.tools import SEARCH_LIMIT, Library
+from kb_mcp.search.adapters import vector_cache
 from kb_mcp.search.adapters.model_api import ModelError
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
 from kb_mcp.search.app.indexing import build_index
@@ -55,7 +58,7 @@ from tests.test_cli import logged_as
 from tests.test_observed import said
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
@@ -295,6 +298,215 @@ def test_an_ambiguous_golden_ref_names_the_golden_file(
     assert named is not None
     assert "PROJ-7" in err[named.end() :]
     assert not (data / "eval").exists()
+
+
+@dataclass(frozen=True)
+class Golden:
+    """A golden file: its text, written in its encoding, or no file at all; the pages it needs.
+
+    The pages are added to the mirror, and the index built again, before it is read.
+    """
+
+    text: str | None
+    encoding: str = "utf-8"
+    pages: tuple[tuple[str, str, str], ...] = ()  # each page's id, title and body
+
+
+# Each golden file that every command refuses, exit 2, and what the refusal says: what was
+# wrong and where, the value or the valid ones, and what to do; $golden is the file's path.
+GOLDEN_REFUSALS: list[tuple[Golden, tuple[str, ...]]] = [
+    (Golden("- [unclosed"), ("not a golden file", "line 1")),
+    (Golden("{id: q1}"), ("golden: expected a list",)),
+    (Golden("- 3"), ("golden[0]: expected an object",)),
+    (Golden("- {id: q1}"), ("golden[0].question: missing", "golden[0].expected: missing")),
+    (Golden("- {id: 1, question: x, expected: ['4002']}"), ("golden[0].id: expected a string",)),
+    (
+        Golden("- {id: q1, question: x, expected: ['4002'], partial: null}"),
+        ("golden[0].partial: expected a list",),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: ['4002'], weight: 2}"),
+        ("golden[0]: unknown field weight",),
+    ),
+    (
+        Golden(f"- {{id: q1, question: {'x' * 501}, expected: ['4002']}}"),
+        ("golden[0]", "question: at most 500 characters"),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: []}"),
+        ("golden[0]", "expected: at least one ref"),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: ['4002'], evidence: {'4003': y}}"),
+        ("golden[0]", "evidence: only for an expected ref"),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: ['4002'], evidence: {'4002': '**'}}"),
+        ("golden[0]", "evidence: a phrase of a word or more"),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: ['4002'], evidence: {4002: a phrase}}"),
+        ("golden[0]", "evidence: refs as text, in quotes"),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: ['4002'], groups: [all]}"),
+        ("golden[0]", 'groups: each once, and not "all"'),
+    ),
+    (Golden("[]"), ("golden: no question, or an id given twice",)),
+    (
+        Golden("- {id: q1, question: x, expected: ['4002']}\n" * 2),
+        ("golden: no question, or an id given twice",),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: ['9999']}"),
+        ("No question left to measure", "q1, for '9999'", "kb-mcp index"),
+    ),
+    (
+        Golden(GOLDEN.replace("vacation lunch", "vacances à midi"), "latin-1"),
+        ("$golden: not UTF-8", "at byte", "save it as UTF-8"),
+    ),
+    (
+        Golden(
+            "- {id: q1, question: x, expected: ['10007']}",
+            pages=(("10007", "Namesake", "# Namesake\n\nAnother upgrade.\n"),),
+        ),
+        ("$golden", '"10007" names several documents', "give one", "PROJ-7"),
+    ),
+]
+# A golden file that is not there, which the command's options refuse before it runs.
+GOLDEN_MISSING = Golden(None)
+REFUSED_OPTIONS = (("error", "run.refused"),)
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """A run that ``eval`` or ``eval-rerank`` refuses, or cannot make, and what it says.
+
+    Run on ``golden`` with ``given``: the mirror's files ``damaged``, written so once the
+    index is built, and ``removed``; the endpoint of embeddings answering as ``answers``,
+    the reranking server as ``reranks``, or nothing listening for None; the vector cache's
+    lock held when ``locked``. ``said`` is the substance, as in GOLDEN_REFUSALS, and
+    ``events`` what the run logs.
+    """
+
+    said: tuple[str, ...]
+    golden: Golden = Golden(GOLDEN)
+    status: int = ExitStatus.REFUSED
+    events: tuple[tuple[str, str], ...] = (("error", "eval.refused"),)
+    given: tuple[str, ...] = ()
+    damaged: Mapping[str, str] = field(default_factory=dict)
+    removed: tuple[str, ...] = ()
+    answers: Scripted | None = field(default_factory=Scripted)
+    reranks: Reranks | None = field(default_factory=Reranks)
+    locked: bool = False
+
+
+def refused_by(data: Path, command: list[str], case: Refusal) -> int:
+    """Run a command as a refusal's case says, beside the data directory; give its status."""
+    golden_file = data / "golden.yaml"
+    if case.golden.text is not None:
+        golden_file.write_bytes(case.golden.text.encode(case.golden.encoding))
+    for page_id, title, body in case.golden.pages:
+        write(data / "docs", page(page_id, title), body)
+    build_index(data / "docs", data / "index.sqlite", MOMENT)
+    for name, text in case.damaged.items():
+        (data / "docs" / name).write_text(text, encoding="utf-8")
+    for name in case.removed:
+        (data / "docs" / name).unlink()
+    store = data / "vectors.sqlite"
+    with (
+        contextlib.chdir(data.parent),
+        serving(case.answers) if case.answers else nothing_listening() as url,
+        serving(case.reranks) if case.reranks else nothing_listening() as rerank_url,
+        vector_cache.exclusive(store) if case.locked else contextlib.nullcontext(),
+    ):
+        given = options(data, url)
+        config = data.parent / "config.toml"
+        config.write_text(f'{config.read_text("utf-8")}[rerank]\nurl = "{rerank_url}"\n', "utf-8")
+        return main([*command, str(golden_file), *given, *case.given])
+
+
+# What a run that measures nothing logs, exit 1.
+MEASURED_NOTHING = (("error", "eval.not_evaluated"),)
+WINDOWS = ("--chunking", "windows")
+# What eval refuses, cannot do, or cannot rule on, beside the golden files refused.
+EVAL_REFUSALS = [
+    *(Refusal(said, golden) for golden, said in GOLDEN_REFUSALS),
+    Refusal(("$golden: not a file",), GOLDEN_MISSING, events=REFUSED_OPTIONS),
+    Refusal(
+        ("tiny, semantic: Ranked by words alone",),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        given=WINDOWS,
+        answers=Scripted(refused={"revert release"}),
+    ),
+    Refusal(
+        ("tiny: q2: confluence/ENG/4003-words.md is not in its index", "run embed again"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        given=WINDOWS,
+        removed=("confluence/ENG/4003-words.md",),
+    ),
+    Refusal(
+        ("no answer from the embedding endpoint", "is it running?", "ollama serve"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        given=WINDOWS,
+        answers=None,
+    ),
+    Refusal(
+        ("confluence/_source.json: not JSON", "kb-mcp prepare"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        given=WINDOWS,
+        damaged={"confluence/_source.json": "{not json"},
+    ),
+    Refusal(
+        ("vectors.sqlite.lock", "wait for the kb-mcp embed or the prune that holds it to end"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        given=WINDOWS,
+        locked=True,
+    ),
+    Refusal(
+        ("Chunking for tiny", "no verdict", "its control, windows, was not run"),
+        status=ExitStatus.OK,
+        events=(),
+        given=("--chunking", "sections"),
+    ),
+    Refusal(
+        ("Chunking for tiny", "no verdict", "no challenger of its family was run"),
+        status=ExitStatus.OK,
+        events=(),
+        given=WINDOWS,
+    ),
+    Refusal(
+        ("Chunking for tiny", "no verdict", "no golden question has a measure of Evidence@ask"),
+        golden=Golden(GOLDEN.replace('  evidence: {"4002": "leave for a meal"}\n', "")),
+        status=ExitStatus.OK,
+        events=(),
+        given=("--chunking", "sections", *WINDOWS),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", EVAL_REFUSALS, ids=lambda case: case.said[-1])
+def test_eval_refusals_keep_their_substance(
+    data: Path, capsys: CaptureFixture[str], monkeypatch: MonkeyPatch, case: Refusal
+) -> None:
+    """R7: each says what was wrong and where, the value or the valid ones, what to do.
+
+    Refused, exit 2, or unable to measure, exit 1, eval writes no results; a default rule
+    without a verdict says why, and the run goes on to its results.
+    """
+    monkeypatch.setattr(vector_cache, "WAIT_S", 0)
+    assert refused_by(data, ["eval", "--yes"], case) == case.status
+    out, err = capsys.readouterr()
+    golden = {"golden": str(data / "golden.yaml")}
+    expected = [Template(each).substitute(golden) for each in case.said]
+    assert [each for each in expected if each not in out + err] == []
+    assert set(case.events) <= set(said(err))
+    assert (data / "eval" / "results").exists() is (case.status == ExitStatus.OK)
 
 
 def test_a_stale_partial_ref_is_dropped(data: Path) -> None:

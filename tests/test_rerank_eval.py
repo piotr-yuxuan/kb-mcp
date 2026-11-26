@@ -6,6 +6,7 @@ import contextlib
 import functools
 import json
 from statistics import fmean
+from string import Template
 from typing import TYPE_CHECKING
 
 import pytest
@@ -34,7 +35,20 @@ from tests.endpoint import (
 )
 from tests.mirrors import MOMENT, page, write
 from tests.reference import Emitted, undocumented
-from tests.test_evaluate import GOLDEN, READERS, data, golden, read_by, ticking
+from tests.test_evaluate import (
+    GOLDEN,
+    GOLDEN_MISSING,
+    GOLDEN_REFUSALS,
+    MEASURED_NOTHING,
+    READERS,
+    REFUSED_OPTIONS,
+    Refusal,
+    data,
+    golden,
+    read_by,
+    refused_by,
+    ticking,
+)
 from tests.test_observed import said
 from tests.test_progress import Recorded
 
@@ -675,3 +689,71 @@ def test_eval_rerank_refuses_a_damaged_source_or_a_held_cache(
     assert ("error", "eval.not_evaluated") in said(err)
     assert NOT_EVALUATED[cause] in err
     assert not (data / "eval" / "results").exists()
+
+
+# What eval-rerank refuses, cannot do, or cannot rule on, beside the golden files refused.
+RERANK_REFUSALS = [
+    *(Refusal(said, golden) for golden, said in GOLDEN_REFUSALS),
+    Refusal(("$golden: not a file",), GOLDEN_MISSING, events=REFUSED_OPTIONS),
+    Refusal(("--sample: 1 to 3", "the golden file's questions"), given=("--sample", "4")),
+    Refusal(
+        ("depth 0, q2: Ranked by words alone",),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        answers=Scripted(refused={"revert release"}),
+    ),
+    Refusal(
+        ("no answer from the embedding endpoint", "is it running?", "ollama serve"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        answers=None,
+    ),
+    Refusal(
+        ("no answer from the reranking server", "is it running?", "llama-server"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        reranks=None,
+    ),
+    Refusal(
+        ("confluence/_source.json: not JSON", "kb-mcp prepare"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        damaged={"confluence/_source.json": "{not json"},
+    ),
+    Refusal(
+        ("vectors.sqlite.lock", "wait for the kb-mcp embed or the prune that holds it to end"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        locked=True,
+    ),
+    Refusal(
+        ("Reranking depth", "no verdict", "no challenger of its family was run"),
+        status=ExitStatus.OK,
+        events=(),
+    ),
+    Refusal(
+        ("Reranking depth", "no verdict", "the reranking failed on more than 5% of the questions"),
+        status=ExitStatus.OK,
+        events=(),
+        reranks=Reranks(statuses=[400]),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", RERANK_REFUSALS, ids=lambda case: case.said[-1])
+def test_eval_rerank_refusals_keep_their_substance(
+    data: Path, capsys: CaptureFixture[str], monkeypatch: MonkeyPatch, case: Refusal
+) -> None:
+    """R7: each says what was wrong and where, the value or the valid ones, what to do.
+
+    Refused, exit 2, or unable to measure, exit 1, it writes no results; the default rule
+    without a verdict says why, and the run goes on to its results. Depth 2 alone.
+    """
+    monkeypatch.setattr(vector_cache, "WAIT_S", 0)
+    assert refused_by(data, READERS[1][0], case) == case.status
+    out, err = capsys.readouterr()
+    golden = {"golden": str(data / "golden.yaml")}
+    expected = [Template(each).substitute(golden) for each in case.said]
+    assert [each for each in expected if each not in out + err] == []
+    assert set(case.events) <= set(said(err))
+    assert (data / "eval" / "results").exists() is (case.status == ExitStatus.OK)
