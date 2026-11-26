@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 HOLD_S = 60  # how long a held command waits for the signal that ends it
-EVALUATIONS = ("eval", "eval-rerank")
+EVALUATIONS = ("eval",)
 
 
 class Call(NamedTuple):
@@ -79,8 +79,13 @@ def kb_mcp(call: Call) -> int:
         return call.plan["statuses"].get(command, 0)
     if command not in EVALUATIONS:
         return 0
-    done = sum(each["arguments"][:1] == [command] for each in call.earlier)
-    runs = call.plan["runs"][command]
+    # The plan's runs of the depths are those of "eval --depth", counted apart.
+    depths = "--depth" in call.arguments
+    done = sum(
+        each["arguments"][:1] == [command] and ("--depth" in each["arguments"]) == depths
+        for each in call.earlier
+    )
+    runs = call.plan["runs"][f"{command}{' --depth' * depths}"]
     run = runs[done] if done < len(runs) else {}
     sys.stdout.write("\x1b[1mquestions\x1b[0m 1/2\r\x1b[2Kquestions 2/2, MRR@10 0.860\n")
     sys.stdout.flush()
@@ -89,7 +94,7 @@ def kb_mcp(call: Call) -> int:
     if "results" in run:
         folder = Path(call.plan["settings"]["data_dir"]) / "eval" / "results"
         folder.mkdir(parents=True, exist_ok=True)
-        name = f"{time.strftime('%Y%m%dT%H%M%S')}{done}Z{'-rerank' * (command == 'eval-rerank')}"
+        name = f"{time.strftime('%Y%m%dT%H%M%S')}{done}Z{'-rerank' * depths}"
         (folder / f"{name}.json").write_text(json.dumps(run["results"]), encoding="utf-8")
     return run.get("status", 0)
 
