@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+from annotationlib import Format
 from copy import replace
 from datetime import timedelta
 from inspect import signature
@@ -567,6 +568,56 @@ def test_a_backend_has_every_read_that_the_protocols_name(
     with written(BOTH).reading() as reader:
         for name in get_protocol_members(SearchReader):
             assert declared(getattr(reader, name)) == declared(getattr(SearchReader, name)), name
+
+
+# Each read that ranking, the tools, the commands and the evaluation call of a reader, by
+# its signature as written today.
+READS = {
+    "scores": (
+        "(expression: str, filters: Filters, *, every: bool = False)"
+        " -> tuple[dict[str, Score], bool]"
+    ),
+    "snippet": "(path: str, match: str) -> Passage | None",
+    "indexed_documents": (
+        "(*, paths: Iterable[str] = (), refs: Iterable[str] = (), filters: Filters | None = None)"
+        " -> list[IndexedDocument]"
+    ),
+    "recent": (
+        "(filters: Filters, by: Sort, offset: int, limit: int) -> tuple[int, list[IndexedDocument]]"
+    ),
+    "listing": "(filters: Filters) -> list[IndexedDocument]",
+    "bounds": "(path: str) -> list[tuple[int, int]]",
+    "text": "(path: str, start: int, end: int) -> str",
+    "heading": "(path: str, number: int) -> str",
+    "values": "(name: str) -> list[tuple[str, int]]",
+    "persons": "(key: str, joined: str | None = None, *, identified: bool = False) -> list[str]",
+    "person": "(person: str) -> Activity | None",
+    "roles": (
+        "(person: str, paths: Iterable[str]) -> dict[str, list[tuple[str, int, datetime | None]]]"
+    ),
+    "index_status": "() -> IndexStatus",
+    "built_at": "() -> datetime",
+    "build": "() -> str",
+    "embedded": "() -> Embedded | None",
+    "nearest": (
+        "(vector: NDArray[np.float32], filters: Filters, depth: int)"
+        " -> dict[str, tuple[Score, Matched]]"
+    ),
+    "held": "() -> Held",
+}
+
+
+def test_the_reader_offers_what_ranking_calls(written: Written) -> None:
+    """Each read that the index's users call, by its parameters, their kinds and defaults.
+
+    And what it gives, its annotations read as text, as they are written.
+    """
+    with written(BOTH).reading() as reader:
+        offered = {
+            name: str(signature(getattr(reader, name), annotation_format=Format.STRING))
+            for name in READS
+        }
+    assert {name: text.replace("'", "") for name, text in offered.items()} == READS
 
 
 def build_of(index: SearchIndex) -> str:
