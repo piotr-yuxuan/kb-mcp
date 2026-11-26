@@ -69,7 +69,7 @@ connector is a [`Connector`](../../src/kb_mcp/sources/declaration.py), with
 [`Connector.fetcher`](../../src/kb_mcp/sources/declaration.py) and
 [`Connector.preparers`](../../src/kb_mcp/sources/declaration.py); its scope types are each a
 [`ScopeType`](../../src/kb_mcp/sources/declaration.py), with its
-[`Enumeration`](../../src/kb_mcp/sources/declaration.py), and how often one searched by
+[`ScopeType.enumeration`](../../src/kb_mcp/sources/declaration.py), and how often one searched by
 update time is read whole,
 [`ScopeType.whole_read_every`](../../src/kb_mcp/sources/declaration.py); its document types
 each a [`DocumentType`](../../src/kb_mcp/sources/declaration.py), a container by

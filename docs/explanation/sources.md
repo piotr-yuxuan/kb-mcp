@@ -126,7 +126,7 @@ kernel, and no other source ([contract I](code-layout.md#the-contracts)).
 
 A connector declares what it reads as scope types, each a
 [`ScopeType`](../../src/kb_mcp/sources/declaration.py): its name, its key's rule, how a
-fetch enumerates its documents ([`Enumeration`](../../src/kb_mcp/sources/declaration.py)),
+fetch enumerates its documents ([`ScopeType.enumeration`](../../src/kb_mcp/sources/declaration.py)),
 the document types that it holds, each a
 [`DocumentType`](../../src/kb_mcp/sources/declaration.py) with its plural, and the option
 that replaces its source's list of keys for one run. A document type's plural is its
