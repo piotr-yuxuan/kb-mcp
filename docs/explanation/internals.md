@@ -258,8 +258,8 @@ dates, its text read then taken as theirs.
 log's unit of `prepare`, reads that store alone. It converts each document's text, a
 transcript's once
 [`headed`](../../src/kb_mcp/sources/worklog/prepare/domain/turn_groups.py) has put a
-heading before each of its turn groups and runs of notes, through the source's rows of
-the cache of conversions
+heading before each of its turn groups and its notes, in a copy that the store never
+holds, through the source's rows of the cache of conversions
 ([`Conversions.markdown`](../../src/kb_mcp/mirror/conversions.py)), keyed by
 pandoc's version and arguments
 ([`Pandoc.org_converter`](../../src/kb_mcp/mirror/conversions.py)) and the text,
