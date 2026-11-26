@@ -15,9 +15,10 @@ why the gate is so and what it costs.
 ## When it runs
 
 `.claude/settings.json`, tracked at the repository's root, declares one `PostToolUse` entry
-whose matcher is `Edit|Write|MultiEdit`, with one command hook, a timeout of 10 seconds and
-the status message "Checking the edit against the concepts". Its command, in POSIX shell,
-runs the project's own interpreter on the script:
+whose matcher is `Edit|Write|MultiEdit`, with one command hook, a timeout of 15 seconds and
+the status message "Checking the edit against the concepts". The timeout leaves the gate's
+two git calls their 5 seconds each, so that the agent reads why one took too long. Its
+command, in POSIX shell, runs the project's own interpreter on the script:
 
 ```sh
 cd "$CLAUDE_PROJECT_DIR" && test -x .venv/bin/python && test -f scripts/edit_gate.py \
