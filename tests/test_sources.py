@@ -20,14 +20,12 @@ from collections import Counter
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING
 
 import pytest
 from opentelemetry import trace
 from structlog.testing import capture_logs
 
-from kb_mcp.cli.app import units as units_app
 from kb_mcp.cli.app.sources import source_planned
 from kb_mcp.cli.app.units import run_units
 from kb_mcp.cli.domain.rows import Ran, Row
@@ -69,6 +67,8 @@ if TYPE_CHECKING:
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
     from opentelemetry.sdk.metrics.export import Metric
+    from opentelemetry.sdk.trace import ReadableSpan
+    from opentelemetry.sdk.trace.export import SpanExportResult
 
     from kb_mcp.config.settings import Settings
     from kb_mcp.sources.declaration import Connector, Source
@@ -1244,28 +1244,23 @@ def test_ctrl_c_in_a_prepare_marks_it_interrupted_and_the_work_log_not_run(
     assert [each["source"] for each in stopped] == ["confluence"]
 
 
-class EndingInCtrlC:
-    """A row's span whose end Ctrl-C reaches, once its row is kept."""
-
-    def __enter__(self) -> Self:
-        """Open it."""
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        """Stop the run as Ctrl-C would."""
-        raise KeyboardInterrupt
-
-    def set_attribute(self, *_: object) -> None:
-        """Record nothing."""
-
-
 def test_ctrl_c_once_every_row_ended_still_exits_130(
-    tmp_path: Path, worklog: Path, monkeypatch: MonkeyPatch
+    tmp_path: Path, worklog: Path, telemetry: InMemory, monkeypatch: MonkeyPatch
 ) -> None:
-    """Every row kept as it ended, and the run interrupted; the event names no source."""
-    tracer = SimpleNamespace(start_as_current_span=lambda *_, **__: EndingInCtrlC())
+    """Every row kept as it ended, and the run interrupted; the event names no source.
+
+    Ctrl-C reaches the end of a row's span, ``prepare.source``, once its row is kept: as
+    the span ends, the exporter that takes it stops the run as Ctrl-C would.
+    """
+    export = telemetry.spans.export
+
+    def ending_in_ctrl_c(spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        if any(each.name == "prepare.source" for each in spans):
+            raise KeyboardInterrupt
+        return export(spans)
+
     settings = fetched(chosen_settings(tmp_path, worklog))
-    monkeypatch.setattr(units_app, "TRACER", tracer)
+    monkeypatch.setattr(telemetry.spans, "export", ending_in_ctrl_c)
     with capture_logs() as logged:
         ran = run_each("prepare", runs(settings, FIRST, WORKLOG))
     assert [(row.source, row.ending) for row in ran.sources] == [("worklog", "done")]

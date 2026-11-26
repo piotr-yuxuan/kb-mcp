@@ -16,17 +16,18 @@ import os
 import shlex
 import shutil
 import sqlite3
+import sys
 import time
 from contextlib import closing
 from copy import replace
 from datetime import UTC, datetime, timedelta, tzinfo
-from typing import TYPE_CHECKING
+from functools import partial
+from typing import TYPE_CHECKING, override
 
 import pytest
 from structlog.testing import capture_logs
 
 from kb_mcp.cli.adapters.run_record import RunRecord
-from kb_mcp.cli.app import resumption
 from kb_mcp.cli.app.units import Planned, run_units
 from kb_mcp.cli.domain.runs import (
     Configuration,
@@ -51,6 +52,7 @@ from kb_mcp.sources.worklog.prepare.app import preparer as worklog_preparer
 from tests.composed import MODEL
 from tests.endpoint import Scripted, nothing_listening, serving
 from tests.test_cli import logged_as
+from tests.test_confirmation import Terminal
 from tests.test_fetching import SITE, FakeSite
 from tests.test_prepare_worklog import FIXTURE, settle
 from tests.test_settings import user_log_folder
@@ -203,11 +205,12 @@ def test_the_record_reads_back_what_it_wrote_and_refuses_a_damaged_file_by_its_f
         invocation=datetime(2026, 11, 16, 10, tzinfo=UTC),
     )
     with record.holding():
-        assert record.read_outcomes() == ()
+        before = record.read_outcomes()
         record.write_configuration(configuration())
         record.write_outcomes([entry])
-    assert record.read_configuration() == configuration()
-    assert record.read_outcomes() == (entry,)
+    read = (record.read_configuration(), record.read_outcomes())
+    assert before == ()
+    assert read == (configuration(), (entry,))
     assert sorted(path.name for path in (tmp_path / RUN).iterdir()) == [
         ".lock",
         "configuration.json",
@@ -228,9 +231,10 @@ def test_a_record_without_a_folder_reads_back_what_it_kept() -> None:
     """A dry run's: its configuration read back as any run's is, by no folder."""
     record = RunRecord(None)
     with record.holding():
-        assert record.read_outcomes() == ()
+        before = record.read_outcomes()
         record.write_configuration(configuration())
-        assert record.read_configuration() == configuration()
+        read = record.read_configuration()
+    assert (before, read) == ((), configuration())
     assert record.folder is None
 
 
@@ -284,8 +288,9 @@ def test_each_entry_is_written_as_its_unit_ends_and_ctrl_c_ends_the_invocation()
         lambda entries: written.append([(each.stage, str(each.source)) for each in entries]),
         dry_run=False,
     )
+    endings = [entry.ending for entry in done.entries]
     assert acting == ["fetch jira", "fetch worklog"]
-    assert [entry.ending for entry in done.entries] == [
+    assert endings == [
         "done",
         "interrupted",
         "not run",
@@ -1039,26 +1044,22 @@ def test_a_resume_says_what_it_will_do_and_what_this_invocation_does_of_telemetr
     assert copied == ["kb-mcp", "refresh", *options, "--resume", run]
 
 
-@pytest.mark.usefixtures("site")
 def test_a_resume_is_refused_for_no_record_another_data_directory_or_no_consent(
-    home: Path, endpoint: str, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    home: Path, site: FakeSite, endpoint: str, capsys: CaptureFixture[str]
 ) -> None:
     """Q7: each exit 2 before any unit, naming the run; a source named, too; a run held, too.
 
-    An endpoint off this machine needs this invocation's --allow-remote-embeddings while
-    embed has to run again; a run held by another invocation refuses the resume; so does
-    a run of a source that the settings no longer configure.
+    The run's fetch of Jira fails, its search answering 400. An endpoint off this machine
+    needs this invocation's --allow-remote-embeddings while embed has to run again; a run
+    held by another invocation refuses the resume; so does a run of a source that the
+    settings no longer configure.
     """
     options = given(home, endpoint)
     assert main(["refresh", "--yes", "--resume", RUN, *options]) == ExitStatus.REFUSED
     assert f"run {RUN}: no record under " in capsys.readouterr().err
-    with monkeypatch.context() as patch:
-        patch.setattr(
-            "kb_mcp.cli.commands._runs.fill_and_prune",
-            lambda *_: (_ for _ in ()).throw(KeyboardInterrupt),
-        )
-        status, document = refreshed(capsys, *options, *SINCE)
-    assert status == ExitStatus.INTERRUPTED
+    site.search_status = 400
+    status, document = refreshed(capsys, *options, *SINCE)
+    assert status == ExitStatus.FAILED
     run = document["run"]
     moved = home / "moved"
     shutil.copytree(home / "data", moved)
@@ -1144,23 +1145,21 @@ def test_a_period_that_no_source_taken_reads_is_ignored_as_before(
     assert (home / "data" / "copies" / "worklog" / "copies.json").is_file()
 
 
-@pytest.mark.usefixtures("site")
 def test_a_resume_refuses_a_record_that_lacks_what_a_stage_needs_naming_its_file(
-    home: Path, endpoint: str, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    home: Path, site: FakeSite, endpoint: str, capsys: CaptureFixture[str]
 ) -> None:
     """The data layout: a field missing, or refused, is refused by its file and field, exit 2.
 
-    Its options emptied, whose index's --rebuild its index reads; its fetch without an
+    Of a run whose fetch of Jira failed, its search answering 400, then answering again:
+    its options emptied, whose index's --rebuild its index reads; its fetch without an
     option that Jira's fetch declares; a setting refused, by its path in the settings.
+    The record restored, the resume runs.
     """
     options = given(home, endpoint)
-    with monkeypatch.context() as patch:
-        patch.setattr(
-            "kb_mcp.cli.commands._runs.fill_and_prune",
-            lambda *_: (_ for _ in ()).throw(KeyboardInterrupt),
-        )
-        status, document = refreshed(capsys, *options, *SINCE)
-    assert status == ExitStatus.INTERRUPTED
+    site.search_status = 400
+    status, document = refreshed(capsys, *options, *SINCE)
+    assert status == ExitStatus.FAILED
+    site.search_status = 200
     run = document["run"]
     configured = home / "data" / "runs" / run / "configuration.json"
     held = json.loads(configured.read_text("utf-8"))
@@ -1221,37 +1220,53 @@ def test_an_unreadable_record_is_refused_by_its_type(
     assert "IsADirectoryError" in line
 
 
-@pytest.mark.usefixtures("site")
+class AnsweredAfter(Terminal):
+    """A terminal at which another program acts while the question waits; then yes."""
+
+    def __init__(self, act: Callable[[], object]) -> None:
+        """Do ``act`` once the question is asked, before it is answered."""
+        super().__init__()
+        self.act = act
+
+    @override
+    def readline(self, size: int | None = -1) -> str:
+        """Act, then answer yes."""
+        self.act()
+        return "y\n"
+
+
 def test_a_record_changed_once_read_and_before_the_run_is_held_refuses_it(
-    home: Path, endpoint: str, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    home: Path,
+    site: FakeSite,
+    endpoint: str,
+    monkeypatch: MonkeyPatch,
+    capsys: CaptureFixture[str],
 ) -> None:
     """Another program may change the record while the resume asks: refused, exit 2, by it.
 
-    Once the entry has read the record, it is made to refuse a setting, to name a source
-    no longer configured, or to lack an option of the fetch, then removed: the run, once
-    it holds the record, reads it again and refuses it, naming it, no unit run.
+    The run's fetch of Jira failed, its search answering 400. Its resume asks on a
+    terminal, once the entry has read the record; before yes is answered, the record is
+    made to refuse a setting, to name a source no longer configured, or to lack an option
+    of the fetch, then removed: the run, once it holds the record, reads it again and
+    refuses it, naming it, no unit run.
     """
     options = given(home, endpoint)
-    with monkeypatch.context() as patch:
-        patch.setattr(
-            "kb_mcp.cli.commands._runs.fill_and_prune",
-            lambda *_: (_ for _ in ()).throw(KeyboardInterrupt),
-        )
-        status, document = refreshed(capsys, *options, *SINCE)
-    assert status == ExitStatus.INTERRUPTED
+    site.search_status = 400
+    status, document = refreshed(capsys, *options, *SINCE)
+    assert status == ExitStatus.FAILED
     run = document["run"]
-    folder = home / "data" / "runs" / run
-    held = json.loads((folder / "configuration.json").read_text("utf-8"))
-    entries = (folder / "outcomes.json").read_bytes()
-    read = resumption.resumption
+    configured = home / "data" / "runs" / run / "configuration.json"
+    outcomes = configured.with_name("outcomes.json")
+    held = json.loads(configured.read_text("utf-8"))
+    entries = outcomes.read_bytes()
 
-    def changing(changed: dict[str, object]) -> Callable[..., object]:
-        def resumed(*arguments: object, **named: object) -> object:
-            found = read(*arguments, **named)  # type: ignore[arg-type]
-            (folder / "configuration.json").write_text(json.dumps(changed), "utf-8")
-            return found
-
-        return resumed
+    def answered(act: Callable[[], object]) -> tuple[int, str]:
+        said = Terminal()
+        with monkeypatch.context() as patch:
+            patch.setattr(sys, "stdin", AnsweredAfter(act))
+            patch.setattr(sys, "stderr", said)
+            ended = main(["refresh", "--resume", run, *options])
+        return ended, said.getvalue()
 
     fetched = {flag: value for flag, value in held["options"]["fetch"].items() if flag != "--until"}
     for changed, said in [
@@ -1265,24 +1280,18 @@ def test_a_record_changed_once_read_and_before_the_run_is_held_refuses_it(
             "options.fetch.--until: missing",
         ),
     ]:
-        monkeypatch.setattr("kb_mcp.cli.commands._shared.resumption", changing(changed))
-        assert main(["refresh", "--yes", "--resume", run, *options]) == ExitStatus.REFUSED
+        status, err = answered(partial(configured.write_text, json.dumps(changed), "utf-8"))
         whole = f"run {run}: runs/{run}/configuration.json: {said}"
-        assert whole in capsys.readouterr().err
+        assert status == ExitStatus.REFUSED
+        assert whole in err
         assert logged_as(home, "run.refused")[-1]["reason"].startswith(whole)
-        assert (folder / "outcomes.json").read_bytes() == entries
-        (folder / "configuration.json").write_text(json.dumps(held), "utf-8")
+        assert outcomes.read_bytes() == entries
+        configured.write_text(json.dumps(held), "utf-8")
     assert logged_as(home, "run.failed") == []
-
-    def removing(*arguments: object, **named: object) -> object:
-        found = read(*arguments, **named)  # type: ignore[arg-type]
-        (folder / "configuration.json").unlink()
-        return found
-
-    monkeypatch.setattr("kb_mcp.cli.commands._shared.resumption", removing)
-    assert main(["refresh", "--yes", "--resume", run, *options]) == ExitStatus.REFUSED
-    assert str(folder / "configuration.json") in capsys.readouterr().err
-    assert (folder / "outcomes.json").read_bytes() == entries
+    status, err = answered(configured.unlink)
+    assert status == ExitStatus.REFUSED
+    assert str(configured) in err
+    assert outcomes.read_bytes() == entries
 
 
 def test_the_run_s_start_and_the_invocation_recorded_are_its_log_file_s_instant(
