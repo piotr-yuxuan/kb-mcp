@@ -331,7 +331,7 @@ def test_an_embedding_that_fails_is_an_error_typed_as_its_exception(telemetry: I
     with opened, pytest.raises(EmbeddingRefusedError):
         embeddings(opened, "tiny", ["undo"], SINGLE)
     refused, embedding = telemetry.spans.get_finished_spans()
-    failed = "kb_mcp.search.adapters.embedding.EmbeddingRefusedError"
+    failed = f"{EmbeddingRefusedError.__module__}.{EmbeddingRefusedError.__qualname__}"
     assert dict(embedding.attributes or {}) == {**EMBEDDING, "error.type": failed}
     assert embedding.status.status_code == StatusCode.ERROR
     assert dict(refused.attributes or {})["error.type"] == "400"
