@@ -11,7 +11,8 @@ and 8 do. Plan 044's dates, by the day alone, and what a file not read holds bac
 own document alone but for the journal's, as the user's words that its tests quote ask.
 Plan 060's fetch into the copy store, then the prepare from it alone, as its revised
 decisions say: ``fixtures/worklog_mirror/`` is what the branch's base wrote from the
-fixture, with a pandoc that writes its input back.
+fixture, with a pandoc that writes its input back, its transcripts with plan 089's
+headings.
 """
 
 from __future__ import annotations
@@ -63,7 +64,8 @@ if TYPE_CHECKING:
 
 FIXTURE = Path(__file__).parent / "fixtures" / "worklog"
 # The mirror that the branch's base wrote from the fixture, as of MODIFIED, with a pandoc
-# that writes its input back: plan 060's criterion 1 compares with it.
+# that writes its input back, its transcripts with plan 089's headings: plan 060's
+# criterion 1 compares with it.
 MIRROR = Path(__file__).parent / "fixtures" / "worklog_mirror"
 # The fixture's time: in every zone from UTC-12 to UTC+14, its wall clock falls between
 # the fixture's last past event (the 19th) and its first plan (the 23rd).
@@ -930,7 +932,8 @@ def base_mirror(docs: Path) -> dict[str, str]:
 def test_a_fetch_then_a_prepare_write_the_base_s_files_but_for_the_revision(run: Run) -> None:
     """Plan 060, criterion 1: byte for byte what the base wrote, its pandoc writing back.
 
-    Each revision is now the digest of the document's text alone, the store's.
+    Each revision is now the digest of the document's text alone, the store's; each
+    transcript holds the headings of its turn groups and notes, as plan 089 adds them.
     """
     assert run.fetch().problems == ()
     assert run.prepare(echo=True).problems == ()

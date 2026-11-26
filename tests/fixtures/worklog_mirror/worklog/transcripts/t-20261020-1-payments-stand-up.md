@@ -30,5 +30,6 @@ breadcrumb:
 #+TITLE: Payments stand-up
 #+FILETAGS: :standup:
 
+** Transcript: Alex, Sam
 Alex: Morning. The payout gateway rollback finished at nine forty.
 Sam: Good. The retry_budget stays at three -- as agreed yesterday.

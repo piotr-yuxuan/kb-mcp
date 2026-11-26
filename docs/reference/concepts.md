@@ -931,7 +931,12 @@ form are the [data layout](data-layout.md#the-work-log)'s.
   keeps each document in its copy store
   ([`fetched`](../../src/kb_mcp/sources/worklog/fetch/domain/copies.py)), the mirror's
   dates carried over when the store begins
-  ([`carried_over`](../../src/kb_mcp/sources/worklog/fetch/app/fetching.py)).
+  ([`carried_over`](../../src/kb_mcp/sources/worklog/fetch/app/fetching.py)). A
+  transcript's turns are read by
+  [`turns`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py) within its quote
+  blocks ([`quote_blocks`](../../src/kb_mcp/sources/worklog/fetch/domain/org.py)), and
+  its prepare heads its turn groups and notes
+  ([`headed`](../../src/kb_mcp/sources/worklog/prepare/domain/turn_groups.py)).
 
 ### conversion cache
 

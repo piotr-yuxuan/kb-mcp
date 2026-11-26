@@ -32,8 +32,10 @@ breadcrumb:
 #+TITLE: Payments stand-up, 27 October
 #+FILETAGS: :standup:
 
+** Notes
 XQ: asked twice about the retry budget; check the figures.
 
+** Transcript 09:31: Alex Example, Sam Sample, Kim
 #+begin_quote
 [09:31] Alex Example: Morning. The payout gateway rollback is done.
 [09:32] Sam Sample: Then the retry budget stays at three.

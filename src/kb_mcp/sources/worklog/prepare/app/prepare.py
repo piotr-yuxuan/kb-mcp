@@ -1,13 +1,14 @@
 """The work log's prepare: what its fetch kept in its copy store, as Markdown files of the mirror.
 
-It converts each document's text through the source's rows of the cache of conversions,
-and hands every file to ``files``, which writes those that changed and removes,
-under the source's folder alone, those of documents gone. It reads nothing of the work
-log's folder, and nothing of the mirror but what ``files`` compares: deleting the
-source's folder of the mirror and preparing again gives it back, converting nothing. A
-run that meets a problem, a conversion that failed, removes no file, nor does one while a
-document carried over from the mirror waits for its first read, so that its file stays,
-but the old file of a document written again under another path, which no other
+It converts each document's text, a transcript's once ``headed`` has put a heading
+before each of its turn groups and runs of notes, through the source's rows of the cache
+of conversions, and hands every file to ``files``, which writes those that changed and
+removes, under the source's folder alone, those of documents gone. It reads nothing of
+the work log's folder, and nothing of the mirror but what ``files`` compares: deleting
+the source's folder of the mirror and preparing again gives it back, converting nothing.
+A run that meets a problem, a conversion that failed, removes no file, nor does one
+while a document carried over from the mirror waits for its first read, so that its file
+stays, but the old file of a document written again under another path, which no other
 document of the store could own; each problem says what it held back. Building and
 writing are each a span; each document is counted, and each conversion timed, by its
 document type, as ``docs/reference/telemetry/prepare.md`` lists them.
@@ -46,9 +47,11 @@ from kb_mcp.mirror.markdown import (
     scope_name,
 )
 from kb_mcp.observability.progress import task
+from kb_mcp.sources.worklog import TRANSCRIPT_TYPE
 from kb_mcp.sources.worklog.fetch.domain.worklog import TYPE_ROLES, WorklogFrontMatter
 from kb_mcp.sources.worklog.prepare.adapters.owned import worklog_owned
 from kb_mcp.sources.worklog.prepare.domain.layout import places, retired, worklog_path
+from kb_mcp.sources.worklog.prepare.domain.turn_groups import headed
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -86,17 +89,17 @@ def prepare_worklog(
 ) -> Outcome[WorklogCounts]:
     """Mirror what a work log's copy store holds into the folder of ``docs`` of its ``source``.
 
-    Each document's text is converted through ``conversions``, the source's rows of the
-    cache; a conversion that fails is a problem by the document's org file and id, never
-    its content, which holds back that id. A link is written only when its other end has
-    a file at its place once the run is done, as ``places`` gives it: one written in it,
-    or one that stays, of a document whose conversion failed, or carried over from the
-    mirror until a read takes it; never a file by its name alone. The source's file beside
-    its documents says the roles that each of its types takes and the store's as-of time,
-    written whenever the store holds a document. A run that found a problem, or whose
-    store holds a carried date, removes no file but the old ones of documents written, as
-    ``retired`` tells them; one that found none deletes the source's conversions that it
-    did not use.
+    Each document's text, a transcript's once ``headed``, is converted through
+    ``conversions``, the source's rows of the cache; a conversion that fails is a
+    problem by the document's org file and id, never its content, which holds back that
+    id. A link is written only when its other end has a file at its place once the run
+    is done, as ``places`` gives it: one written in it, or one that stays, of a document
+    whose conversion failed, or carried over from the mirror until a read takes it;
+    never a file by its name alone. The source's file beside its documents says the
+    roles that each of its types takes and the store's as-of time, written whenever the
+    store holds a document. A run that found a problem, or whose store holds a carried
+    date, removes no file but the old ones of documents written, as ``retired`` tells
+    them; one that found none deletes the source's conversions that it did not use.
 
     The task ``work-log documents`` reports each document, by its title; the spans
     ``worklog.convert`` and ``worklog.write`` hold building the files and writing them.
@@ -117,7 +120,9 @@ def prepare_worklog(
             typed = {"kb_mcp.type": each.type}
             began = time.perf_counter()
             try:
-                body = conversions.markdown(each.text)
+                body = conversions.markdown(
+                    headed(each.text) if each.type == TRANSCRIPT_TYPE else each.text
+                )
             except PandocError as error:
                 where = f"{each.file}, {each.id}"
                 problems.append(Problem(where=where, reason=str(error)))
