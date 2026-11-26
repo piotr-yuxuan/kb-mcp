@@ -64,7 +64,7 @@ and calls [`load_settings`](../../src/kb_mcp/config/load.py). Three
 layers, each stronger than the last: the file
 ([`read_settings_file`](../../src/kb_mcp/config/file.py)),
 the environment
-([`environment_entries`](../../src/kb_mcp/config/settings.py)) and
+([`environment_values`](../../src/kb_mcp/config/settings.py)) and
 the flags. [`settings_of`](../../src/kb_mcp/config/settings.py)
 merges their values, each a path, a value and its layer,
 weakest first, into one [`Settings`](../../src/kb_mcp/config/settings.py),

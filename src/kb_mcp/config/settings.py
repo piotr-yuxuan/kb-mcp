@@ -5,19 +5,11 @@ from __future__ import annotations
 import copy
 import json
 from collections.abc import Mapping
-from functools import reduce
+from functools import partial, reduce
 from operator import getitem
 from pathlib import Path
 from types import NoneType
-from typing import (
-    TYPE_CHECKING,
-    Annotated,
-    Literal,
-    TypeAliasType,
-    Union,
-    get_args,
-    get_origin,
-)
+from typing import TYPE_CHECKING, Annotated, Literal, TypeAliasType, Union, get_args, get_origin
 from urllib.parse import urlsplit
 
 from pydantic import (
@@ -32,26 +24,16 @@ from pydantic import (
 )
 from pydantic_core import PydanticCustomError
 
-from kb_mcp.kernel.names import (
-    CHUNKINGS,
-    CONNECTOR,
-    DEPTHS,
-    MODEL_NAME,
-    NESTING,
-    PREFIX,
-    RERANKING,
-    RESERVED,
-    SOURCE_NAME,
-    TELEMETRY,
-    Chunking,
-    endpoint_host,
-    refused_endpoint,
-)
+from kb_mcp.kernel import names
 from kb_mcp.kernel.records import Record, refused_fields
 
 if TYPE_CHECKING:
     import re
     from collections.abc import Iterable
+
+    from pydantic import ValidationInfo
+
+    from kb_mcp.kernel.names import Service
 
 DEFAULT_DATA_DIR = "~/kb-mcp"
 # The embedding model, as the endpoint names it: docs/how-to/embeddings.md says why.
@@ -63,7 +45,7 @@ type SearchMode = Literal["lexical", "semantic", "hybrid"]
 # The default search mode: docs/explanation/chunking.md says why.
 DEFAULT_SEARCH_MODE: SearchMode = "hybrid"
 # How index cuts documents into the chunks it embeds: docs/explanation/chunking.md says why.
-DEFAULT_CHUNKING: Chunking = "windows"
+DEFAULT_CHUNKING: names.Chunking = "windows"
 # The reranking server: llama.cpp's llama-server on this machine, where the how-to page starts it.
 DEFAULT_RERANK_URL = "http://127.0.0.1:9931/v1"
 # The reranker, Qwen3-Reranker-0.6B, under the alias that the how-to page gives it:
@@ -81,12 +63,7 @@ CONNECTOR_DESCRIPTION = (
     " of the registry always keeps."
 )
 # Folders that may be synchronised to a cloud, under the home directory or by name.
-SYNCED_UNDER_HOME = (
-    Path("Library/Mobile Documents"),
-    Path("Library/CloudStorage"),
-    Path("Desktop"),
-    Path("Documents"),
-)
+SYNCED_UNDER_HOME = ("Library/Mobile Documents", "Library/CloudStorage", "Desktop", "Documents")
 SYNCED_NAMES = ("Dropbox", "OneDrive", "Google Drive", "GoogleDrive")
 
 
@@ -107,15 +84,15 @@ def matching(pattern: re.Pattern[str], expected: str) -> AfterValidator:
 
 def endpoint_address(value: str) -> str:
     """Give an embedding endpoint's address without its trailing slash; refuse another."""
-    if endpoint_host(value) is None:
+    if names.endpoint_host(value) is None:
         message = "an http or https address with a host, such as http://127.0.0.1:11434/v1"
         raise PydanticCustomError(RULE, message)
     return value.rstrip("/")
 
 
-def rerank_address(value: str) -> str:
-    """Give the reranking server's address without its trailing slash; refuse another."""
-    refusal = refused_endpoint(value, RERANKING, remote_allowed=False)
+def local_address(value: str, service: Service) -> str:
+    """Give a service's address on this machine without its trailing slash; refuse another."""
+    refusal = names.refused_endpoint(value, service, remote_allowed=False)
     if refusal:
         raise PydanticCustomError(RULE, refusal)
     return value.rstrip("/")
@@ -123,17 +100,15 @@ def rerank_address(value: str) -> str:
 
 def telemetry_address(value: str) -> str:
     """Give telemetry's endpoint as ``http://<address>:<port>``; refuse another, a ValueError."""
-    refusal = refused_endpoint(value, TELEMETRY, remote_allowed=False)
-    if refusal:
-        raise PydanticCustomError(RULE, refusal)
-    return f"http://{urlsplit(value).netloc}"
+    return f"http://{urlsplit(local_address(value, names.TELEMETRY)).netloc}"
 
 
-def local_path(path: Path) -> Path:
-    """Accept an absolute path, as ``settings_of`` makes one under ``~``; refuse another."""
+def local_path(path: Path, info: ValidationInfo) -> Path:
+    """Accept an absolute path, or one under ``~``, the home that the validation's context gives."""
+    if path.parts[:1] == ("~",) and info.context is not None:
+        path = info.context.joinpath(*path.parts[1:])
     if "\0" in str(path) or not path.is_absolute():
-        message = "an absolute path, or one under ~"
-        raise PydanticCustomError(RULE, message)
+        raise PydanticCustomError(RULE, "an absolute path, or one under ~")
     return path
 
 
@@ -192,7 +167,7 @@ class Rerank(BaseModel):
             " server: off by default, as it ranked worse on the sandbox."
         ),
     )
-    url: Annotated[str, AfterValidator(rerank_address)] = Field(
+    url: Annotated[str, AfterValidator(partial(local_address, service=names.RERANKING))] = Field(
         default=DEFAULT_RERANK_URL,
         description=(
             "The reranking server's API, up to /rerank, excluded: an address of this"
@@ -200,17 +175,23 @@ class Rerank(BaseModel):
         ),
     )
     model: Annotated[
-        str, matching(MODEL_NAME, "the name of a reranking model, such as qwen3-reranker-0.6b")
+        str,
+        matching(names.MODEL_NAME, "the name of a reranking model, such as qwen3-reranker-0.6b"),
     ] = Field(default=DEFAULT_RERANKER, description="The reranking model, as the server names it.")
     depth: int = Field(
         default=DEFAULT_RERANK_DEPTH,
-        ge=DEPTHS.start,
-        le=DEPTHS[-1],
+        ge=names.DEPTHS.start,
+        le=names.DEPTHS[-1],
         description=(
-            f"How many documents, after those a query names, are reranked: {DEPTHS.start} to"
-            f" {DEPTHS[-1]}."
+            f"How many documents, after those a query names, are reranked: {names.DEPTHS.start}"
+            f" to {names.DEPTHS[-1]}."
         ),
     )
+
+
+def place(name: str, doc: str) -> property:
+    """Give the settings a place under their data directory, by its name there, as a property."""
+    return property(lambda settings: settings.data_dir / name, doc=doc)
 
 
 class Settings(BaseModel):
@@ -227,7 +208,8 @@ class Settings(BaseModel):
         ),
     )
     model: Annotated[
-        str, matching(MODEL_NAME, "the name of an embedding model, such as qwen3-embedding:0.6b")
+        str,
+        matching(names.MODEL_NAME, "the name of an embedding model, such as qwen3-embedding:0.6b"),
     ] = Field(
         default=DEFAULT_MODEL,
         description="The embedding model that embed embeds with, as the endpoint names it.",
@@ -239,10 +221,10 @@ class Settings(BaseModel):
             " the default; all but lexical need the embedding endpoint."
         ),
     )
-    chunking: Chunking = Field(
+    chunking: names.Chunking = Field(
         default=DEFAULT_CHUNKING,
         description=(
-            f"How embed cuts documents into the chunks it embeds: {', '.join(CHUNKINGS)};"
+            f"How embed cuts documents into the chunks it embeds: {', '.join(names.CHUNKINGS)};"
             " search follows the index. By default windows, which ranked best when the"
             " chunkings were compared."
         ),
@@ -271,117 +253,69 @@ class Settings(BaseModel):
         description="Reranking by a server on this machine, off by default.",
     )
 
-    @property
-    def raw(self) -> Path:
-        """The raw store: responses as received, and attached files."""
-        return self.data_dir / "raw"
-
-    @property
-    def copies(self) -> Path:
-        """The copy stores of the sources read in place, a folder each."""
-        return self.data_dir / "copies"
-
-    @property
-    def docs(self) -> Path:
-        """The Markdown mirror that agents read."""
-        return self.data_dir / "docs"
-
-    @property
-    def index(self) -> Path:
-        """The search index, built from the mirror alone."""
-        return self.data_dir / "index.sqlite"
-
-    @property
-    def vectors(self) -> Path:
-        """The vectors embedded so far, kept across index builds."""
-        return self.data_dir / "vectors.sqlite"
-
-    @property
-    def aliases(self) -> Path:
-        """The aliases that the user writes and each index build reads, to join names."""
-        return self.data_dir / "aliases.toml"
-
-    @property
-    def conversions(self) -> Path:
-        """Pandoc's conversions so far, by their input, kept across prepares."""
-        return self.data_dir / "conversions.sqlite"
-
-    @property
-    def evaluations(self) -> Path:
-        """Golden questions, the indexes of models under evaluation, and their results."""
-        return self.data_dir / "eval"
-
-    @property
-    def evaluation_indexes(self) -> Path:
-        """The indexes that eval builds, one per chunking and model, whose vectors stay."""
-        return self.evaluations / "indexes"
-
-    @property
-    def session(self) -> Path:
-        """The browser profile and the saved session, never read by agents."""
-        return self.data_dir / "session"
-
-    @property
-    def runs(self) -> Path:
-        """A folder per recorded run: its configuration, its units' last entries, its lock."""
-        return self.data_dir / "runs"
+    raw = place("raw", "The raw store: responses as received, and attached files.")
+    copies = place("copies", "The copy stores of the sources read in place, a folder each.")
+    docs = place("docs", "The Markdown mirror that agents read.")
+    index = place("index.sqlite", "The search index, built from the mirror alone.")
+    vectors = place("vectors.sqlite", "The vectors embedded so far, kept across index builds.")
+    aliases = place(
+        "aliases.toml",
+        "The aliases that the user writes and each index build reads, to join names.",
+    )
+    conversions = place(
+        "conversions.sqlite", "Pandoc's conversions so far, by their input, kept across prepares."
+    )
+    evaluations = place(
+        "eval", "Golden questions, the indexes of models under evaluation, and their results."
+    )
+    evaluation_indexes = place(
+        "eval/indexes",
+        "The indexes that eval builds, one per chunking and model, whose vectors stay.",
+    )
+    session = place("session", "The browser profile and the saved session, never read by agents.")
+    runs = place(
+        "runs", "A folder per recorded run: its configuration, its units' last entries, its lock."
+    )
 
     @property
     def parts(self) -> tuple[Path, ...]:
         """Every place under the data directory where data is written."""
-        return (
-            self.raw,
-            self.copies,
-            self.docs,
-            self.index,
-            self.vectors,
-            self.conversions,
-            self.evaluations,
-            self.session,
-            self.runs,
-        )
+        stores = self.raw, self.copies, self.docs, self.index, self.vectors, self.conversions
+        return (*stores, self.evaluations, self.session, self.runs)
 
 
 # What a setting is: a table of settings, a list, a secret, a path, or another value.
 type SettingKind = Literal["table", "list", "secret", "path", "value"]
-# The kind of a setting of each type, other than a table, a list or a choice, that the
-# environment gives as text.
-TEXT_KINDS: dict[object, SettingKind] = {
-    SecretStr: "secret",
-    Path: "path",
-    str: "value",
-    bool: "value",
-    int: "value",
-}
 
 
 def bare(annotation: object) -> object:
     """Give a type without its alias and ``Annotated``, which say nothing of its kind."""
     if isinstance(annotation, TypeAliasType):
         return bare(annotation.__value__)
-    if get_origin(annotation) is Annotated:
-        return bare(get_args(annotation)[0])
-    return annotation
+    return bare(get_args(annotation)[0]) if get_origin(annotation) is Annotated else annotation
 
 
 def kind_of(annotation: object) -> SettingKind:
-    """Give a setting's kind through aliases and ``| None``, a list a tuple of str; or TypeError."""
+    """Give a setting's kind through aliases and ``| None``, a list a tuple of text; or TypeError.
+
+    Text is str, or a choice among texts.
+    """
     annotation = bare(annotation)
     origin, arguments = get_origin(annotation), get_args(annotation)
     others = [argument for argument in arguments if argument is not NoneType]
     if origin is Union and len(others) == 1:
         return kind_of(others[0])
-    if origin is tuple and all(
+    texts = [
         item is str
         or (get_origin(item) is Literal and all(isinstance(each, str) for each in get_args(item)))
         for item in map(bare, arguments)
         if item is not Ellipsis
-    ):
+    ]
+    if origin is tuple and all(texts):
         return "list"
-    if origin is Literal:
-        return "value"
-    if annotation in TEXT_KINDS:
-        return TEXT_KINDS[annotation]
+    kinds = {SecretStr: "secret", Path: "path", str: "value", bool: "value", int: "value"}
+    if origin is Literal or annotation in kinds:
+        return "value" if origin is Literal else kinds[annotation]
     message = f"a setting of a type that has no kind: {annotation}"
     raise TypeError(message)
 
@@ -393,12 +327,11 @@ def setting_paths(
     paths: dict[tuple[str, ...], SettingKind] = {}
     for name, info in model.model_fields.items():
         path = (*above, name)
-        annotation = info.annotation
-        if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        if isinstance(info.annotation, type) and issubclass(info.annotation, BaseModel):
             paths[path] = "table"
-            paths.update(setting_paths(annotation, path))
+            paths.update(setting_paths(info.annotation, path))
         else:
-            paths[path] = kind_of(annotation)
+            paths[path] = kind_of(info.annotation)
     return paths
 
 
@@ -414,7 +347,7 @@ def settings_model(sources: Mapping[str, tuple[str, type[BaseModel]]]) -> type[S
             __base__=table,
             __doc__=table.__doc__,
             **{
-                CONNECTOR: (
+                names.CONNECTOR: (
                     Literal[connector],
                     Field(default=connector, description=CONNECTOR_DESCRIPTION),
                 )
@@ -448,26 +381,12 @@ def settings_model(sources: Mapping[str, tuple[str, type[BaseModel]]]) -> type[S
             for name, table in sorted(tables.items())
         },
     )
+    description = Settings.model_fields["sources"].description
     return create_model(
         "Settings",
         __base__=Settings,
-        sources=(
-            composed,
-            Field(
-                default_factory=composed, description=Settings.model_fields["sources"].description
-            ),
-        ),
+        sources=(composed, Field(default_factory=composed, description=description)),
     )
-
-
-def defaults(model: type[Settings]) -> dict[tuple[str, ...], object]:
-    """Give each setting's default by its path, a table's aside, before validation."""
-    built = model.model_construct()
-    return {
-        path: reduce(getattr, path, built)
-        for path, kind in setting_paths(model).items()
-        if kind != "table"
-    }
 
 
 def values_of(settings: Settings) -> dict[str, object]:
@@ -481,7 +400,7 @@ def values_of(settings: Settings) -> dict[str, object]:
 
 def variable(path: tuple[str, ...]) -> str:
     """Name the environment variable of the setting at a path."""
-    return f"{PREFIX}{NESTING.join(path).upper()}"
+    return f"{names.PREFIX}{names.NESTING.join(path).upper()}"
 
 
 class Ignored(Record):
@@ -514,20 +433,22 @@ class Loaded(Record):
 
 def refuse_not_a_source(path: tuple[str, ...], layer: str, model: type[Settings]) -> None:
     """Raise SettingsError for a path under ``sources`` of a source that the model lacks."""
-    sources = model.model_fields["sources"].annotation
-    if path[:1] != ("sources",) or len(path) == 1 or path[1] in sources.model_fields:
+    tables = model.model_fields["sources"].annotation.model_fields
+    if path[:1] != ("sources",) or len(path) == 1 or path[1] in tables:
         return
-    tables = (each.annotation for each in sources.model_fields.values())
-    connectors = sorted({get_args(each.model_fields[CONNECTOR].annotation)[0] for each in tables})
+    connectors = sorted(
+        {each.annotation.model_fields[names.CONNECTOR].default for each in tables.values()}
+    )
     message = (
         f"sources.{path[1]} ({layer}): not a source: a source's name matches"
-        f" {SOURCE_NAME.pattern}, is none of {', '.join(RESERVED)}, and its connector,"
-        f" sources.{path[1]}.{CONNECTOR} or its name, is one of {', '.join(connectors)}"
+        f" {names.SOURCE_NAME.pattern}, is none of {', '.join(names.RESERVED)}, and its"
+        f" connector, sources.{path[1]}.{names.CONNECTOR} or its name, is one of"
+        f" {', '.join(connectors)}"
     )
     raise SettingsError(message)
 
 
-def entries_of(
+def flattened(
     value: object, path: tuple[str, ...], layer: str, model: type[Settings]
 ) -> list[tuple]:
     """Give a value that a layer read at a path as (path, value, layer, implicit), a table's flat.
@@ -536,95 +457,94 @@ def entries_of(
     """
     if isinstance(value, dict) and value:
         return [
-            entry
+            each
             for name, inner in value.items()
-            for entry in entries_of(inner, (*path, name), layer, model)
+            for each in flattened(inner, (*path, name), layer, model)
         ]
     if value == {} and setting_paths(model).get(path) == "table":
+        defaults = values_of(model.model_construct()).items()
         return [
-            (setting, default, layer, True)
-            for setting, default in defaults(model).items()
-            if setting[: len(path)] == path
+            (tuple(setting.split(".")), default, layer, True)
+            for setting, default in defaults
+            if setting.startswith(f"{'.'.join(path)}.")
         ]
     return [(path, value, layer, False)]
 
 
-def refuse_secrets(entries: Iterable[tuple], paths: Mapping[tuple[str, ...], SettingKind]) -> None:
-    """Raise SettingsError for a secret that these entries write, naming its own variable."""
-    for path, _, layer, implicit in entries:
+def refuse_secrets(values: Iterable[tuple], paths: Mapping[tuple[str, ...], SettingKind]) -> None:
+    """Raise SettingsError for a secret that one of these values gives, naming its own variable."""
+    for path, _, layer, implicit in values:
         if paths.get(path) == "secret" and not implicit:
             message = f"{'.'.join(path)} ({layer}): a secret, read from {variable(path)} alone"
             raise SettingsError(message)
 
 
-def file_entries(values: Mapping[str, object], layer: str, model: type[Settings]) -> list[tuple]:
-    """Give the settings file's values as entries; refuse an unknown one, then a secret."""
-    entries = [
-        entry
-        for name, value in values.items()
-        for entry in entries_of(value, (name,), layer, model)
+def file_values(values: Mapping[str, object], layer: str, model: type[Settings]) -> list[tuple]:
+    """Give the settings file's values; refuse one of no source or no setting, then a secret."""
+    flat = [
+        each for name, value in values.items() for each in flattened(value, (name,), layer, model)
     ]
     paths = setting_paths(model)
-    for path, _, _, _ in entries:
+    for path, _, _, _ in flat:
         refuse_not_a_source(path, layer, model)
         if path not in paths:
             message = f"{'.'.join(path)} ({layer}): not a setting"
             raise SettingsError(message)
-    refuse_secrets(entries, paths)
-    return entries
+    refuse_secrets(flat, paths)
+    return flat
 
 
 # How the environment writes a table and a list: in JSON, as an object and an array.
 JSON_TYPES: dict[SettingKind, type] = {"table": dict, "list": list}
 
 
-def environment_entries(
+def environment_values(
     environ: Mapping[str, str], model: type[Settings]
 ) -> tuple[list[tuple], list[Ignored]]:
-    """Give the variables of the prefix as entries, without regard to case, and those ignored.
+    """Give the variables of the prefix as values, without regard to case, and those ignored.
 
     Ignored: one naming no setting, or empty. Refused: a table or a list not in JSON, two
-    variables of one setting, and a secret in JSON.
+    variables of one setting, and a secret in a table's JSON.
     """
-    paths = setting_paths(model)
-    scanned: list[tuple[tuple[str, ...], str]] = []
-    decoded: dict[str, object] = {}
-    ignored: list[Ignored] = []
-    for name in sorted(name for name in environ if name.lower().startswith(PREFIX.lower())):
-        path = tuple(name.lower().removeprefix(PREFIX.lower()).split(NESTING))
-        kind = paths.get(path)
-        if environ[name]:
+    paths, given, ignored = setting_paths(model), {}, []
+    for name in sorted(name for name in environ if name.lower().startswith(names.PREFIX.lower())):
+        path = tuple(name.lower().removeprefix(names.PREFIX.lower()).split(names.NESTING))
+        text = environ[name]
+        if text:
             refuse_not_a_source(path, name, model)
-        if kind is None or not environ[name]:
-            setting = None if kind is None else ".".join(path)
-            ignored.append(
-                Ignored(setting=setting, layer=name, why="empty" if setting else "names no setting")
-            )
+        if path not in paths or not text:
+            setting = ".".join(path) if path in paths else None
+            why = "empty" if setting else "names no setting"
+            ignored.append(Ignored(setting=setting, layer=name, why=why))
             continue
-        if kind in JSON_TYPES:
+        given[name] = path, text
+        if paths[path] in JSON_TYPES:
             try:
-                decoded[name] = json.loads(environ[name])
+                given[name] = path, json.loads(text)
             except ValueError:
-                decoded[name] = None
-            if not isinstance(decoded[name], JSON_TYPES[kind]):
-                message = f"{name}: not a {kind} in JSON"
+                given[name] = path, None
+            if not isinstance(given[name][1], JSON_TYPES[paths[path]]):
+                message = f"{name}: not a {paths[path]} in JSON"
                 raise SettingsError(message)
-        scanned.append((path, name))
-    for path, name in scanned:
+    for name, (path, _) in given.items():
         inner = [
-            other for deeper, other in scanned if other != name and deeper[: len(path)] == path
+            other
+            for other, (deeper, _) in given.items()
+            if other != name and deeper[: len(path)] == path
         ]
         if inner:
-            setting = ".".join(path)
-            message = f"{name}, {inner[0]}: both set {setting}, which one variable alone may set"
+            message = (
+                f"{name}, {inner[0]}: both set {'.'.join(path)}, which one variable alone may set"
+            )
             raise SettingsError(message)
-    entries = [
-        entry
-        for path, name in scanned
-        for entry in entries_of(decoded.get(name, environ[name]), path, name, model)
+    values = [
+        each
+        for name, (path, value) in given.items()
+        for each in flattened(value, path, name, model)
     ]
-    refuse_secrets((entry for entry in entries if entry[2] in decoded), paths)
-    return entries, ignored
+    tables = [name for name, (path, _) in given.items() if paths[path] == "table"]
+    refuse_secrets((each for each in values if each[2] in tables), paths)
+    return values, ignored
 
 
 # OpenTelemetry's own variables, which other programs share: its endpoint, a layer of
@@ -635,104 +555,69 @@ SDK_DISABLED = "OTEL_SDK_DISABLED"
 ENDPOINT = ("telemetry", "endpoint")
 
 
-def shared_entries(environ: Mapping[str, str]) -> tuple[list[tuple], list[tuple], list[Ignored]]:
-    """Give OpenTelemetry's variables as entries of the endpoint: those below, above, ignored.
+def shared_values(environ: Mapping[str, str]) -> tuple[list[tuple], list[tuple], list[Ignored]]:
+    """Give OpenTelemetry's variables as values of the endpoint: those below, above, ignored.
 
     The shared endpoint lies below the file, ignored if refused; ``true`` disables above all.
     """
-    below: list[tuple] = []
-    ignored: list[Ignored] = []
-    shared = environ.get(SHARED_ENDPOINT)
+    below, ignored, shared = [], [], environ.get(SHARED_ENDPOINT)
     if shared is not None:
         try:
-            below.append((ENDPOINT, telemetry_address(shared), SHARED_ENDPOINT, False))
+            below = [(ENDPOINT, telemetry_address(shared), SHARED_ENDPOINT, False)]
         except ValueError as error:
-            ignored.append(
-                Ignored(setting=".".join(ENDPOINT), layer=SHARED_ENDPOINT, why=str(error))
-            )
+            ignored = [Ignored(setting=".".join(ENDPOINT), layer=SHARED_ENDPOINT, why=str(error))]
     disabled = environ.get(SDK_DISABLED, "").strip().lower() == "true"
-    return (
-        below,
-        [(ENDPOINT, None, SDK_DISABLED, False)] if disabled else [],
-        ignored,
-    )
+    return below, [(ENDPOINT, None, SDK_DISABLED, False)] if disabled else [], ignored
 
 
-def settings_of(entries: Iterable[tuple], home: Path, model: type[Settings]) -> Loaded:
-    """Merge the entries, weakest first, each replacing any at or under its path whole, and build.
+def overlapping(path: tuple[str, ...], other: tuple[str, ...]) -> bool:
+    """Say whether one path is at, under or above another."""
+    return path[: len(other)] == other or other[: len(path)] == path
 
-    Each is (path, value, layer, implicit). ``~`` is ``home``. Raises SettingsError naming each
+
+def settings_of(values: Iterable[tuple], home: Path, model: type[Settings]) -> Loaded:
+    """Merge the values, weakest first, each replacing any at, under or above its path, and build.
+
+    Each is (path, value, layer, implicit); ``~`` is ``home``. Raises SettingsError naming each
     refusal's setting and layers, never values.
     """
     paths = setting_paths(model)
-    at_defaults = [
-        (path, value, None, False)
-        for path, value in defaults(model).items()
-        if paths[path] == "path"
-    ]
     kept: dict[tuple[str, ...], tuple] = {}
-    replaced: list[tuple[tuple, str | None]] = []
-    for entry in [*at_defaults, *entries]:
-        if entry[0] not in paths:
-            message = f"{'.'.join(entry[0])} ({entry[2]}): not a setting"
+    replaced: list[Ignored] = []
+    for path, value, layer, implicit in values:
+        if path not in paths:
+            message = f"{'.'.join(path)} ({layer}): not a setting"
             raise SettingsError(message)
-        overlapping = [
-            path
-            for path in kept
-            if path[: len(entry[0])] == entry[0] or entry[0][: len(path)] == path
+        weaker = [kept.pop(other) for other in list(kept) if overlapping(other, path)]
+        replaced += [
+            Ignored(setting=".".join(other), layer=by, why=f"replaced by {layer}")
+            for other, _, by, unsaid in weaker
+            if not unsaid
         ]
-        replaced.extend((kept.pop(path), entry[2]) for path in overlapping)
-        kept[entry[0]] = entry
-    values: dict[str, object] = {}
-    for path, entry in kept.items():
-        table = values
-        for name in path[:-1]:
-            table = table.setdefault(name, {})
-        value = entry[1]
-        if (
-            paths[path] == "path"
-            and isinstance(value, str | Path)
-            and Path(value).parts[:1] == ("~",)
-        ):
-            value = home.joinpath(*Path(value).parts[1:])
-        table[path[-1]] = value
-    layers = {".".join(path): layer for path, (_, _, layer, _) in kept.items() if layer is not None}
+        kept[path] = path, value, layer, implicit
+    tree: dict[str, object] = {}
+    for path, value, _, _ in kept.values():
+        reduce(lambda table, name: table.setdefault(name, {}), path[:-1], tree)[path[-1]] = value
+    layers = {".".join(path): layer for path, _, layer, _ in kept.values()}
     try:
-        settings = model.model_validate(values)
+        settings = model.model_validate(tree, context=home)
     except ValidationError as error:
         problems = []
         for problem in error.errors(include_input=False):
-            where = ".".join(str(part) for part in problem["loc"])
-            given = {
-                layer
-                for setting, layer in layers.items()
-                if f"{setting}.".startswith(f"{where}.") or f"{where}.".startswith(f"{setting}.")
-            }
-            named = ", ".join(sorted(given)) or DEFAULT_LAYER
-            problems.append(f"{where} ({named}): {problem['msg']}")
+            where = tuple(map(str, problem["loc"]))
+            given = sorted({by for other, _, by, _ in kept.values() if overlapping(other, where)})
+            named = ", ".join(given) or DEFAULT_LAYER
+            problems.append(f"{'.'.join(where)} ({named}): {problem['msg']}")
         raise SettingsError("; ".join(problems)) from None
-    said = [
-        (".".join(path), layer, stronger)
-        for (path, _, layer, implicit), stronger in replaced
-        if layer is not None and not implicit
-    ]
-    return Loaded(
-        settings=settings,
-        layers=layers,
-        ignored=tuple(
-            Ignored(setting=setting, layer=layer, why=f"replaced by {by}")
-            for setting, layer, by in said
-        ),
-        replaced=frozenset(setting for setting, _, _ in said),
-    )
+    said = frozenset(each.setting for each in replaced)
+    return Loaded(settings=settings, layers=layers, ignored=tuple(replaced), replaced=said)
 
 
 def without_secrets(settings: Settings) -> dict[str, object]:
     """Give the settings' values as JSON, each table nested, every secret left out."""
     values = settings.model_dump(mode="json")
-    for path, kind in setting_paths(type(settings)).items():
-        if kind == "secret":
-            reduce(getitem, path[:-1], values).pop(path[-1])
+    for path in (path for path, kind in setting_paths(type(settings)).items() if kind == "secret"):
+        reduce(getitem, path[:-1], values).pop(path[-1])
     return values
 
 
@@ -741,14 +626,12 @@ def with_secrets(values: Mapping[str, object], secrets: Settings) -> Settings:
 
     Raises SettingsError naming each setting refused, never its value.
     """
-    model = type(secrets)
     tree = copy.deepcopy(dict(values))
-    for path, kind in setting_paths(model).items():
-        if kind == "secret":
-            table = reduce(lambda inner, name: inner.setdefault(name, {}), path[:-1], tree)
-            table[path[-1]] = reduce(getattr, path, secrets)
+    for path in (path for path, kind in setting_paths(type(secrets)).items() if kind == "secret"):
+        table = reduce(lambda inner, name: inner.setdefault(name, {}), path[:-1], tree)
+        table[path[-1]] = reduce(getattr, path, secrets)
     try:
-        return model.model_validate(tree)
+        return type(secrets).model_validate(tree)
     except ValidationError as error:
         raise SettingsError(refused_fields(error)) from None
 
@@ -761,12 +644,10 @@ def unsafe_location(path: Path, home: Path, git_root: Path | None) -> str | None
     if git_root is not None:
         return f"inside the git working tree {git_root}"
     parts = [part.casefold() for part in path.parts]
-    home_parts = [part.casefold() for part in home.parts]
-    if parts[: len(home_parts)] == home_parts:
-        relative = parts[len(home_parts) :]
-        for folder in SYNCED_UNDER_HOME:
-            if relative[: len(folder.parts)] == [part.casefold() for part in folder.parts]:
-                return f"under ~/{folder}, which may be synchronised"
+    for folder in SYNCED_UNDER_HOME:
+        under = [part.casefold() for part in (home / folder).parts]
+        if parts[: len(under)] == under:
+            return f"under ~/{folder}, which may be synchronised"
     for name in SYNCED_NAMES:
         if any(part.startswith(name.casefold()) for part in parts):
             return f"under a {name} folder"
