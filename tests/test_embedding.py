@@ -542,7 +542,7 @@ def test_the_digest_is_the_model_s_row_s() -> None:
     assert tiny(answers, "ollama.com/library/tiny").digest == "aa"
 
 
-def listing(
+def models_listed(
     tags: Callable[[httpx.Request], httpx.Response],
     answers: Scripted | None = None,
     *,
@@ -577,7 +577,7 @@ def test_a_model_of_another_namespace_is_another_model() -> None:
         rows = [row | {"digest": "bb"}, row | {"digest": "aa"}]
         return httpx.Response(200, json={"models": rows})
 
-    assert connect(listing(twice), "tiny").digest == "aa+bb"
+    assert connect(models_listed(twice), "tiny").digest == "aa+bb"
 
 
 @pytest.mark.parametrize(("status", "found"), [(404, ""), (405, "")])
@@ -588,7 +588,10 @@ def test_a_server_without_ollama_s_list_reports_no_digest(status: int, found: st
 
 def test_an_answer_not_shaped_as_ollama_s_reports_no_digest() -> None:
     """A list of another shape is a server that reports none."""
-    assert connect(listing(lambda _: httpx.Response(200, json={"data": []})), "tiny").digest == ""
+    assert (
+        connect(models_listed(lambda _: httpx.Response(200, json={"data": []})), "tiny").digest
+        == ""
+    )
 
 
 @pytest.mark.parametrize("status", [401, 403, 429, 500])
@@ -608,7 +611,7 @@ def test_a_model_that_ollama_serves_from_elsewhere_is_refused_unless_allowed() -
     for spelt in ("tiny:cloud", "TINY:CLOUD", "registry.ollama.ai/library/tiny:cloud"):
         with pytest.raises(ModelError, match="from elsewhere"):
             connect(over(cloud), spelt)
-    allowed = listing(cloud, Scripted({"tiny:cloud": "ee"}), remote_allowed=True)
+    allowed = models_listed(cloud, Scripted({"tiny:cloud": "ee"}), remote_allowed=True)
     assert connect(allowed, "tiny:cloud").digest == "ee"
 
 
@@ -696,7 +699,7 @@ def test_an_answer_nested_too_deep_is_no_crash() -> None:
     deep = b"[" * 100_000 + b"]" * 100_000
     with pytest.raises(ModelError, match="not embeddings"):
         connect(answering(lambda _: httpx.Response(200, content=deep)), "tiny")
-    assert connect(listing(lambda _: httpx.Response(200, content=deep)), "tiny").digest == ""
+    assert connect(models_listed(lambda _: httpx.Response(200, content=deep)), "tiny").digest == ""
 
 
 CARDS = [

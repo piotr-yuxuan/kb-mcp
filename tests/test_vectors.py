@@ -1112,8 +1112,8 @@ def test_a_fill_killed_leaves_the_index_as_it_was(data: Path, capsys: CaptureFix
         # back by it: not by the build file, which sorts before it, a copy of it.
         whole = data.parent / "whole.sqlite"
         build_index(data / "docs", whole, MOMENT, Embedding(tiny(), data.parent / "whole.db"))
-        listing = replace(indexing(data), index=whole, evaluation_indexes=data)
-        filled = fill_and_prune(listing).counts
+        over_data = replace(indexing(data), index=whole, evaluation_indexes=data)
+        filled = fill_and_prune(over_data).counts
         assert filled is not None
         assert filled.pruned is not None
         assert filled.pruned.file == str(data / "index.sqlite")
