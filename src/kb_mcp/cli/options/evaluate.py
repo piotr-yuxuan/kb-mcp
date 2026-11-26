@@ -1,28 +1,53 @@
-"""``eval``'s declaration; ``cli.commands.evaluate`` runs it."""
+"""The evaluation's declarations, which ``evaluation.rankings`` and ``evaluation.agents`` run.
+
+``eval-agents``' output options come before its step: ``eval-agents --format json grade DIR``.
+"""
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from argcomplete.completers import FilesCompleter
+from argcomplete.completers import DirectoriesCompleter, FilesCompleter
 
+from kb_mcp import evaluation
 from kb_mcp.cli.domain.command import Command
 from kb_mcp.cli.options._common import (
     add_embedding_options,
     add_output_options,
     add_settings_options,
     add_yes_option,
+    endpoint_by_meaning,
     endpoint_elsewhere,
     model_name,
 )
-from kb_mcp.kernel.names import CHUNKINGS
+from kb_mcp.kernel.names import BAR_DEPTHS, CHUNKINGS, DEPTHS
 
 if TYPE_CHECKING:
-    import argparse
     from collections.abc import Mapping, Sequence
 
     from kb_mcp.sources.declaration import Source
+
+RANKINGS, AGENTS = "kb_mcp.evaluation.rankings", "kb_mcp.evaluation.agents"
+# The settings that eval reads.
+EVALUATED = ("data_dir", "model", "search_mode", "chunking", "embedding_url", "embedding_api_key")
+
+
+def positive(value: str) -> int:
+    """Read a count of one or more."""
+    if not value.isdigit() or int(value) < 1:
+        message = "a count of one or more"
+        raise argparse.ArgumentTypeError(message)
+    return int(value)
+
+
+def depth(value: str) -> int:
+    """Read --depth: documents reranked, within the depths that a reranking may have."""
+    if not value.isdecimal() or int(value) not in DEPTHS:
+        message = f"a whole number from {DEPTHS.start} to {DEPTHS[-1]}"
+        raise argparse.ArgumentTypeError(message)
+    return int(value)
 
 
 def models_named(arguments: argparse.Namespace, _settings: Mapping[str, object]) -> dict[str, str]:
@@ -30,11 +55,82 @@ def models_named(arguments: argparse.Namespace, _settings: Mapping[str, object])
     return {"model": "replaced by --model"} if len(set(arguments.model or ())) == 1 else {}
 
 
+def golden_options(
+    parser: argparse.ArgumentParser, *, output: bool = True
+) -> tuple[tuple[argparse.Action, ...], dict[str, str]]:
+    """Add the options of a run that measures golden questions, and their file; give them."""
+    actions, flags = add_settings_options(parser)
+    if output:
+        add_output_options(parser)
+    add_yes_option(parser)
+    remote = add_embedding_options(parser)
+    golden = parser.add_argument("golden", type=Path, help="a YAML file of golden questions")
+    golden.completer = FilesCompleter(["yaml", "yml"])
+    return (*actions, remote, golden), flags
+
+
+def sampling(parser: argparse.ArgumentParser) -> tuple[argparse.Action, argparse.Action]:
+    """Add --sample and --seed, which choose the golden questions measured."""
+    return (
+        parser.add_argument(
+            "--sample", type=positive, help="this many questions, chosen by the seed; else all"
+        ),
+        parser.add_argument(
+            "--seed", type=int, default=evaluation.SAMPLE_SEED, help="the sample's seed"
+        ),
+    )
+
+
+def reranked(arguments: argparse.Namespace, settings: Mapping[str, object]) -> tuple[str, ...]:
+    """Say what ``eval-rerank`` measures and what it asks of the reranking server."""
+    depths = sorted(set(arguments.depth or BAR_DEPTHS))
+    measures = (
+        f"reranking: depths {', '.join(map(str, depths))}, in the {settings['search_mode']} mode,"
+        f" by {settings['rerank.model']} at {settings['rerank.url']}"
+    )
+    costs = (
+        f"each question: a search not reranked, then {sum(depths)} texts scored in all;"
+        f" the default rule weighs those of depths {', '.join(map(str, BAR_DEPTHS))} that run"
+    )
+    return measures, costs
+
+
+def prepared(arguments: argparse.Namespace, _settings: Mapping[str, object]) -> tuple[str, ...]:
+    """Say the runs that ``prepare`` writes, their bound, and what they are estimated to cost.
+
+    With --sample, the totals too; without, the golden file, not read yet, sets them.
+    """
+    sample: int | None = arguments.sample
+    calls, handed = evaluation.CALLS, evaluation.HANDED
+    given, taken = evaluation.INPUT, evaluation.OUTPUT
+    said = (
+        (
+            "runs: two per question, each on one surface, A without ask and B with, for"
+            f" subagents of the model {arguments.model}"
+        ),
+        f"bound: {calls} calls of {evaluation.CALL_S} s at most per run",
+        (
+            f"estimated per run: {evaluation.ESTIMATED_CALLS} calls handing over {handed:,}"
+            f" tokens at most; model tokens {given:,} in, {taken:,} out"
+        ),
+    )
+    if not sample:
+        return said
+    runs = len(evaluation.SURFACES) * sample
+    return (
+        *said,
+        (
+            f"in all: {runs} runs, {calls * runs:,} calls at most; estimated {handed * runs:,}"
+            f" tokens handed over, model tokens {given * runs:,} in, {taken * runs:,} out"
+        ),
+    )
+
+
 def register(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
     _sources: Sequence[Source],
 ) -> None:
-    """Add ``eval`` to the command."""
+    """Add ``eval``, ``eval-agents`` and its four steps, and ``eval-rerank`` to the command."""
     parser = subparsers.add_parser(
         "eval",
         help="measure search and ask on golden questions, by mode, model and chunking",
@@ -48,12 +144,7 @@ def register(
             " out, each with its ref and why; results, the file that keeps them."
         ),
     )
-    actions, flags = add_settings_options(parser)
-    add_output_options(parser)
-    add_yes_option(parser)
-    remote = add_embedding_options(parser)
-    golden = parser.add_argument("golden", type=Path, help="a YAML file of golden questions")
-    golden.completer = FilesCompleter(["yaml", "yml"])
+    actions, flags = golden_options(parser)
     models = parser.add_argument(
         "--model",
         action="append",
@@ -69,19 +160,148 @@ def register(
     parser.set_defaults(
         command=Command(
             "eval",
-            "kb_mcp.cli.commands.evaluate",
+            RANKINGS,
+            reads=EVALUATED,
+            flags=flags,
+            actions=(*actions, models, chunkings),
+            writes=True,
+            unapplied=models_named,
+            refused=endpoint_elsewhere,
+            files=("golden",),
+        )
+    )
+
+    parser = subparsers.add_parser(
+        "eval-agents",
+        help="evaluate ask through agents: prepare their runs, bridge their calls, grade",
+        epilog=(
+            "Its options of output come before the step. With --format json: prepare, the"
+            " runs written and the golden questions skipped; call, the answer; answer, the"
+            " answer kept; grade, each run's outcome, the verdict on ask and the runs counted."
+        ),
+    )
+    add_output_options(parser)
+    # The steps' own declarations replace this one, which says that some write.
+    parser.set_defaults(command=Command("eval-agents", AGENTS, writes=True))
+    steps = parser.add_subparsers(required=True, metavar="step")
+
+    prepare = steps.add_parser("prepare", help="write each run's prompt, and runs.json")
+    actions, flags = golden_options(prepare, output=False)
+    out = prepare.add_argument(
+        "--out", type=Path, required=True, help="the runs' directory, new or empty"
+    )
+    out.completer = DirectoriesCompleter()
+    model = prepare.add_argument(
+        "--model", choices=evaluation.MODELS, required=True, help="the agents' model, by its alias"
+    )
+    sampled = sampling(prepare)
+    prepare.add_argument(
+        "--dry-run", action="store_true", help="say what would be prepared, and write nothing"
+    )
+    prepare.set_defaults(
+        step="prepare",
+        command=Command(
+            "eval-agents prepare",
+            AGENTS,
+            reads=("data_dir", "search_mode", "embedding_url"),
+            flags=flags,
+            actions=(*actions, out, model, *sampled),
+            writes=True,
+            dry_run=True,
+            described=prepared,
+            refused=endpoint_by_meaning,
+            files=("golden",),
+        ),
+    )
+
+    # call and answer read no setting but where their own logs and telemetry go; the
+    # server that call starts reads the settings that prepare named.
+    call = steps.add_parser("call", help="call a tool for a run, and print its answer")
+    actions, flags = add_settings_options(call)
+    remote = add_embedding_options(call)
+    call.add_argument("directory", type=Path, help="the runs' directory")
+    call.add_argument("run", help="the run's id")
+    call.add_argument("tool", help="the tool's name")
+    call.add_argument("arguments", help="the tool's arguments, as one JSON object")
+    call.set_defaults(
+        step="call",
+        command=Command(
+            "eval-agents call",
+            AGENTS,
+            flags=flags,
+            actions=(*actions, remote),
+            unlogged=("arguments",),
+        ),
+    )
+
+    answer = steps.add_parser("answer", help="keep a run's answer, once")
+    actions, flags = add_settings_options(answer)
+    answer.add_argument("directory", type=Path, help="the runs' directory")
+    answer.add_argument("run", help="the run's id")
+    answer.add_argument("answer", help="the answer, as one JSON object")
+    answer.set_defaults(
+        step="answer",
+        command=Command(
+            "eval-agents answer", AGENTS, flags=flags, actions=actions, unlogged=("answer",)
+        ),
+    )
+
+    grade = steps.add_parser("grade", help="grade the runs, and judge ask; keep the results")
+    actions, flags = add_settings_options(grade)
+    add_yes_option(grade)
+    directory = grade.add_argument("directory", type=Path, help="the runs' directory")
+    grade.set_defaults(
+        step="grade",
+        command=Command(
+            "eval-agents grade",
+            AGENTS,
+            reads=("data_dir",),
+            flags=flags,
+            actions=(*actions, directory),
+            writes=True,
+        ),
+    )
+
+    parser = subparsers.add_parser(
+        "eval-rerank",
+        help="measure search reranked at each depth on golden questions, by the default rule",
+        epilog=(
+            "With --format json: arms, each depth's measures of search and ask by group,"
+            " with its ranks, times, tokens and Recall@N, and the questions whose reranking"
+            " failed, measured in their order not reranked, depth 0 that order;"
+            " verdicts, the default rule's verdict on the reranking depth; skipped, the golden"
+            " questions left out, each with its ref and why; results, the file that keeps them."
+        ),
+    )
+    actions, flags = golden_options(parser)
+    depths = parser.add_argument(
+        "--depth",
+        action="append",
+        type=depth,
+        help=(
+            "documents reranked, as one arm; by default"
+            f" {', '.join(map(str, BAR_DEPTHS))}, the default rule's family"
+        ),
+    )
+    sampled = sampling(parser)
+    parser.set_defaults(
+        command=Command(
+            "eval-rerank",
+            RANKINGS,
             reads=(
                 "data_dir",
                 "model",
-                "search_mode",
                 "chunking",
+                "search_mode",
                 "embedding_url",
                 "embedding_api_key",
+                "rerank.url",
+                "rerank.model",
             ),
             flags=flags,
-            actions=(*actions, remote, golden, models, chunkings),
+            actions=(*actions, depths, *sampled),
             writes=True,
-            unapplied=models_named,
+            described=reranked,
             refused=endpoint_elsewhere,
             files=("golden",),
         )

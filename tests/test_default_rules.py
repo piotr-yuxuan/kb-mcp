@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from kb_mcp.evaluation.domain import evaluation as rules
-from kb_mcp.evaluation.domain.evaluation import RULES, DefaultRule, verdict
+from kb_mcp.evaluation import measures as rules
+from kb_mcp.evaluation.measures import RULES, DefaultRule, verdict
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

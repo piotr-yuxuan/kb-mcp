@@ -8,17 +8,12 @@ from typing import TYPE_CHECKING
 import pytest
 from pydantic import ValidationError
 
-from kb_mcp.evaluation.domain.evaluation import Question, quoting
-from kb_mcp.evaluation.domain.grading import (
-    AgentAnswer,
-    Harness,
-    ask_verdict,
-    grade,
-)
+from kb_mcp.evaluation.golden import Question
+from kb_mcp.evaluation.measures import AgentAnswer, Harness, ask_verdict, grade, quoting
 from kb_mcp.kernel.records import refused_fields
 
 if TYPE_CHECKING:
-    from kb_mcp.evaluation.domain.grading import Graded
+    from kb_mcp.evaluation.measures import Graded
 
 BODIES = {
     "kafka.md": "# Kafka\n\nKafka keeps logs\nfor **seven days**, then drops them.\n",
