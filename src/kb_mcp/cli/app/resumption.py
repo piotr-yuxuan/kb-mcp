@@ -11,7 +11,6 @@ from kb_mcp.cli.domain.sources import fetch_flags, refusals
 from kb_mcp.config.settings import values_of
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import RefusedError
-from kb_mcp.kernel.records import Record
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -19,13 +18,6 @@ if TYPE_CHECKING:
     from kb_mcp.cli.domain.runs import Configuration
     from kb_mcp.config.settings import Loaded
     from kb_mcp.sources.declaration import Source
-
-
-class Resumption(Record):
-    """Why an invocation may not resume a run, if it may not, and what the resume will do."""
-
-    refusal: str | None = None
-    said: str = ""
 
 
 def require_configured(configuration: Configuration, configured: Mapping[str, Source]) -> None:
@@ -52,10 +44,11 @@ def require_configured(configuration: Configuration, configured: Mapping[str, So
 
 def resumption(
     run: str, loaded: Loaded, sources: Sequence[Source], *, remote_allowed: bool
-) -> Resumption:
-    """Read a run's record, under the data directory that ``loaded`` names, to resume it.
+) -> tuple[str | None, str]:
+    """Say why an invocation may not resume a run, None if it may, then what the resume will do.
 
-    It may not be resumed when no record of it is there, its record or its settings do not
+    By its record, under the data directory that ``loaded`` names, it may not be resumed
+    when no record of it is there, its record or its settings do not
     read, ``sources`` no longer run its configuration, or ``resume_refused`` says so; each
     refusal names the run, and the file at fault where a record or its settings do not read.
     Else the resume says what it will do, and which source's fetch will not run, by the
@@ -71,9 +64,9 @@ def resumption(
             require_configured(configuration, configured)
         settings = record.settings(configuration, loaded.settings)
     except FileNotFoundError:
-        return Resumption(refusal=f"run {run}: no record under {runs}")
+        return f"run {run}: no record under {runs}", ""
     except RepresentationError as error:
-        return Resumption(refusal=f"run {run}: {error}")
+        return f"run {run}: {error}", ""
     units = units_of(
         configuration, {name: len(each.connector.preparers) for name, each in configured.items()}
     )
@@ -87,7 +80,4 @@ def resumption(
     )
     fetched = [configured[name] for name in configuration.sources.get(FETCH, ())]
     refused = refusals(fetched, values_of(settings))
-    return Resumption(
-        refusal=refusal and f"run {run}: {refusal}",
-        said=resume_said(configuration, units, endings, refused),
-    )
+    return refusal and f"run {run}: {refusal}", resume_said(configuration, units, endings, refused)
