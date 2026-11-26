@@ -17,6 +17,8 @@ from kb_mcp.kernel.records import Record
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
+    from kb_mcp.kernel.names import Detail
+
 
 class Changes(Record):
     """How many files a run wrote, found unchanged, and removed."""
@@ -24,6 +26,30 @@ class Changes(Record):
     written: int
     unchanged: int
     removed: int
+
+
+class PrepareCounts(Record):
+    """What a prepare did: documents prepared, conversions run and reused, files changed.
+
+    ``converted`` counts the conversions pandoc ran, ``reused`` those the cache gave. A
+    connector's counts extend it with what its own prepare counts, after these four.
+    """
+
+    documents: int
+    converted: int
+    reused: int
+    changes: Changes
+
+    def text(self, _detail: Detail) -> str:
+        """Write the counts of documents, of conversions run and reused, of files."""
+        return (
+            f"documents: {self.documents}\n"
+            f"converted by pandoc: {self.converted}\n"
+            f"reused from the cache: {self.reused}\n"
+            f"files written: {self.changes.written}\n"
+            f"files unchanged: {self.changes.unchanged}\n"
+            f"files removed: {self.changes.removed}\n"
+        )
 
 
 def regular_files(docs: Path, found: Iterable[Path]) -> set[PurePosixPath]:
