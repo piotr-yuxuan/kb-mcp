@@ -309,8 +309,10 @@ set of files of its own.
   alone, and stops no prepare.
 - **Each placing both.** A page links an issue, and an issue a page, by its ref while
   the mirror holds it, else by its address on the site, through one map of the mirror's
-  documents
-  ([`LinkTargets.documents`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)),
+  documents to their refs
+  ([`LinkTargets.documents`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py))
+  and one to their titles
+  ([`LinkTargets.titles`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)),
   and both attach files in `docs/assets/`. So each prepare reads the whole raw store and
   places every document, and converts only its own document types
   ([`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py)): pages and blog

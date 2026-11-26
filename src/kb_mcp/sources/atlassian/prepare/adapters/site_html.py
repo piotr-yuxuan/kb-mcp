@@ -8,7 +8,8 @@ knows stays visible as a placeholder that names it, with its content kept.
 
 ``normalise`` returns HTML that pandoc writes as Markdown without raw HTML, apart from a
 table that Markdown cannot hold and ``sub`` and ``sup``: a few tags and attributes,
-visible text only, links to the mirror relative, and nothing that runs or fetches.
+visible text only, a mirrored document linked by its ref and an asset by its relative
+path, and nothing that runs or fetches.
 """
 
 from __future__ import annotations
@@ -131,22 +132,22 @@ DEEPEST = 6
 
 
 class LinkTargets(Record):
-    """What a body can point to in the mirror, as paths relative to ``docs/``.
+    """What a body can point to in the mirror, by the key or id that the site's links give.
 
-    A document's ref is its content id (Confluence) or its key (Jira). ``documents``
-    maps refs to mirror files; ``files`` maps (ref, attachment id) and ``names``
-    (ref, file name) to an attachment's asset, or to None when its file was not
-    downloaded.
+    ``documents`` maps it to the document's ref, ``titles`` to its title; ``files`` maps
+    (it, attachment id) and ``names`` (it, file name) to an asset's path relative to
+    ``docs/``, or to None when its file was not downloaded.
     """
 
     site: str | None
-    documents: Mapping[str, PurePosixPath]
+    documents: Mapping[str, str]
+    titles: Mapping[str, str]
     files: Mapping[tuple[str, str], PurePosixPath | None]
     names: Mapping[tuple[str, str], PurePosixPath | None]
 
 
 class RenderContext(Record):
-    """The document whose HTML is normalised: its ref, its file, and the mirror.
+    """The document whose HTML is normalised: its key or id, its file, and the mirror.
 
     ``shift`` moves every heading down by that many levels, for a comment under its own
     heading. ``unsupported`` counts the constructs shown as placeholders, by name.
@@ -520,15 +521,15 @@ class Image(Construct):
 
 
 class HtmlLink(Construct):
-    """A link: relative when it leads to a document of the mirror, else as readers follow it."""
+    """A link: a mirrored document's by its ref, a person's as text, else as readers follow it."""
 
     @override
     def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
-        """Point the link at the mirror, at the site, or nowhere, keeping its text.
+        """Point the link at a document's ref, at the site, or nowhere, keeping its text.
 
-        A document is named by its data attributes, or by its address on the site. A
-        person's link, by its data attribute, its address or its class, is ``@`` and its
-        text, unlinked.
+        A document is named by its data attributes, or by its address on the site; a link
+        whose text is a web address takes the document's title. A person's link, by its
+        data attribute, its address or its class, is ``@`` and its text, unlinked.
         """
         href = element.get("href", "")
         path = context.on_site(href) or ""
@@ -548,11 +549,14 @@ class HtmlLink(Construct):
             found += parse_qs(query).get(VIEW_PAGE_ID, [])
         issue = ISSUE_ADDRESS.fullmatch(path)
         linked = element.get(LINKED_ID) if element.get(LINKED_TYPE) in LINKED_DOCUMENTS else None
-        ref = linked or (found[0] if found else issue["key"] if issue else "")
-        target = context.link_targets.documents.get(ref)
+        key = linked or (found[0] if found else issue["key"] if issue else "")
+        ref = context.link_targets.documents.get(key)
         address = context.absolute(href)
-        if target is not None:
-            element.set("href", context.relative(target))
+        if ref is not None:
+            if element.text_content().strip().lower().startswith(WEB_PREFIXES):
+                del element[:]
+                element.text = one_line(context.link_targets.titles[key])
+            element.set("href", ref)
         elif address is not None:
             element.set("href", address)
         else:

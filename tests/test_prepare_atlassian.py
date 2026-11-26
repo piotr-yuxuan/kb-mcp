@@ -423,7 +423,7 @@ def test_each_body_has_the_layouts_sections(sandbox: Sandbox) -> None:
     image = f"../../assets/{digest(IMAGE)}.png"
     assert leaf == (
         f"# Leaf\n\n{WORDS}\n\n![leaf.png]({image})\n\n"
-        "See [PRB-1](../../jira/PRB/PRB-1.md) and [the news](blog/600-news.md).\n\n"
+        "See [PRB-1](jira:PRB-1) and [the news](confluence:600).\n\n"
         f"## Attachments\n\n- [leaf.png]({image})\n"
     )
     _, home = load(sandbox.text("confluence/MFS/100-home.md"), "home")
@@ -688,10 +688,10 @@ CHANGES = [
     pytest.param(unchanged, SITE, 0, id="unchanged"),
     # Leaf's file; the tree names Leaf as before.
     pytest.param(leaf_edited, SITE, 1, id="new-snapshot"),
-    # Home's heading, the post's link to Home's new file, and the tree; Leaf's breadcrumb
-    # is in its front matter.
-    pytest.param(home_renamed, SITE, 3, id="title"),
-    # The new page's file, Home's link to it made relative, and the tree's.
+    # Home's heading and the tree; the post names Home by its ref, and Leaf's breadcrumb is
+    # in its front matter.
+    pytest.param(home_renamed, SITE, 2, id="title"),
+    # The new page's file, Home's link to it, now its ref, and the tree's.
     pytest.param(listed_page_stored, SITE, 3, id="linked-page-stored"),
     # The heading of A Person's comment; the authors are in the front matter.
     pytest.param(user_renamed, SITE, 1, id="user-name"),
@@ -977,7 +977,7 @@ def test_jira_alone_links_confluence_s_pages_and_writes_its_own_files_alone(
         f"assets/{digest(IMAGE)}.png",
     }
     _, body = load(crossed.text("jira/PRB/PRB-1.md"), "issue")
-    assert "[the leaf](../../confluence/MFS/300-leaf.md)" in body
+    assert "[the leaf](confluence:300)" in body
 
 
 def test_either_source_first_writes_the_same_files(crossed: Sandbox, tmp_path: Path) -> None:
@@ -992,8 +992,39 @@ def test_either_source_first_writes_the_same_files(crossed: Sandbox, tmp_path: P
     files = crossed.files()
     assert files == other.files()
     _, leaf = load(crossed.text("confluence/MFS/300-leaf.md"), "leaf")
-    assert "[PRB-1](../../jira/PRB/PRB-1.md)" in leaf
+    assert "[PRB-1](jira:PRB-1)" in leaf
     assert [path for path in files if path.startswith("assets/")] == [f"assets/{digest(IMAGE)}.png"]
+
+
+def test_a_link_names_a_mirrored_document_by_its_ref_from_either_source(crossed: Sandbox) -> None:
+    """A page names an issue, and an issue a page, by the ref of the other source's document."""
+    crossed.run()
+    _, leaf = load(crossed.text("confluence/MFS/300-leaf.md"), "leaf")
+    _, issue = load(crossed.text("jira/PRB/PRB-1.md"), "issue")
+    assert "See [PRB-1](jira:PRB-1) and [the news](confluence:600)." in leaf
+    assert "See [the leaf](confluence:300)." in issue
+
+
+def test_a_file_stays_as_it_is_when_a_document_it_links_is_renamed(crossed: Sandbox) -> None:
+    """Leaf renamed moves to its new file; the issue that links it by its own text is unchanged."""
+    crossed.run()
+    before = crossed.files()
+    with crossed.store.writing():
+        leaf = [v2_attachment(id="att400", title="leaf.png", pageId="300")]
+        renamed = page_responses("300", "Leaf, renamed", 3, leaf_html(), leaf)
+        crossed.store.put(Page, renamed, FETCHED, {"att400": digest(IMAGE)})
+    outcomes = crossed.run()
+    assert each(outcomes, lambda outcome: outcome.problems) == {"confluence": (), "jira": ()}
+    after = crossed.files()
+    assert (
+        "confluence/MFS/300-leaf.md" in after,
+        "confluence/MFS/300-leaf-renamed.md" in after,
+    ) == (
+        False,
+        True,
+    )
+    assert after["jira/PRB/PRB-1.md"] == before["jira/PRB/PRB-1.md"]
+    assert outcomes["jira"].counts.changes.written == 0
 
 
 @pytest.mark.parametrize(
@@ -1258,7 +1289,7 @@ def test_a_prepare_of_jira_says_what_it_could_not_read_of_confluence(crossed: Sa
     """
     crossed.run()
     _, linked_body = load(crossed.text("jira/PRB/PRB-1.md"), "issue")
-    assert "[the leaf](../../confluence/MFS/300-leaf.md)" in linked_body
+    assert "[the leaf](confluence:300)" in linked_body
     space_damaged(crossed)
     done, warned = prepared(crossed, "jira")
     assert (done.ending, done.problems) == ("done", ())

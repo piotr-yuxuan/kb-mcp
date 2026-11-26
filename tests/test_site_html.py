@@ -31,10 +31,16 @@ CLASSIC = PurePosixPath("confluence/MFS/98319-probe-classic-jira.md")
 LINK_TARGETS = LinkTargets(
     site=SITE,
     documents={
-        "65664": PurePosixPath("confluence/MFS/65664-probe-long.md"),
-        "65690": PurePosixPath("confluence/MFS/65690-probe-child.md"),
-        "196845": HERE,
-        "PRB-1": PurePosixPath("jira/PRB/PRB-1.md"),
+        "65664": "confluence:65664",
+        "65690": "confluence:65690",
+        "196845": "confluence:196845",
+        "PRB-1": "jira:PRB-1",
+    },
+    titles={
+        "65664": "Probe long",
+        "65690": "Probe child",
+        "196845": "Probe complex",
+        "PRB-1": "What are archived ideas?",
     },
     files={
         ("196845", "att196895"): OWN,
@@ -154,6 +160,7 @@ def test_two_pages_files_of_one_name_are_never_confused() -> None:
     link_targets = LinkTargets(
         site=SITE,
         documents={},
+        titles={},
         files={},
         names={("1", "image.png"): OWN, ("2", "image.png"): INCLUDED},
     )
@@ -244,8 +251,8 @@ def test_embedded_content_is_a_placeholder() -> None:
 
 
 def test_children_and_page_properties_keep_their_links_and_table(complex_page: str) -> None:
-    """A children list links the pages of the mirror; page properties stay a table."""
-    assert "[Probe child](65690-probe-child.md)" in complex_page
+    """A children list names the pages of the mirror by their refs; page properties stay a table."""
+    assert "[Probe child](confluence:65690)" in complex_page
     details = (
         '<div class="plugin-tabmeta-details conf-macro" data-macro-name="details">'
         '<div class="table-wrap"><table class="confluenceTable"><tbody><tr>'
@@ -255,14 +262,46 @@ def test_children_and_page_properties_keep_their_links_and_table(complex_page: s
     assert "| Owner | Team 1 |" in markdown(details)
 
 
-def test_links_to_mirrored_documents_are_relative(complex_page: str, inline_page: str) -> None:
-    """A page or issue in the mirror is linked by its file; others keep the site."""
-    assert "[PRB-1](../../jira/PRB/PRB-1.md)" in complex_page
+def test_links_to_mirrored_documents_are_their_refs(complex_page: str, inline_page: str) -> None:
+    """A page or an issue that the mirror holds is named by its ref; others keep the site."""
+    assert "[PRB-1](jira:PRB-1)" in complex_page
     assert "[PRB-2](https://site.example.invalid/browse/PRB-2)" in complex_page
-    assert "(65664-probe-long.md)" in inline_page
+    assert "(confluence:65664)" in inline_page
     issue = markdown(fixture("description-prb-2.html"), "PRB-2", PurePosixPath("jira/PRB/PRB-2.md"))
-    assert "(../../confluence/MFS/196845-probe-complex.md)" in issue
-    assert "(../../confluence/MFS/65664-probe-long.md)" in issue
+    assert "(confluence:196845)" in issue
+    assert "(confluence:65664)" in issue
+
+
+def test_a_link_to_a_mirrored_document_is_its_ref() -> None:
+    """By its data attributes, its page's address or id, or its issue's address: its ref."""
+    html = (
+        '<p><a data-linked-resource-id="65690" data-linked-resource-type="page" href="/x">a</a>'
+        ' <a href="/wiki/spaces/MFS/pages/65664/Probe+long?focus=1">b</a>'
+        ' <a href="/wiki/pages/viewpage.action?pageId=196845">c</a>'
+        f' <a href="{SITE}/browse/PRB-1">d</a></p>'
+    )
+    assert markdown(html).strip() == (
+        "[a](confluence:65690) [b](confluence:65664) [c](confluence:196845) [d](jira:PRB-1)"
+    )
+
+
+def test_a_link_whose_text_is_an_address_takes_the_title(probe_page: str, probe_issue: str) -> None:
+    """Confluence's smart link and Jira's inline card read the title of the document named."""
+    assert "[Probe long](confluence:65664)" in probe_page
+    assert "[Probe long](confluence:65664)" in probe_issue
+    assert "[What are archived ideas?](jira:PRB-1)" in probe_issue
+    assert "Probe+long" not in probe_page + probe_issue
+
+
+def test_a_link_to_a_document_not_mirrored_keeps_its_address() -> None:
+    """No scope lists it, so its address on the site stays, its text too, an address or not."""
+    gone = f"{SITE}/wiki/spaces/MFS/pages/999/Gone"
+    html = (
+        '<p><a data-linked-resource-id="999" data-linked-resource-type="page"'
+        ' href="/wiki/spaces/MFS/pages/999/Gone">gone</a>'
+        f' <a href="/browse/PRB-2">PRB-2</a> <a href="{gone}">{gone}</a></p>'
+    )
+    assert markdown(html).strip() == (f"[gone]({gone}) [PRB-2]({SITE}/browse/PRB-2) <{gone}>")
 
 
 def test_an_injected_page_is_inert_text() -> None:
@@ -325,7 +364,9 @@ def test_odd_markup_is_converted_without_error(html: str, kept: str) -> None:
 @pytest.mark.parametrize("name", ["my image.png", "été.png"])
 def test_a_file_name_in_an_address_is_read_decoded(name: str) -> None:
     """An address carries the file name percent-encoded; the attachment's is plain."""
-    link_targets = LinkTargets(site=SITE, documents={}, files={}, names={("1", name): OWN})
+    link_targets = LinkTargets(
+        site=SITE, documents={}, titles={}, files={}, names={("1", name): OWN}
+    )
     encoded = quote(name)
     html = f'<p><img src="/wiki/download/attachments/1/{encoded}?version=1" alt="shot"></p>'
     page = Pandoc.find().markdown(
@@ -337,7 +378,11 @@ def test_a_file_name_in_an_address_is_read_decoded(name: str) -> None:
 def test_an_image_names_its_page_by_its_data_attributes() -> None:
     """The container attribute names the page whose file of that id is shown."""
     link_targets = LinkTargets(
-        site=SITE, documents={}, files={("1", "att5"): OWN, ("2", "att5"): INCLUDED}, names={}
+        site=SITE,
+        documents={},
+        titles={},
+        files={("1", "att5"): OWN, ("2", "att5"): INCLUDED},
+        names={},
     )
     html = (
         '<img data-linked-resource-id="5" data-linked-resource-type="attachment"'
@@ -431,6 +476,7 @@ def test_an_attachments_page_comes_from_its_data_attributes_before_its_address()
     link_targets = LinkTargets(
         site=SITE,
         documents={},
+        titles={},
         files={("2", "att5"): INCLUDED},
         names={("3", "a.png"): OWN, ("2", "a.png"): INCLUDED},
     )
@@ -454,6 +500,7 @@ def test_an_attachment_without_its_page_attribute_takes_the_page_of_its_address(
     link_targets = LinkTargets(
         site=SITE,
         documents={},
+        titles={},
         files={},
         names={("1", "a.png"): OWN, ("2", "a.png"): INCLUDED},
     )
