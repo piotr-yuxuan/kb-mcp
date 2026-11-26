@@ -254,12 +254,13 @@ def prepare(
     for number, question in enumerate(questions):
         for name in ("A", "B") if number % 2 == 0 else ("B", "A"):
             run_id = f"r{len(runs) + 1:03d}"
+            instructions, listing = said[name]
             text = PROMPT.format(
                 calls=asking.calls,
                 seconds=f"{asking.call_s:g}",
                 question=question.text,
-                instructions=said[name].instructions,
-                tools=json.dumps(said[name].tools, indent=1, ensure_ascii=False),
+                instructions=instructions,
+                tools=json.dumps(listing, indent=1, ensure_ascii=False),
                 bridge=shlex.join([*asking.program, "call", str(place), run_id]),
                 answer=shlex.join([*asking.program, "answer", str(place), run_id]),
                 schema=schema,
