@@ -30,8 +30,17 @@ if TYPE_CHECKING:
     from kb_mcp.sources.declaration import Source
 
 RANKINGS, AGENTS = "kb_mcp.evaluation.rankings", "kb_mcp.evaluation.agents"
-# The settings that eval reads.
-EVALUATED = ("data_dir", "model", "search_mode", "chunking", "embedding_url", "embedding_api_key")
+# The settings that eval reads: the reranker's, with --depth alone.
+RERANKER = ("rerank.url", "rerank.model")
+EVALUATED = (
+    "data_dir",
+    "model",
+    "search_mode",
+    "chunking",
+    "embedding_url",
+    "embedding_api_key",
+    *RERANKER,
+)
 
 
 def positive(value: str) -> int:
@@ -50,9 +59,30 @@ def depth(value: str) -> int:
     return int(value)
 
 
-def models_named(arguments: argparse.Namespace, _settings: Mapping[str, object]) -> dict[str, str]:
-    """Evaluate one model that --model names in place of the setting; of two, it is the control."""
-    return {"model": "replaced by --model"} if len(set(arguments.model or ())) == 1 else {}
+def unapplied(arguments: argparse.Namespace, _settings: Mapping[str, object]) -> dict[str, str]:
+    """Evaluate one model that --model names in place of the setting; of two, it is the control.
+
+    The reranker's settings are applied with --depth alone.
+    """
+    named = {"model": "replaced by --model"} if len(set(arguments.model or ())) == 1 else {}
+    return named | ({} if arguments.depth else dict.fromkeys(RERANKER, "read only with --depth"))
+
+
+def refused(arguments: argparse.Namespace, settings: Mapping[str, object]) -> str | None:
+    """Refuse --depth beside --model or --chunking, and --sample or --seed without --depth.
+
+    Else what ``endpoint_elsewhere`` refuses. A seed given at its default is not seen.
+    """
+    if arguments.depth and (arguments.model or arguments.chunking):
+        flag = "--model" if arguments.model else "--chunking"
+        return (
+            f"{flag}: not with --depth, which measures the depths on the setting's model and"
+            f" chunking; drop {flag}, or set the setting {flag[2:]} for the run"
+        )
+    if not arguments.depth and (arguments.sample or arguments.seed != evaluation.SAMPLE_SEED):
+        flag = "--sample" if arguments.sample else "--seed"
+        return f"{flag}: read only with --depth; add --depth, or drop {flag}"
+    return endpoint_elsewhere(arguments, settings)
 
 
 def golden_options(
@@ -82,8 +112,10 @@ def sampling(parser: argparse.ArgumentParser) -> tuple[argparse.Action, argparse
 
 
 def reranked(arguments: argparse.Namespace, settings: Mapping[str, object]) -> tuple[str, ...]:
-    """Say what ``eval-rerank`` measures and what it asks of the reranking server."""
-    depths = sorted(set(arguments.depth or BAR_DEPTHS))
+    """Say what ``eval --depth`` measures and what it asks of the reranking server."""
+    if not arguments.depth:
+        return ()
+    depths = sorted(set(arguments.depth))
     measures = (
         f"reranking: depths {', '.join(map(str, depths))}, in the {settings['search_mode']} mode,"
         f" by {settings['rerank.model']} at {settings['rerank.url']}"
@@ -130,18 +162,22 @@ def register(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
     _sources: Sequence[Source],
 ) -> None:
-    """Add ``eval``, ``eval-agents`` and its four steps, and ``eval-rerank`` to the command."""
+    """Add ``eval`` and ``eval-agents`` with its four steps to the command."""
     parser = subparsers.add_parser(
         "eval",
-        help="measure search and ask on golden questions, by mode, model and chunking",
+        help="measure search and ask on golden questions, by mode, model and chunking, or depth",
         epilog=(
             "With --format json: indexes, each model's and chunking's measures of search and"
             " ask by mode and group, with its ranks, times and costs, and the documents that it"
             " indexed, by source and type, and their digest; verdicts, the default"
             " rules' verdicts, the search mode's for each model and chunking, then the"
             " chunking's for each model, then the embedding model's for each chunking of two"
-            " models or more, each arm a model in a mode; skipped, the golden questions left"
-            " out, each with its ref and why; results, the file that keeps them."
+            " models or more, each arm a model in a mode; with --depth, arms in place of"
+            " indexes, each depth's measures of search and ask by group, with its ranks, times,"
+            " tokens and Recall@N, and the questions whose reranking failed, measured in their"
+            " order not reranked, depth 0 that order, and verdicts, the default rule's on the"
+            " reranking depth; skipped, the golden questions left out, each with its ref and"
+            " why; results, the file that keeps them."
         ),
     )
     actions, flags = golden_options(parser)
@@ -157,16 +193,26 @@ def register(
         choices=CHUNKINGS,
         help="a chunking to evaluate; by default, every one",
     )
+    depths = parser.add_argument(
+        "--depth",
+        action="append",
+        type=depth,
+        help=(
+            "documents reranked, as one arm, on the setting's model and chunking, in place of"
+            f" the indexes; the default rule weighs {', '.join(map(str, BAR_DEPTHS))}"
+        ),
+    )
     parser.set_defaults(
         command=Command(
             "eval",
             RANKINGS,
             reads=EVALUATED,
             flags=flags,
-            actions=(*actions, models, chunkings),
+            actions=(*actions, models, chunkings, depths, *sampling(parser)),
             writes=True,
-            unapplied=models_named,
-            refused=endpoint_elsewhere,
+            unapplied=unapplied,
+            described=reranked,
+            refused=refused,
             files=("golden",),
         )
     )
@@ -260,49 +306,4 @@ def register(
             actions=(*actions, directory),
             writes=True,
         ),
-    )
-
-    parser = subparsers.add_parser(
-        "eval-rerank",
-        help="measure search reranked at each depth on golden questions, by the default rule",
-        epilog=(
-            "With --format json: arms, each depth's measures of search and ask by group,"
-            " with its ranks, times, tokens and Recall@N, and the questions whose reranking"
-            " failed, measured in their order not reranked, depth 0 that order;"
-            " verdicts, the default rule's verdict on the reranking depth; skipped, the golden"
-            " questions left out, each with its ref and why; results, the file that keeps them."
-        ),
-    )
-    actions, flags = golden_options(parser)
-    depths = parser.add_argument(
-        "--depth",
-        action="append",
-        type=depth,
-        help=(
-            "documents reranked, as one arm; by default"
-            f" {', '.join(map(str, BAR_DEPTHS))}, the default rule's family"
-        ),
-    )
-    sampled = sampling(parser)
-    parser.set_defaults(
-        command=Command(
-            "eval-rerank",
-            RANKINGS,
-            reads=(
-                "data_dir",
-                "model",
-                "chunking",
-                "search_mode",
-                "embedding_url",
-                "embedding_api_key",
-                "rerank.url",
-                "rerank.model",
-            ),
-            flags=flags,
-            actions=(*actions, depths, *sampled),
-            writes=True,
-            described=reranked,
-            refused=endpoint_elsewhere,
-            files=("golden",),
-        )
     )

@@ -36,7 +36,7 @@ FIXTURE = Path(__file__).parent / "fixtures" / "evaluation-shapes.json"
 WRITING = os.environ.get("KB_MCP_WRITE_SHAPES") == "1"
 # The command that measures reranking depths, named here alone: its shapes are the
 # depths', whichever command measures them. Depth 2 is of no rule's family, 10 is.
-DEPTHS = ["eval-rerank", "--yes", "--depth", "2", "--depth", "10", "--sample", "2"]
+DEPTHS = ["eval", "--yes", "--depth", "2", "--depth", "10", "--sample", "2"]
 TYPES = {str: "str", int: "int", float: "float", bool: "bool", type(None): "null"}
 # The dicts whose keys are data, by the path of the dict, and the placeholder of its keys:
 # an index's measures, by mode; a default rule's verdict, by value measured; a depth's arm.

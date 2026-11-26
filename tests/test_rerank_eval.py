@@ -1,10 +1,11 @@
-"""Reranking measured: plan 022's bar on hand-built numbers, and eval-rerank end to end."""
+"""Reranking measured: plan 022's bar on hand-built numbers, and eval --depth end to end."""
 
 from __future__ import annotations
 
 import contextlib
 import functools
 import json
+import re
 from statistics import fmean
 from string import Template
 from typing import TYPE_CHECKING
@@ -289,7 +290,7 @@ def test_a_failed_reranking_keeps_the_plain_order_and_is_counted(data: Path) -> 
 
 
 def evaluated(data: Path, url: str, rerank_url: str, *more: str) -> int:
-    """Run eval-rerank on the golden file, by meaning and words, at depths 2 and 3."""
+    """Run eval --depth on the golden file, by meaning and words, at depths 2 and 3."""
     golden = data / "golden.yaml"
     golden.write_text(GOLDEN, encoding="utf-8")
     config = data.parent / "config.toml"
@@ -299,7 +300,7 @@ def evaluated(data: Path, url: str, rerank_url: str, *more: str) -> int:
         encoding="utf-8",
     )
     options = ["--config", str(config), "--data-dir", str(data), "--depth", "2", "--depth", "3"]
-    return main(["eval-rerank", "--yes", str(golden), *options, *more])
+    return main(["eval", "--yes", str(golden), *options, *more])
 
 
 def test_each_depth_asks_once_a_question_and_the_results_keep_no_question(
@@ -349,7 +350,7 @@ def test_each_depth_sends_its_own_requests(data: Path, capsys: CaptureFixture[st
         )
         options = ["--config", str(config), "--data-dir", str(data), "--format", "json"]
         depths = ["--depth", "20", "--depth", "30"]
-        assert main(["eval-rerank", "--yes", str(golden), *options, *depths]) == 0
+        assert main(["eval", "--yes", str(golden), *options, *depths]) == 0
     arms = json.loads(capsys.readouterr().out)["arms"]
     sent = [(each["query"], each["documents"]) for each in answers.asked]
     half = len(sent) // 2
@@ -357,6 +358,45 @@ def test_each_depth_sends_its_own_requests(data: Path, capsys: CaptureFixture[st
     assert sent[:half] == sent[half:]
     assert [each["depth"] for each in arms] == [0, 20, 30]
     assert arms[1]["tokens"] == arms[2]["tokens"] > 0
+
+
+# What eval-rerank printed of GOLDEN at depths 2 and 3, by meaning and words, before
+# eval --depth took its place (M5): its times and its results file's stamp aside.
+RERANKED = """## Reranking, hybrid mode
+
+| Depth | Group | Recall@10 | MRR@10 | nDCG@10 | Success@1 | Section@10 | Found@ask \
+| Evidence@ask | Tokens | Search, median | Search, 95th |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| none | all | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | <ms> | <ms> |
+| 2 | all | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 114 | <ms> | <ms> |
+| 3 | all | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 238 | <ms> | <ms> |
+
+Recall of the order not reranked: @2 1.000, @3 1.000
+
+Reranking depth, by the default rule: no verdict, since no challenger of its family was run.
+  10, 20, 30, 50: not run, so cannot qualify
+Results: <data>/eval/results/<stamp>-rerank.json
+"""
+
+
+def test_eval_depth_measures_as_eval_rerank_did(data: Path, capsys: CaptureFixture[str]) -> None:
+    """M5: eval --depth prints the table, the verdict and the results file that eval-rerank did."""
+    with serving(Scripted()) as url, serving(Reranks()) as rerank_url:
+        assert evaluated(data, url, rerank_url) == 0
+    out = re.sub(r"\d+ ms", "<ms>", capsys.readouterr().out.replace(str(data), "<data>"))
+    assert re.sub(r"\d{8}T\d{6}Z", "<stamp>", out) == RERANKED
+
+
+def test_eval_rerank_is_refused_naming_eval_depth(data: Path, capsys: CaptureFixture[str]) -> None:
+    """M5: the former command exits 2, saying what took its place and the command to run."""
+    config = str(data.parent / "none.toml")
+    with pytest.raises(SystemExit) as refused:
+        main(["eval-rerank", "--yes", str(data / "golden.yaml"), "--config", config])
+    assert refused.value.code == ExitStatus.REFUSED
+    assert (
+        "eval-rerank is now eval --depth: run kb-mcp eval <golden> --depth 10 --depth 20"
+        " --depth 30 --depth 50\n"
+    ) in capsys.readouterr().err
 
 
 def test_rerank_results_hold_the_digest_costs_and_fingerprint(data: Path) -> None:
@@ -633,26 +673,26 @@ def test_eval_rerank_records_as_documented(telemetry: InMemory, data: Path) -> N
     with (
         serving(Scripted()) as url,
         serving(Reranks()) as rerank_url,
-        emitted.gathering(telemetry, "eval-rerank"),
+        emitted.gathering(telemetry, "eval"),
     ):
         assert evaluated(data, url, rerank_url) == 0
     with (
         serving(Scripted()) as url,
         serving(Reranks(statuses=[400])) as rerank_url,
-        emitted.gathering(telemetry, "eval-rerank"),
+        emitted.gathering(telemetry, "eval"),
     ):
         assert evaluated(data, url, rerank_url) == 0
     with (
         serving(Scripted()) as url,
         nothing_listening() as rerank_url,
-        emitted.gathering(telemetry, "eval-rerank"),
+        emitted.gathering(telemetry, "eval"),
     ):
         assert evaluated(data, url, rerank_url) == ExitStatus.FAILED
     (data / "golden.yaml").write_text("[]", encoding="utf-8")
-    with emitted.gathering(telemetry, "eval-rerank"):
-        refused = ["eval-rerank", "--yes", str(data / "golden.yaml")]
+    with emitted.gathering(telemetry, "eval"):
+        refused = ["eval", "--yes", "--depth", "2", str(data / "golden.yaml")]
         assert main([*refused, "--data-dir", str(data)]) == ExitStatus.REFUSED
-    assert undocumented("eval-rerank", emitted) == []
+    assert undocumented("eval-rerank", emitted, root="eval") == []
 
 
 # What each cause of a run that measures nothing says: the file and its remedy, or what to do.
@@ -691,7 +731,7 @@ def test_eval_rerank_refuses_a_damaged_source_or_a_held_cache(
     assert not (data / "eval" / "results").exists()
 
 
-# What eval-rerank refuses, cannot do, or cannot rule on, beside the golden files refused.
+# What eval --depth refuses, cannot do, or cannot rule on, beside the golden files refused.
 RERANK_REFUSALS = [
     *(Refusal(said, golden) for golden, said in GOLDEN_REFUSALS),
     Refusal(("$golden: not a file",), GOLDEN_MISSING, events=REFUSED_OPTIONS),
@@ -736,6 +776,14 @@ RERANK_REFUSALS = [
         status=ExitStatus.OK,
         events=(),
         reranks=Reranks(statuses=[400]),
+    ),
+    *(
+        Refusal(
+            (f"{flag}: not with --depth", "the setting's model and chunking", f"drop {flag}"),
+            events=REFUSED_OPTIONS,
+            given=(flag, value),
+        )
+        for flag, value in [("--model", "tiny"), ("--chunking", "windows")]
     ),
 ]
 

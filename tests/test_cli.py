@@ -112,7 +112,6 @@ POSITIONALS = {
     "login": ["jira"],
     "eval": ["golden.yaml"],
     "eval-agents": ["grade", "runs"],
-    "eval-rerank": ["golden.yaml"],
     "model": ["check"],
     "reranker": ["check"],
 }
@@ -123,7 +122,6 @@ WRITING = {
     "embed",
     "eval",
     "eval-agents",
-    "eval-rerank",
     "fetch",
     "index",
     "login",
@@ -282,7 +280,6 @@ def test_the_help_lists_the_commands_of_plan_031(capsys: CaptureFixture[str]) ->
         "embed",
         "eval",
         "eval-agents",
-        "eval-rerank",
         "fetch",
         "index",
         "login",

@@ -252,9 +252,25 @@ def test_eval_of_two_models_applies_the_setting_as_the_control(
     err = capsys.readouterr().err
     assert "ignored: model" not in err
     assert "\n  model: tiny [config.toml]\n" in err
-    assert "not applied" not in err
+    assert "not applied: replaced by --model" not in err
     assert main([*given, "--model", "other:1b", "--model", "other:1b"]) == 0
     assert "ignored: model (config.toml): replaced by --model\n" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("runs")
+def test_eval_applies_the_reranker_s_settings_only_with_a_depth(
+    home: Path, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+) -> None:
+    """M5: without --depth, rerank.url and rerank.model are read but not applied, said so."""
+    monkeypatch.chdir(home)
+    (home / "golden.yaml").write_text("", "utf-8")
+    given = ["eval", "--yes", "golden.yaml", "--config", str(home / "none.toml")]
+    assert main(given) == 0
+    marked = [line for line in capsys.readouterr().err.splitlines() if "not applied" in line]
+    assert [line.split(":")[0].strip() for line in marked] == ["rerank.url", "rerank.model"]
+    assert all(line.endswith("(not applied: read only with --depth)") for line in marked)
+    assert main([*given, "--depth", "10"]) == 0
+    assert "not applied" not in capsys.readouterr().err
 
 
 @pytest.mark.usefixtures("runs")

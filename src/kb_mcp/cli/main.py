@@ -35,8 +35,12 @@ ENTRY_MODULE = "kb_mcp.cli.commands._shared"
 # What observes a run: its logs, from the start on stderr, never on stdout.
 OBSERVED = "kb_mcp.observability.observed"
 # The former commands, whose log files, which hold titles and queries, a run still
-# removes once past their 30 days.
-RETIRED = ("download", "mirror", "sync")
+# removes once past their 30 days; those that took another's place, refused saying so.
+RETIRED = ("download", "mirror", "sync", "eval-rerank")
+REPLACED = {
+    "eval-rerank": "eval-rerank is now eval --depth: run kb-mcp eval <golden> --depth 10"
+    " --depth 20 --depth 30 --depth 50"
+}
 
 
 class Version(argparse.Action):
@@ -117,7 +121,8 @@ def main(argv: Sequence[str] | None = None, sources: Sequence[Source] = SOURCES)
     exits instead, as --help and --version do; they read the default settings file. A
     command that is not ``observed``, ``completion``, is run as they are: its run alone
     is imported, and writes its output. Else, from then on, events and records go to
-    stderr from WARNING, never to stdout, until the run's settings are read.
+    stderr from WARNING, never to stdout, until the run's settings are read. A former
+    command of ``REPLACED`` exits 2, as the parser refuses, saying what took its place.
     """
     # Agents start the command with no arguments, which serves MCP over stdio.
     given = list(sys.argv[1:] if argv is None else argv) or ["serve"]
@@ -131,6 +136,8 @@ def main(argv: Sequence[str] | None = None, sources: Sequence[Source] = SOURCES)
     refuse(sources)
     program = parser(sources=sources)
     argcomplete.autocomplete(program)
+    if given[0] in REPLACED:
+        program.error(REPLACED[given[0]])
     arguments = program.parse_args(given)
     if not arguments.command.observed:
         return importlib.import_module(arguments.command.run).run(arguments)
