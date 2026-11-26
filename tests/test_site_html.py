@@ -727,3 +727,63 @@ def test_a_table_with_blocks_in_its_cells_is_a_list_of_rows(probe_page: str) -> 
 def test_no_html_table_is_left(name: str) -> None:
     """No body of the sandbox's keeps a table, or any part of one, as HTML."""
     assert not re.search(r"<(?:table|caption|tr|th|td)\b", markdown(fixture(name)))
+
+
+@pytest.fixture(scope="module")
+def code_issue() -> str:
+    """Give the description of ENG-1010's code, with ENG-69's issue macro, as Markdown."""
+    return markdown(
+        fixture("description-eng-code.html"), "ENG-69", PurePosixPath("jira/ENG/ENG-69.md")
+    )
+
+
+def test_a_jira_code_panel_keeps_its_language(probe_issue: str, code_issue: str) -> None:
+    """Its brush, else its pre's class, else the language that the renderer's message names."""
+    assert '``` python\nprint("probe")\n```' in probe_issue
+    assert "    plain text in a code block\n" in probe_issue
+    assert "``` typescript\n<ThemeProvider theme={savedPreference}>\n" in code_issue
+    html = (
+        '<div class="code panel"><div class="codeContent panelContent"><div class="error">'
+        "Unable to find source-code formatter for language: {}.</div><pre{}>x</pre></div></div>"
+    )
+    brushed = ' class="code-java" data-syntaxhighlighter-params="brush: sql"'
+    assert markdown(html.format("yaml", brushed)) == "``` sql\nx\n```\n"
+    assert markdown(html.format("yaml", ' class="code-java"')) == "``` java\nx\n```\n"
+    assert markdown(html.format("yaml", "")) == "``` yaml\nx\n```\n"
+    assert markdown(html.format("text", "")) == "    x\n"
+
+
+def test_the_renderers_message_is_left_out(code_issue: str) -> None:
+    """Neither the message nor its list of languages stays; the code does."""
+    assert "source-code formatter" not in code_issue
+    assert "Available languages" not in code_issue
+    assert "  <Routes />\n</ThemeProvider>\n```" in code_issue
+
+
+def test_a_jira_panel_is_a_labelled_blockquote(probe_issue: str) -> None:
+    """A panel of Jira's, whatever its kind, is a blockquote labelled by its title, else Panel."""
+    for kind in ("info", "note", "tip", "warning", "error", "success"):
+        assert f"> **Panel**\n>\n> A panel of type {kind}.\n" in probe_issue
+    html = (
+        '<div class="panel"><div class="panelHeader"><b>Heads up</b></div>'
+        '<div class="panelContent"><p>Body</p></div></div>'
+    )
+    assert markdown(html) == "> **Heads up**\n>\n> Body\n"
+
+
+def test_no_code_panel_is_a_blockquote(probe_issue: str, complex_page: str) -> None:
+    """Neither a code panel of Jira's, plain or not, nor a code macro of Confluence's is quoted."""
+    for page in (probe_issue, complex_page):
+        quoted = "\n".join(line for line in page.splitlines() if line.startswith(">"))
+        assert "print" not in quoted
+        assert "plain text in a code block" not in quoted
+    assert '``` py\nprint("probe")\n```' in complex_page
+
+
+def test_jira_monospace_is_inline_code(probe_issue: str, code_issue: str) -> None:
+    """Jira's tt is inline code, in which an escaped emoji stays as written."""
+    assert "- `ThemeProvider` accepts a `theme` of `light`, `dark` or `system`;" in code_issue
+    assert " in `#team-payouts` and on the epic:" in code_issue
+    assert "due `2026-12-31`." in probe_issue
+    assert "Run `kb-mcp prepare` again." in probe_issue
+    assert markdown("<p><tt>\\uD83D\\uDE80</tt></p>") == "`\\uD83D\\uDE80`\n"
