@@ -616,7 +616,7 @@ class TableHead(Construct):
 
     @override
     def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
-        """Move a first row of header cells into a ``thead``."""
+        """Move a first row of header cells into a ``thead``, where it was: after a caption."""
         rows = element.xpath("./tr|./tbody/tr")
         if (
             element.find("thead") is not None
@@ -625,8 +625,8 @@ class TableHead(Construct):
         ):
             return
         holder = rows[0].getparent()
-        head = new("thead", None, rows[0])
-        element.insert(element.index(holder) if holder is not element else 0, head)
+        at = element.index(rows[0] if holder is element else holder)
+        element.insert(at, new("thead", None, rows[0]))
 
 
 class HtmlTable(Construct):
