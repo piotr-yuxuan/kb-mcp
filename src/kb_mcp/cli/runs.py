@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Self
 
 from pydantic import (
@@ -29,9 +29,6 @@ from kb_mcp.kernel.names import (
 from kb_mcp.kernel.records import Outcome, OutcomeWarning, Problem, Record
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Sequence
-    from pathlib import Path
-
     from pydantic import SerializerFunctionWrapHandler
 
     from kb_mcp.config.settings import Settings
@@ -173,14 +170,9 @@ class Progress(Record):
         """Keep how each unit ended, as this invocation's entry, then write every unit's last."""
         for unit, outcome in ended.items():
             self.outcomes[unit] = outcome
+            fields = {**dict(outcome), "counts": to_jsonable_python(outcome.counts)}
             self.entries[unit] = Recorded(
-                stage=unit.stage,
-                source=unit.source,
-                ending=outcome.ending,
-                counts=to_jsonable_python(outcome.counts),
-                problems=outcome.problems,
-                warnings=outcome.warnings,
-                invocation=self.invocation,
+                **fields, stage=unit.stage, source=unit.source, invocation=self.invocation
             )
         self.acting = None
         if self.write is not None:
@@ -190,11 +182,8 @@ class Progress(Record):
     def stopped(self, ending: Ending, reason: str | None) -> None:
         """End the invocation so: the unit at work, by ``reason`` if any; the others, not run."""
         self.own = (ending,)
-        ended = {
-            unit: Outcome(ending="not run")
-            for unit in self.units
-            if unit in self.taken and unit not in self.outcomes
-        }
+        unrun = self.taken.difference(self.outcomes)
+        ended = {unit: Outcome(ending="not run") for unit in self.units if unit in unrun}
         if self.acting is not None:
             where = self.acting.source or self.acting.stage
             problems = () if reason is None else (Problem(where=where, reason=reason),)
@@ -205,17 +194,10 @@ class Progress(Record):
 def units_of(configuration: Configuration, parts: Mapping[str, int]) -> tuple[Unit, ...]:
     """Give a configuration's units in their order, a prepare's one per preparer, by ``parts``."""
     return tuple(
-        unit
+        Unit(stage=stage, source=name, part=part)
         for stage in configuration.stages
-        for unit in (
-            (Unit(stage=stage),)
-            if stage in WHOLE
-            else tuple(
-                Unit(stage=stage, source=name, part=part)
-                for name in configuration.sources[stage]
-                for part in range(parts[name] if stage == PREPARE else 1)
-            )
-        )
+        for name in ((None,) if stage in WHOLE else configuration.sources[stage])
+        for part in range(parts[name] if stage == PREPARE and name else 1)
     )
 
 
@@ -223,10 +205,9 @@ def followed(unit: Unit, units: Sequence[Unit]) -> tuple[Unit, ...]:
     """Give the units of the stage before ``unit``'s: its own source's, or every one."""
     stages = list(dict.fromkeys(each.stage for each in units))
     at = stages.index(unit.stage)
+    before = stages[at - 1] if at else None
     return tuple(
-        each
-        for each in units
-        if at and each.stage == stages[at - 1] and unit.source in {None, each.source}
+        each for each in units if each.stage == before and unit.source in {None, each.source}
     )
 
 
@@ -239,15 +220,13 @@ def attempted(units: Sequence[Unit], last: Mapping[Unit, Ending]) -> frozenset[U
     return frozenset(chosen)
 
 
-def resumable(entries: Iterable[Recorded], settled: Collection[Unit]) -> bool:
+def resumable(entries: Mapping[Unit, Recorded], settled: Collection[Unit]) -> bool:
     """Say whether a resume could do more: a unit not done, neither ``settled`` nor after one."""
-    found = keyed(entries)
-    units = tuple(found)
     return any(
         entry.ending != "done"
         and unit not in settled
-        and not (entry.ending == "not run" and set(followed(unit, units)) & set(settled))
-        for unit, entry in found.items()
+        and not (entry.ending == "not run" and set(followed(unit, tuple(entries))) & set(settled))
+        for unit, entry in entries.items()
     )
 
 
@@ -264,14 +243,14 @@ def keyed(entries: Iterable[Recorded]) -> dict[Unit, Recorded]:
 
 def resume_refused(
     settings: Settings,
+    current: Settings,
     units: Sequence[Unit],
     last: Mapping[Unit, Ending],
     *,
-    data_dir: Path,
     remote_allowed: bool,
 ) -> str | None:
-    """Say why this invocation may not resume: another ``data_dir``, or an endpoint not allowed."""
-    if settings.data_dir != data_dir:
+    """Say why an invocation of ``current`` may not resume: another data directory, an endpoint."""
+    if settings.data_dir != current.data_dir:
         return f"recorded for the data directory {settings.data_dir}"
     embeds = any(unit.stage == EMBED for unit in attempted(units, last))
     refusal = refused_endpoint(settings.embedding_url, EMBEDDINGS, remote_allowed=remote_allowed)

@@ -1,7 +1,4 @@
-"""Each unit of a run as its stage does it, with its sources, and whether a run may resume.
-
-A fetcher or a preparer is loaded by its path for the run that uses it, never for --help.
-"""
+"""Plan a run's units, loading a connector's code then, never for --help; and whether it resumes."""
 
 from __future__ import annotations
 
@@ -9,13 +6,14 @@ import pkgutil
 import time
 from datetime import UTC, datetime
 from functools import partial
+from itertools import chain
 from typing import TYPE_CHECKING
 
 from kb_mcp.cli.domain.command import FETCH, PREPARE
 from kb_mcp.cli.domain.sources import fetch_flags, refusals
 from kb_mcp.cli.recorded import RunRecord, SourcesRefusedError, whole_planned
 from kb_mcp.cli.runs import Planned, keyed, resume_refused, resume_said, units_of
-from kb_mcp.config.settings import values_of, without_secrets
+from kb_mcp.config.settings import Loaded, Settings, values_of, without_secrets
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import RefusedError
 from kb_mcp.sources.stages import Fetcher, Preparer, SourceRun
@@ -25,7 +23,6 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from kb_mcp.cli.runs import Configuration, Unit
-    from kb_mcp.config.settings import Loaded, Settings
     from kb_mcp.sources.declaration import Source
 
 
@@ -45,9 +42,8 @@ def loaded[R: (Fetcher, Preparer)](source: Source, path: str, interface: type[R]
 
 def source_planned(unit: Unit, run: SourceRun) -> Planned:
     """Give a source's unit; a fetch is ``refused`` what its light check refuses without secrets."""
-    connector = run.source.connector
     if unit.stage == FETCH:
-        fetcher = loaded(run.source, str(connector.fetcher), Fetcher)
+        fetcher = loaded(run.source, str(run.source.connector.fetcher), Fetcher)
         secretless = type(run.settings).model_validate(without_secrets(run.settings))
         return Planned(
             unit=unit,
@@ -55,7 +51,7 @@ def source_planned(unit: Unit, run: SourceRun) -> Planned:
             refused=run.source.refusal(values_of(secretless)),
             preflight=lambda: run.source.refusal(values_of(run.settings)) or fetcher.preflight(run),
         )
-    preparer = loaded(run.source, connector.preparers[unit.part], Preparer)
+    preparer = loaded(run.source, run.source.connector.preparers[unit.part], Preparer)
     return Planned(
         unit=unit, act=partial(preparer.prepare, run), preflight=partial(preparer.preflight, run)
     )
@@ -65,18 +61,12 @@ def require_configured(
     configuration: Configuration, configured: Mapping[str, Source]
 ) -> tuple[Unit, ...]:
     """Give a configuration's units; refuse a source no longer ``configured``, or a fetch option."""
-    gone = [
-        name for names in configuration.sources.values() for name in names if name not in configured
-    ]
-    if gone:
+    if gone := [name for name in chain(*configuration.sources.values()) if name not in configured]:
         message = f"source {gone[0]}: no longer configured"
         raise RefusedError(message)
-    fetched = configuration.options.get(FETCH, {})
     declared = fetch_flags(configured[name] for name in configuration.sources.get(FETCH, ()))
-    missing = [
-        flag for flag, option in declared.items() if option.setting is None and flag not in fetched
-    ]
-    if missing:
+    unset = [flag for flag, option in declared.items() if option.setting is None]
+    if missing := [flag for flag in unset if flag not in configuration.options.get(FETCH, {})]:
         message = f"options.fetch.{missing[0]}: missing"
         raise RefusedError(message)
     parts = {name: len(each.connector.preparers) for name, each in configured.items()}
@@ -119,17 +109,15 @@ def resumption(
     """Say why a run may not be resumed, by its record, None if it may; then what a resume does."""
     configured = {each.name: each for each in sources}
     try:
-        configuration, settings, units, last = RunRecord(loaded.settings.runs / run).read_back(
+        configuration, settings, units, entries = RunRecord(loaded.settings.runs / run).read_back(
             loaded.settings, lambda fixed, _: require_configured(fixed, configured)
         )
     except FileNotFoundError:
         return f"run {run}: no record under {loaded.settings.runs}", ""
     except RepresentationError as error:
         return f"run {run}: {error}", ""
-    endings = {unit: entry.ending for unit, entry in keyed(last).items()}
-    refusal = resume_refused(
-        settings, units, endings, data_dir=loaded.settings.data_dir, remote_allowed=remote_allowed
-    )
+    last = {unit: entry.ending for unit, entry in keyed(entries).items()}
+    refusal = resume_refused(settings, loaded.settings, units, last, remote_allowed=remote_allowed)
     fetched = [configured[name] for name in configuration.sources.get(FETCH, ())]
     refused = refusals(fetched, values_of(settings))
-    return refusal and f"run {run}: {refusal}", resume_said(configuration, units, endings, refused)
+    return refusal and f"run {run}: {refusal}", resume_said(configuration, units, last, refused)
