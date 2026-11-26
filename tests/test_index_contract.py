@@ -553,8 +553,8 @@ def test_an_index_by_words_alone_names_no_model_and_no_keys(
     assert (pruned.outcome, pruned.file) == ("held back", str(index))
 
 
-# Each read that ranking, the tools, the commands and the evaluation call of a reader, by
-# its signature as written today.
+# Each read of a reader that ranking, ``cli`` and the evaluation call, as plan 080 lists
+# them in its interface (D2), by its signature as written today.
 READS = {
     "scores": (
         "(expression: str, filters: Filters, *, every: bool = False)"
@@ -591,7 +591,7 @@ READS = {
 
 
 def test_the_reader_offers_what_ranking_calls(written: Writes) -> None:
-    """Each read that the index's users call, by its parameters, their kinds and defaults.
+    """Each read of plan 080's interface, by its parameters, their kinds and defaults.
 
     And what it gives, its annotations read as text, as they are written.
     """
