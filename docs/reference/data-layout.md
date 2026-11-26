@@ -1125,7 +1125,8 @@ file that could not be read; and `reason`, why, which holds no content of the fi
 `labels`, one row a label of a document: `document`, a rowid of `documents`, and
 `label`.
 
-`people`, one row a person and role of a document, and a commenter's one a comment:
+`people`, one row a mention of a document (a role, a name and its identity), and a
+commenter's one a comment:
 
 | Column | Holds |
 |---|---|
@@ -1134,7 +1135,7 @@ file that could not be read; and `reason`, why, which holds no content of the fi
 | `name` | the name as the source writes it |
 | `identity` | `<issuer>:<value>`, as the front matter writes it; null without one |
 | `at` | the comment's time for a commenter; null for every other role |
-| `person` | the id of the row's person in `persons`, which the join gives before the build commits ([persons](#persons)) |
+| `person` | the id in `persons` of the person whom the mention joined, which the join gives before the build commits ([persons](#persons)) |
 
 `persons`, one row a person: `id`, the primary key, `p-` and 16 hex digits, and `name`,
 the name by which the person is served.
@@ -1178,7 +1179,7 @@ it `rebuild` its words from the sections copied; each write ends by `optimize`.
 | `key` | the key of its vector in the vector cache ([below](#the-vector-cache)), which only the prune reads |
 | `vector` | its vector, as the vector cache holds it |
 
-The indexes, each by its columns in order: `documents_key` on `documents (key)`,
+SQLite's indexes, each by its columns in order: `documents_key` on `documents (key)`,
 `documents_id` on `documents (id)`, `people_role_name` on `people (role, name)`,
 `people_person_role` on `people (person, role)`, `person_names_key` on
 `person_names (key)` and `sections_document` on `sections (document, number)`.
@@ -1193,20 +1194,21 @@ document's front matter goes through it.
 | Name | Value |
 |---|---|
 | `schema` | `10`, the one schema that this version writes and reads; an index of another is refused, [above](#the-index) |
-| `built_at` | when `index` last wrote the index, the moment its unit began, a time; a fill keeps it |
+| `built_at` | when `index` last wrote the index, the moment its unit began, a time; `embed` keeps it |
 | `skipped` | how many files the index skipped, its rows of `skipped`, in decimal |
 | `words` | the `search.domain.search.WORDS` of the code that cut the sections, `1` |
 | `aliases` | the SHA-256, in hex, of what the alias file means, its lines as a JSON list of pairs, each a name then its value, in the file's order; with no file, of an empty list |
 | `sources` | the SHA-256, in hex, of the JSON of what the sources' files of the mirror say, by source, the names in order |
 | `build` | 32 hex digits, random, which each write of `index` or `embed` makes anew |
 | `model` | the embedding model's name, as the setting `model` gives it; empty without a model |
-| `fingerprint` | the model's fingerprint, 64 hex digits ([below](#the-vector-cache)); empty without a model |
+| `fingerprint` | the embedding's fingerprint, 64 hex digits ([below](#the-vector-cache)); empty without a model |
 | `dimensions` | the length of each vector, in decimal; empty without a model |
 | `chunking` | how the chunks were cut, one of `kernel.names.CHUNKINGS`; empty without a model |
 
-An index that `index` builds whole has the model's four rows empty, as no `embed` has
-filled it yet; an update copies them from the index in place. A fill sets the four, with
-a new `build`, and keeps `built_at`.
+The last four are the embedding's rows, those of `search.domain.search.Embedded`: an
+index that `index` builds whole has them empty, as no `embed` has filled it yet; an
+update copies them from the index in place. Each `embed` that writes the index sets the
+four, with a new `build`, and keeps `built_at`.
 
 ### Updates
 
@@ -1471,26 +1473,27 @@ that it makes gives the pages freed back, and two runs may use it at once, a wri
 waiting for the other's; a store made in another mode keeps it until its first prune
 converts it ([above](#models-and-vectors)).
 
-- **The key** of a vector is the SHA-256, in hex, of the UTF-8 bytes of the model's
-  fingerprint, a NUL, then the text of the chunk, as its chunking cuts it, without the
-  document prefix that the model's card asks for, which the fingerprint holds. The
-  index's `chunks.key` is that key.
+- **The key** of a vector is the SHA-256, in hex, of the UTF-8 bytes of the embedding's
+  fingerprint, a NUL, then the text embedded: the chunk with the context prefix that its
+  chunking gives it, not the body's text between `chunks.start` and `chunks.end`, and
+  without the prefix that the model's card asks for before each text embedded, which the
+  fingerprint holds. The index's `chunks.key` is that key.
 - **The vector** is the model's vector of that text, made of unit length, as
   little-endian float32, four bytes a dimension, with nothing before or after: a vector
   of 1,024 dimensions is 4,096 bytes. The index's `chunks.vector` holds the same bytes.
-- **The fingerprint** of a model, the index's meta row `fingerprint`, is the SHA-256, in
+- **The embedding's fingerprint**, the index's meta row `fingerprint`, is the SHA-256, in
   hex, of the bytes of one JSON object, its keys in this order
   (`search.adapters.embedding.ApiEmbedder.fingerprint`): `model`, the model's name as the
   setting `model` writes it, so that `bge-m3` and `bge-m3:latest` have two; `digest`, the
   digest that Ollama lists for it, two or more joined by `+` in sorted order, or empty
   from a server that lists none; `dimensions`, a number, the length of its vectors;
   `query` and `document`, the prefixes that the model's card asks for before a query and
-  before a document, each empty when none is known; and `format`, the number `1`, the
-  version of how the adapter turns texts into vectors
-  (`search.adapters.embedding.FORMAT`). The JSON is written as Python's `json.dumps`
-  writes it by default: `, ` between two members, `: ` after a key, no other space
-  outside the strings, and each character outside ASCII written as a `\u` escape. The
-  endpoint's address is not in it.
+  before each text embedded, which the card calls a document, each empty when none is
+  known; and `format`, the number `1`, the version of how the adapter turns texts into
+  vectors (`search.adapters.embedding.FORMAT`). The JSON is written as Python's
+  `json.dumps` writes it by default: `, ` between two members, `: ` after a key, no other
+  space outside the strings, and each character outside ASCII written as a `\u` escape.
+  The endpoint's address is not in it.
 
 A model of no known prefixes, such as `bge-m3`, of 1,024 dimensions, is so fingerprinted
 by the SHA-256 of:
@@ -1552,7 +1555,7 @@ each file skipped is still a problem.
 
 | Key | Value |
 |---|---|
-| `outcome` | `pruned`; `deferred`, a build or another prune holding the store's lock; `held back`, as [models and vectors](#models-and-vectors) says when; or `failed`, by the store's own error, nothing deleted |
+| `outcome` | what became of the prune, not the unit's outcome: `pruned`; `deferred`, a build or another prune holding the store's lock; `held back`, as [models and vectors](#models-and-vectors) says when; or `failed`, by the store's own error, nothing deleted |
 | `kept` | the vectors left in the store; 0 unless pruned |
 | `kept_for_evaluation` | those of them that the indexes under `<data>/eval/indexes/` alone read; 0 unless pruned |
 | `deleted` | the vectors deleted; 0 unless pruned |

@@ -2357,7 +2357,7 @@ def test_index_sqlite_is_the_data_layout_s(data: Path, capsys: CaptureFixture[st
 
 
 # The meta rows of ``index.sqlite``, as the data layout lists them under "The index's meta
-# rows", and the model's four of them.
+# rows", and the embedding's four of them, those of ``Embedded``.
 META_ROWS = {
     "schema",
     "built_at",
@@ -2371,7 +2371,7 @@ META_ROWS = {
     "dimensions",
     "chunking",
 }
-MODEL_ROWS = ("model", "fingerprint", "dimensions", "chunking")
+EMBEDDED_ROWS = ("model", "fingerprint", "dimensions", "chunking")
 META = "SELECT name, value FROM meta"
 
 
@@ -2379,7 +2379,7 @@ def test_index_meta_rows_are_the_data_layout_s(data: Path) -> None:
     """Their names and forms as the data layout gives them, built by words, then filled.
 
     A digest is of JSON as ``json.dumps`` writes it by default, as the page writes the
-    fingerprint's. Built by words alone, the model's four are empty; a fill sets them,
+    fingerprint's. Built by words alone, the embedding's four are empty; embed sets them,
     with a new build, and keeps ``built_at``.
     """
     write(data / "docs", page("196845", "Kafka"), BODY)
@@ -2398,7 +2398,7 @@ def test_index_meta_rows_are_the_data_layout_s(data: Path) -> None:
     assert built["aliases"] == hashlib.sha256(json.dumps(pairs).encode()).hexdigest()
     assert built["sources"] == hashlib.sha256(json.dumps(said).encode()).hexdigest()
     assert re.fullmatch("[0-9a-f]{32}", built["build"])
-    assert [built[name] for name in MODEL_ROWS] == [""] * len(MODEL_ROWS)
+    assert [built[name] for name in EMBEDDED_ROWS] == [""] * len(EMBEDDED_ROWS)
     filling = Indexing(
         docs=data / "docs",
         index=data / "index.sqlite",
@@ -2413,7 +2413,7 @@ def test_index_meta_rows_are_the_data_layout_s(data: Path) -> None:
     filled = {str(name): str(value) for name, value in rows_of(data / "index.sqlite", META)}
     model = tiny()
     named = ["tiny", model.fingerprint, str(model.dimensions), "sections"]
-    assert [filled[name] for name in MODEL_ROWS] == named
+    assert [filled[name] for name in EMBEDDED_ROWS] == named
     assert re.fullmatch("[0-9a-f]{64}", filled["fingerprint"])
     assert re.fullmatch("[0-9a-f]{32}", filled["build"])
     assert filled["build"] != built["build"]
