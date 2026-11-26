@@ -13,16 +13,17 @@ from __future__ import annotations
 import hashlib
 import os
 import sqlite3
+import subprocess
 import time
 from contextlib import closing
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 from structlog.testing import capture_logs
 
 from kb_mcp.mirror.adapters import conversions
-from kb_mcp.mirror.adapters.pandoc import PandocFailedError
+from kb_mcp.mirror.adapters.pandoc import Pandoc, PandocFailedError, PandocMissingError
 from tests.test_pruning import events_named
 
 if TYPE_CHECKING:
@@ -127,6 +128,26 @@ def test_a_text_converted_twice_is_converted_once_then_reused(path: Path) -> Non
     assert run(path, scripted, [TEXTS[0], TEXTS[0]]) == (["Markdown of <p>a</p>"] * 2, 1, 1)
     assert run(path, scripted, [TEXTS[0]]) == (["Markdown of <p>a</p>"], 0, 1)
     assert scripted.inputs == [TEXTS[0]]
+
+
+def test_a_conversion_is_a_row_of_its_source_keyed_by_the_digest_of_converter_and_input(
+    path: Path,
+) -> None:
+    """The data layout's "Pandoc's conversions": one table, its primary key, WAL mode."""
+    run(path, Scripted(), [TEXTS[0]])
+    with closing(sqlite3.connect(path)) as connection:
+        tables = connection.execute("SELECT name FROM sqlite_schema WHERE type = 'table'")
+        assert tables.fetchall() == [("conversions",)]
+        columns = connection.execute("PRAGMA table_info(conversions)").fetchall()
+        assert [(name, primary) for _, name, _, _, _, primary in columns] == [
+            ("source", 1),
+            ("key", 2),
+            ("markdown", 0),
+        ]
+        assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+        assert connection.execute("SELECT source, key, markdown FROM conversions").fetchall() == [
+            (SOURCE, key(NAME, TEXTS[0]), "Markdown of <p>a</p>")
+        ]
 
 
 @pytest.mark.parametrize(
@@ -499,3 +520,33 @@ def test_a_run_keeps_its_conversions_while_another_reads_the_file(
         other.execute("SELECT count(*) FROM conversions").fetchone()
         assert run(path, Scripted(), TEXTS[:2])[1:] == (1, 1)
     assert stored(path) == {key(NAME, text) for text in TEXTS[:2]}
+
+
+def test_a_missing_pandoc_is_refused_naming_what_to_install(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """With nothing on PATH, finding pandoc says that it was not found and what to install."""
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(PandocMissingError) as caught:
+        Pandoc.find()
+    assert str(caught.value) == "pandoc: not found on PATH; install pandoc 3"
+
+
+def test_a_conversion_that_cannot_run_or_ends_late_is_refused_saying_why(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """A pandoc that cannot be run says the error's kind; one that ends late, the time waited."""
+    unrunnable = tmp_path / "pandoc"
+    unrunnable.write_text("#!/bin/sh\ncat\n", "utf-8")
+    unrunnable.chmod(0o644)
+    with pytest.raises(PandocFailedError) as caught:
+        Pandoc(path=str(unrunnable)).markdown("<p>x</p>")
+    assert str(caught.value) == "pandoc: not run (PermissionError)"
+
+    def late(command: list[str], *_: object, **__: object) -> NoReturn:
+        raise subprocess.TimeoutExpired(command, 120)
+
+    monkeypatch.setattr(subprocess, "run", late)
+    with pytest.raises(PandocFailedError) as caught:
+        Pandoc(path=str(unrunnable)).markdown("<p>x</p>")
+    assert str(caught.value) == "pandoc: no result within 120 seconds"
