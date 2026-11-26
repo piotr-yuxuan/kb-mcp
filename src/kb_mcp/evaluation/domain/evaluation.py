@@ -411,6 +411,20 @@ def verdict(
     )
 
 
+def reciprocal_ranks(
+    per: Mapping[str, Measures],
+    groups: Mapping[str, Measures],
+    times: tuple[float, float],
+    questions: Sequence[Question],
+) -> tuple[list[float], dict[str, float], int]:
+    """Give an arm as a rule on MRR@10 reads it: ranks by question, groups, tail in ms."""
+    return (
+        [per[question.id].reciprocal_rank for question in questions],
+        {group: each.reciprocal_rank for group, each in groups.items()},
+        round(times[1] * 1000),
+    )
+
+
 def paired_test(before: Sequence[float], after: Sequence[float], seed: int = SEED) -> float:
     """Give the two-sided p-value that ``after`` differs from ``before``, question by question.
 

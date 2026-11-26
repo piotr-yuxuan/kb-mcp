@@ -40,6 +40,7 @@ from kb_mcp.evaluation.domain.evaluation import (
     measure,
     percentile,
     quoting,
+    reciprocal_ranks,
     verdict,
 )
 from kb_mcp.evaluation.domain.golden import Golden
@@ -457,17 +458,6 @@ def prepared(
     return of_index, library
 
 
-def arm(
-    of_index: IndexMeasures, mode: str, questions: Sequence[Question]
-) -> tuple[list[float], dict[str, float], int]:
-    """Give an index's arm in a mode as a rule on MRR@10 reads it: ranks, groups, tail in ms."""
-    return (
-        [of_index.per[mode][question.id].reciprocal_rank for question in questions],
-        {group: each.reciprocal_rank for group, each in of_index.groups[mode].items()},
-        round(of_index.times[mode][1] * 1000),
-    )
-
-
 def verdicts(
     measured: Sequence[IndexMeasures], questions: Sequence[Question], settings: Settings
 ) -> list[Verdict]:
@@ -483,7 +473,12 @@ def verdicts(
         verdict(
             RULES["search mode"],
             settings.search_mode,
-            {mode: arm(of_index, mode, questions) for mode in MODES},
+            {
+                mode: reciprocal_ranks(
+                    of_index.per[mode], of_index.groups[mode], of_index.times[mode], questions
+                )
+                for mode in MODES
+            },
             {"model": of_index.model, "chunking": of_index.chunking},
         )
         for of_index in measured
@@ -517,7 +512,12 @@ def verdicts(
                 if settings.search_mode in mrr:
                     best = settings.search_mode
                 control, modes = f"{model}, {best}", [best]
-            weighed |= {f"{model}, {mode}": arm(of_index, mode, questions) for mode in modes}
+            weighed |= {
+                f"{model}, {mode}": reciprocal_ranks(
+                    of_index.per[mode], of_index.groups[mode], of_index.times[mode], questions
+                )
+                for mode in modes
+            }
         found.append(verdict(RULES["embedding model"], control, weighed, {"chunking": chunking}))
     return found
 

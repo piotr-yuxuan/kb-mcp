@@ -29,6 +29,7 @@ from kb_mcp.evaluation.domain.evaluation import (
     measure,
     percentile,
     quoting,
+    reciprocal_ranks,
     verdict,
 )
 from kb_mcp.kernel.records import Record
@@ -203,10 +204,8 @@ def depth_verdict(found: Sequence[Arm], questions: Sequence[Question]) -> Verdic
         RULES["reranking depth"],
         NOT_RERANKED,
         {
-            str(arm.depth) if arm.depth else NOT_RERANKED: (
-                [arm.per[question.id].reciprocal_rank for question in questions],
-                {group: each.reciprocal_rank for group, each in arm.groups.items()},
-                round(arm.times[1] * 1000),
+            str(arm.depth) if arm.depth else NOT_RERANKED: reciprocal_ranks(
+                arm.per, arm.groups, arm.times, questions
             )
             for arm in found
         },
