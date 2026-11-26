@@ -611,6 +611,17 @@ def test_an_internal_error_says_so_and_never_blocks(
             refusal(f"src/{CLOCK}", f"Line 2: new class `Tick` {NOWHERE}{HOME}"),
             id="nested, none near",
         ),
+        pytest.param(
+            EXAMPLE_PAGE,
+            {"kb_mcp/mcp/app/tools.py": BASE["kb_mcp/mcp/app/tools.py"] + "RankedHit = tuple\n"},
+            {"kb_mcp/mcp/app/tools.py": RANKED_HIT},
+            refusal(
+                TOOLS,
+                f"Line 5: new class `RankedHit` {NOWHERE}reuse one of the nearest names:"
+                f" `Ranking` (under ranking). Else, {HOME}",
+            ),
+            id="bound otherwise at HEAD",
+        ),
     ],
 )
 def test_a_new_class_not_on_the_page_is_refused_with_its_nearest_names(
@@ -622,7 +633,8 @@ def test_a_new_class_not_on_the_page_is_refused_with_its_nearest_names(
     then the page's names beginning with a capital and HEAD's classes that share a word
     with the class or that difflib puts at 0.6 or more, closest first, ties by name; at
     most five, each with the page's heading under which it first appears, or "not on the
-    page". With none, the repair asks at once for a **Home.**.
+    page". With none, the repair asks at once for a **Home.**. A class is new though HEAD's
+    version of the module bound its name otherwise, since no module defined it.
     """
     repo = repository(tmp_path, files)
     (repo / CONCEPTS).write_text(page, "utf-8")
