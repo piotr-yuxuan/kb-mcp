@@ -7,6 +7,7 @@ reached only by the opt-in test at the end.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -497,6 +498,29 @@ def test_the_fingerprint_changes_with_anything_that_makes_vectors(
     before = first.fingerprint
     monkeypatch.setattr(embedding, "FORMAT", embedding.FORMAT + 1)
     assert first.fingerprint != before
+
+
+def test_the_fingerprint_names_what_makes_the_vectors() -> None:
+    """The SHA-256 of the JSON of the model, digest, dimensions, both prefixes and format 1.
+
+    As the data layout's "The vector cache" writes it: one object, its keys in that order,
+    as ``json.dumps`` writes it by default, each character outside ASCII escaped; in hex.
+    EmbeddingGemma's card asks for a prefix before a query and before a document.
+    """
+    query, document = "task: search result | query: ", "title: none | text: "
+    described = (
+        f'{{"model": "{GEMMA}", "digest": "{DIGEST}", "dimensions": {DIMENSIONS},'
+        f' "query": "{query}", "document": "{document}", "format": 1}}'
+    )
+    expected = hashlib.sha256(described.encode()).hexdigest()
+    assert tiny(Scripted({GEMMA: DIGEST}), GEMMA).fingerprint == expected
+    # A name outside ASCII, no digest and no prefix, as a server that lists none gives.
+    escaped = (
+        '{"model": "M\\u00e9", "digest": "", "dimensions": 2,'
+        ' "query": "", "document": "", "format": 1}'
+    )
+    unlisted = ApiEmbedder(scripted(), "M\u00e9", "", 2, Prefixes(query="", document=""))
+    assert unlisted.fingerprint == hashlib.sha256(escaped.encode()).hexdigest()
 
 
 def test_the_digest_is_the_model_s_row_s() -> None:
