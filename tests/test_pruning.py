@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -16,6 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, override
 
+import numpy as np
 import pytest
 from pydantic_core import to_json
 from structlog.testing import capture_logs
@@ -36,7 +38,7 @@ from kb_mcp.search.app.indexing import (
     update_index,
 )
 from kb_mcp.search.app.pruning import Pruned, prune
-from tests.endpoint import Scripted, scripted, serving, tiny
+from tests.endpoint import DIMENSIONS, Scripted, scripted, serving, tiny, vector
 from tests.mirrors import MOMENT, fillers, issue, page, write
 from tests.test_evaluate import GOLDEN, golden, ticking
 from tests.test_observed import said
@@ -45,7 +47,6 @@ from tests.test_vectors import BODY, Counting, as_schema_6
 if TYPE_CHECKING:
     from collections.abc import MutableMapping, Sequence
 
-    import numpy as np
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
     from numpy.typing import NDArray
@@ -1058,6 +1059,51 @@ def test_a_file_named_in_bytes_that_are_not_utf_8_is_said_all_the_same(
     status, result, _ = held_back(data, capsys)
     assert (status, result["outcome"]) == (0, "held back")
     assert result["file"] == f"{folder}/w\ufffd\ufffd.sqlite"
+
+
+def test_vectors_sqlite_is_the_data_layout_s(data: Path, capsys: CaptureFixture[str]) -> None:
+    """The vector cache as embed writes it, as the data layout's "The vector cache" says.
+
+    One table, ``vectors``: ``key``, the primary key, and ``vector``, never null; in WAL
+    mode, giving freed pages back (``auto_vacuum = INCREMENTAL``). Each key the SHA-256,
+    in hex, of the fingerprint, a NUL and a text embedded (the tiny model has no prefix);
+    each vector that text's vector of unit length, as little-endian float32, four bytes a
+    dimension. The fingerprint is the index's meta row, and the texts those the endpoint
+    was asked to embed, its probe aside.
+    """
+    answers = Scripted()
+    config = data.parent / "config.toml"
+    with serving(answers) as url:
+        config.write_text(f'model = "tiny"\nembedding_url = {json.dumps(url)}\n', encoding="utf-8")
+        options = ["--yes", "--config", str(config), "--data-dir", str(data)]
+        assert main(["index", *options]) == 0
+        assert main(["embed", *options]) == 0
+    capsys.readouterr()
+    with closing(sqlite3.connect(data / "index.sqlite")) as connection:
+        meta = "SELECT value FROM meta WHERE name = 'fingerprint'"
+        (fingerprint,) = connection.execute(meta).fetchone()
+    with closing(sqlite3.connect(data / "vectors.sqlite")) as connection:
+        tables = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        assert [name for (name,) in tables] == ["vectors"]
+        columns = connection.execute("PRAGMA table_info(vectors)").fetchall()
+        assert [(name, primary) for _, name, _, _, _, primary in columns] == [
+            ("key", 1),
+            ("vector", 0),
+        ]
+        assert [name for _, name, _, never_null, _, _ in columns if never_null] == ["vector"]
+        assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+        assert connection.execute("PRAGMA auto_vacuum").fetchone() == (INCREMENTAL,)
+        stored = dict(connection.execute("SELECT key, vector FROM vectors").fetchall())
+    texts = {text for asked in answers.asked if asked != ["probe"] for text in asked}
+    unit = {
+        hashlib.sha256(f"{fingerprint}\0{text}".encode()).hexdigest(): np.array(vector(text))
+        / np.linalg.norm(vector(text))
+        for text in texts
+    }
+    assert set(stored) == set(unit)
+    for key, written in stored.items():
+        assert len(written) == 4 * DIMENSIONS
+        assert np.allclose(np.frombuffer(written, dtype="<f4"), unit[key])
 
 
 def test_what_a_prune_says_to_run_is_what_prunes_and_what_has_vectors() -> None:
