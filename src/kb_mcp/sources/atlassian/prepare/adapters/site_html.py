@@ -73,7 +73,7 @@ ATTACHMENT_PREFIX = "att"
 # Jira's class of a link to a person.
 PERSON_CLASS = "user-hover"
 
-# Addresses on the site: an attached file, a page or a blog post, an issue, a profile.
+# Addresses on the site: an attached file, a page or a blog post, an issue, a profile, an icon.
 CONFLUENCE_FILE = re.compile(
     r"/wiki/download/(?:attachments|thumbnails)/(?P<owner>[0-9]+)/(?P<name>[^/?#]+)"
 )
@@ -90,6 +90,7 @@ VIEW_PAGE = "/wiki/pages/viewpage.action"
 VIEW_PAGE_ID = "pageId"
 ISSUE_ADDRESS = re.compile(rf"/browse/(?P<key>{ISSUE_KEY.pattern})(?:[/?].*)?")
 PROFILE = re.compile(r"/(?:wiki|jira)/people/[^/]+|/secure/ViewProfile\.jspa")
+SITE_ICON = re.compile(r"/images/icons/|/universal_avatar/")
 KEPT_SCHEMES = frozenset({"http", "https", "mailto"})
 WEB_PREFIXES = ("http://", "https://")
 # An emoticon's class, and the emoji that stands for it, unless a short name such as
@@ -500,8 +501,8 @@ class Image(Construct):
         An attachment is named by its data attributes (its page and id, else its page
         and file name) or by its address (an id, or a page and a file name); one without
         a file says so. An emoticon, whatever its host, is its fallback's emoji, else its
-        alt text; an image of the site that names no attachment, its alt text. Any other
-        image is a link alone.
+        alt text; an icon or an avatar of the site, its alt text. Any other image is a link
+        alone.
         """
         source = element.get("src", "")
         path = (context.on_site(source) or "").partition("?")[0]
@@ -524,7 +525,7 @@ class Image(Construct):
         if (
             EMOJI_FALLBACK in element.attrib
             or EMOTICON in element.get("class", "").split()
-            or (path and not by_id and not by_name)
+            or SITE_ICON.search(path)
         ):
             text = SHORT_NAME.sub("", element.get(EMOJI_FALLBACK, "")) or element.get("alt", "")
             replace(element, new("span", one_line(text)))

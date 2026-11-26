@@ -575,6 +575,11 @@ def test_a_site_icon_is_its_alt_text(complex_page: str) -> None:
     assert "/images/icons/" not in complex_page
     icon = '<p>An <img class="icon" src="/images/icons/issuetypes/epic.svg"> epic</p>'
     assert markdown(icon) == "An epic\n"
+    # Any other image of the site, even one under an address of no attachment, is a link.
+    drawing = f"{SITE}/wiki/plugins/servlet/drawio/export?pageId=1"
+    thumbnail = "/rest/api/3/attachment/thumbnail/55"
+    others = f'<p>A <img src="{drawing}"> <img alt="shot" src="{thumbnail}"></p>'
+    assert markdown(others) == f"A [image]({drawing}) [shot]({SITE}{thumbnail})\n"
 
 
 def test_an_escaped_emoji_is_its_character_outside_code(probe_page: str) -> None:

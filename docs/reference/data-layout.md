@@ -616,11 +616,13 @@ what it gave as content stays, and the raw store is read, never written:
 - **Emoticons and icons.** An emoticon, an image that the markup marks as one, whatever
   its host, reads as its plain text, with no link: the emoji of its fallback, else its
   alt text, else nothing; a fallback that is a short name between colons, such as
-  `:check_mark:`, counts as none. An image of the site that names no attachment, such
-  as an issue type's avatar or a priority's icon, reads as its alt text, with no link.
-  An emoji that the site leaves as an escaped surrogate pair, such as `🚀`,
-  reads as its character, in texts and attributes alike, but in code. An attachment's
-  image, and any other image of another host, stays an image.
+  `:check_mark:`, counts as none. An icon or an avatar of the site, an image under its
+  `/images/icons/` or its `/universal_avatar/`, such as an issue type's avatar or a
+  priority's icon, reads as its alt text, with no link. An emoji that the site leaves as
+  an escaped surrogate pair, such as `\uD83D\uDE80`, reads as its character, in texts and
+  attributes alike, but in code. An attachment's image stays an image, and any other
+  image of the site or of another host a link to its address, its alt text, else
+  `image`, as its text.
 - **Tables.** The empty paragraphs that Confluence's editor leaves in cells go. A merged
   cell (`colspan`, `rowspan`) of inline content is copied into each position that it
   covers, so that every row reads alone; one that holds blocks stays in its first
