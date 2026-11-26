@@ -628,8 +628,9 @@ what it gave as content stays, and the raw store is read, never written:
   cell (`colspan`, `rowspan`) of inline content is copied into each position that it
   covers, so that every row reads alone; one that holds blocks stays in its first
   position alone, the others empty. A table whose cells hold inline content alone is a
-  pipe table. A table with a cell that holds blocks (more than one paragraph, a line
-  break, or any block other than a paragraph) is a list of its rows: one item per row,
+  pipe table. A table with a cell that holds what a pipe table cannot (more than one
+  paragraph, at any depth, or one beside other content, a line break, any block other
+  than a paragraph, or code that holds a `|`) is a list of its rows: one item per row,
   its blocks kept as blocks, and the table's caption, if any, a paragraph before the
   list; a row or a cell that shows nothing, neither text nor an image, is left out. When
   the table's head is a row of inline cells and another row shows something, that row

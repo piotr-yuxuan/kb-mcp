@@ -732,6 +732,19 @@ def test_a_table_with_blocks_in_its_cells_is_a_list_of_rows(probe_page: str) -> 
     assert markdown(html) == "Plan\n\n- One.\n\n  Two.\n\n  Three\n"
 
 
+def test_a_cell_that_a_pipe_table_cannot_hold_makes_a_list() -> None:
+    """A paragraph beside other content, paragraphs in an inline element, a "|" in code."""
+    table = "<table><tr><th>A</th><th>B</th></tr><tr><td>{}</td><td>x</td></tr></table>"
+    assert markdown(table.format("text <p>para</p>")) == ("- **A** text\n\n  para\n\n  **B** x\n")
+    assert markdown(table.format("<span><p>a</p><p>b</p></span>")) == (
+        "- **A**\n\n  a\n\n  b\n\n  **B** x\n"
+    )
+    for code in ("<tt>a|b</tt>", "<code>a|b</code>"):
+        assert markdown(table.format(code)) == "- **A** `a|b`\n\n  **B** x\n"
+    # Outside code, pandoc escapes the "|", and the table stays a pipe table.
+    assert markdown(table.format("a|b")).splitlines()[2].split() == ["|", "a\\|b", "|", "x", "|"]
+
+
 def test_a_head_row_that_labels_no_other_row_is_a_row_of_its_own() -> None:
     """A head row labels the others only when its cells are inline and another row shows.
 
