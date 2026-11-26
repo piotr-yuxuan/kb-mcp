@@ -262,7 +262,9 @@ class Gathering(logging.Handler):
             self.emitted.log(record.msg, record.levelno, (context.trace_id, context.span_id))
 
 
-def undocumented(command: str, emitted: Emitted, besides: Iterable[str] = ()) -> list[str]:
+def undocumented(
+    command: str, emitted: Emitted, besides: Iterable[str] = (), root: str | None = None
+) -> list[str]:
     """Say how what runs of ``command`` recorded differs from its page and the README.
 
     Each event, span and instrument recorded must be listed, on the command's page, the
@@ -271,7 +273,9 @@ def undocumented(command: str, emitted: Emitted, besides: Iterable[str] = ()) ->
     or more; each that the command's page lists must have been recorded. Each event
     logged from INFO must have been exported, a record whose body is the event, with the
     ids of the span it was logged in and the event's fields as its attributes. Nothing
-    differs when the list is empty.
+    differs when the list is empty. The README's span ``<command>`` is named ``root``,
+    if given, as ``eval --depth``'s is ``eval`` though its page is ``eval-rerank``'s; else
+    ``command``.
     """
     own, every = documented(command), documented(README, *besides)
     events = every.events | own.events
@@ -287,7 +291,7 @@ def undocumented(command: str, emitted: Emitted, besides: Iterable[str] = ()) ->
         if name in events and fields - events[name]
     ]
     spans = every.spans | own.spans
-    patterns = {name: pattern(name, command) for name in spans}
+    patterns = {name: pattern(name, root or command) for name in spans}
     for span in emitted.spans:
         names = [name for name, matching in patterns.items() if matching.fullmatch(span.name)]
         if len(names) != 1:

@@ -1,4 +1,4 @@
-"""``eval`` and ``eval-rerank``, an effect: rankings measured on golden questions.
+"""``eval``, an effect: rankings measured on golden questions, by index or by depth.
 
 Each evaluated index is built from the mirror with the vector cache, and its questions are
 ranked as ``search`` ranks and answered as ``ask`` answers, by mode or reranking depth.
@@ -50,7 +50,6 @@ from kb_mcp.evaluation.measures import (
 )
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import (
-    BAR_DEPTHS,
     CHARACTERS_PER_TOKEN,
     CHUNKINGS,
     EMBEDDINGS,
@@ -640,7 +639,7 @@ def of_depths(
         return ExitStatus.REFUSED, None
     golden, questions, skipped = read
     built_at = datetime.now(UTC)
-    depths = tuple(sorted(set(arguments.depth or BAR_DEPTHS)))
+    depths = tuple(sorted(set(arguments.depth)))
 
     def measured_at(opened: Endpoint) -> tuple[tuple[str, ...], IndexMeasures, list[Arm]]:
         with endpoint(reranker.url, None, RERANKING, remote_allowed=False) as server:
@@ -685,8 +684,8 @@ def of_depths(
 def run(
     arguments: argparse.Namespace, loaded: Loaded
 ) -> tuple[ExitStatus, IndexesEvaluated | DepthsEvaluated | None]:
-    """Run ``eval`` or ``eval-rerank``; exit 1 on a failure, 2 for a refused golden file."""
-    return (of_depths if arguments.command.name == "eval-rerank" else of_indexes)(arguments, loaded)
+    """Run ``eval``, by depth with --depth; exit 1 on a failure, 2 for a refused golden file."""
+    return (of_depths if arguments.depth else of_indexes)(arguments, loaded)
 
 
 def text(result: IndexesEvaluated | DepthsEvaluated, detail: Detail) -> str:

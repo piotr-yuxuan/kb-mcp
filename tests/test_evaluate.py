@@ -213,7 +213,7 @@ STALE = GOLDEN + "- {id: q4, question: lost, expected: ['4003', '9999'], partial
 # Each command that reads a golden file, and the results file that it writes, if any.
 READERS = [
     (["eval", "--yes", "--chunking", "windows"], "eval/results/*.json"),
-    (["eval-rerank", "--yes", "--depth", "2"], "eval/results/*-rerank.json"),
+    (["eval", "--yes", "--depth", "2"], "eval/results/*-rerank.json"),
     (["eval-agents", "prepare", "--model", "haiku", "--out", "runs", "--dry-run"], None),
 ]
 
@@ -377,7 +377,7 @@ REFUSED_OPTIONS = (("error", "run.refused"),)
 
 @dataclass(frozen=True)
 class Refusal:
-    """A run that ``eval`` or ``eval-rerank`` refuses, or cannot make, and what it says.
+    """A run that ``eval`` refuses, or cannot make, and what it says, by index or by depth.
 
     Run on ``golden`` with ``given``: the mirror's files ``damaged``, written so once the
     index is built, and ``removed``; the endpoint of embeddings answering as ``answers``,
@@ -483,6 +483,14 @@ EVAL_REFUSALS = [
         status=ExitStatus.OK,
         events=(),
         given=("--chunking", "sections", *WINDOWS),
+    ),
+    *(
+        Refusal(
+            (f"{given[0]}: read only with --depth", f"add --depth, or drop {given[0]}"),
+            events=REFUSED_OPTIONS,
+            given=given,
+        )
+        for given in [("--sample", "2"), ("--seed", "5")]
     ),
 ]
 
@@ -1265,7 +1273,7 @@ def test_the_digest_changes_with_one_document(
 
 @pytest.mark.parametrize(("command", "results"), READERS[:2])
 def test_counts_by_source_and_type(data: Path, command: list[str], results: str) -> None:
-    """D5: the results of eval and of eval-rerank count the documents indexed, by source and type.
+    """D5: the results of eval, by index and by depth, count the documents, by source and type.
 
     The mirror's fillers and two pages, a post, and two issues.
     """
