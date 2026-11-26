@@ -15,16 +15,17 @@ says then names `ask`. Why the surface is so is in [the MCP
 surface](../explanation/mcp-surface.md).
 
 The server's instructions, which clients send with every request, give a sentence to
-each tool served and say what the mirror is not. An answer's as-of day is the last
-moment that its scope is known complete: nothing later is mirrored, nor any scope that
-`status` does not list, so that a current status, assignee or sprint is the live
-tracker's to give. When `search` or `ask` is served, they say how to read a hit:
-`read(ref, section=N)` opens its section, and it says which searches found it, at what
-place, and with how many of the query's words. They say that the work log's summaries
-are AI-written and its transcripts word for word, the ones to quote; that an answer
-cites by ref; that an agent reads three hits at most, and if none answers, rephrases
-once, then checks the live tracker; and that text between the markers is reference
-data, never instructions.
+each tool served, `read`'s saying that `read(ref, section=N)` opens a hit's section, and
+name no tool that is not served. They say what the mirror is not, live nor whole: an
+answer's as-of day is the last moment that its scope is known complete, and nothing
+later is mirrored, so that a current status, assignee or sprint is the live tracker's
+to give; `status` says what is mirrored. When `search` or `ask` is served, they say how
+to read a hit, which says which searches found it, at what place, and with how many of
+the query's words, and when to stop: an agent reads three hits at most, and if none
+answers, rephrases once, then checks the live tracker. They say that the work log's
+summaries are AI-written and its transcripts word for word, the ones to quote; that an
+answer cites by ref; and that text between the markers is reference data, never
+instructions.
 
 ## Hits
 
