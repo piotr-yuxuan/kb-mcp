@@ -141,16 +141,21 @@ JIRA_CODE = " or ".join(
 )
 DEEPEST = 6
 # A table's own rows; what shows, text or an image; a merged cell's span, at most 999; and
-# what a cell holds that a pipe table cannot: two paragraphs, a line break, another block.
+# what a cell holds that a pipe table cannot: two paragraphs, or one beside more, a line
+# break, another block, code holding a "|".
 ROWS = "./tr|./*/tr"
-SHOWS = "normalize-space() or .//img"
+SHOWS = "normalize-space() or descendant-or-self::img"
 SPAN = re.compile(r"[1-9][0-9]{0,2}")
 CELL_BLOCKS = (
     BLOCKS
     | {"div", "blockquote", "ul", "ol", "dl", "pre", "table", "hr"}
     | {f"h{level}" for level in range(1, DEEPEST + 1)}
 )
-HOLDS_BLOCKS = f"count(p) > 1 or .//br or *[{' or '.join(f'self::{tag}' for tag in CELL_BLOCKS)}]"
+HOLDS_BLOCKS = (
+    f"count(.//p) > 1 or p[../node()[not(self::p)][{SHOWS}]] or .//br"
+    " or .//*[self::code or self::tt][contains(., '|')]"
+    f" or *[{' or '.join(f'self::{tag}' for tag in CELL_BLOCKS)}]"
+)
 
 
 class LinkTargets(Record):
