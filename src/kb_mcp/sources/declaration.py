@@ -1,7 +1,6 @@
 """What a connector declares, and a source: one configured instance of one connector.
 
-Standard library alone, as ``--help`` imports every declaration (contract G); a connector
-names its table, fetcher, preparers, login and checks by module path, which a run loads.
+Standard library alone, as ``--help`` imports every declaration (contract G).
 """
 
 from __future__ import annotations
@@ -63,8 +62,9 @@ class ScopeType:
 
     ``enumeration`` is how a fetch enumerates a scope's documents: listed whole, searched by
     update time, or read whole, in place. Without a key's rule it has one scope, the whole
-    source, keyed by its name. ``whole_read_every``, for one searched by update time, which
-    sees no deletion, is how long until a fetch reads a scope whole again.
+    source, keyed by its name. ``option`` replaces for one run the table's list of keys that
+    its ``setting`` names. ``whole_read_every``, for one searched by update time, which sees
+    no deletion, is how long after a scope's last whole read a fetch reads it whole again.
     """
 
     name: str
@@ -80,23 +80,26 @@ class Connector:
     """The code that reads one kind of origin: its scope types, its source's settings, its stages.
 
     ``help`` opens the group of each of its sources in the help of ``fetch`` and ``prepare``.
-    ``settings`` are its table's, in order, the first saying what a source covers.
+    ``scope_types`` are all that it reads, whole; ``options``, its fetch's own, beside
+    theirs. ``settings`` are its table's, in order, the first saying what a source covers.
     ``location``, if any, is the setting that says where a source is, such as its site,
-    without which it is neither signed in to nor its documents given an address there.
-    By module path, one that does not load raising as a programmer's error: ``table_path``,
-    the table's Pydantic model; ``preparers``, the modules that write a source's documents,
-    in order; ``fetcher``, the one that brings its origin's changes into its store, None
-    for a connector read in place; ``login``, the run of ``kb-mcp login``, which takes the
-    settings, the sources to sign in, the browser's path and ``extensions``, and gives a
-    record of each site signed in to and whether every sign-in completed; ``checks``,
-    ``doctor``'s, which takes the settings and the sources configured and gives a ``Check``
-    each. The light checks, pure, asked before anything is asked of the user, take a source
-    and every setting's value by dotted path: ``refused`` says why no run of it can go on,
-    else None; ``left_by_login``, whether a login that names no source leaves it, as a
-    session would serve it nothing; ``unapplied``, given its options' values too, what its
-    run does not apply of the settings, by setting, and why; ``described``, given the same,
-    the lines that a run's echo says of it. ``options_refused`` takes the options' values
-    alone, by flag, None when not given, and says why no run can go on with them, or None.
+    without which it is neither signed in to nor its documents given an address there. By
+    module path, which a run loads, one that does not load raising as a programmer's error:
+    ``table_path``, the table's Pydantic model; ``preparers``, the modules that write a
+    source's documents, in order; ``fetcher``, the one that brings its origin's changes into
+    its store, None for a connector read in place; ``login``, the run of ``kb-mcp login``,
+    which takes the settings, the sources to sign in, each with its location, the browser's
+    path and ``extensions``, and gives a record of each site signed in to and whether every
+    sign-in completed, having said why not; ``checks``, ``doctor``'s, which takes the
+    settings and the sources configured and gives a ``Check`` each. The light checks, pure,
+    asked before anything is asked of the user, take a source and every setting's value by
+    dotted path: ``refused`` says why no run of it can go on, failing its unit of a fetch
+    alone or refusing a run naming it, else None; ``left_by_login``, whether a login that
+    names no source leaves it, as a session would serve it nothing; ``unapplied``, given its
+    options' values too, what its run does not apply of the settings, by setting, and why;
+    ``described``, given the same, the lines that a run's echo says of it;
+    ``options_refused``, given the options' values alone, by flag, None when not given, why
+    no run can go on with them, refusing it, or None.
     """
 
     name: str
@@ -134,7 +137,7 @@ class Connector:
 
 @dataclass(frozen=True)
 class Source:
-    """One configured instance of one connector: its table, folders and front matter's name."""
+    """One configured instance of one connector: its table, folders, front matter's ``source``."""
 
     name: str
     connector: Connector
