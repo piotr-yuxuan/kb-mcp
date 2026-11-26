@@ -207,10 +207,11 @@ def test_each_replacement_is_bound_in_the_package(names: dict[str, Any]) -> None
 
     A function's, a class's, an argument's, an assignment's, a loop's or a ``with``'s
     target, an attribute assigned, an import's alias (else the name that it binds), an
-    exception's or a pattern's capture, a ``type`` statement's.
+    exception's or a pattern's capture, a ``type`` statement's. A hidden file, such as an
+    editor's lock, is no module.
     """
     bound = set()
-    for module in (SRC / "kb_mcp").rglob("*.py"):
+    for module in (SRC / "kb_mcp").rglob("[!.]*.py"):
         for node in ast.walk(ast.parse(module.read_bytes(), module)):
             match node:
                 case (
@@ -820,8 +821,9 @@ def test_the_tree_mode_finds_words_to_avoid_and_retired_names(tmp_path: Path) ->
     Every name counts as new, though HEAD holds it, a module's stem and file name among
     them; each finding is the message's paragraph opening with ``<path>:<line>: ``, on
     stderr, with no heading line; exit 1. A word that its rule allows passes, and rule A,
-    which needs a base, is the hook's alone. A copy of the script is run, so that its
-    repository is the scratch one.
+    which needs a base, is the hook's alone. A hidden file, such as an editor's dangling
+    lock, is no module. A copy of the script is run, so that its repository is the scratch
+    one.
     """
     repo = repository(
         tmp_path,
@@ -834,6 +836,7 @@ def test_the_tree_mode_finds_words_to_avoid_and_retired_names(tmp_path: Path) ->
         },
     )
     (repo / CONCEPTS).write_text(EXAMPLE_PAGE, "utf-8")
+    (repo / "src/kb_mcp/search/.#vector_store.py").symlink_to("tests@example.invalid.1:1")
     copy = repo / "scripts" / "edit_gate.py"
     copy.parent.mkdir()
     copy.write_bytes(SCRIPT.read_bytes())
