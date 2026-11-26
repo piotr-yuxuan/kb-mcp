@@ -56,7 +56,7 @@ from tests.test_prepare_worklog import FIXTURE, settle
 from tests.test_settings import user_log_folder
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Sequence
     from pathlib import Path
 
     from _pytest.capture import CaptureFixture
@@ -87,6 +87,9 @@ REFRESHED = [
     ("index", None),
     ("embed", None),
 ]
+# The keys of a unit's entry, in order, as outcomes.json holds it (the data layout) and as
+# refresh writes it in JSON (docs/how-to/refresh.md).
+ENTRY_KEYS = ["stage", "source", "ending", "counts", "problems", "warnings", "invocation"]
 
 
 def configuration(**changed: object) -> Configuration:
@@ -405,6 +408,59 @@ def tree(folder: Path) -> dict[str, bytes]:
     }
 
 
+def fetched_worklog(capsys: CaptureFixture[str], options: Sequence[str]) -> str:
+    """Fetch the work log alone, a run recorded, with these options; give its run's id."""
+    assert main(["fetch", "--yes", "--format", "json", *options, "worklog"]) == ExitStatus.OK
+    return json.loads(capsys.readouterr().out)["run"]
+
+
+def test_configuration_json_keys(home: Path, endpoint: str, capsys: CaptureFixture[str]) -> None:
+    """The data layout: configuration.json's keys, whole and in their order.
+
+    Of a run recorded through the command, so not a dry run: ``dry_run`` is false.
+    """
+    run = fetched_worklog(capsys, given(home, endpoint))
+    configured, _ = record_of(home, run)
+    assert list(configured) == [
+        "run",
+        "command",
+        "started",
+        "stages",
+        "dry_run",
+        "sources",
+        "options",
+        "settings",
+    ]
+    assert (configured["run"], configured["dry_run"]) == (run, False)
+
+
+def test_outcomes_json_keys(home: Path, endpoint: str, capsys: CaptureFixture[str]) -> None:
+    """The data layout: outcomes.json holds the units alone, each entry's keys in order."""
+    run = fetched_worklog(capsys, given(home, endpoint))
+    outcomes = home / "data" / "runs" / run / "outcomes.json"
+    held = json.loads(outcomes.read_text("utf-8"))
+    assert list(held) == ["units"]
+    assert [list(each) for each in held["units"]] == [ENTRY_KEYS]
+
+
+def test_refresh_json_keys(home: Path, endpoint: str, capsys: CaptureFixture[str]) -> None:
+    """The how-to: refresh's JSON is its run, its exit status and its units, in that order.
+
+    Each unit's entry has the keys of the record's, in order, whether the unit is per
+    source or over the whole: a refresh of the work log alone.
+    """
+    status, document = refreshed(capsys, *given(home, endpoint), "worklog")
+    assert status == ExitStatus.OK
+    assert list(document) == ["run", "exit_status", "units"]
+    assert [(each["stage"], each["source"]) for each in document["units"]] == [
+        ("fetch", "worklog"),
+        ("prepare", "worklog"),
+        ("index", None),
+        ("embed", None),
+    ]
+    assert [list(each) for each in document["units"]] == [ENTRY_KEYS] * len(document["units"])
+
+
 @pytest.mark.usefixtures("site")
 def test_a_refresh_runs_each_stage_in_order_and_records_it_without_any_secret(
     home: Path, endpoint: str, capsys: CaptureFixture[str]
@@ -418,7 +474,6 @@ def test_a_refresh_runs_each_stage_in_order_and_records_it_without_any_secret(
     status, document = refreshed(capsys, *given(home, endpoint), *SINCE)
     assert status == ExitStatus.OK
     run = document["run"]
-    assert list(document) == ["run", "exit_status", "units"]
     assert [(each["stage"], each["source"]) for each in document["units"]] == REFRESHED
     assert {each["ending"] for each in document["units"]} == {"done"}
     configured, entries = record_of(home, run)
