@@ -4,7 +4,8 @@
 Claude Code runs it after each Edit, Write or MultiEdit, the event as JSON on stdin; it
 compares the edited module with its version at HEAD. Exit 0: nothing refused, or not the
 gate's file; 2: refused, the report on stderr; 1: not checked, one line on stderr saying why.
-The contract is docs/reference/edit-gate.md.
+With --tree, it applies rules B and C to every module of the package, every name new: exit 0
+when it finds none, 1 when it finds some. The contract is docs/reference/edit-gate.md.
 """
 
 from __future__ import annotations
@@ -136,6 +137,15 @@ def bindings(source: bytes, label: str) -> tuple[dict[str, int], set[str]]:
     return found, classes
 
 
+def names_to_avoid(root: Path) -> dict[str, Any]:
+    """Give the names to avoid under root, as tomllib reads them."""
+    try:
+        return tomllib.loads((root / NAMES).read_text("utf-8"))
+    except tomllib.TOMLDecodeError as error:
+        message = f"{NAMES} does not parse: {error}; mend it"
+        raise NotCheckedError(message) from None
+
+
 def unnamed(
     page: str, relative: str, fresh: dict[str, int], defined: set[str]
 ) -> list[tuple[int, str, str]]:
@@ -225,11 +235,7 @@ def hook(event: bytes) -> int:
         reason = error.strerror or error
         message = f"cannot read {relative}: {reason}; the gate checks it at its next edit"
         raise NotCheckedError(message) from None
-    try:
-        names = tomllib.loads((root / NAMES).read_text("utf-8"))
-    except tomllib.TOMLDecodeError as error:
-        message = f"{NAMES} does not parse: {error}; mend it"
-        raise NotCheckedError(message) from None
+    names = names_to_avoid(root)
     now, classes = bindings(source, relative)
     before = git(root, "show", f"HEAD:{relative}")
     known, _ = bindings(before or b"", f"HEAD:{relative}")
@@ -252,8 +258,31 @@ def hook(event: bytes) -> int:
     return 2
 
 
+def tree(root: Path) -> int:
+    """Apply rules B and C to every module of src/kb_mcp/ under root, every name new.
+
+    Write each finding to stderr as `<path>:<line>: ` and its paragraph; give the exit code.
+    """
+    names = names_to_avoid(root)
+    package = root / "src/kb_mcp"
+    found = []
+    # A hidden file, such as an editor's lock, is no module.
+    for module in sorted(package.rglob("[!.]*.py")):
+        inner = module.relative_to(package).as_posix()
+        now, _ = bindings(module.read_bytes(), f"src/kb_mcp/{inner}")
+        found += [
+            f"src/kb_mcp/{inner}:{line}: {text}"
+            for line, _, text in refusals(names, inner, now, new_module=True)
+        ]
+    if found:
+        sys.stderr.write("\n\n".join(found) + "\n")
+    return 1 if found else 0
+
+
 if __name__ == "__main__":
     try:
+        if sys.argv[1:] == ["--tree"]:
+            sys.exit(tree(Path(__file__).parents[1]))
         sys.exit(hook(sys.stdin.buffer.read()))
     except NotCheckedError as error:
         sys.stderr.write(f"edit gate: not checked: {error}\n")
