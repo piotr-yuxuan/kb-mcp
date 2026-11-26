@@ -50,18 +50,21 @@ REPORT_QUERY = "data-cql"
 # An inline task list, and a task that is done.
 TASK_LIST = "inline-task-list"
 TASK_DONE = "checked"
-# What an image or a link names: an attachment by id, within the page that holds it, or
-# a page or a blog post by id. The view gives an attachment's id without the "att" that
-# the v2 API puts before it.
+# What an image or a link names: an attachment by id, within the page that holds it, a
+# page or a blog post by id, or a person. The view gives an attachment's id without the
+# "att" that the v2 API puts before it.
 LINKED_ID = "data-linked-resource-id"
 LINKED_TYPE = "data-linked-resource-type"
 LINKED_CONTAINER = "data-linked-resource-container-id"
 LINKED_NAME = "data-linked-resource-default-alias"
 LINKED_ATTACHMENT = "attachment"
 LINKED_DOCUMENTS = frozenset({"page", "blogpost"})
+LINKED_PERSON = "userinfo"
 ATTACHMENT_PREFIX = "att"
+# Jira's class of a link to a person.
+PERSON_CLASS = "user-hover"
 
-# Addresses on the site: an attached file, a page or a blog post, an issue.
+# Addresses on the site: an attached file, a page or a blog post, an issue, a profile.
 CONFLUENCE_FILE = re.compile(
     r"/wiki/download/(?:attachments|thumbnails)/(?P<owner>[0-9]+)/(?P<name>[^/?#]+)"
 )
@@ -77,8 +80,18 @@ DOCUMENT_ADDRESSES = (
 VIEW_PAGE = "/wiki/pages/viewpage.action"
 VIEW_PAGE_ID = "pageId"
 ISSUE_ADDRESS = re.compile(rf"/browse/(?P<key>{ISSUE_KEY.pattern})(?:[/?].*)?")
+PROFILE = re.compile(r"/(?:wiki|jira)/people/[^/]+|/secure/ViewProfile\.jspa")
 KEPT_SCHEMES = frozenset({"http", "https", "mailto"})
 WEB_PREFIXES = ("http://", "https://")
+# An emoticon's class, and the emoji that stands for it, unless a short name such as
+# ":check_mark:".
+EMOTICON = "emoticon"
+EMOJI_FALLBACK = "data-emoji-fallback"
+SHORT_NAME = re.compile(r"\A:[^:\s]+:\Z")
+# An emoji that the site leaves escaped as UTF-16's surrogate pair, such as "\uD83D\uDE80",
+# and the elements of code, in which it stays as written.
+ESCAPED_PAIR = re.compile(r"\\u(d[89ab][0-9a-f]{2})\\u(d[c-f][0-9a-f]{2})", re.IGNORECASE)
+VERBATIM = frozenset({"pre", "code"})
 
 # Elements that are interface or code, never content: removed with what they hold.
 REMOVED = (
@@ -219,23 +232,31 @@ def placeholder(context: RenderContext, name: str, note: str = "unsupported") ->
     return new("em", f"[{note} {name}]")
 
 
+def unescaped(text: str) -> str:
+    """Return the text with each escaped surrogate pair as the character that it encodes."""
+    return ESCAPED_PAIR.sub(lambda pair: bytes.fromhex(pair[1] + pair[2]).decode("utf-16-be"), text)
+
+
 class Visible(Construct):
     """Every node: its text, the text that follows it and its attributes made visible.
 
-    It runs first, so that what every other construct reads is clean.
+    It runs first, so that what every other construct reads is clean. An escaped emoji
+    becomes its character before the cleaning, so that it hides nothing; in code it stays.
     """
 
     @override
     def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
         """Remove the characters that show nothing, or reorder what is shown."""
+        code = any(ancestor.tag in VERBATIM for ancestor in element.iterancestors())
         if element.tail:
-            element.tail = visible(element.tail)
+            element.tail = visible(element.tail if code else unescaped(element.tail))
         if not isinstance(element.tag, str):  # a comment or a processing instruction
             return
+        code = code or element.tag in VERBATIM
         if element.text:
-            element.text = visible(element.text)
+            element.text = visible(element.text if code else unescaped(element.text))
         for name, value in element.attrib.items():
-            element.set(name, visible(value))
+            element.set(name, visible(value if code else unescaped(value)))
 
 
 class Removed(Construct):
@@ -421,15 +442,17 @@ class HtmlTask(Construct):
 
 
 class Image(Construct):
-    """An image: its local asset, or a link to where it is, never fetched."""
+    """An image: its local asset, its plain text, or a link to where it is, never fetched."""
 
     @override
     def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
-        """Show the image's asset, or link it with its alt text.
+        """Show the image's asset, or its plain text, or link it with its alt text.
 
         An attachment is named by its data attributes (its page and id, else its page
         and file name) or by its address (an id, or a page and a file name); one without
-        a file says so. Any other image is a link alone.
+        a file says so. An emoticon, whatever its host, is its fallback's emoji, else its
+        alt text; an image of the site that names no attachment, its alt text. Any other
+        image is a link alone.
         """
         source = element.get("src", "")
         path = (context.on_site(source) or "").partition("?")[0]
@@ -449,6 +472,14 @@ class Image(Construct):
             by_name = (confluence["owner"], unquote(confluence["name"]))
         elif jira:
             by_id = (context.owner, jira["id"])
+        if (
+            EMOJI_FALLBACK in element.attrib
+            or EMOTICON in element.get("class", "").split()
+            or (path and not by_id and not by_name)
+        ):
+            text = SHORT_NAME.sub("", element.get(EMOJI_FALLBACK, "")) or element.get("alt", "")
+            replace(element, new("span", one_line(text)))
+            return
         files, names = context.link_targets.files, context.link_targets.names
         asset = (files.get(by_id) if by_id else None) or (
             names.get(by_name) if by_name and by_name[1] else None
@@ -476,11 +507,21 @@ class HtmlLink(Construct):
     def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
         """Point the link at the mirror, at the site, or nowhere, keeping its text.
 
-        A document is named by its data attributes, or by its address on the site.
+        A document is named by its data attributes, or by its address on the site. A
+        person's link, by its data attribute, its address or its class, is ``@`` and its
+        text, unlinked.
         """
         href = element.get("href", "")
         path = context.on_site(href) or ""
         page, _, query = path.partition("?")
+        if (
+            element.get(LINKED_TYPE) == LINKED_PERSON
+            or PROFILE.fullmatch(page)
+            or PERSON_CLASS in element.get("class", "").split()
+        ):
+            name = element.text_content().strip()
+            replace(element, new("span", "@" + name.removeprefix("@") if name else ""))
+            return
         found = [
             match["id"] for pattern in DOCUMENT_ADDRESSES if (match := pattern.fullmatch(path))
         ]
