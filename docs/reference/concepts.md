@@ -1033,8 +1033,8 @@ the writer of YAML, and how a run tells of itself.
 | adapter | `Fields` and `RepresentationError` | the strict reader of decoded JSON, and what it refuses |
 | adapter | `Dumper` | the writer of a front matter's YAML: each person and link on one line, times in UTC |
 | telemetry | `ObservedTransport` | each request to another program, as a span, a duration and an event |
-| telemetry | `Task`, `Bar`, `Display` and `Unseen` | a long task's progress, as events, and as bars where a display draws them |
-| telemetry | `Bars`, `TaskBar` and `Remaining` | the bars that Rich draws on a terminal |
+| telemetry | `Task` and `Display` | a long task's progress, as events, and as bars where a display draws them |
+| telemetry | `Bars` and `Remaining` | the bars that Rich draws on a terminal |
 
 ## Kept apart
 
