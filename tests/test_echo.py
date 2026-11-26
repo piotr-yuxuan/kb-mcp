@@ -279,6 +279,46 @@ def test_the_echo_says_why_the_run_does_not_apply_a_setting_whatever_its_layer(
     assert marked == ["sources.confluence.site", "sources.jira.site"]
 
 
+@pytest.mark.usefixtures("runs")
+def test_echo_ignored_lines_say_each_kind_in_order(
+    home: Path, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+) -> None:
+    """Each value ignored, a line each, by ``before``'s contract, never a value.
+
+    First as loaded: the variables that name no setting or are empty, by name, the shared
+    endpoint refused, the values that a stronger layer replaced; then those that the run
+    does not apply, beside the setting too; in detail, those that the command never reads.
+    """
+    monkeypatch.chdir(home)
+    (home / "golden.yaml").write_text("", "utf-8")
+    config = home / "config.toml"
+    config.write_text(f'model = "tiny"\ndata_dir = "{home / "file-data"}"\n', "utf-8")
+    given = {
+        UNKNOWN: "1",
+        "KB_MCP_SOURCES__JIRA__SITE": "",
+        "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+        "KB_MCP_DATA_DIR": str(home / "data"),
+        "KB_MCP_SOURCES__CONFLUENCE__SPACES": '["ENG"]',
+    }
+    for variable, value in given.items():
+        monkeypatch.setenv(variable, value)
+    options = ["--config", str(config), "--model", "other:1b", "--detail", "detailed"]
+    assert main(["eval", "--yes", "golden.yaml", *options]) == 0
+    err = capsys.readouterr().err
+    assert [line for line in err.splitlines() if line.startswith("ignored: ")] == [
+        "ignored: sources.jira.site (KB_MCP_SOURCES__JIRA__SITE): empty",
+        f"ignored: {UNKNOWN}: names no setting",
+        (
+            "ignored: telemetry.endpoint (OTEL_EXPORTER_OTLP_ENDPOINT): not an address of this"
+            " machine, where what a run records would go; write 127.0.0.1 for this one"
+        ),
+        "ignored: data_dir (config.toml): replaced by KB_MCP_DATA_DIR",
+        "ignored: model (config.toml): replaced by --model",
+        "ignored: sources.confluence.spaces (KB_MCP_SOURCES__CONFLUENCE__SPACES): not read by eval",
+    ]
+    assert "\n  model: tiny [config.toml] (not applied: replaced by --model)\n" in err
+
+
 def test_settings_that_the_command_never_reads_are_ignored_in_detail_alone(
     home: Path, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
 ) -> None:
