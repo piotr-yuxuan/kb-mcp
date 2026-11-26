@@ -91,10 +91,10 @@ def words_of(name: str) -> set[str]:
     return {word.lower() for word in WORD.findall(name)}
 
 
-def bindings(source: bytes, label: str) -> tuple[dict[str, int], set[str]]:
+def bindings(code: bytes, label: str) -> tuple[dict[str, int], set[str]]:
     """Give each name that a module binds at its first line, and the classes that it defines."""
     try:
-        tree = ast.parse(source)
+        tree = ast.parse(code)
     except SyntaxError as error:
         message = (
             f"{label} does not parse at line {error.lineno}: {error.msg};"
@@ -232,13 +232,13 @@ def hook(event: bytes) -> int:
         return 0
     relative = f"src/kb_mcp/{inner}"
     try:
-        source = Path(given).read_bytes()
+        code = Path(given).read_bytes()
     except OSError as error:
         reason = error.strerror or error
         message = f"cannot read {relative}: {reason}; the gate checks it at its next edit"
         raise NotCheckedError(message) from None
     names = names_to_avoid(root)
-    now, classes = bindings(source, relative)
+    now, classes = bindings(code, relative)
     before = git(root, "show", f"HEAD:{relative}")
     known, held = bindings(before or b"", f"HEAD:{relative}")
     new = {name: line for name, line in now.items() if name not in known}
