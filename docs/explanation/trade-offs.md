@@ -40,9 +40,10 @@ server never fetches from the site.
   version over its whole covered period, at no request, which finds a page moved in or
   restored with an older version. `refresh` makes the refresh one thing to remember, and
   one run to resume once a fix is made, while each stage still runs alone.
-- **Cost.** The mirror is as old as its last run. Each answer gives every document's
-  as-of time, its scope's, the last moment that the scope is known complete, or
-  `as of: unknown`, and `status` each scope's, so that an
+- **Cost.** The mirror is as old as its last run. Each answer of `search` and `ask`
+  gives the as-of day of each scope of its hits once, the last moment that the scope is
+  known complete, or `unknown`; `read` gives a document's as-of time, its scope's, and
+  `status` each scope's, so that an
   agent can tell how old its evidence is. And catching up is not free: each run lists
   every space whole, and reads the work log whole, and each project once a week
   ([below](#a-project-read-whole-each-week)). A project's search no longer grows
@@ -490,8 +491,10 @@ parent's from its snapshot in the raw store
 
 ## As-of times through the mirror
 
-A document is served with its scope's as-of time, the last moment that the scope is
-known complete, else `as of: unknown`. Each prepare writes its source's scopes' times
+A scope's as-of time, the last moment that the scope is known complete, else unknown,
+is served with what it dates: `read` gives a document's, its scope's, and `status` each
+scope's, to the minute; an answer of `search` or `ask` gives, on one line, the day of
+each scope that its hits come from, once. Each prepare writes its source's scopes' times
 into the source's file of the mirror, Confluence's and Jira's copied from the coverage,
 the work log's the moment of its read, written only by a run without a problem, so
 that one with a problem leaves the last such read's time; `index` holds them beside the
@@ -1114,6 +1117,47 @@ block marked as untrusted reference data
   longer read back as written; answers without a bound.
 - **Settled** by plan 006, and for `ask`
   by plan 019.
+
+## Answers that say what they found
+
+`search` and `ask` show each ranked document as one hit, in one layout: its ref and
+section first, then how the ranking found it, by its place in each search and how many
+of the query's words found it, then its passage
+([the reference](../reference/mcp-tools.md#hits)). A ranking by relevance with words
+judges each document a strong match or not, and an answer whose first document is not
+one says so, with how to recover. `ask` quotes 8 hits at most by default, up to 20 by
+`max_passages`, within the budget that it had before. What `read` gives left the hits:
+the path in the mirror, the call that reads the section, the site's address, the
+update's time of day, the created day and each hit's as-of day, which one line of the
+answer gives for each scope.
+
+- **Why.** An agent decides whether to trust a hit, read on or rephrase by what the
+  answer says of it. A place and a count of words are facts that it can read alone:
+  `words #1 (3)` says that the search by words put the document first and that three of
+  the query's words found it. A score says nothing without the others, and the modes'
+  scores cannot be compared ([hybrid ranking](#hybrid-ranking-measured-by-eval)), so a
+  ranking holds none, and a strong match is a rule over places and words: named, found
+  by every searched word, or within the first three of both searches. The line that says
+  there is none is paid only when it applies. On a real site's 100 questions, in the
+  hybrid mode, Evidence@ask was 0.356 over the first 5 passages, 0.421 over the first 8,
+  and 0.426 within the budget alone, which quoted about 8 at the median; a budget of
+  2,500 tokens gave 0.356 too: hence 8, and the budget kept. The tokens saved come from
+  the layout instead: the address and the call took 26.7% of `ask`'s characters, and
+  what left saves about 195 characters a passage, each piece one `read` away; the
+  heading said twice cost about 57 tokens more.
+- **Cost.** An agent that wants a link, a path or a created day pays a `read`, and one
+  that reads files loses the path that each hit gave. The found field adds about 25
+  characters a hit. In the lexical mode, every searched word rarely finds one document
+  for a long question, so "No strong match" shows often there; in the hybrid mode, the
+  first three of both searches carry it. A weak first hit still quotes up to
+  `max_passages`: the dearest answer when it helps least. A reranker's probability
+  would judge strength better, and it is off by default.
+- **Rejected.** Scores in the hits, or a threshold on them, which mix scales that cannot
+  be compared; 5 passages, or a budget of 2,500 tokens, each of which lost evidence on
+  the real run; the count of documents found alone, which said nothing of how well; the
+  as-of day on every hit, as plan 057 served it, the same day repeated for each hit of
+  one scope.
+- **Settled** by plan 087.
 
 ## argparse with argcomplete
 
