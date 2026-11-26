@@ -537,6 +537,38 @@ def test_a_directory_not_empty_synced_or_in_a_git_tree_is_refused(
     assert tree(world.root) == before
 
 
+@pytest.mark.parametrize(
+    ("place", "named", "more"),
+    [
+        ("file", ("--out: not a directory", "name an empty directory"), ()),
+        ("file", ("--out: not a directory", "name an empty directory"), ("--dry-run",)),
+        ("full", ("--out: not empty",), ("--dry-run",)),
+        ("home/Dropbox/runs", ("--out: under a Dropbox folder",), ("--dry-run",)),
+    ],
+)
+def test_prepare_refuses_out_as_a_file_and_the_dry_run_checks_it(
+    world: World,
+    capsys: CaptureFixture[str],
+    place: str,
+    named: tuple[str, ...],
+    more: tuple[str, ...],
+) -> None:
+    """D5: exit 2, eval.agent.refused, a file named as --out, saying to name an empty directory.
+
+    A dry run refuses each --out that the run refuses, and promises no runs.
+    """
+    (world.root / "file").write_text("", "utf-8")
+    (world.root / "full").mkdir()
+    (world.root / "full" / "kept").write_text("", "utf-8")
+    before = tree(world.root)
+    assert prepared(world, world.root / place, *more) == REFUSED
+    out, err = capsys.readouterr()
+    assert ("error", "eval.agent.refused") in said_on(err)
+    assert all(each in err for each in named)
+    assert "would be prepared" not in out
+    assert tree(world.root) == before
+
+
 def test_call_and_answer_ask_nothing(world: World, monkeypatch: MonkeyPatch) -> None:
     """On terminals, a yes waiting: neither reads it, nor says a summary."""
     out = world.root / "runs"

@@ -207,21 +207,36 @@ def chosen(questions: Sequence[Question], sample: int | None, seed: int) -> list
     return [questions[index] for index in sorted(int(each) for each in picked)]
 
 
+def check_out(directory: Path, home: Path) -> None:
+    """Refuse ``directory`` as --out unless it is new or an empty directory, where data may be.
+
+    Raises AgentsError naming what is wrong with it.
+    """
+    place = directory.resolve()
+    problem = unsafe_location(place, home, git_root(place))
+    if problem:
+        message = f"--out: {problem}"
+        raise AgentsError(message)
+    if directory.exists() and not directory.is_dir():
+        message = f"--out: not a directory, {directory}; name an empty directory, or a new one"
+        raise AgentsError(message)
+    if directory.exists() and any(directory.iterdir()):
+        message = "--out: not empty"
+        raise AgentsError(message)
+
+
 def prepare(
     questions: Sequence[Question], directory: Path, asking: Asking, tools: Sequence[Tool]
 ) -> Runs:
     """Write a run per question and surface, its prompt, and ``runs.json``; give the runs.
 
     Each question is asked on both surfaces, each surface first for every other one.
-    The directory must be new or empty, and where data may be. Raises AgentsError, and
-    TimeoutError or ServerError when a surface's server lists nothing. ``eval.agent.prepared``
-    says at INFO the runs written.
+    The directory must be new or empty, and where data may be (``check_out``). Raises
+    AgentsError, and TimeoutError or ServerError when a surface's server lists nothing.
+    ``eval.agent.prepared`` says at INFO the runs written.
     """
+    check_out(directory, asking.home)
     place = directory.resolve()
-    problem = unsafe_location(place, asking.home, git_root(place))
-    if problem or (directory.exists() and any(directory.iterdir())):
-        message = f"--out: {problem or 'not empty'}"
-        raise AgentsError(message)
     served = {"A": tuple(tool for tool in tools if tool != "ask"), "B": tuple(tools)}
     # prepare's own consent, which its run was refused without, reaches its servers alone.
     consent = [EMBEDDINGS.flag] if asking.remote_embeddings else []

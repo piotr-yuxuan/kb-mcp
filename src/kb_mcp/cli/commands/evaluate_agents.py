@@ -30,6 +30,7 @@ from kb_mcp.evaluation.app.agents import (
     Results,
     answer,
     call,
+    check_out,
     chosen,
     concluded,
     judged,
@@ -72,12 +73,13 @@ def prepared(
 
     Exit 1 when a surface's server lists nothing.
     """
-    settings = loaded.settings
+    settings, home = loaded.settings, Path.home().resolve()
     try:
         golden = arguments.golden.read_text(encoding="utf-8")
         index = Library(SqliteIndex(settings.index), settings.docs)
         questions, skipped = read_golden(golden, index.resolve)
         asked = chosen(questions, arguments.sample, arguments.seed)
+        check_out(arguments.out, home)
     except (GoldenError, OSError, UnanswerableError, AgentsError) as error:
         structlog.get_logger().error("eval.agent.refused", reason=str(error))
         return ExitStatus.REFUSED, None
@@ -104,7 +106,7 @@ def prepared(
         and not loopback(settings.embedding_url),
         calls=CALLS,
         call_s=CALL_S,
-        home=Path.home().resolve(),
+        home=home,
     )
     try:
         runs = prepare(asked, arguments.out, asking, TOOLS)
