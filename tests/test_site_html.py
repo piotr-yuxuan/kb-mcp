@@ -116,6 +116,15 @@ def test_a_first_row_of_header_cells_heads_the_table() -> None:
     lines = markdown(html).splitlines()
     assert lines[0].split() == ["|", "Owner", "|", "State", "|"]
     assert lines[2].split() == ["|", "Team", "1", "|", "Draft", "1", "|"]
+    # A caption keeps such a table one: pandoc writes the caption after it.
+    bare = "<table><caption>Plan</caption><tr><th>H</th></tr><tr><td>a</td></tr></table>"
+    assert [line.split() for line in markdown(bare).splitlines()] == [
+        ["|", "H", "|"],
+        ["|-----|"],
+        ["|", "a", "|"],
+        [],
+        ["Plan"],
+    ]
 
 
 def test_a_code_macro_is_a_fenced_block_with_its_language(complex_page: str) -> None:
