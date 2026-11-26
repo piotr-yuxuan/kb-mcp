@@ -291,6 +291,12 @@ def test_a_link_whose_text_is_an_address_takes_the_title(probe_page: str, probe_
     assert "[Probe long](confluence:65664)" in probe_issue
     assert "[What are archived ideas?](jira:PRB-1)" in probe_issue
     assert "Probe+long" not in probe_page + probe_issue
+    # A title that shows nothing leaves the address as the text: a link never has none.
+    hidden = LINK_TARGETS.model_copy(update={"titles": {"65664": "\u200b"}})
+    context = RenderContext(owner="196845", here=HERE, link_targets=hidden)
+    address = f"{SITE}/wiki/spaces/MFS/pages/65664/Probe+long"
+    page = Pandoc.find().markdown(normalise(f'<p><a href="{address}">{address}</a></p>', context))
+    assert page == f"[{address}](confluence:65664)\n"
 
 
 def test_a_link_to_a_document_not_mirrored_keeps_its_address() -> None:

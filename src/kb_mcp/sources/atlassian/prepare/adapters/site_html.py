@@ -591,9 +591,10 @@ class HtmlLink(Construct):
         ref = context.link_targets.documents.get(key)
         address = context.absolute(href)
         if ref is not None:
-            if element.text_content().strip().lower().startswith(WEB_PREFIXES):
+            title = one_line(context.link_targets.titles[key])
+            if title and element.text_content().strip().lower().startswith(WEB_PREFIXES):
                 del element[:]
-                element.text = one_line(context.link_targets.titles[key])
+                element.text = title
             element.set("href", ref)
         elif address is not None:
             element.set("href", address)
