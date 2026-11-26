@@ -619,6 +619,10 @@ def test_an_issue_macro_is_its_key() -> None:
         ' <span class="summary">Getting issue details...</span></span>.</p>'
     )
     assert markdown(mirrored) == markdown('<p>See <a href="/browse/PRB-1">PRB-1</a>.</p>')
+    # A macro whose own link leads to another site's issue keeps that address, whatever the key.
+    other = "https://legacy-jira.example.invalid/browse/PRB-1"
+    foreign = mirrored.replace('href="/x"', f'href="{other}"')
+    assert markdown(foreign) == f"See [PRB-1]({other}).\n"
 
 
 def test_an_inline_issue_macro_of_jira_is_its_key() -> None:
