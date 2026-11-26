@@ -68,6 +68,77 @@ TOOLS = "src/kb_mcp/mcp/app/tools.py"
 BASE = {"kb_mcp/mcp/app/tools.py": 'class Ranking:\n    """The ordered answer to a query."""\n'}
 # A module's text that each rule refuses.
 REFUSED = "people_count = 0\nexcerpts = []\nspace_tree = {}\n"
+# The concepts page of a scratch repository, read from its working tree.
+CONCEPTS = "docs/reference/concepts.md"
+# The reference page's example: a fragment of a concepts page, HEAD's other module, and the
+# edit of TOOLS, which the page shows refused so.
+EXAMPLE_PAGE = """\
+### ranking
+
+**In the code.** [`Ranking`](../../src/kb_mcp/mcp/app/tools.py), and the chunk that
+matched, [`Matched`](../../src/kb_mcp/search/domain/search.py).
+"""
+SEARCH = "kb_mcp/search/domain/search.py"
+EXAMPLE_HEAD = {**BASE, SEARCH: "class Matched:\n    pass\n\n\nclass RankedPassage:\n    pass\n"}
+EXAMPLE_EDIT = '''\
+class Ranking:
+    """The ordered answer to a query."""
+
+
+class RankedHit:
+    people_count: int
+
+
+def shown(excerpts: list[str]) -> str:
+    return " ".join(excerpts)
+'''
+# Rule A's subject's end, its reason, and the repair that follows any nearest names.
+NOWHERE = (
+    "is named nowhere on the concepts page.\nWhy: each type has one home among the concepts,"
+    " so that no concept and no duplicate enters unseen.\nRepair: "
+)
+HOME = (
+    "when the plan's *Concepts* declares the concept, name the class in a **Home.** of its"
+    " entry on docs/reference/concepts.md, the form that tests/test_concepts.py reads, in the"
+    " same commit."
+)
+EXAMPLE_REPORT = (
+    f"edit gate: 3 refusals in {TOOLS}, compared with HEAD.\n\n"
+    f"Line 5: new class `RankedHit` {NOWHERE}reuse one of the nearest names: `Ranking` (under"
+    f" ranking), `RankedPassage` (not on the page). Else, {HOME}\n\n"
+    "Line 6: `people_count` holds a word to avoid.\n"
+    f"Why: {PEOPLE['stated']}\nRepair: {PEOPLE['repair']}.\n\n"
+    "Line 9: `excerpts` is a retired name.\nWhy: the concepts retired it.\n"
+    "Repair: use `passages`.\n"
+)
+# A page whose links to TOOLS show two names, and HEAD's classes, such that six names are
+# near `RankedHit`: by difflib's ratio, `Ranked` 0.8, `Ranking` 0.625, `RankedPassage`
+# 0.545, then `HitList` and `ToolHit` 0.375, sharing "hit"; `Matched`, 0.375 too, shares
+# no word, and `ranked_hits`, 0.9, begins with no capital. A word in prose is no code span.
+FIVE_PAGE = """\
+# Concepts
+
+## Core concepts
+
+### ranking
+
+**In the code.** [`Ranking`](../../src/kb_mcp/mcp/app/tools.py), and the chunk that
+matched, [`Matched`](../../src/kb_mcp/search/domain/search.py);
+[`reranked`](../../src/kb_mcp/mcp/app/tools.py).
+
+### tool
+
+**Definition.** A RankedHit is not a concept; a tool's hits are `ranked_hits`.
+
+**Home.** `Tool` and `HitList`.
+"""
+FIVE_HEAD = {
+    **EXAMPLE_HEAD,
+    "kb_mcp/mcp/app/hits.py": "class Ranked:\n    pass\n\n\nclass ToolHit:\n    pass\n",
+}
+CLOCK = "kb_mcp/kernel/clock.py"
+# A class that the tests bring into TOOLS, at line 5.
+RANKED_HIT = BASE["kb_mcp/mcp/app/tools.py"] + "\n\nclass RankedHit:\n    pass\n"
 # The exit codes, as the reference page gives them.
 CLEAN, UNCHECKED, REFUSING = 0, 1, 2
 
@@ -502,3 +573,107 @@ def test_an_internal_error_says_so_and_never_blocks(
     expected = f"edit gate: not checked: {line}\n".replace("{root}", str(repo))
     assert gate.returncode == UNCHECKED
     assert fnmatch.fnmatchcase(gate.stderr, expected), gate.stderr
+
+
+@pytest.mark.parametrize(
+    ("page", "files", "edit", "report"),
+    [
+        pytest.param(
+            EXAMPLE_PAGE,
+            EXAMPLE_HEAD,
+            {"kb_mcp/mcp/app/tools.py": EXAMPLE_EDIT},
+            EXAMPLE_REPORT,
+            id="the page's example",
+        ),
+        pytest.param(
+            FIVE_PAGE,
+            FIVE_HEAD,
+            {"kb_mcp/mcp/app/tools.py": RANKED_HIT},
+            refusal(
+                TOOLS,
+                f"Line 5: new class `RankedHit` {NOWHERE}reuse one of the nearest names:"
+                " `Ranking` (under ranking), `reranked` (under ranking), `Ranked` (not on the"
+                " page), `RankedPassage` (not on the page), `HitList` (under tool)."
+                f" Else, {HOME}",
+            ),
+            id="at most five",
+        ),
+        pytest.param(
+            EXAMPLE_PAGE,
+            {**BASE, CLOCK: "class Clock:\n    pass\n"},
+            {CLOCK: "class Clock:\n    class Tick:\n        pass\n"},
+            refusal(f"src/{CLOCK}", f"Line 2: new class `Tick` {NOWHERE}{HOME}"),
+            id="nested, none near",
+        ),
+    ],
+)
+def test_a_new_class_not_on_the_page_is_refused_with_its_nearest_names(
+    tmp_path: Path, page: str, files: dict[str, str], edit: dict[str, str], report: str
+) -> None:
+    """A new class that no code span of the page names is refused, with its nearest names.
+
+    The names that the page's links to the module show come first, in the page's order;
+    then the page's names beginning with a capital and HEAD's classes that share a word
+    with the class or that difflib puts at 0.6 or more, closest first, ties by name; at
+    most five, each with the page's heading under which it first appears, or "not on the
+    page". With none, the repair asks at once for a **Home.**.
+    """
+    repo = repository(tmp_path, files)
+    (repo / CONCEPTS).write_text(page, "utf-8")
+    (module,) = edit
+    gate = gated(repo, edited(written(repo, edit) / module))
+    assert (gate.returncode, gate.stderr) == (REFUSING, report)
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        pytest.param("### ranking\n\n**Home.** `SearchMode` and `RankedHit`.\n", id="Home"),
+        pytest.param(
+            "### ranking\n\n**In the code.** [`Ranking`](../../src/kb_mcp/mcp/app/tools.py)"
+            " and its hits, [`RankedHit`](../../src/kb_mcp/mcp/app/tools.py).\n",
+            id="In the code",
+        ),
+        pytest.param(
+            "## Mechanics\n\n| Role | Home | Why |\n|---|---|---|\n"
+            "| utility | `Record` and `RankedHit` | the base of every record |\n",
+            id="Mechanics",
+        ),
+        pytest.param(
+            "## Kept apart\n\n- `Ranking` and `RankedHit`: the one orders documents; the\n"
+            "  other holds one of them.\n",
+            id="Kept apart",
+        ),
+    ],
+)
+def test_a_class_named_anywhere_on_the_page_passes(tmp_path: Path, page: str) -> None:
+    """A new class that any code span of the page holds as an identifier passes.
+
+    The page is read from the working tree, so that a page edited a moment ago counts.
+    """
+    repo = repository(tmp_path, BASE)
+    (repo / CONCEPTS).write_text(page, "utf-8")
+    (repo / TOOLS).write_text(RANKED_HIT, "utf-8")
+    gate = gated(repo, edited(repo / TOOLS))
+    assert (gate.returncode, gate.stderr) == (CLEAN, "")
+
+
+@pytest.mark.parametrize(
+    "held",
+    [
+        pytest.param(
+            "class Matched:\n    pass\n\n\nclass RankedPassage:\n    pass\n", id="top level"
+        ),
+        pytest.param("class Matched:\n    class RankedPassage:\n        pass\n", id="nested"),
+    ],
+)
+def test_a_class_that_head_defines_elsewhere_is_not_new(tmp_path: Path, held: str) -> None:
+    """A class that another module defines at HEAD, moved into the edited one, is no new class."""
+    repo = repository(tmp_path, {**BASE, SEARCH: held})
+    (repo / CONCEPTS).write_text(EXAMPLE_PAGE, "utf-8")
+    written(repo, {SEARCH: "class Matched:\n    pass\n"})
+    (repo / TOOLS).write_text(
+        BASE["kb_mcp/mcp/app/tools.py"] + "\n\nclass RankedPassage:\n    pass\n", "utf-8"
+    )
+    gate = gated(repo, edited(repo / TOOLS))
+    assert (gate.returncode, gate.stderr) == (CLEAN, "")
