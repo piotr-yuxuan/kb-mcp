@@ -31,16 +31,8 @@ if TYPE_CHECKING:
 
 RANKINGS, AGENTS = "kb_mcp.evaluation.rankings", "kb_mcp.evaluation.agents"
 # The settings that eval reads: the reranker's, with --depth alone.
+EVALUATED = ("data_dir", "model", "search_mode", "chunking", "embedding_url", "embedding_api_key")
 RERANKER = ("rerank.url", "rerank.model")
-EVALUATED = (
-    "data_dir",
-    "model",
-    "search_mode",
-    "chunking",
-    "embedding_url",
-    "embedding_api_key",
-    *RERANKER,
-)
 
 
 def positive(value: str) -> int:
@@ -60,19 +52,13 @@ def depth(value: str) -> int:
 
 
 def unapplied(arguments: argparse.Namespace, _settings: Mapping[str, object]) -> dict[str, str]:
-    """Evaluate one model that --model names in place of the setting; of two, it is the control.
-
-    The reranker's settings are applied with --depth alone.
-    """
+    """Say what eval leaves: the model that one --model replaces; without --depth, the reranker."""
     named = {"model": "replaced by --model"} if len(set(arguments.model or ())) == 1 else {}
     return named | ({} if arguments.depth else dict.fromkeys(RERANKER, "read only with --depth"))
 
 
 def refused(arguments: argparse.Namespace, settings: Mapping[str, object]) -> str | None:
-    """Refuse --depth beside --model or --chunking, and --sample or --seed without --depth.
-
-    Else what ``endpoint_elsewhere`` refuses. A seed given at its default is not seen.
-    """
+    """Refuse --depth with --model or --chunking, --sample or --seed without; else the endpoint."""
     if arguments.depth and (arguments.model or arguments.chunking):
         flag = "--model" if arguments.model else "--chunking"
         return (
@@ -206,7 +192,7 @@ def register(
         command=Command(
             "eval",
             RANKINGS,
-            reads=EVALUATED,
+            reads=(*EVALUATED, *RERANKER),
             flags=flags,
             actions=(*actions, models, chunkings, depths, *sampling(parser)),
             writes=True,
