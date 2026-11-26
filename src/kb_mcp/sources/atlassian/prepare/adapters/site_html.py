@@ -48,6 +48,10 @@ CODE_HEADER = "codeHeader"
 CODE_PARAMETERS = "data-syntaxhighlighter-params"
 BRUSH = re.compile(r"(?:^|;)\s*brush:\s*([A-Za-z0-9_+#.-]+)")
 PLAIN_BRUSHES = frozenset({"none", "plain", "text"})
+# Jira's code: its pre's class, such as "code-python", else its renderer's error message.
+CODE_CLASS = re.compile(r"(?:^|\s)code-([A-Za-z0-9_+#.-]+)")
+RENDERER_ERROR = "error"
+FORMATTER = re.compile(r"source-code formatter for language: ([A-Za-z0-9_+#.-]+)\.")
 EXPAND_TITLE = "expand-control-text"
 EXPAND_CONTENT = "expand-content"
 # The query of a page properties report, which the site computes in the browser.
@@ -96,7 +100,7 @@ SHORT_NAME = re.compile(r"\A:[^:\s]+:\Z")
 # An emoji that the site leaves escaped as UTF-16's surrogate pair, such as "\uD83D\uDE80",
 # and the elements of code, in which it stays as written.
 ESCAPED_PAIR = re.compile(r"\\u(d[89ab][0-9a-f]{2})\\u(d[c-f][0-9a-f]{2})", re.IGNORECASE)
-VERBATIM = frozenset({"pre", "code"})
+VERBATIM = frozenset({"pre", "code", "tt"})
 
 # Elements that are interface or code, never content: removed with what they hold.
 REMOVED = (
@@ -129,6 +133,11 @@ LANGUAGE = re.compile(r"language-[A-Za-z0-9_+#.-]+")
 HEADING = re.compile(r"h([1-6])")
 # An XPath test that an element has the class $name, given with a space on each side.
 HAS_CLASS = "contains(concat(' ', normalize-space(@class), ' '), $name)"
+# Jira's panels, which no macro wraps, and the test that one holds code.
+JIRA_PANEL = f"//*[not(@{MACRO})][{HAS_CLASS.replace('$name', "' panel '")}]"
+JIRA_CODE = " or ".join(
+    HAS_CLASS.replace("$name", f"' {kind} '") for kind in ("code", "preformatted")
+)
 DEEPEST = 6
 # A table's own rows; what shows, text or an image; a merged cell's span, at most 999; and
 # what a cell holds that a pipe table cannot: two paragraphs, a line break, another block.
@@ -351,17 +360,25 @@ class Panel(Record):
 
 
 class Code(Construct):
-    """A code macro: its title in bold if it has one, then its code, in its language."""
+    """A code macro or panel: its title in bold if it has one, then its code, in its language."""
 
     @override
     def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
-        """Make the macro a ``pre`` holding its code, its language as a class."""
+        """Make it a ``pre`` holding its code alone, its language as a class.
+
+        The language is the brush's, else the ``pre``'s class's, else the renderer's message's.
+        """
         source = next(element.iter("pre"), None)
         if source is None:
             UNSUPPORTED.rewrite(element, context)
             return
-        brush = BRUSH.search(source.get(CODE_PARAMETERS, ""))
-        language = brush.group(1).lower() if brush else ""
+        error = part(element, RENDERER_ERROR)
+        named = (
+            BRUSH.search(source.get(CODE_PARAMETERS, ""))
+            or CODE_CLASS.search(source.get("class", ""))
+            or FORMATTER.search("" if error is None else error.text_content())
+        )
+        language = named.group(1).lower() if named else ""
         code = new("code", source.text_content())
         if language and language not in PLAIN_BRUSHES:
             code.set("class", f"language-{language}")
@@ -658,9 +675,11 @@ class Plain(Construct):
 
     @override
     def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
-        """Make a container of blocks a division, and unwrap any other unknown tag."""
+        """Make a container of blocks a division, monospace code, and unwrap other unknown tags."""
         if element.tag in BLOCKS:
             element.tag = "div"
+        elif element.tag == "tt":
+            element.tag = "code"
         elif element.tag not in ATTRIBUTES:
             element.drop_tag()
 
@@ -690,6 +709,8 @@ PASSES: tuple[tuple[str, Construct], ...] = (
     (REMOVED, Removed()),
     (f"//*[@{JIRA_KEY}]", IssueMacro()),
     (f"//*[@{MACRO}]", Macro()),
+    (f"{JIRA_PANEL}[{JIRA_CODE}]", MACROS["code"]),
+    (f"{JIRA_PANEL}[not({JIRA_CODE})]", MACROS["panel"]),
     (f"//ul[contains(concat(' ', normalize-space(@class), ' '), ' {TASK_LIST} ')]/li", HtmlTask()),
     ("//img", Image()),
     ("//a", HtmlLink()),
