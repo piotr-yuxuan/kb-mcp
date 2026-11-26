@@ -23,9 +23,8 @@ from kb_mcp.evaluation.app.evaluation import (
     ask_row,
     built,
     evaluate,
-    golden_text,
     heading,
-    read_golden,
+    read_golden_file,
     record,
     row,
     skipping,
@@ -36,7 +35,7 @@ from kb_mcp.evaluation.domain.evaluation import Verdict
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import CHUNKINGS, STAMP, ExitStatus
 from kb_mcp.kernel.records import Record
-from kb_mcp.mcp.app.tools import Library, UnanswerableError
+from kb_mcp.mcp.app.tools import Library
 from kb_mcp.search.adapters.embedding import connect
 from kb_mcp.search.adapters.model_api import ModelError
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
@@ -67,10 +66,9 @@ def run(
     """
     settings = loaded.settings
     try:
-        golden = golden_text(arguments.golden)
         index = Library(SqliteIndex(settings.index), settings.docs)
-        questions, skipped = read_golden(golden, index.resolve)
-    except (GoldenError, OSError, UnanswerableError) as error:
+        golden, questions, skipped = read_golden_file(arguments.golden, index.resolve)
+    except (GoldenError, OSError) as error:
         structlog.get_logger().error("eval.refused", reason=str(error))
         return ExitStatus.REFUSED, None
     built_at = datetime.now(UTC)

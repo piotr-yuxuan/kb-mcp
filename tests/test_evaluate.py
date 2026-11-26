@@ -277,6 +277,26 @@ def test_a_golden_file_not_utf8_is_refused(
     assert not (data / "eval").exists()
 
 
+@pytest.mark.parametrize(("command", "results"), READERS)
+def test_an_ambiguous_golden_ref_names_the_golden_file(
+    data: Path, capsys: CaptureFixture[str], command: list[str], results: str | None
+) -> None:
+    """D5: 10007, a page's id and PROJ-7's, still refuses the run, exit 2, naming the file.
+
+    The golden file comes first, then the refs to choose from; nothing is evaluated.
+    """
+    write(data / "docs", page("10007", "Namesake"), "# Namesake\n\nAnother upgrade.\n")
+    build_index(data / "docs", data / "index.sqlite", MOMENT)
+    assert read_by(data, command, GOLDEN.replace("[PROJ-7]", "['10007']")) == REFUSED
+    err = capsys.readouterr().err
+    event = "eval.agent.refused" if results is None else "eval.refused"
+    assert ("error", event) in said(err)
+    named = re.search(rf"{re.escape(str(data / 'golden.yaml'))}: .*names several documents", err)
+    assert named is not None
+    assert "PROJ-7" in err[named.end() :]
+    assert not (data / "eval").exists()
+
+
 def test_a_stale_partial_ref_is_dropped(data: Path) -> None:
     """D3: a partial ref that names no document leaves its question, which is measured."""
     [q1] = golden(data, "- {id: q1, question: x, expected: ['4002'], partial: [PROJ-8, '4003']}")

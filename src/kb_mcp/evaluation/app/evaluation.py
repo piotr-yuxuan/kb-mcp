@@ -45,7 +45,7 @@ from kb_mcp.evaluation.domain.evaluation import (
 from kb_mcp.evaluation.domain.golden import Golden
 from kb_mcp.kernel.names import CHARACTERS_PER_TOKEN
 from kb_mcp.kernel.records import Record
-from kb_mcp.mcp.app.tools import SEARCH_LIMIT, Library
+from kb_mcp.mcp.app.tools import SEARCH_LIMIT, Library, UnanswerableError
 from kb_mcp.observability.progress import task
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.indexing import Embedding, build_index
@@ -108,13 +108,26 @@ class EvaluationError(Exception):
     """An evaluation that would not measure what it says; the message says why."""
 
 
-def golden_text(path: Path) -> str:
-    """Read the golden file at ``path``; raise GoldenError when it is not UTF-8, and OSError."""
+def read_golden_file(
+    path: Path, resolve: Callable[[str], str | None]
+) -> tuple[str, list[Question], list[dict[str, str]]]:
+    """Read the golden file at ``path``: its text, then its questions as ``read_golden`` does.
+
+    Raises GoldenError naming the file when it is not UTF-8, saying to save it so, or when
+    a ref is not resolved, such as one that names several documents, then the refs to
+    choose from; and OSError.
+    """
     try:
-        return path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8")
     except UnicodeDecodeError as error:
         message = f"{path}: not UTF-8, at byte {error.start}; save it as UTF-8"
         raise GoldenError(message) from None
+    try:
+        questions, skipped = read_golden(text, resolve)
+    except UnanswerableError as error:
+        message = f"{path}: a ref not resolved: {error}"
+        raise GoldenError(message) from None
+    return text, questions, skipped
 
 
 def read_golden(

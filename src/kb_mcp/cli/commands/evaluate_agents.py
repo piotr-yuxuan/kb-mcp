@@ -37,7 +37,7 @@ from kb_mcp.evaluation.app.agents import (
     prepare,
     readied,
 )
-from kb_mcp.evaluation.app.evaluation import GoldenError, golden_text, read_golden, skipping
+from kb_mcp.evaluation.app.evaluation import GoldenError, read_golden_file, skipping
 from kb_mcp.kernel.names import TOOLS, ExitStatus, loopback
 from kb_mcp.kernel.records import Record
 from kb_mcp.mcp.app.tools import Library, UnanswerableError
@@ -75,12 +75,11 @@ def prepared(
     """
     settings, home = loaded.settings, Path.home().resolve()
     try:
-        golden = golden_text(arguments.golden)
         index = Library(SqliteIndex(settings.index), settings.docs)
-        questions, skipped = read_golden(golden, index.resolve)
+        golden, questions, skipped = read_golden_file(arguments.golden, index.resolve)
         asked = chosen(questions, arguments.sample, arguments.seed)
         check_out(arguments.out, home)
-    except (GoldenError, OSError, UnanswerableError, AgentsError) as error:
+    except (GoldenError, OSError, AgentsError) as error:
         structlog.get_logger().error("eval.agent.refused", reason=str(error))
         return ExitStatus.REFUSED, None
     if arguments.dry_run:
