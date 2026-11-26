@@ -16,7 +16,7 @@ all but the Jira table. Running it again changes nothing. Run it through sops, s
 token reaches that one process:
 
 ```bash
-sops exec-env <credentials file> 'uv run spikes/seed_sandbox.py --space MFS --issue PRB-1'
+sops exec-env <credentials file> 'uv run spikes/seed_sandbox.py --space MFS --issue PRB-1 --project PRB'
 ```
 
 Insert the Jira table by hand on *Probe complex*, with `/jira` in the editor, then
@@ -43,6 +43,14 @@ The pages, to create by hand otherwise, in any space:
 5. **Probe child**, a child of *Probe complex*, so that children display lists a page
    that the report does not.
 6. **Probe long**: about 3,000 words of public-domain text, with headings.
+7. **Probe conversion**, for plan 088's conversion: a mention of you, a classic emoticon
+   and an emoji, an Anchor, a Table of contents, a View file of an attached text file,
+   a table whose cells hold paragraphs, a list and a line break, merged across rows and
+   columns, a Smart Link to *Probe long*, and an address of another host.
+
+With `--project PRB`, the script also creates the issue **Probe conversion** there,
+with a description that holds a node of each kind of Jira's editor and a comment that
+mentions you; it finds the issue again by its summary, so a second run adds nothing.
 
 A page's id is the number after `/pages/` in its address.
 
