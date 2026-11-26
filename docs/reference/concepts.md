@@ -757,7 +757,8 @@ extends, with the files that it changed, its
 
 **Home.** `Invocation`, `Running`, `Level`, `Format`, `ConsoleLines`, `CappedFile`,
 `Outcome`, `Counts`, `PrepareCounts`, `Changes`, `Problem`, `OutcomeWarning`, `Ending`,
-`Check` and `ExitStatus`.
+`Check`, `ExitStatus`, `Configuration`, `Unit`, `Recorded`, `Outcomes`, `Planned`,
+`Progress`, `Done`, `Ran`, `Row`, `Ended`, `RunRecord` and `SourcesRefusedError`.
 
 ### store
 
@@ -1171,6 +1172,9 @@ the writer of YAML, and how a run tells of itself.
   which each later step of `eval-agents` reads back.
 - `Arm` and `IndexMeasures`: a reranking depth's measures over the golden questions; an
   evaluated index's, whose arms are its search modes.
+- `Row` and `Recorded`: the one is what a run of sources prints of a source's unit, this
+  invocation's outcome by its source; the other, a unit's last entry, which the run's
+  record keeps whichever invocation gave it, its counts as JSON, naming that invocation.
 - `DefaultRule` and `ask_verdict`: both keep a default unless a challenger qualifies;
   but `ask_verdict` decides a tool, not a setting, on a gain alone, by one paired
   difference of agents' successes, its p-value Holm-adjusted over the three measures

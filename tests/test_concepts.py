@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 # The ceiling of the page's entries, then the target.
 ENTRIES = (30, 35)
 # The contexts whose types the check of homes holds, before they converge.
-HOMED = ("kernel", "observability", "config", "mirror", "sources:shared", "evaluation")
+HOMED = ("kernel", "observability", "config", "mirror", "sources:shared", "evaluation", "cli:runs")
 # The most types that *Mechanics* may home.
 MECHANICS = 20
 PAGE = Path(__file__).parents[1] / "docs" / "reference" / "concepts.md"
