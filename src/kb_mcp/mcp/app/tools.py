@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import bisect
 import json
-import math
 import re
 import typing
 import unicodedata
+from collections import Counter
 from contextlib import contextmanager
 from copy import replace
 from datetime import UTC, datetime
@@ -159,7 +159,7 @@ class UnanswerableError(Exception):
 
 
 class Ranking(Record):
-    """The documents ranked for a query, best first, and how they were ranked."""
+    """The documents ranked for a query, best first, how they were ranked and found."""
 
     paths: list[str]
     whole: bool  # every document matching the words is counted
@@ -169,6 +169,11 @@ class Ranking(Record):
     note: str = ""  # the sentences saying why meaning, or reranking, was not used
     pinned: int = 0  # the documents that the query names, first, by identifier
     order: tuple[int, ...] = ()  # how the documents after those were reranked, by place
+    # By relevance, each document that the query does not name: its place from 1 by
+    # words, with how many searched words found it, and its place by meaning.
+    by_words: dict[str, tuple[int, int]] = Field(default_factory=dict)
+    by_meaning: dict[str, int] = Field(default_factory=dict)
+    searched: int = 0  # the searched words of a ranking that judges, by words or fused
 
 
 class Asked(Record):
@@ -189,7 +194,9 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
     fused by reciprocal rank. Sorted by a date, or with no meaning to search, by words,
     with a note saying why, which is the warning ``search.fallback``, counted in
     ``kb_mcp.serve.fallbacks``. A document is shown by meaning when that ranks it higher.
-    The search by words is the span ``search.lexical``, by meaning ``search.semantic``.
+    By relevance, each document not named keeps its place in each search, and how many
+    searched words found it. The search by words is the span ``search.lexical``, by
+    meaning ``search.semantic``.
     """
     planned, filters, by_date = asked.planned, asked.filters, asked.sort != "relevance"
     with TRACER.start_as_current_span("search.lexical"):
@@ -213,8 +220,18 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
         first = sorted((path for path, at in cited.items() if at), key=lambda p: min(cited[p]))
         words = rank((one for one, _ in found), first, sort=asked.sort)
         whole = all(every for _, every in found)
+        # A searched word found the documents whose best its scores kept; a date judges none.
+        counts = Counter(path for one, _ in found[: len(planned.words)] for path in one)
+        after = enumerate(words[len(first) :], 1)
+        lexical = Ranking(
+            paths=words,
+            whole=whole,
+            pinned=len(first),
+            by_words={} if by_date else {path: (at, counts[path]) for at, path in after},
+            searched=0 if by_date else len(planned.words),
+        )
     if asked.mode == "lexical" or by_date:
-        return Ranking(paths=words, whole=whole, pinned=len(first))
+        return lexical
     with TRACER.start_as_current_span("search.semantic"):
         near = (
             meaning.nearest(reader, asked.query, filters)
@@ -224,27 +241,35 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
     if near.reason:
         FALLBACKS.add(1, {"kb_mcp.mode": asked.mode})
         structlog.get_logger().warning("search.fallback", mode=asked.mode, reason=near.reason)
-        note = f" Ranked by words alone: {near.reason}."
-        return Ranking(paths=words, whole=whole, note=note, pinned=len(first))
+        return replace(lexical, note=f" Ranked by words alone: {near.reason}.")
     scores = {path: score for path, (score, _) in near.found.items()}
     by_meaning = rank([scores], first, sort="relevance")
     matched = {path: chunk for path, (_, chunk) in near.found.items()}
+    meant = {path: at for at, path in enumerate(by_meaning[len(first) :], 1)}
     if asked.mode == "semantic":
         counted = "nearest in meaning"
         return Ranking(
-            paths=by_meaning, whole=True, matched=matched, counted=counted, pinned=len(first)
+            paths=by_meaning,
+            whole=True,
+            matched=matched,
+            counted=counted,
+            pinned=len(first),
+            by_meaning=meant,
         )
     updated = {path: s.updated for one, _ in found for path, s in one.items()}
     updated |= {path: score.updated for path, score in scores.items()}
     # Both lists begin with the documents named; the rest is fused.
     fused = fuse([words[len(first) :], by_meaning[len(first) :]], updated)
     # A document that words do not find is ranked by meaning alone: shown by meaning.
-    places = {path: at for at, path in enumerate(words)}
-    higher = [path for at, path in enumerate(by_meaning) if at < places.get(path, math.inf)]
-    placed = {path: matched[path] for path in higher}
+    placed = lexical.by_words
+    higher = {
+        path: matched[path]
+        for path, at in meant.items()
+        if path not in placed or at < placed[path][0]
+    }
     counted = "found by words or meaning"
-    return Ranking(
-        paths=[*first, *fused], whole=whole, matched=placed, counted=counted, pinned=len(first)
+    return replace(
+        lexical, paths=[*first, *fused], matched=higher, counted=counted, by_meaning=meant
     )
 
 
