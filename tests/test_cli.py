@@ -20,6 +20,7 @@ import argcomplete
 import pytest
 
 import kb_mcp
+from kb_mcp import evaluation
 from kb_mcp.cli import commands, options
 from kb_mcp.cli.main import main, parser
 from kb_mcp.config.settings import setting_paths
@@ -183,7 +184,7 @@ def test_a_module_pair_makes_a_subcommand(
 
 @pytest.mark.parametrize("name", sorted(SUBCOMMANDS))
 def test_each_subcommand_s_command_carries_its_name_and_a_run_that_imports(name: str) -> None:
-    """The name typed, and a module of ``cli.commands`` with a ``run`` and a declaration.
+    """The name typed, and a module of ``cli.commands`` or the evaluation with a ``run``.
 
     The run's module need not bear the name: eval's is evaluate. It is named by a
     string and imported only once chosen, so a misspelt one would fail only when run.
@@ -193,7 +194,7 @@ def test_each_subcommand_s_command_carries_its_name_and_a_run_that_imports(name:
     command = SUBCOMMANDS[name].get_default("command")
     assert command.name == name
     package, _, module = command.run.rpartition(".")
-    assert package == commands.__name__
+    assert package in {commands.__name__, evaluation.__name__}
     assert callable(importlib.import_module(command.run).run)
     declaration = name if module in {"sources", "index"} else module
     assert callable(importlib.import_module(f"{options.__name__}.{declaration}").register)
