@@ -251,10 +251,12 @@ def test_an_answer_trickled_past_its_deadline_is_given_up() -> None:
 
 def test_a_busy_endpoint_is_tried_again_after_waits() -> None:
     """503 then 200: the second attempt answers, after the first wait."""
-    opened, waits = recorded()
-    answers = Scripted(statuses=[503])
-    opened = replace(opened, http=scripted(answers).http)
-    assert embeddings(opened, "tiny", ["undo"], DOCUMENTS).vectors.shape == (1, DIMENSIONS)
+    answers = Scripted()
+    embedder = tiny(answers)
+    waits: list[float] = []
+    embedder = replace(embedder, endpoint=replace(embedder.endpoint, sleep=waits.append))
+    answers.statuses = [503]
+    assert np.array(embedder.documents(["undo"])).shape == (1, DIMENSIONS)
     assert waits == [1.0]
 
 
@@ -334,7 +336,7 @@ def test_the_key_is_sent_only_when_set_and_never_said() -> None:
         opened = endpoint(
             URL, key, EMBEDDINGS, remote_allowed=False, transport=httpx.MockTransport(refuse)
         )
-        with pytest.raises(ModelError, match=embedding.KEY_VARIABLE) as refused:
+        with pytest.raises(ModelError, match="KB_MCP_EMBEDDING_API_KEY") as refused:
             embeddings(opened, "tiny", ["undo"], SINGLE)
         assert "a-secret-key" not in str(refused.value)
     assert headers == ["Bearer a-secret-key", None]
@@ -500,20 +502,40 @@ def test_the_fingerprint_changes_with_anything_that_makes_vectors(
 def test_the_digest_is_the_model_s_row_s() -> None:
     """Among several models; a name without a tag as ``:latest``; two rows of one name."""
     answers = Scripted({"tiny:latest": "aa", "tiny:small": "bb", "other:latest": "cc"})
-    assert digest(scripted(answers), "tiny") == "aa"
-    assert digest(scripted(answers), "tiny:small") == "bb"
+    assert tiny(answers, "tiny").digest == "aa"
+    assert tiny(answers, "tiny:small").digest == "bb"
     for alias in ("TINY", "Tiny:Latest", "library/tiny", "registry.ollama.ai/library/tiny"):
-        assert digest(scripted(answers), alias) == "aa"
+        assert tiny(answers, alias).digest == "aa"
     pulled = Scripted({"hf.co/Org/Model-GGUF:Q8_0": "ff"})
-    assert digest(scripted(pulled), "hf.co/Org/Model-GGUF:Q8_0") == "ff"
-    assert digest(scripted(answers), "ollama.com/library/tiny") == "aa"
+    assert tiny(pulled, "hf.co/Org/Model-GGUF:Q8_0").digest == "ff"
+    assert tiny(answers, "ollama.com/library/tiny").digest == "aa"
+
+
+def listing(
+    tags: Callable[[httpx.Request], httpx.Response],
+    answers: Scripted | None = None,
+    *,
+    remote_allowed: bool = False,
+) -> Endpoint:
+    """Open an endpoint at Ollama's address whose list of models is ``tags``.
+
+    Its embeddings are the scripted ones, of ``answers``' models.
+    """
+    embedded = answers or Scripted()
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        return tags(request) if request.url.path == "/api/tags" else embedded(request)
+
+    return endpoint(
+        URL, None, EMBEDDINGS, remote_allowed=remote_allowed, transport=httpx.MockTransport(handle)
+    )
 
 
 def test_a_model_of_another_namespace_is_another_model() -> None:
     """``someone/tiny`` is not ``tiny``: neither takes the other's digest, nor its cloud."""
     answers = Scripted({"someone/tiny:latest": "bb", "tiny:latest": "aa"})
-    assert digest(scripted(answers), "tiny") == "aa"
-    assert digest(scripted(answers), "someone/tiny") == "bb"
+    assert tiny(answers, "tiny").digest == "aa"
+    assert tiny(answers, "someone/tiny").digest == "bb"
     with pytest.raises(ModelError, match="not in Ollama's list"):
         digest(scripted(Scripted({"someone/tiny:latest": "bb"})), "tiny")
     with pytest.raises(ModelError, match=r"not in Ollama's list of models; .* ollama pull missing"):
@@ -524,18 +546,18 @@ def test_a_model_of_another_namespace_is_another_model() -> None:
         rows = [row | {"digest": "bb"}, row | {"digest": "aa"}]
         return httpx.Response(200, json={"models": rows})
 
-    assert digest(over(twice), "tiny") == "aa+bb"
+    assert connect(listing(twice), "tiny").digest == "aa+bb"
 
 
 @pytest.mark.parametrize(("status", "found"), [(404, ""), (405, "")])
 def test_a_server_without_ollama_s_list_reports_no_digest(status: int, found: str) -> None:
     """Another OpenAI-compatible server: no digest, and the vectors follow the name alone."""
-    assert digest(scripted(Scripted(tags=status)), "tiny") == found
+    assert tiny(Scripted(tags=status)).digest == found
 
 
 def test_an_answer_not_shaped_as_ollama_s_reports_no_digest() -> None:
     """A list of another shape is a server that reports none."""
-    assert digest(over(lambda _: httpx.Response(200, json={"data": []})), "tiny") == ""
+    assert connect(listing(lambda _: httpx.Response(200, json={"data": []})), "tiny").digest == ""
 
 
 @pytest.mark.parametrize("status", [401, 403, 429, 500])
@@ -555,10 +577,8 @@ def test_a_model_that_ollama_serves_from_elsewhere_is_refused_unless_allowed() -
     for spelt in ("tiny:cloud", "TINY:CLOUD", "registry.ollama.ai/library/tiny:cloud"):
         with pytest.raises(ModelError, match="from elsewhere"):
             digest(over(cloud), spelt)
-    allowed = endpoint(
-        URL, None, EMBEDDINGS, remote_allowed=True, transport=httpx.MockTransport(cloud)
-    )
-    assert digest(allowed, "tiny:cloud") == "ee"
+    allowed = listing(cloud, Scripted({"tiny:cloud": "ee"}), remote_allowed=True)
+    assert connect(allowed, "tiny:cloud").digest == "ee"
 
 
 def test_a_digest_that_changes_during_documents_gives_no_vector() -> None:
@@ -645,7 +665,7 @@ def test_an_answer_nested_too_deep_is_no_crash() -> None:
     deep = b"[" * 100_000 + b"]" * 100_000
     with pytest.raises(ModelError, match="not embeddings"):
         embeddings(answering(lambda _: httpx.Response(200, content=deep)), "tiny", ["one"], SINGLE)
-    assert digest(over(lambda _: httpx.Response(200, content=deep)), "tiny") == ""
+    assert connect(listing(lambda _: httpx.Response(200, content=deep)), "tiny").digest == ""
 
 
 CARDS = [
@@ -931,7 +951,9 @@ def usage(value: object) -> Endpoint:
 )
 def test_a_count_of_tokens_is_read_and_null_is_none(value: object, tokens: int | None) -> None:
     """An integer of 0 or more is the count; null says none, as no count or no usage does."""
-    assert embeddings(usage(value), "tiny", ["one"], SINGLE).tokens == tokens
+    embedder = connect(usage(value), "tiny")
+    embedder.documents(["one"])
+    assert embedder.tokens == tokens
 
 
 @pytest.mark.parametrize(("value", "said"), [({"prompt_tokens": 21}, [21]), (None, [])])
