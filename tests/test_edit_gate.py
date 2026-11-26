@@ -833,7 +833,7 @@ def test_the_project_settings_run_the_gate_after_each_edit(
     """One ``PostToolUse`` hook runs the gate after each Edit, Write or MultiEdit, in bounded time.
 
     As the reference page says: the matcher ``Edit|Write|MultiEdit``, a command hook whose
-    command is the page's block of shell, a timeout of 10 seconds and its status message.
+    command is the page's block of shell, a timeout of 15 seconds and its status message.
     """
     (command,) = (
         token.content.removesuffix("\n")
@@ -843,7 +843,7 @@ def test_the_project_settings_run_the_gate_after_each_edit(
     hook = {
         "type": "command",
         "command": command,
-        "timeout": 10,
+        "timeout": 15,
         "statusMessage": "Checking the edit against the concepts",
     }
     assert gate_hooks == [("Edit|Write|MultiEdit", hook)]
