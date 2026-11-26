@@ -91,11 +91,6 @@ def run_around(body: str, at: int) -> int:
     return end - start
 
 
-def paragraph(size: int) -> str:
-    """Give ``size`` characters of five-letter words, the last ending the line."""
-    return "abcd " * (size // 5 - 1) + "abcd\n"
-
-
 def test_every_chunking_named_has_its_cut_and_unit() -> None:
     """The table holds the kernel's names, no more, the control first, each named once."""
     assert set(CHUNKERS) == set(CHUNKINGS)
@@ -183,67 +178,8 @@ def test_a_window_is_embedded_with_the_title_and_belongs_to_the_section_of_its_m
     assert CHUNKERS["windows"].quoted((0, WINDOW), bounds(cut[1])) == (0, WINDOW)
 
 
-@pytest.mark.parametrize(
-    ("body", "ranges"),
-    [
-        # Headings at 400 and 707, the window's last white space at 1,198: it ends at the
-        # second, where the next starts; that one, holding none, ends at 1,903 as before.
-        (
-            paragraph(400) + "## One\n" + paragraph(300) + "## Two\n" + paragraph(2000),
-            [(0, 707), (707, 1903), (1667, 2714)],
-        ),
-        # A heading exactly WINDOW - STEP past the window's start ends it.
-        (paragraph(240) + "## One\n" + paragraph(1500), [(0, 240), (240, 1436), (1200, 1747)]),
-        # The window that reaches the body's end ends at its heading too.
-        (paragraph(500) + "## Tail\n" + paragraph(200), [(0, 500), (500, 708)]),
-    ],
-    ids=("the-last-of-two", "at-240", "at-the-body-s-end"),
-)
-def test_a_window_ends_at_the_last_heading_well_past_its_start(
-    body: str, ranges: list[tuple[int, int]]
-) -> None:
-    """Plan 089, D4: a heading 240 characters or more inside a window ends it, no overlap."""
-    cut = sections(body)
-    assert [(chunk[1], chunk[2]) for chunk in CHUNKERS["windows"].cut(FRONT, cut)] == ranges
-
-
-@pytest.mark.parametrize(
-    ("body", "ranges"),
-    [
-        # The title's heading before a long first section: windows as without it.
-        (f"# {TITLE}\n\n" + "abcd " * 400, [(0, 1198), (960, 2019)]),
-        # A heading 239 characters past the window's start.
-        ("x" * 238 + "\n## Near\n" + "abcd " * 300, [(0, 1196), (960, 1747)]),
-        # A heading at 1,207, past the first window's end at 1,196, which a heading at
-        # 1,000 ended: 207 characters into the next window, which ends as before.
-        (
-            paragraph(1000) + "## One\n" + paragraph(200) + "## Two\n" + "abcd " * 300,
-            [(0, 1000), (1000, 2198), (1960, 2714)],
-        ),
-        # A heading at 1,300 after white space alone from the window's start at 960: no
-        # window ends there, which would be blank.
-        (
-            "abcd " * 180 + "\n" * 400 + "## Late\n" + paragraph(1000),
-            [(0, WINDOW), (960, 2157), (1920, 2308)],
-        ),
-    ],
-    ids=("the-title", "at-239", "into-the-next", "after-white-space"),
-)
-def test_a_heading_near_a_window_s_start_cuts_nothing(
-    body: str, ranges: list[tuple[int, int]]
-) -> None:
-    """Plan 089, D4: a heading in a window's first 240 characters, or after white space."""
-    cut = sections(body)
-    assert [(chunk[1], chunk[2]) for chunk in CHUNKERS["windows"].cut(FRONT, cut)] == ranges
-
-
 def test_windows_hold_at_most_1200_characters_and_overlap_as_the_plan_says() -> None:
-    """Over seeded bodies: lengths, overlaps, coverage, cuts inside words, sections, texts.
-
-    Plan 089: a window that holds a section's start WINDOW - STEP or more past its own,
-    after text, ends at the last such start before where it would end, and the next
-    starts there; any other window is cut as before.
-    """
+    """Over seeded bodies: lengths, overlaps, coverage, cuts inside words, sections, texts."""
     for body in bodies():
         cut = sections(body)
         windows = CHUNKERS["windows"].cut(FRONT, cut)
@@ -256,18 +192,7 @@ def test_windows_hold_at_most_1200_characters_and_overlap_as_the_plan_says() -> 
             assert body[start:end].strip()
             assert bounds(cut[index])[0] <= (start + end) // 2 < bounds(cut[index])[1]
             assert text == "\n".join(line for line in (TITLE, body[start:end].strip()) if line)
-        for (start, end), after in itertools.zip_longest(ranges, ranges[1:]):
-            following = after[0] if after else None
-            well_past = [each.start for each in cut if each.start >= start + WINDOW - STEP]
-            if following == end and end in well_past:
-                # Ended at a heading: none after it before where the window would end.
-                least = min(start + WINDOW - TENTH, len(body))
-                assert not [at for at in well_past if end < at < least]
-                continue
-            # Otherwise cut as before, holding no heading well past its start after text.
-            assert not [at for at in well_past if at < end and body[start:at].strip()]
-            if following is None:
-                continue
+        for (start, end), (following, _) in itertools.pairwise(ranges):
             # Past white space alone, the next window starts at the next word.
             skips = not body[start + STEP : start + STEP + WINDOW - TENTH].strip()
             assert following == (len(body) - len(body[end:].lstrip()) if skips else start + STEP)
