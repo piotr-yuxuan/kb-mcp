@@ -116,6 +116,11 @@ code takes them, and the names of each entry's "In the code" paragraph.
   are derived from the concepts and the trade-offs, drawn with the skill
   `diagram-design:diagram-design` under the profile that `.diagram-design` names; a plan
   that changes what one shows redraws it.
+- The edit gate checks each edit by Claude Code's Edit, Write or MultiEdit under
+  `src/kb_mcp/` against the concepts page and `docs/reference/names-to-avoid.toml`
+  ([its reference](docs/reference/edit-gate.md)); a plan that retires a name adds it
+  there with its replacement, a plan that renames or retires a replacement updates it,
+  and a word to avoid is stated on the concepts page or here before the file holds it.
 
 ### The core concepts
 
@@ -153,10 +158,12 @@ tests/       the tests and their fixtures
 sandbox/     the fictional company seeded into the sandbox site, and its tests
 spikes/      the proof test of reading Atlassian Cloud through a browser session
 scripts/     release.py, which CD runs to release the commit that CI checked;
-             evaluate.command, which Finder opens to run evaluate.py's evaluations
+             evaluate.command, which Finder opens to run evaluate.py's evaluations;
+             edit_gate.py, the edit gate, which checks each edit against the concepts
 deploy/      Grafana's LGTM container, to observe runs on this machine
 docs/        the pages, a folder for each Diataxis kind
 docs/work/   plans, their checks and notes, and the roadmap; not tracked
+.claude/     the project hook that runs the edit gate after each edit under src/kb_mcp/
 .github/     the workflows of CI and CD, the code owners, the security policy
 ```
 
