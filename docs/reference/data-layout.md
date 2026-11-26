@@ -1088,9 +1088,11 @@ schema, as `sqlite_master` lists it, is the tables, indexes and view below, with
 tables of FTS5's own that hold the words of `section_words`, each named after it
 (`section_words_config`, `section_words_data`, `section_words_docsize` and
 `section_words_idx`), and the indexes that SQLite makes for each primary key other than
-a rowid and each `UNIQUE` constraint. A time is ISO 8601 in UTC, to the second, with its
-offset (`2026-10-20T21:52:41+00:00`), so that times sort as text; a list is JSON. The
-paragraph above tells how the tables came to be as they are.
+a rowid and each `UNIQUE` constraint. A column is given by its name and what it holds;
+its declared type and whether it may be null, only where its table says so. A time is
+ISO 8601 in UTC, to the second, with its offset (`2026-10-20T21:52:41+00:00`), so that
+times sort as text; a list is JSON. The paragraph above tells how the tables came to be
+as they are.
 
 `meta`, one row a name: `name`, the primary key, and `value`, text, never null, as
 [the meta rows](#the-indexs-meta-rows) give them.

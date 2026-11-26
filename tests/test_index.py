@@ -41,7 +41,7 @@ from kb_mcp.search.domain.people import (
 )
 from kb_mcp.search.domain.search import WORDS, Filters, PersonCounts, sections
 from kb_mcp.sources.worklog import WORKLOG_TYPES
-from tests.endpoint import Scripted, nothing_listening, scripted, tiny
+from tests.endpoint import DIGEST, Scripted, nothing_listening, scripted, tiny
 from tests.mirrors import (
     CREATED,
     FILLERS,
@@ -2190,28 +2190,33 @@ INDEX_COUNTS = {
 INDEX_PERSONS = {"count", "ambiguous", "unused", "chained"}
 INDEX_AMBIGUITY = {"name", "persons"}
 INDEX_ALIAS = {"name", "key", "target", "means", "held"}
-INDEX_PROBLEM = {"where", "reason"}
+INDEX_ENTRY = {"where", "reason"}
 
 
 def test_index_json_keys(data: Path, capsys: CaptureFixture[str]) -> None:
     """Every key of ``index --format json``, at every depth, with what the data layout says.
 
-    A mirror whose people leave names that could be several persons, an alias that
-    changes nothing and a file skipped, so that each list holds an object; the same
-    mirror again, which writes nothing; then no mirror, so that nothing is built.
+    A mirror whose people leave names that could be several persons, two aliases that
+    change nothing, one naming one person and one naming several, and a file skipped, so
+    that each list holds an object; the same mirror again, which writes nothing; then no
+    mirror, so that nothing is built. The file skipped is a problem, which ends the unit
+    failed. The mirror's types, transcripts 5, meetings 3, issues 2 and a page, the most
+    first, which their names would sort the other way.
     """
     for front in PERSONS:
         write(data / "docs", front)
     (data / "docs" / "x.md").write_text("", encoding="utf-8")
-    (data / "aliases.toml").write_text('"Jo Placeholder" = "Robin Example"\n', encoding="utf-8")
+    aliases = '"Jo Placeholder" = "Robin Example"\n"Alex" = "Sam Sample"\n'
+    (data / "aliases.toml").write_text(aliases, encoding="utf-8")
     status, out, _ = index(data, capsys, LEXICAL, "--format", "json")
     document = json.loads(out)
     counts = document["counts"]
     persons = counts["persons"]
     assert (status, set(document)) == (1, INDEX_JSON)
     assert re.fullmatch("[0-9a-f]{16}", document["run"])
-    assert document["ending"] in {"done", "failed", "interrupted"}
+    assert document["ending"] == "failed"
     assert set(counts) == INDEX_COUNTS
+    assert list(counts["types"]) == ["transcript", "meeting", "issue", "page"]
     assert (counts["chunks"], counts["embedded"], counts["characters"]) == (0, 0, 0)
     assert (counts["awaiting"], counts["unchanged"], counts["rebuilt"]) == (
         None,
@@ -2221,26 +2226,34 @@ def test_index_json_keys(data: Path, capsys: CaptureFixture[str]) -> None:
     assert set(persons) == INDEX_PERSONS
     assert persons["ambiguous"]
     assert all(set(each) == INDEX_AMBIGUITY for each in persons["ambiguous"])
-    assert [set(each) for each in persons["unused"]] == [INDEX_ALIAS]
+    unused = {each["name"]: each for each in persons["unused"]}
+    assert [set(each) for each in persons["unused"]] == [INDEX_ALIAS] * 2
+    assert unused.keys() == {"Jo Placeholder", "Alex"}
+    assert unused["Jo Placeholder"]["means"] == ROBIN
+    several = unused["Alex"]["means"]
+    assert set(several) == INDEX_AMBIGUITY
+    assert (several["name"], set(several["persons"])) == ("Sam Sample", {SAM_2, SAM_3})
     assert document["problems"]
     assert document["warnings"]
     entries = document["problems"] + document["warnings"]
-    assert all(set(each) == INDEX_PROBLEM for each in entries)
+    assert all(set(each) == INDEX_ENTRY for each in entries)
     _, out, _ = index(data, capsys, LEXICAL, "--format", "json")
     again = json.loads(out)
+    assert again["ending"] == "failed"
     assert again["counts"]["unchanged"] is True
     alone = {"count": persons["count"], "ambiguous": [], "unused": [], "chained": []}
     assert again["counts"]["persons"] == alone
     assert (again["problems"], again["warnings"]) == (document["problems"], [])
     shutil.rmtree(data / "docs")
     status, out, _ = index(data, capsys, LEXICAL, "--format", "json")
-    assert (status, json.loads(out)["counts"]) == (1, None)
+    nothing = json.loads(out)
+    assert (status, nothing["ending"], nothing["counts"]) == (1, "failed", None)
 
 
 # The tables of ``index.sqlite`` with their columns, as the data layout lists them under
-# "The index's tables"; FTS5's own, named after ``section_words``; the indexes, by name,
-# with their tables and columns in order; and those that SQLite makes for each primary key
-# other than a rowid and each UNIQUE constraint, by their tables and columns.
+# "The index's tables"; FTS5's own, named after ``section_words``; SQLite's indexes, by
+# name, with their tables and columns in order; and those that SQLite makes for each
+# primary key other than a rowid and each UNIQUE constraint, by their tables and columns.
 INDEX_TABLES = {
     "meta": {"name", "value"},
     "documents": {
@@ -2292,7 +2305,7 @@ INDEX_TABLES = {
     "chunks": {"rowid", "section", "start", "end", "key", "vector"},
 }
 FTS5_TABLES = {f"section_words_{each}" for each in ("config", "data", "docsize", "idx")}
-INDEX_INDEXES = {
+SQL_INDEXES = {
     "documents_key": ("documents", ("key",)),
     "documents_id": ("documents", ("id",)),
     "people_role_name": ("people", ("role", "name")),
@@ -2300,7 +2313,7 @@ INDEX_INDEXES = {
     "person_names_key": ("person_names", ("key",)),
     "sections_document": ("sections", ("document", "number")),
 }
-INDEX_KEYS = {
+UNIQUE_CONSTRAINTS = {
     ("meta", ("name",)),
     ("persons", ("id",)),
     ("skipped", ("path",)),
@@ -2318,7 +2331,8 @@ def test_index_sqlite_is_the_data_layout_s(data: Path, capsys: CaptureFixture[st
 
     As the data layout gives them: ``typed`` each column of ``documents``, then the roles
     of its type and the as-of time of its scope; ``section_words`` the words of the
-    columns of ``sections`` of its names, by ``unicode61 remove_diacritics 2``.
+    columns of ``sections`` of its names, by ``unicode61 remove_diacritics 2``; and the
+    one column whose type the page gives, ``meta``'s ``value``, text, never null.
     """
     write(data / "docs", page("196845", "Kafka"), BODY)
     assert index(data, capsys)[0] == 0
@@ -2330,6 +2344,7 @@ def test_index_sqlite_is_the_data_layout_s(data: Path, capsys: CaptureFixture[st
             for kind, name, *_ in listed
             if kind in {"table", "view"}
         }
+        meta = connection.execute(TABLE_INFO, ("meta",)).fetchall()
         indexed = {
             name: (table, tuple(row[2] for row in connection.execute(INDEX_INFO, (name,))))
             for kind, name, table, _ in listed
@@ -2339,13 +2354,16 @@ def test_index_sqlite_is_the_data_layout_s(data: Path, capsys: CaptureFixture[st
         name for kind, name, *_ in listed if kind == "table"
     } == INDEX_TABLES.keys() | FTS5_TABLES
     assert {table: set(columns[table]) for table in INDEX_TABLES} == INDEX_TABLES
+    assert [row[2:4] for row in meta if row[1] == "value"] == [("TEXT", 1)]
     assert {name for kind, name, *_ in listed if kind == "view"} == {"typed"}
     assert columns["typed"] == [*columns["documents"], "type_roles", "as_of"]
     automatic = "sqlite_autoindex_"
     assert {name: of for name, of in indexed.items() if not name.startswith(automatic)} == (
-        INDEX_INDEXES
+        SQL_INDEXES
     )
-    assert {of for name, of in indexed.items() if name.startswith(automatic)} == INDEX_KEYS
+    assert {of for name, of in indexed.items() if name.startswith(automatic)} == (
+        UNIQUE_CONSTRAINTS
+    )
     (words,) = [sql for kind, name, _, sql in listed if name == "section_words"]
     assert columns["section_words"] == ["title", "labels", "breadcrumb", "heading", "body"]
     assert re.search(r"USING fts5\(", words, re.IGNORECASE)
@@ -2379,16 +2397,22 @@ def test_index_meta_rows_are_the_data_layout_s(data: Path) -> None:
     """Their names and forms as the data layout gives them, built by words, then filled.
 
     A digest is of JSON as ``json.dumps`` writes it by default, as the page writes the
-    fingerprint's. Built by words alone, the embedding's four are empty; embed sets them,
-    with a new build, and keeps ``built_at``.
+    fingerprint's; that of the sources' files of two sources, by their names in order.
+    Built by words alone, the embedding's four are empty; embed sets them, with a new
+    build, and keeps ``built_at``: the tiny model's name, its fingerprint as the vector
+    cache's section writes it, of the scripted digest, 16 dimensions and no prefix known,
+    and the chunking.
     """
     write(data / "docs", page("196845", "Kafka"), BODY)
+    write(data / "docs", issue("PAY-1", "Ledger export"), BODY)
     (data / "docs" / "confluence" / "ENG" / "1-broken.md").write_text(REFUSED, encoding="utf-8")
     pairs = [["Sam", "Sam Sample"], ["Kim", "Kim Example"]]
     build_index(data / "docs", data / "index.sqlite", MOMENT, aliases=dict(pairs))
     built = {str(name): str(value) for name, value in rows_of(data / "index.sqlite", META)}
-    source = data / "docs" / "confluence" / "_source.json"
-    said = {"confluence": json.loads(source.read_text(encoding="utf-8"))}
+    said = {
+        name: json.loads((data / "docs" / name / "_source.json").read_text(encoding="utf-8"))
+        for name in ("confluence", "jira")
+    }
     assert built.keys() == META_ROWS
     assert (built["schema"], built["skipped"], built["words"]) == ("10", "1", "1")
     assert re.fullmatch(
@@ -2411,10 +2435,12 @@ def test_index_meta_rows_are_the_data_layout_s(data: Path) -> None:
     )
     assert fill_and_prune(filling).counts is not None
     filled = {str(name): str(value) for name, value in rows_of(data / "index.sqlite", META)}
-    model = tiny()
-    named = ["tiny", model.fingerprint, str(model.dimensions), "sections"]
-    assert [filled[name] for name in EMBEDDED_ROWS] == named
-    assert re.fullmatch("[0-9a-f]{64}", filled["fingerprint"])
+    described = (
+        f'{{"model": "tiny", "digest": "{DIGEST}", "dimensions": 16,'
+        ' "query": "", "document": "", "format": 1}'
+    )
+    fingerprint = hashlib.sha256(described.encode()).hexdigest()
+    assert [filled[name] for name in EMBEDDED_ROWS] == ["tiny", fingerprint, "16", "sections"]
     assert re.fullmatch("[0-9a-f]{32}", filled["build"])
     assert filled["build"] != built["build"]
     assert filled["built_at"] == built["built_at"]
