@@ -3,15 +3,16 @@
 It reads a file's settings (the keywords it declares, ``#+TITLE``, ``#+FILETAGS``), its
 headings (stars, keyword, priority, ``COMMENT``, title, statistics cookies, tags), its
 outline (a heading's own lines, then its children), a heading's property drawer and
-planning line, timestamps, a day's title, a link to a file, its quote blocks and the
-lines that are not text; and it writes what pandoc reads for one document, its headings
-moved to another level. It reads leniently: a line that matches no rule is text, and a
-timestamp that names no real day or time is none.
+planning line, timestamps, a day's title, a link to a file, its blocks and drawers, the
+lines that are not text, and a transcript's speech; and it writes what pandoc reads for
+one document, its headings moved to another level. It reads leniently: a line that
+matches no rule is text, and a timestamp that names no real day or time is none.
 """
 
 from __future__ import annotations
 
 import contextlib
+import itertools
 import re
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
@@ -70,14 +71,19 @@ FILE_TYPES = frozenset({"file", "file+sys", "file+emacs"})
 FILE_TARGETS = ("./", "../", "/", "~")
 # What follows a file link's path when it holds a search within the file, as ::*Heading.
 SEARCH = "::"
-# The lines that open and close a quote block, in any case, its options after a blank.
-QUOTE_START = re.compile(r"[ \t]*#\+begin_quote(?:[ \t].*)?", re.IGNORECASE)
-QUOTE_END = re.compile(r"[ \t]*#\+end_quote[ \t]*", re.IGNORECASE)
-# A line that org does not read as text: blank, a setting, a drawer's line, a planning or
-# clock line, or a comment, which is # alone or before a blank.
+# The lines that open and close a block, its name in any case and its options after a
+# blank, and a drawer's opening line, such as :LOGBOOK:, which DRAWER_END closes.
+BLOCK_START = re.compile(r"[ \t]*#\+begin_(\S+)(?:[ \t].*)?", re.IGNORECASE)
+BLOCK_END = re.compile(r"[ \t]*#\+end_(\S+)[ \t]*", re.IGNORECASE)
+DRAWER = re.compile(r"[ \t]*:[\w-]+:[ \t]*")
+QUOTE = "quote"
+# A line that names or captions the element below it, which org reads with that element.
+AFFILIATED = re.compile(r"[ \t]*#\+(?i:caption|name|header|plot|results|attr_[\w-]+):")
+# A line that org does not read as text: blank, a setting but AFFILIATED, a drawer's line,
+# a planning or clock line, or a comment, which is # alone or before a blank.
 NOT_TEXT = re.compile(
-    rf"[ \t]*|{SETTING.pattern}|{PROPERTY.pattern}|(?:{PLANNING.pattern}|[ \t]*CLOCK:).*"
-    r"|[ \t]*#(?:[ \t].*)?"
+    rf"[ \t]*|(?!{AFFILIATED.pattern}){SETTING.pattern}|{PROPERTY.pattern}"
+    rf"|(?:{PLANNING.pattern}|[ \t]*CLOCK:).*|[ \t]*#(?:[ \t].*)?"
 )
 # What pandoc reads before a document: subtrees tagged noexport kept, drawers and planning
 # lines kept, headings to level 6, _, ^ and -- as written, archived subtrees as asked.
@@ -343,23 +349,50 @@ def link_target(value: str, *, bare: bool = True) -> PurePosixPath | None:
     return path
 
 
-def quote_blocks(lines: Iterable[str]) -> list[tuple[int, int]]:
-    """Return each quote block's opening and closing lines, by their indices, in order.
+def blocks(lines: Sequence[str]) -> list[tuple[int, int, str]]:
+    """Return each block and drawer, in order: its opening and closing lines, by index, and name.
 
-    A block runs from a line ``#+begin_quote`` to the next ``#+end_quote``, in any case
-    and indented or not; one never closed is no block, and its lines are text, as org
-    reads them. A block inside a block ends at the first ``#+end_quote``.
+    A block runs from a line ``#+begin_<name>`` to the next ``#+end_<name>``, its name in
+    any case, given in lower case; a drawer, from a line ``:<NAME>:`` to the next
+    ``:END:``, its name given as that line, colons included. Each may be indented; one
+    never closed is none, and its lines are text, as org reads them. One within another
+    is given too, after it, but within a block of its name or a drawer within a drawer,
+    which org reads as text, the outer ending at the first closing line.
     """
-    found: list[tuple[int, int]] = []
-    start: int | None = None  # the opening line of the block open, if any
-    for index, line in enumerate(lines):
-        if start is None:
-            if QUOTE_START.fullmatch(line):
-                start = index
-        elif QUOTE_END.fullmatch(line):
-            found.append((start, index))
-            start = None
-    return found
+    found: dict[tuple[int, str | None], tuple[int, str]] = {}  # by closing line and kind
+    closing: dict[str | None, int] = {}  # the next closing line, by block name, None a drawer
+    for index in reversed(range(len(lines))):
+        line = lines[index]
+        if (end := BLOCK_END.fullmatch(line)) or line.strip().upper() == DRAWER_END:
+            closing[end[1].lower() if end else None] = index
+        elif (start := BLOCK_START.fullmatch(line)) or DRAWER.fullmatch(line):
+            name = start[1].lower() if start else None
+            if name in closing:
+                found[closing[name], name] = (index, name or line.strip())
+    return sorted((index, end, name) for (end, _), (index, name) in found.items())
+
+
+def speech(lines: Sequence[str]) -> tuple[list[tuple[int, int]], list[list[int]]]:
+    """Return a transcript's quote blocks, then its stretches of speech, by line indices.
+
+    Its quote blocks are those of ``blocks`` within no other quote block, by their opening
+    and closing lines. A stretch is the inside of each when there is any, else the lines of
+    text between two headings; one of blank lines alone is none.
+    """
+    quotes: list[tuple[int, int]] = []
+    for start, end, name in blocks(lines):
+        if name == QUOTE and start > (quotes[-1][1] if quotes else -1):
+            quotes.append((start, end))
+    headings = [index for index, line in enumerate(lines) if HEADING.fullmatch(line)]
+    stretches = [
+        [
+            index
+            for index in range(after + 1, before)
+            if quotes or not NOT_TEXT.fullmatch(lines[index])
+        ]
+        for after, before in quotes or itertools.pairwise([-1, *headings, len(lines)])
+    ]
+    return quotes, [each for each in stretches if any(lines[index].strip() for index in each)]
 
 
 def pandoc_input(
