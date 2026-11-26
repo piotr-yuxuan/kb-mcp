@@ -148,8 +148,8 @@ it ended, its problems and warnings, and its counts, a record whose `text` write
 - **Write the source's file to date the documents.** `docs/notes/_source.json` says the
   roles of people that each of its document types takes and the
   [as-of time](../reference/concepts.md#scope) of each of its scopes
-  ([`SourceFile`](../../src/kb_mcp/mirror/markdown.py), written by `dumped` of
-  [`source_files`](../../src/kb_mcp/mirror/files.py), as
+  ([`SourceFile`](../../src/kb_mcp/mirror/markdown.py), written by
+  [`dumped`](../../src/kb_mcp/mirror/files.py), as
   [the data layout](../reference/data-layout.md#a-sources-file) says). It alone gives
   the source's documents an as-of time, and `unassigned` to one of a type that takes an
   assignee and names none: without it, as here, each is served `as of: unknown`. Keep it
