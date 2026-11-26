@@ -4,7 +4,7 @@ The Atlassian sources of one site, Confluence's and Jira's, are prepared apart, 
 its document types. Each reads the whole store, every source's view of it, and places
 every document, so that a link or an image of any reaches its file, then builds the
 source's own files of ``docs/reference/data-layout.md``'s Markdown mirror and their
-bytes, and hands them to ``mirror_files``, which writes those that changed. Pandoc's
+bytes, and hands them to ``files``, which writes those that changed. Pandoc's
 conversions come through the source's rows of the cache of ``conversions``, which
 converts only what it has not converted before. What cannot be read or converted is
 reported by the source it belongs to, and a source that reports anything removes none of

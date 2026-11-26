@@ -26,7 +26,7 @@ reads documents alone, and imports no source ([contract
 E](code-layout.md#the-contracts)). Their seams are data, not calls: the store that a
 fetcher keeps ([`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)),
 whose items each have an id, a revision and dates, and are present or gone; and documents
-with their front matter ([`FrontMatter`](../../src/kb_mcp/mirror/domain/mirror.py)).
+with their front matter ([`FrontMatter`](../../src/kb_mcp/mirror/markdown.py)).
 [The trade-offs](trade-offs.md#three-roles-not-a-bundle) give what this costs.
 
 Each source's package is nested by stage: `sources/atlassian/fetch/` brings the site's
@@ -116,7 +116,7 @@ kernel, and no other source ([contract I](code-layout.md#the-contracts)).
   reason, and the work log's counts say by that place what each held back.
 - **Pandoc is the preparers' own.** `SourceRun` holds no tool that one of them alone needs, so each
   preparer that converts finds it
-  ([`Pandoc.find`](../../src/kb_mcp/mirror/adapters/pandoc.py)). Pandoc gone from `PATH`
+  ([`Pandoc.find`](../../src/kb_mcp/mirror/conversions.py)). Pandoc gone from `PATH`
   once the run began fails those units alone; the run then exits as its units rank, 1. The
   entry still refuses a `prepare` without pandoc on `PATH` before anything is asked,
   whichever sources it takes
@@ -254,7 +254,7 @@ which the data guard judges.
 ## What every source's documents share
 
 **The front matter checks what is common**
-([`FrontMatter.check_front_matter`](../../src/kb_mcp/mirror/domain/mirror.py)): `source` a
+([`FrontMatter.check_front_matter`](../../src/kb_mcp/mirror/markdown.py)): `source` a
 source's name, `type` a lower-case word, `id` one safe path part, `revision` a token, a
 key's own rule when it is set, one line per text, times in UTC, and the rules of people and
 links, which name no source. A document that names a participant names no other role, so
@@ -269,7 +269,7 @@ the work log's to its domain
 ([`WORKLOG_REVISION`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py)).
 
 **One rule says which files are documents**
-([`documents`](../../src/kb_mcp/mirror/adapters/markdown.py)): every `.md` file under
+([`documents`](../../src/kb_mcp/mirror/files.py)): every `.md` file under
 `docs/`, but those under `assets/`, where an attached `x.md` is an asset, and those with a
 name beginning with `_` or `.` on their path. A mirror that the program wrote holds the same
 documents as under the patterns of three sources that it replaced; a stray `.md` file is
@@ -284,7 +284,7 @@ index since the rule.
 ([`owned`](../../src/kb_mcp/sources/atlassian/prepare/adapters/owned.py),
 [`worklog_owned`](../../src/kb_mcp/sources/worklog/prepare/adapters/owned.py)), and the
 writer removes those alone
-([`write_changed`](../../src/kb_mcp/mirror/adapters/mirror_files.py)). A source is code that the user
+([`write_changed`](../../src/kb_mcp/mirror/files.py)). A source is code that the user
 installs and trusts, run in process: no writer is bound to its folder, and ownership is
 tested for each source.
 
@@ -333,11 +333,11 @@ set of files of its own.
   it says so, by that source, under a unit that stays done
   ([`prepare_source`](../../src/kb_mcp/sources/atlassian/prepare/app/preparer.py)).
 - **The conversion cache.** Each prepare looks up and prunes its own rows
-  ([`Conversions`](../../src/kb_mcp/mirror/adapters/conversions.py)), keyed by source and
+  ([`Conversions`](../../src/kb_mcp/mirror/conversions.py)), keyed by source and
   key, so that a text that both convert is a row of each, which neither prune takes from the
   other. A column keeps one file, which the data guard already judges. A file of the former
   columns is adopted once, each of its rows a row of each source of the site
-  ([`opened`](../../src/kb_mcp/mirror/adapters/conversions.py)), so that the first prepare
+  ([`opened`](../../src/kb_mcp/mirror/conversions.py)), so that the first prepare
   since converts nothing that it holds.
 - **Cost.** The raw store is read and placed twice per prepare of both, in place of once:
   0.41 s more on a store of 1,474 documents, against 2.3 s for a `prepare` that the cache
@@ -387,7 +387,7 @@ a test holds it to them
 [`kb_memo`](../../tests/fixtures/memo_source/kb_memo/declared.py), in the tests, is shaped as
 a package of this monorepo would be: its declaration, its table and a preparer that reads a
 folder's text files in place and writes `docs/memo/<id>.md` through the mirror's
-[`dump`](../../src/kb_mcp/mirror/adapters/markdown.py) and writer. It has no fetcher, as the
+[`dump`](../../src/kb_mcp/mirror/markdown.py) and writer. It has no fetcher, as the
 work log; the Atlassian sources prove the fetcher's seam. Given `SOURCES` and its declaration,
 [its test](../../tests/test_memo_source.py) runs `--help`, `check`, `prepare` and `index`
 through the entry, with no line of `src/` naming it.
@@ -499,10 +499,10 @@ deadline, priority) would change every file of the mirror and the index's schema
 wait until something filters on them.
 
 People are one key for every source, `people`, each person by role
-([`FrontMatter.people`](../../src/kb_mcp/mirror/domain/mirror.py)),
+([`FrontMatter.people`](../../src/kb_mcp/mirror/markdown.py)),
 rather than a key for each of Atlassian's fields. The roles are a closed set, as the
 types of document are
-([`ROLES`](../../src/kb_mcp/mirror/domain/mirror.py)): `author`,
+([`ROLES`](../../src/kb_mcp/mirror/markdown.py)): `author`,
 `creator`, `assignee`, `commenter` and `participant`. Each source fills the roles that
 it has ([`front_matter`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py)): a
 page or a blog post, its author; an issue, its reporter as its author, its creator, its
@@ -528,9 +528,9 @@ trade-offs](trade-offs.md#people-a-generic-key) give what this costs.
 
 Links between documents are one key too, `links`, each a relation and the other's
 document id
-([`Link`](../../src/kb_mcp/mirror/domain/mirror.py)),
+([`Link`](../../src/kb_mcp/mirror/markdown.py)),
 the relations a closed set
-([`RELATIONS`](../../src/kb_mcp/mirror/domain/mirror.py)):
+([`RELATIONS`](../../src/kb_mcp/mirror/markdown.py)):
 a meeting's `transcript`, and a transcript's `summary`, each meeting that links it. The
 work log's prepare writes each link both ways
 ([`linked_back`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py)),

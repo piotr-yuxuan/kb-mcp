@@ -132,24 +132,24 @@ it ended, its problems and warnings, and its counts, a record whose `text` write
 
 - **Write every document, each time.** The writer leaves a file whose bytes have not
   changed, and removes what `owned` finds and no document wants
-  ([`write_changed`](../../src/kb_mcp/mirror/adapters/mirror_files.py)). So a document's bytes depend
+  ([`write_changed`](../../src/kb_mcp/mirror/files.py)). So a document's bytes depend
   on its source alone, never on the time of the run: a second run then writes nothing.
 - **Own your folder alone.** `owned` finds your files under `docs/notes/`, and nothing else;
   a source is trusted code, and no writer is bound to its folder.
 - **Fill every key.** A key that does not apply is `None`, or empty where the type says so;
   the keys that Atlassian shapes stay `None`
-  ([`FrontMatter`](../../src/kb_mcp/mirror/domain/mirror.py),
+  ([`FrontMatter`](../../src/kb_mcp/mirror/markdown.py),
   [the table](../reference/data-layout.md#the-markdown-mirror)). `id` is one safe path part,
   and so a digest of a name makes one of any name; a text is one line
-  ([`one_line`](../../src/kb_mcp/mirror/domain/mirror_text.py)).
+  ([`one_line`](../../src/kb_mcp/mirror/markdown.py)).
 - **Keep out of `docs/assets/`.** It is Confluence's and Jira's. A source that attaches
   files keeps them under `docs/notes/_assets/`, which the rule of documents leaves out
-  ([`documents`](../../src/kb_mcp/mirror/adapters/markdown.py)).
+  ([`documents`](../../src/kb_mcp/mirror/files.py)).
 - **Write the source's file to date the documents.** `docs/notes/_source.json` says the
   roles of people that each of its document types takes and the
   [as-of time](../reference/concepts.md#scope) of each of its scopes
-  ([`SourceFile`](../../src/kb_mcp/mirror/domain/mirror.py), written by `dumped` of
-  [`source_files`](../../src/kb_mcp/mirror/adapters/source_files.py), as
+  ([`SourceFile`](../../src/kb_mcp/mirror/markdown.py), written by `dumped` of
+  [`source_files`](../../src/kb_mcp/mirror/files.py), as
   [the data layout](../reference/data-layout.md#a-sources-file) says). It alone gives
   the source's documents an as-of time, and `unassigned` to one of a type that takes an
   assignee and names none: without it, as here, each is served `as of: unknown`. Keep it
@@ -179,10 +179,8 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from kb_mcp.kernel.records import Outcome
-from kb_mcp.mirror.adapters.markdown import documents, dump
-from kb_mcp.mirror.adapters.mirror_files import Changes, regular_files, write_changed
-from kb_mcp.mirror.domain.mirror import FrontMatter, scope_name
-from kb_mcp.mirror.domain.mirror_text import one_line
+from kb_mcp.mirror.files import Changes, documents, regular_files, write_changed
+from kb_mcp.mirror.markdown import FrontMatter, dump, one_line, scope_name
 
 if TYPE_CHECKING:
     from pathlib import Path

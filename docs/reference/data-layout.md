@@ -64,7 +64,7 @@ The site's responses and its HTML change without notice. So that a change stays 
   with its rendered body). `Listed` is what a [listing](concepts.md#scope) says of a
   document (its type, id, revision, update time and Confluence version), read apart from
   the rest of the entry, so that an entry whose other fields have changed still lets the
-  document be fetched. `mirror.domain.mirror.FrontMatter` holds what the mirror says of
+  document be fetched. `mirror.markdown.FrontMatter` holds what the mirror says of
   each [document](concepts.md#document). A fetched document knows its document type,
   whose plural names where its source's view of the raw store keeps it
   (`document_type`), and names its state (`revision`). Every layer above the adapters
@@ -74,7 +74,7 @@ The site's responses and its HTML change without notice. So that a change stays 
   JSON responses: field names, which response holds what, and the file names a snapshot
   uses.
   The API paths, query parameters and paging that 004 needs go into the same modules.
-  `mirror.adapters.markdown` alone writes and reads front matter. No other code indexes
+  `mirror.markdown` alone writes and reads front matter. No other code indexes
   into a response or a front matter.
 - **Strict reading.** Adapters read through `kernel.fields.Fields`. Every field must be
   present: a missing field, a wrong type or a time without an offset raises
@@ -472,7 +472,7 @@ machine. The records of fetches before plan 062,
 ## The Markdown mirror
 
 Each source writes under a folder of its own name, through the mirror's writer,
-`mirror.adapters.mirror_files.write_changed`, and removes only the files that its `owned` module
+`mirror.files.write_changed`, and removes only the files that its `owned` module
 finds there (030):
 
 | Folder | Owned by | Removed by |
@@ -502,7 +502,7 @@ nothing in them depends on when they were prepared.
 <data>/docs/<source>/_source.json                    a source's file, beside its documents
 ```
 
-- The documents are exactly the files that `mirror.adapters.markdown.documents(docs)`
+- The documents are exactly the files that `mirror.files.documents(docs)`
   yields, sorted by path: every `.md` file under `docs/`, but those under `assets/`, where
   an attached `x.md` is an asset, and those with a name beginning with `_` or `.` on their
   path (030). `_tree.md` has no front matter. A stray `.md` file is read too, and the index
@@ -531,8 +531,8 @@ nothing in them depends on when they were prepared.
   as it is from run to run; no creation time, its update time; no version, a `version`
   of `null` and a revision by its update time.
 
-Each document starts with front matter written by `mirror.adapters.markdown.dump` and
-read by `mirror.adapters.markdown.load`, from a `mirror.domain.mirror.FrontMatter`;
+Each document starts with front matter written by `mirror.markdown.dump` and
+read by `mirror.markdown.load`, from a `mirror.markdown.FrontMatter`;
 nothing else writes or reads it. Its keys come in this order, all always present (`null`
 when unknown or not applicable). `FrontMatter` checks what every source shares, and so
 does `load`: `source` a source's name, `type` a lower-case word, `id` one safe path part,
@@ -607,9 +607,9 @@ people:
 
 | Field | Value |
 |---|---|
-| `role` | one of `mirror.domain.mirror.ROLES`, a closed set: `author`, `creator`, `assignee`, `commenter`, `participant` |
+| `role` | one of `mirror.markdown.ROLES`, a closed set: `author`, `creator`, `assignee`, `commenter`, `participant` |
 | `name` | the name as the source gives it, one line, never empty: Jira's as it was when the issue was fetched, Confluence's from `users()`, else the account id |
-| `identity` | the issuer, a colon, then the value that the issuer gave, when the source gives one: `atlassian:` and the account id for Confluence and Jira, whose sites share the issuer `atlassian` (058); absent otherwise. Plan 041's `account`, the account id alone, which the Atlassian connectors alone wrote, reads as `atlassian:` and that id (`mirror.adapters.markdown.load`), until every file has been prepared once after the upgrade; a later plan removes that reader |
+| `identity` | the issuer, a colon, then the value that the issuer gave, when the source gives one: `atlassian:` and the account id for Confluence and Jira, whose sites share the issuer `atlassian` (058); absent otherwise. Plan 041's `account`, the account id alone, which the Atlassian connectors alone wrote, reads as `atlassian:` and that id (`mirror.markdown.load`), until every file has been prepared once after the upgrade; a later plan removes that reader |
 | `at` | a commenter's comment times, written as `created` is, ascending; absent for any other role |
 
 | Role | Who |
@@ -691,7 +691,7 @@ links:
 
 | Field | Value |
 |---|---|
-| `relation` | one of `mirror.domain.mirror.RELATIONS`, a closed set: `transcript`, `summary` |
+| `relation` | one of `mirror.markdown.RELATIONS`, a closed set: `transcript`, `summary` |
 | `document` | the other document's id, its source, a colon, then its id, of the rule `kernel.names.DOCUMENT_ID` |
 
 | Relation | On | Document |
@@ -721,7 +721,7 @@ the document itself, by its document id, or a link given twice, naming `links`.
 
 ### Pandoc's conversions
 
-Owned by `mirror.adapters.conversions`, which each prepare of Confluence, Jira and the
+Owned by `mirror.conversions`, which each prepare of Confluence, Jira and the
 work log opens around the mirror, which converts through it (039, 060):
 `<data>/conversions.sqlite`, one table, `conversions`, a row per conversion, its `source`
 the source whose prepare asked for it, `source` and `key` the primary key, and its
@@ -730,7 +730,7 @@ that a text that both convert is a row of each, which neither prune takes from t
 (030). The key is the SHA-256, in hex, of
 the UTF-8 bytes of the converter's name, a NUL, then the HTML or the org text given to
 pandoc; the name is pandoc's version line, then its arguments, one a line
-(`mirror.adapters.pandoc.Pandoc.html_converter`, `Pandoc.org_converter` for the work
+(`mirror.conversions.Pandoc.html_converter`, `Pandoc.org_converter` for the work
 log's org). A document's file and a space's tree
 are one conversion each; the front matter, written after pandoc, is outside the key. A
 conversion is committed as soon as it is made, in WAL mode with `synchronous = NORMAL`,
@@ -924,7 +924,7 @@ document by its id.
 ### A source's file
 
 Each source's prepare writes, beside its documents, `<source>/_source.json`
-(`mirror.adapters.source_files`, from a `mirror.domain.mirror.SourceFile`), so that what
+(`mirror.files`, from a `mirror.markdown.SourceFile`), so that what
 its connector declares reaches the index through the mirror alone, as nothing past the
 mirror decides by a source's name. It is written with the source's documents, a source
 of pages' folders among them, so that a folder is a container from its first file, and
@@ -935,7 +935,12 @@ reader takes it for a document.
 ```json
 {
   "roles": {
-    "issue": ["author", "creator", "assignee", "commenter"]
+    "issue": [
+      "author",
+      "creator",
+      "assignee",
+      "commenter"
+    ]
   },
   "containers": [],
   "as_of": {
@@ -972,7 +977,7 @@ Another program may read the mirror's files, such as a search engine of your own
 choosing ([the how-to](../how-to/other-search-engines.md)). What it may rely on (041):
 
 - **The documents** are the `.md` files of the rule [above](#the-markdown-mirror)
-  (`mirror.adapters.markdown.documents`): no name on the way to one begins with `_` or
+  (`mirror.files.documents`): no name on the way to one begins with `_` or
   `.`, and none is under `assets/`. A space's `_tree.md` is navigation, and `assets/` holds
   attached files: neither is a document.
 - **Each document** begins with its front matter, between two lines `---`, its keys,
@@ -1001,7 +1006,7 @@ choosing ([the how-to](../how-to/other-search-engines.md)). What it may rely on 
 Owned by `index` (006), which writes the documents and their words, and `embed` (031),
 which writes the chunks' vectors; since plan 035 each writes only what changed
 ([below](#updates)). `<data>/index.sqlite` holds the documents of `<data>/docs/` alone,
-the work log's among them, read with `mirror.adapters.markdown`, and each write goes
+the work log's among them, read with `mirror.markdown`, and each write goes
 into a temporary file beside it that is then renamed into place. Its schema is defined
 in 006's plan: the tables `documents` and `sections`, and the FTS5 table `section_words`,
 the words of each section's title, labels, breadcrumb, heading and body, whose content is
@@ -1049,7 +1054,7 @@ columns `space` and `project` of `documents` become `scope`, `issue_type` become
 `subtype`, `parent` joins, `fetched_at` leaves, and each link of `links` names a
 document id; an index of 6, 7 or 8 is refused naming `prepare` first, as the breadcrumb
 of an issue in their files is its parent's key, which places it no more, though
-`mirror.adapters.markdown.load` still reads a file of plan 058's front matter, for the
+`mirror.markdown.load` still reads a file of plan 058's front matter, for the
 work log's prepare; `embed` then finds in the vector cache every vector whose chunk's
 text is unchanged, the breadcrumb of an issue, in the context prefix of the chunkings
 `section-paths` and `small-to-big`, being the titles along its parents. Schema 9 also

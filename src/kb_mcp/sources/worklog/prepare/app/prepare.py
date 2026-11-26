@@ -1,9 +1,9 @@
 """The work log's prepare: what its fetch kept in its copy store, as Markdown files of the mirror.
 
 It converts each document's text through the source's rows of the cache of conversions,
-and hands every file to ``mirror_files``, which writes those that changed and removes,
+and hands every file to ``files``, which writes those that changed and removes,
 under the source's folder alone, those of documents gone. It reads nothing of the work
-log's folder, and nothing of the mirror but what ``mirror_files`` compares: deleting the
+log's folder, and nothing of the mirror but what ``files`` compares: deleting the
 source's folder of the mirror and preparing again gives it back, converting nothing. A
 run that meets a problem, a conversion that failed, removes no file, nor does one while a
 document carried over from the mirror waits for its first read, so that its file stays,

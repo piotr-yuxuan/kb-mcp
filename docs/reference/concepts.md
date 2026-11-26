@@ -82,9 +82,9 @@ The roles that each document type takes are Confluence's and Jira's
 [`TYPE_ROLES`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py) and the
 work log's [`TYPE_ROLES`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py),
 which each prepare writes into its source's file of the mirror, a
-[`SourceFile`](../../src/kb_mcp/mirror/domain/mirror.py), for the index, with its
+[`SourceFile`](../../src/kb_mcp/mirror/markdown.py), for the index, with its
 container types,
-[`SourceFile.containers`](../../src/kb_mcp/mirror/domain/mirror.py), whose documents the
+[`SourceFile.containers`](../../src/kb_mcp/mirror/markdown.py), whose documents the
 index gives no section
 ([`read_document`](../../src/kb_mcp/search/app/indexing.py)).
 
@@ -106,7 +106,7 @@ connector, one of each connector, of its name, in
 by [`configured`](../../src/kb_mcp/sources/registry.py); its table, `[sources.<name>]`,
 whose `connector` names its connector; [`SourceRun`](../../src/kb_mcp/sources/stages.py),
 which binds it to its settings;
-[`FrontMatter.source`](../../src/kb_mcp/mirror/domain/mirror.py) and the index's column
+[`FrontMatter.source`](../../src/kb_mcp/mirror/markdown.py) and the index's column
 `documents.source`, which hold its name; and the filter `source` of
 [`SearchFilters`](../../src/kb_mcp/mcp/app/tools.py), which
 [`search_filters`](../../src/kb_mcp/mcp/app/tools.py) gives the sources that
@@ -161,11 +161,11 @@ tree.
 listings, a project's whole read and `listed_at.json`, which are what a scope listed at
 its last whole read. The
 as-of times reach the index through the mirror, in each source's file,
-[`SourceFile.as_of`](../../src/kb_mcp/mirror/domain/mirror.py), and are served as
+[`SourceFile.as_of`](../../src/kb_mcp/mirror/markdown.py), and are served as
 [`IndexedDocument.as_of`](../../src/kb_mcp/search/domain/search.py), by
 [`as_of`](../../src/kb_mcp/mcp/app/responses.py). On the serving side: the front matter's
 field `scope`, as `space:ENG`, written by
-[`scope_name`](../../src/kb_mcp/mirror/domain/mirror.py); the filter of the same name,
+[`scope_name`](../../src/kb_mcp/mirror/markdown.py); the filter of the same name,
 read by [`scope_of`](../../src/kb_mcp/mcp/app/tools.py), and
 `browse(scope=, parent=, source=)`, whose
 [`tree_order`](../../src/kb_mcp/search/domain/search.py) places its documents by their
@@ -239,7 +239,7 @@ an attachment, a label, an archive or a comment changes ([the data layout,
 alone, decides a document's place and absence. The mirror holds a document's file until
 the document is confirmed gone.
 
-**In the code.** [`FrontMatter`](../../src/kb_mcp/mirror/domain/mirror.py) and the body;
+**In the code.** [`FrontMatter`](../../src/kb_mcp/mirror/markdown.py) and the body;
 the same document at other stages,
 [`FetchedDocument`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py),
 [`Page`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py),
@@ -250,12 +250,12 @@ front matter [`folder_front_matter`](../../src/kb_mcp/sources/atlassian/prepare/
 gives,
 [`WorklogDocument`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py) and
 [`IndexedDocument`](../../src/kb_mcp/search/domain/search.py);
-[`FrontMatter.ref`](../../src/kb_mcp/mirror/domain/mirror.py); the document types of each
+[`FrontMatter.ref`](../../src/kb_mcp/mirror/markdown.py); the document types of each
 connector, [`Connector.document_types`](../../src/kb_mcp/sources/declaration.py), with
 [`WORKLOG_TYPES`](../../src/kb_mcp/sources/worklog/__init__.py);
-[`Link`](../../src/kb_mcp/mirror/domain/mirror.py),
-[`Link.document`](../../src/kb_mcp/mirror/domain/mirror.py) and
-[`RELATIONS`](../../src/kb_mcp/mirror/domain/mirror.py);
+[`Link`](../../src/kb_mcp/mirror/markdown.py),
+[`Link.document`](../../src/kb_mcp/mirror/markdown.py) and
+[`RELATIONS`](../../src/kb_mcp/mirror/markdown.py);
 [`Catalogue.breadcrumb`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py),
 which gives a page's and an issue's breadcrumb;
 the work log's
@@ -375,11 +375,11 @@ spelling alone.
 person and by role. Sources, scopes and sign-ins do not partition persons. A document's
 `people` are its mentions; a count of persons is never called "people".
 
-**In the code.** [`Mention`](../../src/kb_mcp/mirror/domain/mirror.py),
-with [`Mention.identity`](../../src/kb_mcp/mirror/domain/mirror.py), an identity
+**In the code.** [`Mention`](../../src/kb_mcp/mirror/markdown.py),
+with [`Mention.identity`](../../src/kb_mcp/mirror/markdown.py), an identity
 written `<issuer>:<value>` by [`IDENTITY`](../../src/kb_mcp/kernel/names.py)'s rule,
-and [`ROLES`](../../src/kb_mcp/mirror/domain/mirror.py) and
-[`SOLE`](../../src/kb_mcp/mirror/domain/mirror.py);
+and [`ROLES`](../../src/kb_mcp/mirror/markdown.py) and
+[`SOLE`](../../src/kb_mcp/mirror/markdown.py);
 [`ATLASSIAN_ISSUER`](../../src/kb_mcp/kernel/names.py), the issuer that the Atlassian
 connectors give each source, and
 [`identity`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py), which
@@ -741,10 +741,10 @@ the work log's copy store,
 [`Settings.copies`](../../src/kb_mcp/config/settings.py);
 [`Settings.data_dir`](../../src/kb_mcp/config/settings.py),
 [`Settings.docs`](../../src/kb_mcp/config/settings.py) and
-[`write_changed`](../../src/kb_mcp/mirror/adapters/mirror_files.py);
+[`write_changed`](../../src/kb_mcp/mirror/files.py);
 [`SqliteIndex`](../../src/kb_mcp/search/adapters/sqlite_index.py) and
 [`SCHEMA`](../../src/kb_mcp/search/adapters/sqlite_index.py);
-[`Conversions`](../../src/kb_mcp/mirror/adapters/conversions.py) and
+[`Conversions`](../../src/kb_mcp/mirror/conversions.py) and
 [`VectorCache`](../../src/kb_mcp/search/adapters/vector_cache.py); the locks
 `raw/.lock`, `copies/<source>/.lock`, `index.sqlite.lock` and `vectors.sqlite.lock`. The
 fingerprints are [`WORDS`](../../src/kb_mcp/search/domain/search.py), for sections, words
@@ -753,8 +753,8 @@ and persons;
 [`Embedded.fingerprint`](../../src/kb_mcp/search/domain/search.py), from
 [`ApiEmbedder.fingerprint`](../../src/kb_mcp/search/adapters/embedding.py); and pandoc's
 converter name, version line and arguments
-([`Pandoc.html_converter`](../../src/kb_mcp/mirror/adapters/pandoc.py),
-[`Pandoc.org_converter`](../../src/kb_mcp/mirror/adapters/pandoc.py)). The cache keys
+([`Pandoc.html_converter`](../../src/kb_mcp/mirror/conversions.py),
+[`Pandoc.org_converter`](../../src/kb_mcp/mirror/conversions.py)). The cache keys
 are [`vector_key`](../../src/kb_mcp/search/adapters/vector_cache.py) and the conversion
 cache's key, each the SHA-256 of a fingerprint, a NUL and the input. A server that lists
 no digest of its model leaves the embedding's fingerprint blind to new weights under one
@@ -896,7 +896,7 @@ and transcripts.
 The memo [store](#store) of pandoc's output, under `<data>/conversions.sqlite`, each
 conversion under its cache key; prepare reads and fills it.
 
-- **In the code.** [`Conversions`](../../src/kb_mcp/mirror/adapters/conversions.py).
+- **In the code.** [`Conversions`](../../src/kb_mcp/mirror/conversions.py).
 
 ### index
 

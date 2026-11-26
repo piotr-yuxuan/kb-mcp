@@ -318,7 +318,7 @@ document's file:
 
 - [`front_matter`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py) says what
   the mirror says of the document, as a
-  [`FrontMatter`](../../src/kb_mcp/mirror/domain/mirror.py) that refuses
+  [`FrontMatter`](../../src/kb_mcp/mirror/markdown.py) that refuses
   what the layout rules out, such as a title with a line break.
 - [`normalise`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py), in the one
   module that knows the site's markup, makes the view's HTML plain. Each kind of markup
@@ -329,18 +329,18 @@ document's file:
   placeholder that names it.
 - [`document_html`](../../src/kb_mcp/sources/atlassian/prepare/domain/layout.py) lays
   out the title, the body and the attachments (and an issue's comments).
-- [`Conversions.markdown`](../../src/kb_mcp/mirror/adapters/conversions.py)
+- [`Conversions.markdown`](../../src/kb_mcp/mirror/conversions.py)
   gives that HTML's Markdown from the rows of its source in the cache of conversions, which
   [`prepare_source`](../../src/kb_mcp/sources/atlassian/prepare/app/preparer.py) opened
-  ([`opened`](../../src/kb_mcp/mirror/adapters/conversions.py)), or has
-  [`Pandoc.markdown`](../../src/kb_mcp/mirror/adapters/pandoc.py) write it
+  ([`opened`](../../src/kb_mcp/mirror/conversions.py)), or has
+  [`Pandoc.markdown`](../../src/kb_mcp/mirror/conversions.py) write it
   as GitHub's Markdown, one process a document, and keeps it. `--sandbox` is among
-  pandoc's [`ARGUMENTS`](../../src/kb_mcp/mirror/adapters/pandoc.py), so
+  pandoc's [`ARGUMENTS`](../../src/kb_mcp/mirror/conversions.py), so
   that it reads no other file and fetches nothing; its own messages, which may quote the
-  page, are left out ([`Pandoc.run`](../../src/kb_mcp/mirror/adapters/pandoc.py)).
-- [`dump`](../../src/kb_mcp/mirror/adapters/markdown.py) writes the front
+  page, are left out ([`Pandoc.run`](../../src/kb_mcp/mirror/conversions.py)).
+- [`dump`](../../src/kb_mcp/mirror/markdown.py) writes the front
   matter as YAML, then the body. The index reads it with the same module's
-  [`load`](../../src/kb_mcp/mirror/adapters/markdown.py), so the two agree
+  [`load`](../../src/kb_mcp/mirror/markdown.py), so the two agree
   on every key, type and quotation.
 
 A document whose conversion fails is reported by its place in the raw store, and the others
@@ -348,7 +348,7 @@ go on. Each folder of the listings is written as a document without a body
 ([`folder_files`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py)), and the
 space's tree, `_tree.md`, from the listings
 ([`Catalogue.tree`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py)). Last,
-[`write_changed`](../../src/kb_mcp/mirror/adapters/mirror_files.py) writes each file
+[`write_changed`](../../src/kb_mcp/mirror/files.py) writes each file
 whose bytes differ, through a hidden file renamed into place. Then, when nothing was
 reported, it removes every file that its source owns
 ([`owned`](../../src/kb_mcp/sources/atlassian/prepare/adapters/owned.py): documents and
@@ -370,13 +370,13 @@ with no endpoint, and
 [`update_index`](../../src/kb_mcp/search/app/indexing.py) reads the alias file first
 ([`read_aliases`](../../src/kb_mcp/search/adapters/aliases.py)), then lists the files of
 the mirror ([`document_files`](../../src/kb_mcp/search/app/indexing.py), by
-[`documents`](../../src/kb_mcp/mirror/adapters/markdown.py)).
+[`documents`](../../src/kb_mcp/mirror/files.py)).
 [`updated`](../../src/kb_mcp/search/app/indexing.py) reads in one use what the index
 holds of them ([`Reader.held`](../../src/kb_mcp/search/adapters/sqlite_index.py)): there
 is no index yet, so the update is whole.
 [`change_of`](../../src/kb_mcp/search/app/indexing.py) then reads each file by
 [`read_document`](../../src/kb_mcp/search/app/indexing.py): its digest, the SHA-256 of
-its bytes; [`load`](../../src/kb_mcp/mirror/adapters/markdown.py), which refuses any
+its bytes; [`load`](../../src/kb_mcp/mirror/markdown.py), which refuses any
 other front matter than `dump` writes; and its body cut into sections, one before each
 heading ([`sections`](../../src/kb_mcp/search/domain/search.py)).
 [`SqliteIndex.update`](../../src/kb_mcp/search/adapters/sqlite_index.py) takes the
