@@ -101,9 +101,6 @@ def windows(front: FrontMatter, cut: Sequence[Section]) -> Cut:
     holds at least, are white space alone, it starts instead at the first character after
     the last one's end that is not. One that does not reach the body's end stops instead
     at its last white space within its last TENTH or just past it, when it has one there.
-    One that then holds the start of a section WINDOW - STEP or more past its own, after
-    text, ends instead at the last such start, and the next starts there, with no
-    overlap: a heading nearer its start cuts nothing, so that none holds a title alone.
     The first starts at the body's first character that is not white space, the last
     leaves only white space after it, and none is blank.
     """
@@ -118,11 +115,6 @@ def windows(front: FrontMatter, cut: Sequence[Section]) -> Cut:
             # A white space just past the window ends it at its whole length.
             spaces = WHITE_SPACE.finditer(body, start + WINDOW - TENTH, end + 1)
             end = max((space.start() for space in spaces), default=end)
-        # The first section's start is the body's, so one starts before the window's end.
-        heading = starts[bisect.bisect_left(starts, end) - 1]
-        headed = heading >= start + WINDOW - STEP and NOT_SPACE.search(body, start, heading)
-        if headed:
-            end = heading
         index = bisect.bisect_right(starts, (start + end) // 2) - 1
         lines = (front.title[:EMBEDDED_TITLE], body[start:end].strip())
         text = "\n".join(line for line in lines if line)
@@ -131,7 +123,7 @@ def windows(front: FrontMatter, cut: Sequence[Section]) -> Cut:
         if following is None:
             break
         held = NOT_SPACE.search(body, start + STEP, start + STEP + WINDOW - TENTH)
-        start = end if headed else start + STEP if held else following.start()
+        start = start + STEP if held else following.start()
     return found
 
 
