@@ -1,9 +1,9 @@
 """What the work log's copy store holds: each document as its fetch last read it whole.
 
 A fetch reads the work log's folder in place and keeps, for each document, the properties
-that the mirror's front matter says of it and the text that pandoc converts, whose digest
-alone is its revision; ``fetched`` says what the store holds once a read is done. Only the
-copy store's adapter knows how the store is written.
+that the mirror's front matter says of it and the org text that determines what pandoc
+reads, whose digest alone is its revision; ``fetched`` says what the store holds once a
+read is done. Only the copy store's adapter knows how the store is written.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ class WorklogCopy(Record):
     Its title, status, labels, breadcrumb, people and dates are what the mirror's front
     matter says of it; ``links``, each relation to another document of the work log and
     that document's id; ``file``, the org file that holds it, from the work log's folder;
-    ``text``, what pandoc converts.
+    ``text``, the org text that determines what pandoc reads, a transcript's once headed.
     """
 
     type: str

@@ -239,8 +239,8 @@ transcript
 ([`transcripts`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py)), each
 with an id that org's own edits leave alone. The fetch keeps each document whole in the
 source's copy store ([`CopyStore`](../../src/kb_mcp/sources/worklog/fetch/adapters/copy_store.py)):
-the properties of its front matter, and the text that pandoc converts, whose digest
-alone is its revision
+the properties of its front matter, and the org text that determines what pandoc reads,
+whose digest alone is its revision
 ([`WorklogCopy.revision`](../../src/kb_mcp/sources/worklog/fetch/domain/copies.py)). A
 document whose revision holds keeps its stored dates, but a day, a meeting or a dated
 transcript, dated afresh by its day; another takes its own, an undated one keeping its

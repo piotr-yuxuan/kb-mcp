@@ -54,7 +54,7 @@ MEETING_FILE = "meeting-"
 # The folder of each that holds archived transcripts.
 ARCHIVED = "archive"
 ORG = ".org"
-# A document's revision: the digest of what pandoc converts, as ``digest`` gives it.
+# A document's revision: the digest of the text that the fetch kept, as ``digest`` gives it.
 WORKLOG_REVISION = re.compile(r"[0-9a-f]{16}")
 # The roles that each type of the work log's documents takes: a meeting's participants
 # and a transcript's speakers; an entry and a day name nobody.
@@ -124,7 +124,7 @@ class OrgText(Record):
 
 
 class WorklogDocument(Record):
-    """One document of the work log: what the mirror says of it, and what pandoc converts.
+    """One document of the work log: what the mirror says of it, and the text kept of it.
 
     ``people`` names its participants as written; ``links`` holds each relation to another
     document of the work log and that document's id, such as a meeting's ``transcript``
@@ -139,7 +139,7 @@ class WorklogDocument(Record):
     breadcrumb: tuple[str, ...]
     people: tuple[str, ...]
     links: tuple[tuple[str, str], ...]
-    text: str  # pandoc's input
+    text: str  # the org text that determines what pandoc reads
     events: tuple[datetime, ...]
     day: datetime | None  # a day's, a meeting's or a dated transcript's, at midnight UTC
     file: OrgText
