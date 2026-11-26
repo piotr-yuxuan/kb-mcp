@@ -5,7 +5,7 @@ to a module under `src/kb_mcp/`, a project hook compares the module with its ver
 HEAD and tells the agent when the edit brought in a class that
 [the concepts page](concepts.md) names nowhere, a name that holds a word to avoid, or a
 name that the concepts retired. Each refusal gives the rule, the reason and the repair. The
-script is `scripts/edit_gate.py`; the names to avoid are
+script is [`scripts/edit_gate.py`](../../scripts/edit_gate.py); the names to avoid are
 [`docs/reference/names-to-avoid.toml`](names-to-avoid.toml);
 [`tests/test_edit_gate.py`](../../tests/test_edit_gate.py) holds both to this page. The script imports the standard library alone, nothing of the
 package, so that a module that an edit broke never stops it.
