@@ -676,6 +676,11 @@ def test_a_table_of_inline_cells_is_a_pipe_table() -> None:
     assert all(line.startswith("|") for line in page.splitlines())
     rows = cells(page)
     assert (rows[0], rows[2]) == (["**Time**", "**Topic**"], ["Ten", "Budget"])
+    # The wrapper that Confluence puts around a cell's image or macro is no block.
+    status = '<span data-macro-name="status">DONE</span>'
+    wrapped = f'<td class="confluenceTd"><div class="content-wrapper"><p>{status}</p></div></td>'
+    rows = cells(markdown(html.replace('<td class="confluenceTd"><p>Ten</p><p /></td>', wrapped)))
+    assert rows[2] == ["\\[DONE\\]", "Budget"]
 
 
 def test_a_merged_cell_is_copied_where_it_spans(probe_page: str) -> None:
