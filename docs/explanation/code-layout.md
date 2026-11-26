@@ -47,7 +47,7 @@ Some choices are not obvious:
   get through `Library.ranked`; inside `search` it would make a cycle. It holds modules,
   as [where the layout is going](#where-the-layout-is-going) has it: `golden` and
   `measures`, pure, which contract L keeps from every effect; `rankings`, which runs
-  `eval` and `eval-rerank`, and `agents`, which runs `eval-agents`; and its package,
+  `eval`, by index and by depth, and `agents`, which runs `eval-agents`; and its package,
   which imports nothing and holds the figures that the declarations read. Its commands
   are declared together, in `cli/options/evaluate.py`, and their runs import no `cli`:
   `rankings` opens the embedding endpoint itself, through `search`'s `endpoint`.

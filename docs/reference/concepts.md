@@ -686,7 +686,7 @@ store, and services that answer. A run checks a source's sign-in before that sou
 first unit; a source whose sign-in does not hold ends "sign in again", and the others go
 on. A command that is no stage of the pipeline is a run too, whose configuration enables
 no stage and whose work is one unit of its own, giving one outcome: `check`, `doctor`,
-`login`, `model`, `reranker`, `serve`, `eval`, `eval-rerank` and each step of
+`login`, `model`, `reranker`, `serve`, `eval` and each step of
 `eval-agents`. `login` writes the sign-in state that later runs rely on. `completion`
 reads no settings, and is no run.
 
@@ -787,8 +787,8 @@ program"](data-layout.md#reading-the-mirror-from-another-program)), so that a ch
 them is a served change, made by a plan that says what readers must change. Runs read
 and write stores as [the data layout](data-layout.md) lists: the copy stores by fetch;
 the mirror by prepare; the index by index (words, persons) and embed (vectors); the
-vector cache by embed, `eval` and `eval-rerank`; the evaluated indexes by `eval`, and
-the results by `eval` and `eval-rerank`; the inputs by the user alone; the credential
+vector cache by embed and `eval`; the evaluated indexes by `eval`, and
+the results by `eval`; the inputs by the user alone; the credential
 store by `login` and by a fetch whose sign-in is renewed; prepare also reads the mirror
 as it was, and the conversion cache.
 
@@ -846,8 +846,8 @@ that `serve` answers, nor pandoc, a program that prepare runs on this machine.
 chunks' texts to the embedding endpoint, whose results the vector cache keeps under the
 embedding's fingerprint. `serve` sends each query to the embedding endpoint unless it
 ranks by words alone and, when reranking is on, sends the query with each first
-candidate's text to the reranking server. `eval` and `eval-rerank` do likewise for the
-indexes that they evaluate and their golden questions, and `model` and `reranker` send
+candidate's text to the reranking server. `eval` does likewise for the
+indexes that it evaluates and their golden questions, and `model` and `reranker` send
 fixed probes. `eval-agents prepare` and each `eval-agents call` start a `serve` that
 does likewise, each under its own invocation's consent. Every run sends the telemetry
 endpoint what it records, when one is set. A ranking notes when it went without a
@@ -1058,10 +1058,10 @@ tools offered to an agent); the **evaluated index**, built apart from the served
 one set of tools, bounded in calls and seconds, known by an id, with its prompt, its calls
 logged, its answer, its report and its judgement; the **results**.
 
-- **In the code.** [`rankings`](../../src/kb_mcp/evaluation/rankings.py), which runs
-  `eval` and `eval-rerank`, and [`agents`](../../src/kb_mcp/evaluation/agents.py), which
-  runs `eval-agents`, over the pure [`golden`](../../src/kb_mcp/evaluation/golden.py) and
-  [`measures`](../../src/kb_mcp/evaluation/measures.py).
+- **In the code.** [rankings.py](../../src/kb_mcp/evaluation/rankings.py), which runs
+  `eval`, by index and by depth, and [agents.py](../../src/kb_mcp/evaluation/agents.py),
+  which runs `eval-agents`, over the pure [golden.py](../../src/kb_mcp/evaluation/golden.py)
+  and [measures.py](../../src/kb_mcp/evaluation/measures.py).
 - **Home.** `Costs`, `IndexMeasures`, `Arm`, `Counted`, `EvaluatedIndex`, `Arms`,
   `EvaluationError`, `Asking`, `AgentRun`, `Expected`, `Runs`, `Logged`, `Called`,
   `ServerError`, `Quote`, `AgentAnswer`, `Harness`, `AgentRunOutcome`, `Results`,
