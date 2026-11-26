@@ -29,7 +29,6 @@ if TYPE_CHECKING:
     from opentelemetry.metrics import Histogram
     from opentelemetry.util.types import AttributeValue
 
-HTTP_PORT, HTTPS_PORT = 80, 443
 TRACER = trace.get_tracer(__name__)
 # The buckets of a request's duration, in seconds, that the HTTP conventions advise.
 BUCKETS_S = (0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10)
@@ -44,7 +43,7 @@ REQUEST_DURATION = metrics.get_meter(__name__).create_histogram(
 
 def server(url: httpx.URL) -> dict[str, AttributeValue]:
     """Give the conventions' ``server.address`` and ``server.port``, its scheme's if none."""
-    port = url.port or (HTTP_PORT if url.scheme == "http" else HTTPS_PORT)
+    port = url.port or (80 if url.scheme == "http" else 443)
     return {SERVER_ADDRESS: url.host, SERVER_PORT: port}
 
 
@@ -88,8 +87,7 @@ class ObservedTransport(httpx.BaseTransport):
 
     def __init__(self, network: httpx.Client, host: str) -> None:
         """Send through ``network``; show the query of a request to ``host`` alone."""
-        self.network = network
-        self.host = host
+        self.network, self.host = network, host
 
     @override
     def handle_request(self, request: httpx.Request) -> httpx.Response:
@@ -117,5 +115,4 @@ class ObservedTransport(httpx.BaseTransport):
 
     @override
     def close(self) -> None:
-        """Close the client of the network."""
         self.network.close()
