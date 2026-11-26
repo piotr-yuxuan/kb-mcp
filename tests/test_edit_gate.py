@@ -543,6 +543,33 @@ def test_a_repository_without_the_names_to_avoid_is_not_checked(tmp_path: Path) 
             "docs/reference/names-to-avoid.toml does not parse: * (at line 2, column 9); mend it",
             id="names no parse",
         ),
+        *(
+            pytest.param(
+                {"docs/reference/names-to-avoid.toml": EXAMPLE_NAMES.replace(*change)},
+                lambda repo: edited(repo / TOOLS),
+                {},
+                f"docs/reference/names-to-avoid.toml's [[word]] table {at} lacks stated, repair,"
+                " words as lists of lower-case words, or allowed as a list; mend it as"
+                " docs/reference/edit-gate.md shows",
+                id=what,
+            )
+            for what, at, change in [
+                ("words flat", 2, (json.dumps(PEOPLE["words"]), '["people", "count"]')),
+                ("words in capitals", 1, ('"identity", "identities"', '"Identity"')),
+                ("an empty group", 1, ('["identity", "identities"]', "[]")),
+                ("allowed a string", 3, ('["sources/*/*"]', '"sources/*/*"')),
+                ("no repair", 1, ('repair = "say id', 'reapir = "say id')),
+                ("no word", 1, ("[[word]]", "[[words]]")),
+            ]
+        ),
+        pytest.param(
+            {"docs/reference/names-to-avoid.toml": EXAMPLE_NAMES.replace("[retired]", "[retire]")},
+            lambda repo: edited(repo / TOOLS),
+            {},
+            "docs/reference/names-to-avoid.toml holds no [retired] table of names; mend it as"
+            " docs/reference/edit-gate.md shows",
+            id="no retired",
+        ),
         pytest.param(
             {},
             lambda repo: edited(repo / TOOLS),
@@ -576,7 +603,7 @@ def test_an_internal_error_says_so_and_never_blocks(
     for path, text in files.items():
         (repo / path).write_text(text, "utf-8")
     gate = gated(repo, stdin(repo), **changed)
-    expected = f"edit gate: not checked: {line}\n".replace("{root}", str(repo))
+    expected = f"edit gate: not checked: {line}\n".replace("{root}", str(repo)).replace("[", "[[]")
     assert gate.returncode == UNCHECKED
     assert fnmatch.fnmatchcase(gate.stderr, expected), gate.stderr
 

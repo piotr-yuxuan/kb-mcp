@@ -26,8 +26,9 @@ from typing import Any
 # The names to avoid and the concepts page, under the repository's root.
 NAMES = "docs/reference/names-to-avoid.toml"
 CONCEPTS = "docs/reference/concepts.md"
-# What to do when the event cannot be read.
-BY_HAND = "run the hook by hand with an event, as docs/reference/edit-gate.md shows"
+# The gate's reference page; what to do when the event cannot be read.
+REFERENCE = "docs/reference/edit-gate.md"
+BY_HAND = f"run the hook by hand with an event, as {REFERENCE} shows"
 # A name's words: a run of capitals ends before the capital that begins the next word.
 WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 # Git's line, under LC_ALL=C, when HEAD lacks the path that `git show` asks for.
@@ -138,12 +139,29 @@ def bindings(source: bytes, label: str) -> tuple[dict[str, int], set[str]]:
 
 
 def names_to_avoid(root: Path) -> dict[str, Any]:
-    """Give the names to avoid under root, as tomllib reads them."""
+    """Give the names to avoid under root, as tomllib reads them, once their shape is checked."""
     try:
-        return tomllib.loads((root / NAMES).read_text("utf-8"))
+        names = tomllib.loads((root / NAMES).read_text("utf-8"))
     except tomllib.TOMLDecodeError as error:
         message = f"{NAMES} does not parse: {error}; mend it"
         raise NotCheckedError(message) from None
+    retired = names.get("retired")
+    if not isinstance(retired, dict) or not all(isinstance(each, str) for each in retired.values()):
+        message = f"{NAMES} holds no [retired] table of names; mend it as {REFERENCE} shows"
+        raise NotCheckedError(message)
+    for at, rule in enumerate(names.get("word") or [None], 1):
+        match rule:
+            case {"stated": str(), "words": [_, *_] as groups, "repair": str()} if all(
+                isinstance(each, list) and all(isinstance(word, str) for word in each)
+                for each in [*groups, rule.get("allowed", [])]
+            ) and all(group and all(map(str.islower, group)) for group in groups):
+                continue
+        message = (
+            f"{NAMES}'s [[word]] table {at} lacks stated, repair, words as lists of lower-case"
+            f" words, or allowed as a list; mend it as {REFERENCE} shows"
+        )
+        raise NotCheckedError(message)
+    return names
 
 
 def unnamed(
