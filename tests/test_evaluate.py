@@ -248,6 +248,27 @@ def test_a_stale_expected_ref_skips_its_question_and_names_it(
         assert json.loads(kept.read_text("utf-8"))["skipped"] == skipped
 
 
+@pytest.mark.parametrize(("command", "results"), READERS)
+def test_a_golden_file_not_utf8_is_refused(
+    data: Path, capsys: CaptureFixture[str], command: list[str], results: str | None
+) -> None:
+    """D5: exit 2, as any golden file refused, naming the file and saying to save it as UTF-8.
+
+    Its question in Latin-1, as an editor may save it; nothing is evaluated.
+    """
+    golden_file = data / "golden.yaml"
+    golden_file.write_bytes(
+        GOLDEN.replace("vacation lunch", "vacances \u00e0 midi").encode("latin-1")
+    )
+    assert main([*command, str(golden_file), *options(data)]) == REFUSED
+    err = capsys.readouterr().err
+    event = "eval.agent.refused" if results is None else "eval.refused"
+    assert ("error", event) in said(err)
+    assert f"{golden_file}: not UTF-8" in err
+    assert "save it as UTF-8" in err
+    assert not (data / "eval").exists()
+
+
 def test_a_stale_partial_ref_is_dropped(data: Path) -> None:
     """D3: a partial ref that names no document leaves its question, which is measured."""
     [q1] = golden(data, "- {id: q1, question: x, expected: ['4002'], partial: [PROJ-8, '4003']}")

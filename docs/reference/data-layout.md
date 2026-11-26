@@ -197,8 +197,9 @@ that reaches back far enough, fills the raw store again, and reads the work log 
 **Some broken files end in a traceback, not a refusal.** A damaged vector cache ends
 `embed` and `eval`; an attached file missing from the raw store ends `prepare`; one
 source's exception ends a `fetch` or `prepare` of several sources, the other sources'
-rows unreported; and a golden file that is not UTF-8 ends `eval`. Each traceback names
-the file, but it reads as a bug would.
+rows unreported. Each traceback names the file, but it reads as a bug would. A golden
+file that is not UTF-8 is refused, exit 2, by `eval`, `eval-rerank` and `eval-agents
+prepare`, naming it and saying to save it as UTF-8.
 
 ### A space's listings, and users
 

@@ -17,6 +17,7 @@ from kb_mcp.evaluation.app.evaluation import (
     EvaluatedIndex,
     EvaluationError,
     GoldenError,
+    golden_text,
     read_golden,
     skipping,
 )
@@ -70,7 +71,7 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, Dept
     """
     settings = loaded.settings
     try:
-        golden = arguments.golden.read_text(encoding="utf-8")
+        golden = golden_text(arguments.golden)
         index = Library(SqliteIndex(settings.index), settings.docs)
         read, skipped = read_golden(golden, index.resolve)
         questions = chosen(read, arguments.sample, arguments.seed)

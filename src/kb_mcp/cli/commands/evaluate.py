@@ -23,6 +23,7 @@ from kb_mcp.evaluation.app.evaluation import (
     ask_row,
     built,
     evaluate,
+    golden_text,
     heading,
     read_golden,
     record,
@@ -66,7 +67,7 @@ def run(
     """
     settings = loaded.settings
     try:
-        golden = arguments.golden.read_text(encoding="utf-8")
+        golden = golden_text(arguments.golden)
         index = Library(SqliteIndex(settings.index), settings.docs)
         questions, skipped = read_golden(golden, index.resolve)
     except (GoldenError, OSError, UnanswerableError) as error:
