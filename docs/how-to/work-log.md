@@ -72,8 +72,8 @@ A note of the day.
 - A **day** is a heading at level 1, or 2 below the journal, whose title is one active
   timestamp of a date alone: `<2026-10-27 Tue>`, not `<2026-10-27 Tue 10:00>` nor
   `[2026-10-27 Tue]`. It holds its own lines and its other children, such as a note or
-  a task, then a section *Meetings* that lists each of its meetings by title, so that a
-  meeting's title finds its day too, without scoring there as a heading.
+  a task, and of each meeting the heading line alone, so that a meeting's title finds
+  its day too.
 - A **meeting** is a child of a day with `:MEETING:` or `:PARTICIPANTS:` in its drawer.
   It holds its subtree whole, its sections Summary, Details and Actions kept as
   headings, which search cuts at and `read` opens by number.
