@@ -14,10 +14,9 @@ from copy import replace
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
-from kb_mcp.mirror.adapters import conversions
-from kb_mcp.mirror.adapters.markdown import dump
-from kb_mcp.mirror.adapters.source_files import SOURCE_FILE, dumped
-from kb_mcp.mirror.domain.mirror import FrontMatter, Link, Mention, SourceFile
+from kb_mcp.mirror import conversions
+from kb_mcp.mirror.files import SOURCE_FILE, dumped
+from kb_mcp.mirror.markdown import FrontMatter, Link, Mention, SourceFile, dump
 from kb_mcp.sources.atlassian.declared import CONNECTORS
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.domain.content import DOCUMENT_CLASSES, time_revision

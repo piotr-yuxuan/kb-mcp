@@ -14,7 +14,7 @@ import re
 from itertools import takewhile
 from typing import TYPE_CHECKING
 
-from kb_mcp.mirror.domain.mirror import RELATIONS, ROLES
+from kb_mcp.mirror.markdown import RELATIONS, ROLES
 from kb_mcp.search.domain import people
 from kb_mcp.search.domain.search import tree_key
 

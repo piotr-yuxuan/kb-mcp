@@ -12,10 +12,9 @@ import yaml
 
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import RefusedError
-from kb_mcp.mirror.adapters import markdown
-from kb_mcp.mirror.adapters.markdown import documents, dump, load
-from kb_mcp.mirror.adapters.source_files import SOURCE_FILE, dumped, source_files
-from kb_mcp.mirror.domain.mirror import FrontMatter, Link, Mention, SourceFile, scope_name
+from kb_mcp.mirror import markdown
+from kb_mcp.mirror.files import SOURCE_FILE, documents, dumped, source_files
+from kb_mcp.mirror.markdown import FrontMatter, Link, Mention, SourceFile, dump, load, scope_name
 
 if TYPE_CHECKING:
     from pathlib import Path

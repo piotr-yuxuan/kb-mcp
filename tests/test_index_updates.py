@@ -18,8 +18,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from kb_mcp.mcp.app.tools import Library
-from kb_mcp.mirror.adapters.source_files import SOURCE_FILE, dumped
-from kb_mcp.mirror.domain.mirror import Mention, SourceFile
+from kb_mcp.mirror.files import SOURCE_FILE, dumped
+from kb_mcp.mirror.markdown import Mention, SourceFile
 from kb_mcp.search.adapters.aliases import read_aliases
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
 from kb_mcp.search.app.indexing import (
@@ -51,7 +51,7 @@ if TYPE_CHECKING:
 
     from kb_mcp.config.settings import SearchMode
     from kb_mcp.kernel.names import Chunking
-    from kb_mcp.mirror.domain.mirror import FrontMatter
+    from kb_mcp.mirror.markdown import FrontMatter
 
 # Each table of an index, by what no rowid changes: documents by every column but their
 # rowids and their sections' bounds, the rest by path, and the meta rows but the build's.

@@ -36,12 +36,9 @@ from kb_mcp.cli.domain.sources import chosen, fetch_described, given, refusals
 from kb_mcp.cli.main import main, parser
 from kb_mcp.kernel.names import Ending, ExitStatus, StoreBusyError
 from kb_mcp.kernel.records import Outcome, Problem
-from kb_mcp.mirror.adapters import pandoc as pandoc_adapter
-from kb_mcp.mirror.adapters.mirror_files import Changes
-from kb_mcp.mirror.adapters.pandoc import (
-    Pandoc,
-    PandocError,
-)
+from kb_mcp.mirror import conversions as pandoc_adapter
+from kb_mcp.mirror.conversions import Pandoc, PandocError
+from kb_mcp.mirror.files import Changes
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore

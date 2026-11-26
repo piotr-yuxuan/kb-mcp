@@ -22,7 +22,7 @@ from pydantic import ConfigDict, Field, model_validator
 
 from kb_mcp.kernel.names import WORKLOG_SCOPE_TYPE, RefusedError, require, slug
 from kb_mcp.kernel.records import OutcomeWarning, Record
-from kb_mcp.mirror.domain.mirror import PARTICIPANT, FrontMatter, scope_name
+from kb_mcp.mirror.markdown import PARTICIPANT, FrontMatter, scope_name
 from kb_mcp.sources.worklog import (
     DAY_TYPE,
     ENTRY_TYPE,

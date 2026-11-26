@@ -29,12 +29,16 @@ from opentelemetry import trace
 
 from kb_mcp.kernel.names import RefusedError
 from kb_mcp.kernel.records import Outcome, OutcomeWarning, Problem, Record
-from kb_mcp.mirror.adapters.instruments import CONVERSION_DURATION, DOCUMENTS
-from kb_mcp.mirror.adapters.markdown import TIME, dump
-from kb_mcp.mirror.adapters.mirror_files import PrepareCounts, write_changed
-from kb_mcp.mirror.adapters.pandoc import PandocError
-from kb_mcp.mirror.adapters.source_files import SOURCE_FILE, dumped
-from kb_mcp.mirror.domain.mirror import SourceFile, scope_name
+from kb_mcp.mirror.conversions import PandocError
+from kb_mcp.mirror.files import (
+    CONVERSION_DURATION,
+    DOCUMENTS,
+    SOURCE_FILE,
+    PrepareCounts,
+    dumped,
+    write_changed,
+)
+from kb_mcp.mirror.markdown import TIME, SourceFile, dump, scope_name
 from kb_mcp.observability.progress import task
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import (
     COVERAGE,
@@ -80,7 +84,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from kb_mcp.kernel.names import Detail
-    from kb_mcp.mirror.adapters.conversions import Conversions
+    from kb_mcp.mirror.conversions import Conversions
 
 # The document classes of a source, which a prepare takes whole.
 type Classes = tuple[type[Page | BlogPost | Issue], ...]

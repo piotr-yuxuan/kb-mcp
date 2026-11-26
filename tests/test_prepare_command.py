@@ -14,11 +14,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from kb_mcp.cli.main import main
-from kb_mcp.mirror.adapters import pandoc as pandoc_adapter
-from kb_mcp.mirror.adapters.pandoc import (
-    Pandoc,
-    PandocError,
-)
+from kb_mcp.mirror import conversions as pandoc_adapter
+from kb_mcp.mirror.conversions import Pandoc, PandocError
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Page

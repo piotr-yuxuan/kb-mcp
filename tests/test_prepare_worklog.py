@@ -35,12 +35,10 @@ from structlog.testing import capture_logs
 from kb_mcp.config.settings import Settings
 from kb_mcp.kernel.names import RefusedError
 from kb_mcp.kernel.records import Outcome, OutcomeWarning, Problem
-from kb_mcp.mirror.adapters import conversions
-from kb_mcp.mirror.adapters.markdown import dump, load
-from kb_mcp.mirror.adapters.mirror_files import write_changed
-from kb_mcp.mirror.adapters.pandoc import ORG, VERSION, Pandoc, PandocError
-from kb_mcp.mirror.adapters.source_files import SOURCE_FILE, dumped, source_files
-from kb_mcp.mirror.domain.mirror import Link, SourceFile
+from kb_mcp.mirror import conversions
+from kb_mcp.mirror.conversions import ORG, VERSION, Pandoc, PandocError
+from kb_mcp.mirror.files import SOURCE_FILE, dumped, source_files, write_changed
+from kb_mcp.mirror.markdown import Link, SourceFile, dump, load
 from kb_mcp.search.app.indexing import build_index
 from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Page
 from kb_mcp.sources.atlassian.prepare.adapters.owned import owned
@@ -61,7 +59,7 @@ from tests.test_markdown import LAYOUT_KEYS
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from kb_mcp.mirror.domain.mirror import FrontMatter
+    from kb_mcp.mirror.markdown import FrontMatter
 
 FIXTURE = Path(__file__).parent / "fixtures" / "worklog"
 # The mirror that the branch's base wrote from the fixture, as of MODIFIED, with a pandoc

@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from pathlib import Path, PurePosixPath
 
-from kb_mcp.mirror.adapters.mirror_files import Changes, regular_files, write_changed
+from kb_mcp.mirror.files import Changes, regular_files, write_changed
 
 # A moment long past, in nanoseconds, given to a file to see whether a write touches it.
 LONG_AGO_NS = 1_000_000_000_000_000_000
