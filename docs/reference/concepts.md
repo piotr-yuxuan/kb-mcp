@@ -934,8 +934,8 @@ form are the [data layout](data-layout.md#the-work-log)'s.
   dates carried over when the store begins
   ([`carried_over`](../../src/kb_mcp/sources/worklog/fetch/app/fetching.py)). A
   transcript's speech is read by
-  [`speech`](../../src/kb_mcp/sources/worklog/fetch/domain/org.py), over its blocks and
-  drawers ([`blocks`](../../src/kb_mcp/sources/worklog/fetch/domain/org.py)), each
+  [`speech`](../../src/kb_mcp/sources/worklog/fetch/domain/org.py), over its
+  [`blocks_and_drawers`](../../src/kb_mcp/sources/worklog/fetch/domain/org.py), each
   [`Turn`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py) of it by
   [`turns`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py), and its prepare
   heads its turn groups and notes

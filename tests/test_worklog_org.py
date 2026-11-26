@@ -617,7 +617,7 @@ def test_blocks_and_drawers_are_read_to_their_closing_lines(
     text: str, expected: list[tuple[int, int, str]]
 ) -> None:
     """A block to the next end of its name, a drawer to the next :END:, any case; nested too."""
-    assert org.blocks(org.read(text).lines) == expected
+    assert org.blocks_and_drawers(org.read(text).lines) == expected
 
 
 # Blocks of one line, about 6 MB, as a file of 32 MiB may hold, and the seconds they

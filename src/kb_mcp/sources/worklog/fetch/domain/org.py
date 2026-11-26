@@ -72,10 +72,10 @@ FILE_TARGETS = ("./", "../", "/", "~")
 # What follows a file link's path when it holds a search within the file, as ::*Heading.
 SEARCH = "::"
 # The lines that open and close a block, its name in any case and its options after a
-# blank, and a drawer's opening line, such as :LOGBOOK:, which DRAWER_END closes.
+# blank, and any drawer's opening line, such as :LOGBOOK:, as DRAWER_START is :PROPERTIES:.
 BLOCK_START = re.compile(r"[ \t]*#\+begin_(\S+)(?:[ \t].*)?", re.IGNORECASE)
 BLOCK_END = re.compile(r"[ \t]*#\+end_(\S+)[ \t]*", re.IGNORECASE)
-DRAWER = re.compile(r"[ \t]*:[\w-]+:[ \t]*")
+DRAWER_OPENING = re.compile(r"[ \t]*:[\w-]+:[ \t]*")
 QUOTE = "quote"
 # A line that names or captions the element below it, which org reads with that element.
 AFFILIATED = re.compile(r"[ \t]*#\+(?i:caption|name|header|plot|results|attr_[\w-]+):")
@@ -349,7 +349,7 @@ def link_target(value: str, *, bare: bool = True) -> PurePosixPath | None:
     return path
 
 
-def blocks(lines: Sequence[str]) -> list[tuple[int, int, str]]:
+def blocks_and_drawers(lines: Sequence[str]) -> list[tuple[int, int, str]]:
     """Return each block and drawer, in order: its opening and closing lines, by index, and name.
 
     A block runs from a line ``#+begin_<name>`` to the next ``#+end_<name>``, its name in
@@ -365,7 +365,7 @@ def blocks(lines: Sequence[str]) -> list[tuple[int, int, str]]:
         line = lines[index]
         if (end := BLOCK_END.fullmatch(line)) or line.strip().upper() == DRAWER_END:
             closing[end[1].lower() if end else None] = index
-        elif (start := BLOCK_START.fullmatch(line)) or DRAWER.fullmatch(line):
+        elif (start := BLOCK_START.fullmatch(line)) or DRAWER_OPENING.fullmatch(line):
             name = start[1].lower() if start else None
             if name in closing:
                 found[closing[name], name] = (index, name or line.strip())
@@ -375,12 +375,13 @@ def blocks(lines: Sequence[str]) -> list[tuple[int, int, str]]:
 def speech(lines: Sequence[str]) -> tuple[list[tuple[int, int]], list[list[int]]]:
     """Return a transcript's quote blocks, then its stretches of speech, by line indices.
 
-    Its quote blocks are those of ``blocks`` within no other quote block, by their opening
-    and closing lines. A stretch is the inside of each when there is any, else the lines of
-    text between two headings; one of blank lines alone is none.
+    Its quote blocks are those of ``blocks_and_drawers`` within no other quote block, one
+    within a block of another name included, by their opening and closing lines. A stretch
+    is the inside of each when there is any, else the lines of text between two headings;
+    one of blank lines alone is none.
     """
     quotes: list[tuple[int, int]] = []
-    for start, end, name in blocks(lines):
+    for start, end, name in blocks_and_drawers(lines):
         if name == QUOTE and start > (quotes[-1][1] if quotes else -1):
             quotes.append((start, end))
     headings = [index for index, line in enumerate(lines) if HEADING.fullmatch(line)]
