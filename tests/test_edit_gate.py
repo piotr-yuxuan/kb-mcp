@@ -63,7 +63,7 @@ an origin's own words stay in its connector's package"
 [retired]
 VectorStore = "VectorCache"
 excerpts = "passages"
-"summary.py" = "before"
+"vector_store.py" = "VectorCache"
 """
 PEOPLE = tomllib.loads(EXAMPLE_NAMES)["word"][1]
 # The module that a scratch repository holds at HEAD, edited by most tests.
@@ -170,18 +170,25 @@ def test_each_word_to_avoid_is_stated_on_the_concepts_page_or_in_the_instruction
 
 
 def test_no_retired_name_is_named_on_the_concepts_page(names: dict[str, Any]) -> None:
-    """No retired name is an identifier within a code span of the page, a file name included.
+    """No retired name, nor a retired module's stem, is an identifier of the page's code spans.
 
-    The page says what is true now: a name that it still uses was not retired.
+    Case aside, a file name included. The page says what is true now: a name or a word that
+    it still uses in a code span keeps a live sense, so the file cannot retire it in every
+    sense.
     """
     named = {
-        identifier
+        identifier.lower()
         for token in PARSER.parse(PAGE.read_text("utf-8"))
         for child in token.children or []
         if child.type == "code_inline"
         for identifier in IDENTIFIER.findall(child.content)
     }
-    assert sorted(names["retired"].keys() & named) == []
+    live = [
+        name
+        for name in names["retired"]
+        if {name.lower(), name.removesuffix(".py").lower()} & named
+    ]
+    assert live == []
 
 
 def test_the_concepts_page_pairs_its_backticks_plainly() -> None:
@@ -449,7 +456,7 @@ def test_a_retired_name_bound_again_is_refused_with_its_replacement(
 
 
 @pytest.mark.parametrize(
-    "module", ["src/kb_mcp/search/summary.py", "src/kb_mcp/search/summary/__init__.py"]
+    "module", ["src/kb_mcp/search/vector_store.py", "src/kb_mcp/search/vector_store/__init__.py"]
 )
 def test_a_new_module_of_a_retired_name_is_refused(tmp_path: Path, module: str) -> None:
     """A new module whose file name is retired is refused at line 1, its code to go elsewhere.
@@ -457,11 +464,11 @@ def test_a_new_module_of_a_retired_name_is_refused(tmp_path: Path, module: str) 
     A package is named by its folder, so the retired module never comes back as one.
     """
     repo = repository(tmp_path, BASE)
-    written(repo, {module.removeprefix("src/"): '"""What came before."""\n'})
+    written(repo, {module.removeprefix("src/"): '"""Where the vectors are."""\n'})
     gate = gated(repo, edited(repo / module))
     paragraph = (
-        "Line 1: `summary.py` is a retired name.\nWhy: the concepts retired it.\n"
-        "Repair: put its code in the module that defines `before`."
+        "Line 1: `vector_store.py` is a retired name.\nWhy: the concepts retired it.\n"
+        "Repair: put its code in the module that defines `VectorCache`."
     )
     assert (gate.returncode, gate.stderr) == (REFUSING, refusal(module, paragraph))
 
@@ -469,16 +476,16 @@ def test_a_new_module_of_a_retired_name_is_refused(tmp_path: Path, module: str) 
 def test_what_head_already_holds_is_never_refused(tmp_path: Path) -> None:
     """Names that HEAD's version binds, bound again elsewhere, and a module at HEAD, pass."""
     held = "people_count = 0\nexcerpts = []\n\n\nclass VectorStore:\n    pass\n"
-    repo = repository(tmp_path, {"kb_mcp/search/summary.py": held})
+    repo = repository(tmp_path, {"kb_mcp/search/vector_store.py": held})
     written(
         repo,
         {
-            "kb_mcp/search/summary.py": held
+            "kb_mcp/search/vector_store.py": held
             + "\n\ndef shown() -> list[str]:\n    excerpts = ['a']\n"
             "    people_count = len(excerpts)\n    return excerpts * people_count\n"
         },
     )
-    gate = gated(repo, edited(repo / "src/kb_mcp/search/summary.py"))
+    gate = gated(repo, edited(repo / "src/kb_mcp/search/vector_store.py"))
     assert (gate.returncode, gate.stderr) == (CLEAN, "")
 
 
@@ -820,7 +827,7 @@ def test_the_tree_mode_finds_words_to_avoid_and_retired_names(tmp_path: Path) ->
         {
             "kb_mcp/mcp/app/tools.py": RANKED_HIT,
             "kb_mcp/search/space_tree.py": '"""Where the scopes are."""\n',
-            "kb_mcp/search/summary.py": "people_count = 0\n\n\ndef shown() -> list[str]:\n"
+            "kb_mcp/search/vector_store.py": "people_count = 0\n\n\ndef shown() -> list[str]:\n"
             "    excerpts = []\n    return excerpts\n",
             "kb_mcp/sources/atlassian/fetch.py": "space_tree = {}\n",
         },
@@ -838,14 +845,14 @@ def test_the_tree_mode_finds_words_to_avoid_and_retired_names(tmp_path: Path) ->
             f"Why: {space['stated']}\nRepair: {space['repair']}."
         ),
         (
-            "src/kb_mcp/search/summary.py:1: `people_count` holds a word to avoid.\n"
+            "src/kb_mcp/search/vector_store.py:1: `people_count` holds a word to avoid.\n"
             f"Why: {PEOPLE['stated']}\nRepair: {PEOPLE['repair']}."
         ),
         (
-            f"src/kb_mcp/search/summary.py:1: `summary.py` {retired} put its code in the module"
-            " that defines `before`."
+            f"src/kb_mcp/search/vector_store.py:1: `vector_store.py` {retired} put its code in"
+            " the module that defines `VectorCache`."
         ),
-        f"src/kb_mcp/search/summary.py:5: `excerpts` {retired} use `passages`.",
+        f"src/kb_mcp/search/vector_store.py:5: `excerpts` {retired} use `passages`.",
     ]
     assert (gate.returncode, gate.stderr) == (FOUND, "\n\n".join(findings) + "\n")
 
