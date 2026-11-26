@@ -31,7 +31,7 @@ from kb_mcp.kernel.names import RefusedError
 from kb_mcp.kernel.records import Outcome, OutcomeWarning, Problem, Record
 from kb_mcp.mirror.adapters.instruments import CONVERSION_DURATION, DOCUMENTS
 from kb_mcp.mirror.adapters.markdown import TIME, dump
-from kb_mcp.mirror.adapters.mirror_files import Changes, write_changed
+from kb_mcp.mirror.adapters.mirror_files import PrepareCounts, write_changed
 from kb_mcp.mirror.adapters.pandoc import PandocError
 from kb_mcp.mirror.adapters.source_files import SOURCE_FILE, dumped
 from kb_mcp.mirror.domain.mirror import SourceFile, scope_name
@@ -95,33 +95,20 @@ NAMED_ERRORS = (RefusedError, MarkupError, PandocError)
 TRACER = trace.get_tracer(__name__)
 
 
-class AtlassianCounts(Record):
-    """What a prepare did: documents prepared, conversions, files changed, placeholders.
+class AtlassianCounts(PrepareCounts):
+    """A prepare's counts, then the placeholders by what the mirror does not show.
 
-    ``converted`` counts the conversions pandoc ran, ``reused`` those the cache gave: a
-    document's file and a space's tree are one each.
+    A document's file and a space's tree are one conversion each.
     """
 
-    documents: int
-    converted: int
-    reused: int
-    changes: Changes
     unsupported: Counter[str]
 
     def text(self, detail: Detail) -> str:
-        """Write the counts of documents, of conversions run and reused, of files.
-
-        In detail, what the mirror does not show, by name, follows.
-        """
+        """Write a prepare's counts; in detail, what the mirror does not show, by name."""
         unsupported = sorted(self.unsupported.items()) if detail == "detailed" else []
-        return (
-            f"documents: {self.documents}\n"
-            f"converted by pandoc: {self.converted}\n"
-            f"reused from the cache: {self.reused}\n"
-            f"files written: {self.changes.written}\n"
-            f"files unchanged: {self.changes.unchanged}\n"
-            f"files removed: {self.changes.removed}\n"
-        ) + "".join(f"not shown, {name}: {count}\n" for name, count in unsupported)
+        return super().text(detail) + "".join(
+            f"not shown, {name}: {count}\n" for name, count in unsupported
+        )
 
 
 class Placed(Record):

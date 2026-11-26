@@ -28,7 +28,7 @@ from kb_mcp.kernel.names import WORKLOG_SCOPE_TYPE
 from kb_mcp.kernel.records import Outcome, Problem, Record
 from kb_mcp.mirror.adapters.instruments import CONVERSION_DURATION, DOCUMENTS
 from kb_mcp.mirror.adapters.markdown import dump
-from kb_mcp.mirror.adapters.mirror_files import Changes, write_changed
+from kb_mcp.mirror.adapters.mirror_files import PrepareCounts, write_changed
 from kb_mcp.mirror.adapters.pandoc import PandocError
 from kb_mcp.mirror.adapters.source_files import SOURCE_FILE, dumped
 from kb_mcp.mirror.domain.mirror import (
@@ -56,29 +56,10 @@ if TYPE_CHECKING:
 TRACER = trace.get_tracer(__name__)
 
 
-class WorklogCounts(Record):
-    """What a prepare did: documents prepared, conversions run and reused, files changed.
+class WorklogCounts(PrepareCounts):
+    """A prepare's counts, then by each problem's place what keeps its last copy for it."""
 
-    ``converted`` counts the conversions pandoc ran, ``reused`` those the cache gave;
-    ``held_back`` gives, by each problem's place, what keeps its last copy for it.
-    """
-
-    documents: int
-    converted: int
-    reused: int
-    changes: Changes
     held_back: dict[str, str]
-
-    def text(self, _detail: Detail) -> str:
-        """Write the counts of documents, of conversions run and reused, of files."""
-        return (
-            f"documents: {self.documents}\n"
-            f"converted by pandoc: {self.converted}\n"
-            f"reused from the cache: {self.reused}\n"
-            f"files written: {self.changes.written}\n"
-            f"files unchanged: {self.changes.unchanged}\n"
-            f"files removed: {self.changes.removed}\n"
-        )
 
 
 class WorklogPlanned(Record):
