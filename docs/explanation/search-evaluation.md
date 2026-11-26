@@ -445,7 +445,7 @@ the owner's bar for the embedding model are now the default rules.
 
 A **default rule** keeps a setting's value unless a challenger, measured on the same
 golden questions, qualifies. There is one per decision, written before the runs, as
-data that `eval` and `eval-rerank` apply
+data that `eval` applies, by index and by depth
 ([`RULES`](../../src/kb_mcp/evaluation/measures.py),
 [`verdict`](../../src/kb_mcp/evaluation/measures.py)). Each has:
 
@@ -488,7 +488,7 @@ guards and by spending less than the control.
   characters each: three times the control's admits `small-to-big`, which repeats each
   chunk's context, about 2.1 times `sections`', and refuses only a cold build three
   times as long. [Chunking](chunking.md#how-they-are-compared) says more.
-- **The reranking depth's default rule** is applied by `eval-rerank` to the depths that
+- **The reranking depth's default rule** is applied by `eval --depth` to the depths that
   it measures; [reranking](reranking.md#the-default-rule-fixed-before-the-run) says why
   each clause. An arm whose rerankings failed on more than 5% of the questions, measured
   in their order not reranked, gives no verdict.
@@ -570,7 +570,7 @@ Embedding model for windows, by the default rule: qwen3-embedding:0.6b, hybrid s
 answer at the default limit of 8 hits, in each mode, and reports the median and the
 **95th percentile** (by nearest rank: the time that 95 % of searches do not exceed).
 The tail, not the average, is what an agent feels when a search stalls. The first query
-by meaning is run untimed beforehand, since it reads the index's vectors. `eval-rerank`
+by meaning is run untimed beforehand, since it reads the index's vectors. `eval --depth`
 times each search the same way, reranked at its arm's depth, apart from the deeper
 ranking that it reads, untimed, for Recall@N.
 
@@ -888,7 +888,8 @@ uv run kb-mcp reranker check --config <missing-file>
 ```
 
 ```bash
-uv run kb-mcp eval-rerank <data>/eval/sandbox.yaml --config <missing-file> --data-dir <data>
+uv run kb-mcp eval <data>/eval/sandbox.yaml --config <missing-file> --data-dir <data> \
+  --depth 10 --depth 20 --depth 30 --depth 50
 ```
 
 It measures the defaults, hybrid search over `windows` with `qwen3-embedding:0.6b`,

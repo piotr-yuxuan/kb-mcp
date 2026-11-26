@@ -14,7 +14,8 @@ read by its path, and `texts to embed`, those that the vector cache lacks; then 
 `questions` reports every question in every mode, as the README says of tasks, each
 named by its mode and id, then, once one of the mode is done, by the MRR@10 of those
 done, and their Evidence@ask when one has evidence, such as `hybrid q12: MRR@10 0.712,
-Evidence@ask 0.455`.
+Evidence@ask 0.455`. With `--depth`, a run records what [eval --depth](eval-rerank.md)
+lists instead.
 
 ## Events
 

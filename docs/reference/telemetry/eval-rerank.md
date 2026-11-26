@@ -1,9 +1,9 @@
-# eval-rerank
+# eval --depth
 
-What `eval-rerank` records, besides what every command does ([README](README.md)). A run
-is one trace: its root `eval-rerank`, the reranking server's list of models, the
-connection to the embedding model, the whole build of its index, as the events below
-list it, then the searches and answers of every question in each arm, as `serve` records
+What `eval --depth` records, besides what every command does ([README](README.md)); the
+page keeps the name of `eval-rerank`, which `eval --depth` replaced. A run is one trace:
+its root `eval`, the reranking server's list of models, the connection to the embedding
+model, the whole build of its index, as the events below list it, then the searches and answers of every question in each arm, as `serve` records
 them, the reranked ones through the reranking server. A question's `search` is timed as
 the server answers it, the attributes that it sets on its call's span kept off the run's
 spans; then it is ranked as deep as the deepest depth, untimed, for Recall@N, and
