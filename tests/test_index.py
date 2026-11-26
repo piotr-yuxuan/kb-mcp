@@ -2072,9 +2072,12 @@ def test_an_update_killed_leaves_the_index_as_it_was_and_its_lock_free(
         child.wait(30)
     assert (data / "index.sqlite").read_bytes() == before
     assert list(data.glob(".index-*.sqlite"))
+    assert not (data / "index.sqlite-wal").exists()
+    with reading(data / "index.sqlite") as reader:
+        assert len(reader.listing(Filters())) == PAGES
     # A prune that lists the data directory, as it lists the evaluation's indexes, reads
     # the index alone: the build file would hold it back.
-    listing = Indexing(
+    over_data = Indexing(
         docs=data / "docs",
         index=data / "index.sqlite",
         vectors=data.parent / "vectors.sqlite",
@@ -2084,13 +2087,10 @@ def test_an_update_killed_leaves_the_index_as_it_was_and_its_lock_free(
         chunking="sections",
         endpoint=lambda: scripted(Scripted()),
     )
-    filled = fill_and_prune(listing).counts
+    filled = fill_and_prune(over_data).counts
     assert filled is not None
     assert filled.pruned is not None
     assert filled.pruned.outcome == "pruned"
-    assert not (data / "index.sqlite-wal").exists()
-    with reading(data / "index.sqlite") as reader:
-        assert len(reader.listing(Filters())) == PAGES
     status, out, _ = index(data, capsys)
     assert (status, "added: 1\n" in out) == (0, True)
 
