@@ -36,10 +36,6 @@ if TYPE_CHECKING:
 CONFIGURATION, OUTCOMES, LOCK = "configuration.json", "outcomes.json", ".lock"
 
 
-class RunBusyError(RuntimeError):
-    """Another invocation holds the run."""
-
-
 class RunRecord:
     """One run's record: the folder ``<runs>/<run id>/``, or none for a run that records nothing."""
 
@@ -49,20 +45,21 @@ class RunRecord:
         self._kept: dict[str, bytes] = {}
 
     @contextmanager
-    def holding(self) -> Iterator[None]:
-        """Hold the run's lock, its folder made; raise ``RunBusyError`` if another holds it."""
+    def holding(self) -> Iterator[bool]:
+        """Hold the run's lock, its folder made; yield whether it does, false while another does."""
         if self.folder is None:
-            yield
+            yield True
             return
         self.folder.mkdir(parents=True, exist_ok=True)
         handle = os.open(self.folder / LOCK, os.O_RDWR | os.O_CREAT, 0o600)
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            os.close(handle)
-            raise RunBusyError from None
+            held = False
+        else:
+            held = True
         try:
-            yield
+            yield held
         finally:
             os.close(handle)  # closing the descriptor releases the lock
 
