@@ -26,7 +26,6 @@ from kb_mcp.search.adapters import sqlite_index, vector_cache
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
 from kb_mcp.search.app import indexing as indexing_module
 from kb_mcp.search.app.indexing import (
-    CHANGED_MEANWHILE,
     Embedding,
     Indexing,
     build_index,
@@ -35,7 +34,6 @@ from kb_mcp.search.app.indexing import (
 )
 from kb_mcp.search.domain.indexes import Put, UnavailableIndexError, sources_digest
 from kb_mcp.search.domain.people import (
-    UNHELD,
     Ambiguity,
     JoinOutcome,
     Person,
@@ -806,10 +804,13 @@ def test_aliases_join_names_alone_and_one_that_changes_nothing_is_reported(data:
     assert report.counts.persons.count == len(JOINED) - 1
     assert [ambiguity.name for ambiguity in report.counts.persons.ambiguous] == ["Sam Sample"]
     unused = [(alias.name, alias.reason) for alias in report.counts.persons.unused]
-    assert unused == [("Jo Placeholder", UNHELD)]
+    assert unused == [("Jo Placeholder", "no name without an identity has its key")]
     assert report.warnings == (
         OutcomeWarning(where="Sam Sample", reason="could be 2 persons"),
-        OutcomeWarning(where="Jo Placeholder", reason=f"alias that changed nothing: {UNHELD}"),
+        OutcomeWarning(
+            where="Jo Placeholder",
+            reason="alias that changed nothing: no name without an identity has its key",
+        ),
     )
     held, names, person_of = joined_rows(data / "index.sqlite")
     assert ROBIN_ALONE not in {person for person, _ in held}
@@ -1977,7 +1978,7 @@ def test_an_index_written_meanwhile_starts_the_update_again_once(
     status, _, err = index(data, capsys)
     assert status == 1
     assert ("error", "index.not_built") in said(err)
-    assert CHANGED_MEANWHILE in err
+    assert "another kb-mcp index or kb-mcp embed wrote the index during this run, twice" in err
     assert len(builds) == len(set(builds)) == len(meanwhile_at)
 
 
@@ -2072,8 +2073,23 @@ def test_an_update_killed_leaves_the_index_as_it_was_and_its_lock_free(
         child.kill()
         child.wait(30)
     assert (data / "index.sqlite").read_bytes() == before
-    assert list(data.glob(f"{sqlite_index.BUILDING}*.sqlite"))
-    assert sqlite_index.indexes_in(data) == [data / "index.sqlite"]
+    assert list(data.glob(".index-*.sqlite"))
+    # A prune that lists the data directory, as it lists the evaluation's indexes, reads
+    # the index alone: the build file would hold it back.
+    listing = Indexing(
+        docs=data / "docs",
+        index=data / "index.sqlite",
+        vectors=data.parent / "vectors.sqlite",
+        evaluation_indexes=data,
+        aliases=data / "aliases.toml",
+        model="tiny",
+        chunking="sections",
+        endpoint=lambda: scripted(Scripted()),
+    )
+    filled = fill_and_prune(listing).counts
+    assert filled is not None
+    assert filled.pruned is not None
+    assert filled.pruned.outcome == "pruned"
     assert not (data / "index.sqlite-wal").exists()
     with reading(data / "index.sqlite") as reader:
         assert len(reader.listing(Filters())) == PAGES
@@ -2142,9 +2158,16 @@ def test_the_index_s_sql_names_roles_types_and_relations_as_the_mirror_does() ->
     assert said["relations"] <= set(RELATIONS)
 
 
-def test_the_index_lists_the_values_of_each_role_s_filter() -> None:
-    """Plan 052: each role of ``ROLES`` has its values, as ``browse`` and ``status`` list them."""
-    assert [role for role in ROLES if role not in sqlite_index.VALUES] == []
+def test_the_index_lists_the_values_of_each_role_s_filter(data: Path) -> None:
+    """Plan 052: each role of ``ROLES`` has its values, as ``browse`` and ``status`` list them.
+
+    Of PEOPLE and PERSONS, which hold every role between them.
+    """
+    for front in (*PEOPLE, *PERSONS):
+        write(data / "docs", front)
+    build_index(data / "docs", data / "index.sqlite", MOMENT)
+    with reading(data / "index.sqlite") as reader:
+        assert [role for role in ROLES if not reader.values(role)] == []
 
 
 # The keys of each object of ``index --format json``, as the help of ``index`` names them,
