@@ -8,7 +8,7 @@ from __future__ import annotations
 import unicodedata
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Self, override
 
 import yaml
 from pydantic import model_validator
@@ -252,34 +252,31 @@ FORMER_KEYS = [
 
 
 class Dumper(yaml.SafeDumper):
-    """YAML's safe dumper, which writes each person and link of the front matter on one line."""
+    """YAML's safe dumper: each person and link on one line, each time in UTC to the second."""
+
+    @override
+    def ignore_aliases(self, data: object) -> bool:
+        """Write each value in full, never as an alias of one written before."""
+        return True
 
 
 def flow(dumper: Dumper, record: Mention | Link) -> yaml.MappingNode:
     """Write a person or a link on one line, its fields in order, those of no value left out."""
-    values = {
-        name: [each.astimezone(UTC).strftime(TIME) for each in value]
-        if isinstance(value, tuple)
-        else value
-        for name in type(record).model_fields
-        if (value := getattr(record, name)) not in (None, ())
-    }
+    values = {name: value for name, value in record if value not in (None, ())}
     return dumper.represent_mapping("tag:yaml.org,2002:map", values, flow_style=True)
 
 
-Dumper.add_representer(Mention, flow)
-Dumper.add_representer(Link, flow)
+Dumper.add_multi_representer(Record, flow)
+Dumper.add_representer(
+    datetime, lambda dumper, moment: dumper.represent_str(moment.astimezone(UTC).strftime(TIME))
+)
 
 
 def dump(front_matter: FrontMatter, body: str) -> str:
     """Write a document: its front matter, times in UTC to the second, a blank line, its body."""
-    values: dict[str, object] = {}
-    for key in KEYS:
-        value = getattr(front_matter, key)
-        if isinstance(value, datetime):
-            value = value.astimezone(UTC).strftime(TIME)
-        values[key] = list(value) if isinstance(value, tuple) else value
-    text = yaml.dump(values, Dumper=Dumper, sort_keys=False, allow_unicode=True, width=1_000_000)
+    text = yaml.dump(
+        dict(front_matter), Dumper=Dumper, sort_keys=False, allow_unicode=True, width=1_000_000
+    )
     return f"{OPENING}{text}{CLOSING.lstrip()}\n{body}"
 
 
@@ -336,21 +333,12 @@ def load(text: str, path: str) -> tuple[FrontMatter, str]:
     for link in fields.objects("links"):
         held = "ref" if former else "document"
         in_order(link, ["relation", held])
-        other = link.text(held)
+        other = document_id(source, link.text(held)) if former else link.text(held)
         with link.refusals():
-            links.append(
-                Link(
-                    relation=link.text("relation"),
-                    document=document_id(source, other) if former else other,
-                )
-            )
+            links.append(Link(relation=link.text("relation"), document=other))
     if former:
-        named = [
-            scope_name(each, key)
-            for each in ("space", "project")
-            if (key := fields.optional_text(each))
-        ]
-        scope = (named or [scope_name(names.WORKLOG_SCOPE_TYPE, source)])[0]
+        kept = [(each, key) for each in ("space", "project") if (key := fields.optional_text(each))]
+        scope = scope_name(*(kept or [(names.WORKLOG_SCOPE_TYPE, source)])[0])
         subtype, parent = "issue_type", None
     else:
         scope, subtype, parent = fields.text("scope"), "subtype", fields.optional_text("parent")
