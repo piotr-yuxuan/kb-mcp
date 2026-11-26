@@ -72,7 +72,9 @@ code span of `docs/reference/concepts.md` holds its name as an identifier: a **H
 an "In the code" link, *Mechanics*, *Kept apart* or a definition alike. Any code span
 counts, so that the gate never refuses a class that the check of homes of
 `tests/test_concepts.py` accepts; the repair asks for a **Home.**, the form that this check
-reads, so that one repair satisfies both. HEAD's classes come from one
+reads, so that one repair satisfies both. The gate finds a code span by pairing backticks,
+which reads the concepts page as Markdown does while the page holds no fence, no span of two
+backticks and no escaped backtick, as the tests require. HEAD's classes come from one
 `git grep` of the lines under `src/kb_mcp/` that begin with `class`, indented or not, run
 only when the edit brings in a class, not from parsing the package: a line of a string that
 begins so can only make a class known or add a nearest name, so it errs toward passing.

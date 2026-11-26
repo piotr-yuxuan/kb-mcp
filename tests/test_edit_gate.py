@@ -184,6 +184,16 @@ def test_no_retired_name_is_named_on_the_concepts_page(names: dict[str, Any]) ->
     assert sorted(names["retired"].keys() & named) == []
 
 
+def test_the_concepts_page_pairs_its_backticks_plainly() -> None:
+    """The page holds no fence, no span of two backticks and no escaped backtick.
+
+    So the gate, which finds a code span by pairing backticks, reads the spans that Markdown
+    reads, as the reference page says.
+    """
+    text = PAGE.read_text("utf-8")
+    assert [mark for mark in ("``", "~~~", "\\`") if mark in text] == []
+
+
 def test_each_replacement_is_bound_in_the_package(names: dict[str, Any]) -> None:
     """Each replacement is a name that a module of ``src/kb_mcp/`` binds, as the gate reads.
 
