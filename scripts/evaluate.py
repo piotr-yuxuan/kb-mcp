@@ -49,7 +49,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from contextlib import AbstractContextManager
 
-OLDEST = (0, 1, 14)  # the release of kb-mcp whose results this script reads
+OLDEST = (0, 1, 16)  # the release of kb-mcp whose results and eval --depth this script reads
 # The reranker that llama-server serves when none answers, pinned, and the server's flags,
 # as docs/how-to/reranking.md gives them.
 MODEL_FILE = ".local/share/llama.cpp/qwen3-reranker-0.6b-q8_0.gguf"  # in the home
@@ -196,7 +196,7 @@ def ready(console: Console) -> tuple[Settings, str]:
     if system != "Darwin":
         message = (
             f"This script runs on macOS alone, and uname says {system or 'nothing'}: elsewhere,"
-            " run kb-mcp eval and kb-mcp eval-rerank yourself, as"
+            " run kb-mcp eval and kb-mcp eval --depth yourself, as"
             " docs/how-to/golden-questions.md and docs/how-to/reranking.md say."
         )
         raise NotReadyError(message)
@@ -367,7 +367,7 @@ def arms(results: dict) -> dict[str, dict]:
     """Give each arm of a results file by its label, with what the analysis and tables read.
 
     An arm of eval's is an index's mode, named by its model, chunking and mode; one of
-    eval-rerank's, a depth, ``none`` for the order not reranked. A reader of an eval arm's
+    eval --depth's, a depth, ``none`` for the order not reranked. A reader of an eval arm's
     hits reads its search's first answer, then, unless a snippet holds the evidence, each
     hit's section in rank order until one does: it spends, by question, the tokens read,
     or infinity when no hit holds it.
@@ -649,7 +649,8 @@ def main() -> int:
     evaluate = ["kb-mcp", "eval", str(folder / "golden.yaml"), "--detail", "detailed", "--yes"]
     chunkings = [flag for each in options.chunking or CHUNKINGS for flag in ("--chunking", each)]
     compared = [flag for each in models for flag in ("--model", each)]
-    rerank, wait = ["kb-mcp", "eval-rerank", *evaluate[2:]], options.reranker_wait
+    rerank = [*evaluate, *(flag for each in (10, 20, 30, 50) for flag in ("--depth", str(each)))]
+    wait = options.reranker_wait
     unweighed = UNRULED  # as by a kb-mcp older than the embedding model's rule
     if len(models) == 1:
         unweighed = "no verdict: one model measured; name another with --compare"
