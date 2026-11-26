@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
-from pydantic import Field, InstanceOf, model_serializer
+from pydantic import Field, model_serializer
 
-from kb_mcp.cli.domain.runs import Recorded, Unit
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.kernel.records import Outcome, Record
 
@@ -54,15 +52,3 @@ class Ended(Outcome):
         written = handler(self)
         return {"run": written.pop("run"), **written}
 
-
-class Refreshed(Record):
-    """What an invocation of a refresh, or of a resume, did: its run id, status and units.
-
-    ``units`` are each unit's last entry, in order, earlier invocations' included;
-    ``outcomes``, which JSON leaves out, this invocation's, by unit.
-    """
-
-    run: str
-    exit_status: ExitStatus
-    units: tuple[Recorded, ...]
-    outcomes: Mapping[Unit, InstanceOf[Outcome]] = Field(default_factory=dict, exclude=True)

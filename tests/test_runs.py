@@ -282,13 +282,13 @@ def test_each_entry_is_written_as_its_unit_ends_and_ctrl_c_ends_the_invocation()
         for unit, ending in zip(units, endings, strict=True)
     ]
     done = run_units(
+        configuration(),
         planned,
         (),
         datetime(2026, 11, 16, 10, tzinfo=UTC),
         lambda entries: written.append([(each.stage, str(each.source)) for each in entries]),
-        dry_run=False,
     )
-    endings = [entry.ending for entry in done.entries]
+    endings = [entry.ending for entry in done.units]
     assert acting == ["fetch jira", "fetch worklog"]
     assert endings == [
         "done",
@@ -323,7 +323,7 @@ def test_an_error_that_no_unit_catches_passes_once_its_unit_is_recorded_failed()
         acted("done"),
     ]
     with capture_logs() as events, pytest.raises(OSError, match="value-sentinel-062"):
-        run_units(planned, (), datetime(2026, 11, 16, tzinfo=UTC), written.append, dry_run=False)
+        run_units(configuration(), planned, (), datetime(2026, 11, 16, tzinfo=UTC), written.append)
     assert [len(entries) for entries in written] == [1, 3]
     fetched, failed, indexed = written[-1]
     assert (fetched.ending, failed.ending, indexed.ending) == ("done", "failed", "not run")
