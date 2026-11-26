@@ -599,14 +599,15 @@ def test_a_repository_without_the_names_to_avoid_is_not_checked(tmp_path: Path) 
                 {"docs/reference/names-to-avoid.toml": EXAMPLE_NAMES.replace(*change)},
                 lambda repo: edited(repo / TOOLS),
                 {},
-                f"docs/reference/names-to-avoid.toml's [[word]] table {at} lacks stated, repair,"
-                " words as lists of lower-case words, or allowed as a list; mend it as"
-                " docs/reference/edit-gate.md shows",
+                f"docs/reference/names-to-avoid.toml's [[word]] table {at} is missing or lacks"
+                " stated, repair, words as lists of single words in lower case, or allowed as a"
+                " list; mend it as docs/reference/edit-gate.md shows",
                 id=what,
             )
             for what, at, change in [
                 ("words flat", 2, (json.dumps(PEOPLE["words"]), '["people", "count"]')),
                 ("words in capitals", 1, ('"identity", "identities"', '"Identity"')),
+                ("words with an underscore", 1, ('"identity", "identities"', '"head_count"')),
                 ("an empty group", 1, ('["identity", "identities"]', "[]")),
                 ("allowed a string", 3, ('["sources/*/*"]', '"sources/*/*"')),
                 ("no repair", 1, ('repair = "say id', 'reapir = "say id')),
@@ -617,9 +618,21 @@ def test_a_repository_without_the_names_to_avoid_is_not_checked(tmp_path: Path) 
             {"docs/reference/names-to-avoid.toml": EXAMPLE_NAMES.replace("[retired]", "[retire]")},
             lambda repo: edited(repo / TOOLS),
             {},
-            "docs/reference/names-to-avoid.toml holds no [retired] table of names; mend it as"
-            " docs/reference/edit-gate.md shows",
+            "docs/reference/names-to-avoid.toml's [retired] is no table of names to names; mend"
+            " it as docs/reference/edit-gate.md shows",
             id="no retired",
+        ),
+        pytest.param(
+            {
+                "docs/reference/names-to-avoid.toml": EXAMPLE_NAMES.replace(
+                    '"passages"', '["passages"]'
+                )
+            },
+            lambda repo: edited(repo / TOOLS),
+            {},
+            "docs/reference/names-to-avoid.toml's [retired] is no table of names to names; mend"
+            " it as docs/reference/edit-gate.md shows",
+            id="a retired name to a list",
         ),
         pytest.param(
             {},
