@@ -2457,7 +2457,7 @@ ALIAS_REFUSALS = (
     (b'"Sam" = "  "\n', ("Sam", "empty")),
     (b'"Sam" = "Sam\\nSample"\n', ("Sam", "line break")),
     (b'"Sam" = "' + b"S" * 201 + b'"\n', ("Sam", "200 characters")),
-    (b'"Sam" = "Sam Sample"\n"SAM" = "Sam Sample"\n', ("Sam", "SAM")),
+    (b'"Sam" = "Sam Sample"\n"SAM" = "Sam Sample"\n', ("Sam", "SAM", "keep one alias")),
 )
 
 

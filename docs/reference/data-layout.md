@@ -1401,9 +1401,10 @@ quoted for its colon:
   names nobody.
 - A file that is not UTF-8 TOML; a value that is a table or not a string; a name or
   a value of an empty key, such as white space or accents alone, holding a line break
-  or longer than 200 characters; or two names of one key: the build stops before it
-  reads the mirror, `index.not_built` naming the file and, but for a file that is not
-  TOML, the alias; the index in place stays, and the run exits 1.
+  or longer than 200 characters; or two names of one key, which the refusal names,
+  saying to keep one alias: the build stops before it reads the mirror,
+  `index.not_built` naming the file and, but for a file that is not TOML, the alias; the
+  index in place stays, and the run exits 1.
 - An alias whose key no name without an identity holds, or whose value names nobody
   or several persons, changes nothing, and the build warns of it, as
   `index.alias_unused`. Neither warning changes the exit status.
@@ -1429,7 +1430,9 @@ no embedding at the next `embed` while the index holds its chunks, each with its
 but a full embedding of the mirror by the model once a whole rebuild of the index has
 dropped them, and of each evaluation's chunks at its next `eval`; it downloads nothing.
 A text that the endpoint refuses has no vector there, and is asked again at the next
-`embed`.
+`embed`. A model whose digest changes during a run, as `ollama pull` changes it, gives
+no vector under the fingerprint of its old weights: the run stops, saying that the model
+changed during this run and to run it again.
 
 After each `embed`, the store is pruned (plan 023) to the vectors that
 `<data>/index.sqlite` and the indexes under `<data>/eval/indexes/` read, by the keys
