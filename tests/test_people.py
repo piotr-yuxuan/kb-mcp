@@ -327,7 +327,7 @@ def test_by_attendance_joins_a_speaker_to_the_one_person_whose_first_word_it_is(
     assert tuple(result.of[row] for row in meetings) == persons
     assert result.of[named(LINKED, "robin")] == ROBIN
     assert result.of[named(linked_to_offsite, "Robin")] == ROBIN
-    assert Ambiguity(name="Robin", persons=frozenset({ROBIN, ROBIN_OTHER})) in result.ambiguous
+    assert result.ambiguous == (Ambiguity(name="Robin", persons=frozenset({ROBIN, ROBIN_OTHER})),)
     assert result.of[named(UNLINKED, "Robin")] == ROBIN_ALONE
     assert result.of[named(LINKED, "Example")] == anchored("name\nexample")  # not a first word
     assert result.of[named(LINKED, "Rob")] == anchored("name\nrob")  # a first word's start alone
@@ -475,7 +475,11 @@ def test_names_that_two_annotations_tell_apart_stay_apart() -> None:
     assert result.of[named(UNLINKED, "Alex")] == ALEX
     assert result.of[named(UNLINKED, "A. Ops")] == ops
     assert result.of[named(STAND_UP, "Alex Example (not in the header)")] == ALEX_EXAMPLE
-    assert Ambiguity(name="Alex (Ops)", persons=frozenset({ops, sales})) in result.ambiguous
+    assert result.ambiguous == (  # of ROWS, Robin and Sam Sample too, in the keys' order
+        Ambiguity(name="Alex (Ops)", persons=frozenset({ops, sales})),
+        Ambiguity(name="Robin", persons=frozenset({ROBIN, ROBIN_OTHER})),
+        Ambiguity(name="Sam Sample", persons=frozenset({SAM_2, SAM_3})),
+    )
     assert next(person for person in result.persons if person.id == ops) == Person(
         id=ops,
         name="alex  (OPS)",
