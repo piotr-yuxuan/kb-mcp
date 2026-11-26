@@ -5,19 +5,18 @@ from __future__ import annotations
 import fcntl
 import os
 import tempfile
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from functools import partial
-from itertools import groupby
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import structlog
 from opentelemetry import trace
-from pydantic import ValidationError
+from pydantic import JsonValue, ValidationError
 
 from kb_mcp.cli.commands._embedding import indexing_of, open_endpoint
-from kb_mcp.cli.domain.command import FETCH, INDEX, PREPARE, WHOLE
+from kb_mcp.cli.domain.command import FETCH, INDEX, PREPARE, WHOLE, Stage
 from kb_mcp.cli.runs import (
     Configuration,
     Done,
@@ -31,9 +30,9 @@ from kb_mcp.cli.runs import (
     resumable,
     units_of,
 )
-from kb_mcp.config.settings import SettingsError, with_secrets, without_secrets
+from kb_mcp.config.settings import Loaded, Settings, SettingsError, with_secrets, without_secrets
 from kb_mcp.kernel.fields import RepresentationError
-from kb_mcp.kernel.names import PROGRAM, ExitStatus, RefusedError, folded
+from kb_mcp.kernel.names import PROGRAM, Detail, ExitStatus, RefusedError, folded
 from kb_mcp.kernel.records import Outcome, Problem, refused_fields
 from kb_mcp.search.app.indexing import fill_and_prune, update_index
 
@@ -41,12 +40,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Iterator, Mapping, Sequence
 
-    from pydantic import JsonValue
-
-    from kb_mcp.cli.domain.command import Stage
     from kb_mcp.cli.runs import Recorded, Unit
-    from kb_mcp.config.settings import Loaded, Settings
-    from kb_mcp.kernel.names import Detail
 
 TRACER = trace.get_tracer(__name__)
 # The record's files, and its lock, in the run's folder.
@@ -76,8 +70,9 @@ class RunRecord:
     """One run's record: the folder ``<runs>/<run id>/``, or None to keep its files in memory."""
 
     def __init__(self, folder: Path | None) -> None:
-        """Use ``folder``, which ``holding`` makes."""
+        """Use ``folder``, which ``holding`` makes; ``shown`` names it from the data directory."""
         self.folder = folder
+        self.shown = "" if folder is None else f"runs/{folder.name}/"
         self._kept: dict[str, bytes] = {}
 
     @contextmanager
@@ -87,20 +82,12 @@ class RunRecord:
             yield True
             return
         self.folder.mkdir(parents=True, exist_ok=True)
-        handle = os.open(self.folder / LOCK, os.O_RDWR | os.O_CREAT, 0o600)
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            held = True
-        except BlockingIOError:
+        with os.fdopen(os.open(self.folder / LOCK, os.O_RDWR | os.O_CREAT, 0o600), "rb") as lock:
             held = False
-        try:
-            yield held
-        finally:
-            os.close(handle)  # closing the descriptor releases the lock
-
-    def where(self, name: str) -> str:
-        """Name one of its files as a refusal does: by its path from the data directory."""
-        return name if self.folder is None else f"runs/{self.folder.name}/{name}"
+            with suppress(BlockingIOError):
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                held = True
+            yield held  # closing the file releases the lock
 
     def write(self, record: Configuration | Outcomes) -> None:
         """Replace its file whole, inside ``holding``, through a hidden file renamed into place."""
@@ -122,23 +109,21 @@ class RunRecord:
     def read[R: (Configuration, Outcomes)](self, kind: type[R]) -> R:
         """Read its configuration, or its entries; refuse a file by its field, never its value."""
         name = CONFIGURATION if kind is Configuration else OUTCOMES
-        where = self.where(name)
         try:
             data = self._kept[name] if self.folder is None else (self.folder / name).read_bytes()
+            read = kind.model_validate_json(data, strict=True)
         except KeyError, FileNotFoundError:
             if kind is Outcomes:
                 return kind()
             raise
         except OSError as error:
-            message = f"{where}: not read: {type(error).__name__}"
+            message = f"{self.shown}{name}: not read: {type(error).__name__}"
             raise RepresentationError(message) from None
-        try:
-            read = kind.model_validate_json(data, strict=True)
         except ValidationError as error:
-            message = f"{where}: {refused_fields(error)}"
+            message = f"{self.shown}{name}: {refused_fields(error)}"
             raise RepresentationError(message) from None
         if isinstance(read, Configuration) and self.folder and read.run != self.folder.name:
-            message = f"{where}: run: not the id that its folder names"
+            message = f"{self.shown}{name}: run: not the id that its folder names"
             raise RepresentationError(message)
         return read
 
@@ -152,7 +137,7 @@ class RunRecord:
             checked = check(configuration, settings)
         except (SettingsError, RefusedError) as error:
             field = "settings: " if isinstance(error, SettingsError) else ""
-            message = f"{self.where(CONFIGURATION)}: {field}{error}"
+            message = f"{self.shown}{CONFIGURATION}: {field}{error}"
             raise RepresentationError(message) from None
         return configuration, settings, checked, self.read(Outcomes).units
 
@@ -161,16 +146,14 @@ def whole_planned(
     arguments: argparse.Namespace, unit: Unit, configuration: Configuration, settings: Settings
 ) -> Planned:
     """Give index, by words alone, rebuilt as the configuration says; or embed, then its prune."""
+    indexing = partial(indexing_of, settings)
     if unit.stage == INDEX:
         rebuild = configuration.options[INDEX]["--rebuild"] is True
         return Planned(
-            unit=unit,
-            act=lambda: update_index(
-                indexing_of(settings, None), datetime.now(UTC), rebuild=rebuild
-            ),
+            unit=unit, act=lambda: update_index(indexing(None), datetime.now(UTC), rebuild=rebuild)
         )
     opening = partial(open_endpoint, arguments, settings)
-    return Planned(unit=unit, act=lambda: fill_and_prune(indexing_of(settings, opening)))
+    return Planned(unit=unit, act=lambda: fill_and_prune(indexing(opening)))
 
 
 def run_stage(stage: Stage, taken: Sequence[Planned], progress: Progress, *, dry_run: bool) -> bool:
@@ -188,10 +171,8 @@ def run_stage(stage: Stage, taken: Sequence[Planned], progress: Progress, *, dry
             source = each.unit.source
             attributes = {"kb_mcp.source": source}
             with TRACER.start_as_current_span(events[1], attributes=attributes) as span:
-                if not all(
-                    before in progress.entries and progress.entries[before].ending == "done"
-                    for before in followed(each.unit, progress.units)
-                ):
+                done = {unit for unit, entry in progress.entries.items() if entry.ending == "done"}
+                if not set(followed(each.unit, progress.units)) <= done:
                     outcome = Outcome(ending="not run")
                 elif said := each.refused or (each.preflight and each.preflight()):
                     log.error(REFUSED[stage], source=source, reason=said)
@@ -203,8 +184,7 @@ def run_stage(stage: Stage, taken: Sequence[Planned], progress: Progress, *, dry
                 progress.end({each.unit: outcome})
     except KeyboardInterrupt:
         if events:
-            acting = progress.acting
-            log.warning(events[2], source=None if acting is None else acting.source)
+            log.warning(events[2], source=getattr(progress.acting, "source", None))
         progress.stopped("interrupted", None)
         return False
     except Exception as error:
@@ -212,9 +192,7 @@ def run_stage(stage: Stage, taken: Sequence[Planned], progress: Progress, *, dry
         raise
     finally:
         if events:
-            ended = [
-                progress.entries[each.unit] for each in taken if each.unit in progress.outcomes
-            ]
+            ended = [progress.entries[e.unit] for e in taken if e.unit in progress.outcomes]
             status = int(folded([*progress.own, *(entry.ending for entry in ended)]))
             log.info(events[3], status=status, sources=[f"{e.source}: {e.ending}" for e in ended])
     return True
@@ -229,28 +207,26 @@ def run_units(
 ) -> Done:
     """Run each unit not last done, and each after one; ``write`` is None for a run not recorded."""
     units = tuple(each.unit for each in planned)
-    known = keyed(last)
-    entries = {unit: known[unit] for unit in units if unit in known}
+    entries = {unit: entry for unit, entry in keyed(last).items() if unit in units}
     taken = attempted(units, {unit: entry.ending for unit, entry in entries.items()})
     progress = Progress(
         units=units, taken=taken, entries=entries, invocation=invocation, write=write
     )
     try:
-        for stage, group in groupby(
-            (each for each in planned if each.unit in taken), key=lambda each: each.unit.stage
-        ):
-            if not run_stage(stage, tuple(group), progress, dry_run=configuration.dry_run):
+        for stage in configuration.stages:
+            group = [each for each in planned if each.unit.stage == stage and each.unit in taken]
+            if group and not run_stage(stage, group, progress, dry_run=configuration.dry_run):
                 break
     finally:
-        ended = tuple(progress.entries[each] for each in units if each in progress.entries)
+        ended = {unit: progress.entries[unit] for unit in units if unit in progress.entries}
         settled = {each.unit for each in planned if each.refused is not None}
         if write is not None and resumable(ended, settled):
             resume = f"{PROGRAM} refresh --resume {configuration.run}"
             structlog.get_logger().warning("run.resumable", resume=resume)
     return Done(
         run=configuration.run,
-        exit_status=folded([*progress.own, *(entry.ending for entry in ended)]),
-        units=ended,
+        exit_status=folded([*progress.own, *(entry.ending for entry in ended.values())]),
+        units=tuple(ended.values()),
         outcomes={unit: progress.outcomes[unit] for unit in units if unit in progress.outcomes},
         recorded=write is not None,
     )
@@ -310,15 +286,11 @@ def whole_run(
         options={stage: options} if options else {},
         settings=without_secrets(loaded.settings),
     )
-    status, done = recorded(
-        loaded,
-        run,
-        started,
-        configuration,
-        lambda fixed, settings: [
-            whole_planned(arguments, unit, fixed, settings) for unit in units_of(fixed, {})
-        ],
-    )
+
+    def planned(fixed: Configuration, settings: Settings) -> list[Planned]:
+        return [whole_planned(arguments, unit, fixed, settings) for unit in units_of(fixed, {})]
+
+    status, done = recorded(loaded, run, started, configuration, planned)
     if done is None:
         return status, None
     (outcome,) = done.outcomes.values()
