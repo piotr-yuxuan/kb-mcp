@@ -136,18 +136,18 @@ def names_to_avoid(root: Path) -> dict:
         raise NotCheckedError(message) from None
     retired = names.get("retired")
     if not isinstance(retired, dict) or not all(isinstance(each, str) for each in retired.values()):
-        message = f"{NAMES} holds no [retired] table of names; mend it as {REFERENCE} shows"
+        message = f"{NAMES}'s [retired] is no table of names to names; mend it as {REFERENCE} shows"
         raise NotCheckedError(message)
     for at, rule in enumerate(names.get("word") or [None], 1):
         match rule:
             case {"stated": str(), "words": [_, *_] as groups, "repair": str()} if all(
                 isinstance(each, list) and all(isinstance(word, str) for word in each)
                 for each in [*groups, rule.get("allowed", [])]
-            ) and all(group and all(map(str.islower, group)) for group in groups):
+            ) and all(each and all(words_of(word) == {word} for word in each) for each in groups):
                 continue
         message = (
-            f"{NAMES}'s [[word]] table {at} lacks stated, repair, words as lists of lower-case"
-            f" words, or allowed as a list; mend it as {REFERENCE} shows"
+            f"{NAMES}'s [[word]] table {at} is missing or lacks stated, repair, words as lists of"
+            f" single words in lower case, or allowed as a list; mend it as {REFERENCE} shows"
         )
         raise NotCheckedError(message)
     return names

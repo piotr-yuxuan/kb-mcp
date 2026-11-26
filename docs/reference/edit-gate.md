@@ -205,8 +205,8 @@ at `/work/kb`:
 | the file cannot be read | `edit gate: not checked: cannot read src/kb_mcp/mcp/app/tools.py: Permission denied; the gate checks it at its next edit` |
 | the file does not parse | `edit gate: not checked: src/kb_mcp/mcp/app/tools.py does not parse at line 9: expected ':'; the gate checks it once it parses` |
 | the names to avoid do not parse | `edit gate: not checked: docs/reference/names-to-avoid.toml does not parse: Expected '=' after a key in a key/value pair (at line 3, column 7); mend it` |
-| the names to avoid hold no `[retired]` table whose values are strings | `edit gate: not checked: docs/reference/names-to-avoid.toml holds no [retired] table of names; mend it as docs/reference/edit-gate.md shows` |
-| a `[[word]]` table, counted from 1, or the first when there is none, is not of [the shape below](#the-names-to-avoid) | `edit gate: not checked: docs/reference/names-to-avoid.toml's [[word]] table 2 lacks stated, repair, words as lists of lower-case words, or allowed as a list; mend it as docs/reference/edit-gate.md shows` |
+| the names to avoid hold no `[retired]` table whose values are strings | `edit gate: not checked: docs/reference/names-to-avoid.toml's [retired] is no table of names to names; mend it as docs/reference/edit-gate.md shows` |
+| a `[[word]]` table, counted from 1, or the first when there is none, is not of [the shape below](#the-names-to-avoid) | `edit gate: not checked: docs/reference/names-to-avoid.toml's [[word]] table 2 is missing or lacks stated, repair, words as lists of single words in lower case, or allowed as a list; mend it as docs/reference/edit-gate.md shows` |
 | git is not on `PATH` | `edit gate: not checked: git is not on PATH; install it` |
 | git fails otherwise than for a path that HEAD lacks, or takes over 5 seconds | `edit gate: not checked: git show HEAD:src/kb_mcp/mcp/app/tools.py failed: fatal: not a git repository (or any of the parent directories): .git; run it in /work/kb to see why`, or `... failed: timed out after 5 s; ...` |
 | no interpreter or no script, said by the settings' command | `edit gate: not checked: no .venv/bin/python or scripts/edit_gate.py in /work/kb; run uv sync there` |
@@ -223,17 +223,20 @@ reads it. It has two parts:
 
 - `[[word]]`, one table per word to avoid: `stated`, the sentence of the concepts page or
   of `AGENTS.md` that states it, verbatim but for white space; `words`, a list of groups,
-  each a list of words in lower case; `allowed`, optional, patterns of the modules' paths
-  under `src/kb_mcp/` where the word may stand; `repair`, what to do instead.
+  each a list of words in lower case, as the gate splits a name into words; `allowed`,
+  optional, patterns of the modules' paths under `src/kb_mcp/` where the word may stand;
+  `repair`, what to do instead.
 - `[retired]`, each retired name, as a key, with the name that replaces it, as its value: a
   name that the package binds, never a module's path, so that a module's move leaves the
   file true. A key ending in `.py` retires a module's file name.
 
 The gate checks this shape before any rule, in both modes: `stated` and `repair` are
-strings, `words` a list of groups, none empty, each a list of words in lower case,
-`allowed` a list of strings, and `[retired]` a table whose values are strings. A file of
-another shape is not checked, since a group written as a plain string would compare a
-name's words with letters, and a pattern written so with characters.
+strings, `words` a list of groups, none empty, each a list of single words in lower case,
+as the gate splits a name into words, `allowed` a list of strings, and `[retired]` a table
+whose values are strings. A file of another shape is not checked, since a group written as
+a plain string would compare a name's words with letters, a word such as `head_count` would
+never be among a name's words, and a pattern written as a plain string would be read as
+characters.
 
 For example:
 
