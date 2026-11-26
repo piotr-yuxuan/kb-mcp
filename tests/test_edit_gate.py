@@ -767,17 +767,23 @@ def test_a_class_named_anywhere_on_the_page_passes(tmp_path: Path, page: str) ->
 
 
 @pytest.mark.parametrize(
-    "held",
+    ("held", "config"),
     [
-        pytest.param(
-            "class Matched:\n    pass\n\n\nclass RankedPassage:\n    pass\n", id="top level"
-        ),
-        pytest.param("class Matched:\n    class RankedPassage:\n        pass\n", id="nested"),
+        pytest.param(EXAMPLE_HEAD[SEARCH], (), id="top level"),
+        pytest.param("class Matched:\n    class RankedPassage:\n        pass\n", (), id="nested"),
+        pytest.param(EXAMPLE_HEAD[SEARCH], ("color.grep", "always"), id="under colours"),
     ],
 )
-def test_a_class_that_head_defines_elsewhere_is_not_new(tmp_path: Path, held: str) -> None:
-    """A class that another module defines at HEAD, moved into the edited one, is no new class."""
+def test_a_class_that_head_defines_elsewhere_is_not_new(
+    tmp_path: Path, held: str, config: tuple[str, ...]
+) -> None:
+    """A class that another module defines at HEAD, moved into the edited one, is no new class.
+
+    So it is whatever the colours that the repository's git configuration asks for.
+    """
     repo = repository(tmp_path, {**BASE, SEARCH: held})
+    if config:
+        git(repo, "config", *config)
     (repo / CONCEPTS).write_text(EXAMPLE_PAGE, "utf-8")
     written(repo, {SEARCH: "class Matched:\n    pass\n"})
     (repo / TOOLS).write_text(

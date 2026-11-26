@@ -246,8 +246,8 @@ def hook(event: bytes) -> int:
     found = refusals(names, inner, new, new_module=before is None)
     fresh = {name: now[name] for name in classes - held}
     if fresh and (root / CONCEPTS).is_file():
-        listed = git(root, "grep", "-h", "-E", CLASS_LINE, "HEAD", "--", "src/kb_mcp") or b""
-        defined = set(CLASS.findall(listed.decode("utf-8", "replace")))
+        listed = git(root, "grep", "--no-color", "-h", CLASS_LINE, "HEAD", "--", "src/kb_mcp")
+        defined = set(CLASS.findall((listed or b"").decode("utf-8", "replace")))
         page = (root / CONCEPTS).read_text("utf-8")
         found = sorted(found + unnamed(page, relative, fresh, defined))
     if not found:
