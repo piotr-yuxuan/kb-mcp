@@ -126,11 +126,11 @@ class SourceFile(Record):
         if not set(self.containers) <= self.roles.keys():
             message = "containers: not one of the types"
             raise RefusedError(message)
-        for scope in self.as_of:
+        for scope, moment in self.as_of.items():
             require(names.SCOPE, scope, "as_of")
-        if not in_utc(*self.as_of.values()):
-            message = "as_of: a time not in UTC"
-            raise RefusedError(message)
+            if not in_utc(moment):
+                message = "as_of: a time not in UTC"
+                raise RefusedError(message)
         return self
 
 
