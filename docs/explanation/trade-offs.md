@@ -1269,7 +1269,8 @@ tree mode holds the words to avoid and the retired names over the whole package 
   invents unseen: a new class or a synonym comes in by its name before any review reads
   it.
 - **Cost.** A refusal names only what names show: a duplicate under a new and dissimilar
-  name, or duplicated logic, passes. The hook serves Claude Code's three edit tools
+  name, or duplicated logic, passes, and so does a class named as a class of another
+  module, which the gate takes for a move. The hook serves Claude Code's three edit tools
   alone: an edit by Bash, by NotebookEdit or by git, or by another agent, is checked
   only by the tree mode's rules on words and retired names in CI and, for a class, by
   the check of homes of [`tests/test_concepts.py`](../../tests/test_concepts.py), within

@@ -30,13 +30,13 @@ With the guard, only the script itself exits 2: `uv run` exits 2 on its own fail
 which Claude Code would hand the agent as a refusal.
 
 The gate reads the event's `tool_input.file_path` alone, so that the three tools' inputs
-read alike. The repository is the edited file's own: its absolute path, a relative one
-taken from the directory that the hook runs in, up to the last `src/kb_mcp`, so that a session started in one checkout checks an edit of a worktree
-against that worktree. The gate checks a file whose path under that root starts with
-`src/kb_mcp/` and ends with `.py`, in a root that holds
-`docs/reference/names-to-avoid.toml`; any other edit exits 0 at once, silent. Rule A reads
-the concepts page beside it, `docs/reference/concepts.md`: a root without that page has
-rules B and C alone.
+read alike. The repository is the edited file's own: its absolute path, a relative one taken
+from the directory that the hook runs in, up to the last `src/kb_mcp`, so that a session
+started in one checkout checks an edit of a worktree against that worktree. The gate checks
+a file whose path under that root starts with `src/kb_mcp/` and ends with `.py`, in a root
+that holds `docs/reference/names-to-avoid.toml`; any other edit exits 0 at once, silent.
+Rule A reads the concepts page beside it, `docs/reference/concepts.md`: a root without that
+page has rules B and C alone.
 
 The file as it is now is compared with HEAD's version of the same path, empty when HEAD
 lacks it. The concepts page and the names to avoid are read from the working tree, so that
@@ -45,10 +45,13 @@ of the file until the file is mended or committed.
 
 The gate never sees an edit made otherwise: by Bash (`sed -i`, a heredoc, `cat >`), by
 NotebookEdit, or by git's own operations (`git apply`, `checkout`, a merge, a rebase).
-[The tree mode](#the-tree-mode) holds rules B and C over those at commit and in CI; a new
-class is held then only by the check of homes of
-[`tests/test_concepts.py`](../../tests/test_concepts.py), within the contexts that it
-holds. The gate reads names, not bodies: a duplicate under a new and dissimilar name passes.
+[The tree mode](#the-tree-mode) holds rules B and C over those when the tests run, before
+each review and merge and in CI, and nothing runs at commit; a new class is held then only
+by the check of homes of [`tests/test_concepts.py`](../../tests/test_concepts.py), within
+the contexts that it holds. The gate reads names, not bodies: a duplicate under a new and
+dissimilar name passes, and so does a class that takes the name of a class that another
+module defines at HEAD, which the gate takes for a move though that module keeps it, outside
+the contexts that the check of homes holds.
 
 ## The rules
 
@@ -56,23 +59,23 @@ A name is new when the file binds it now and did not at HEAD: a function's, a cl
 argument's, an assignment's, a loop's or a `with`'s target, an attribute assigned, an
 import's alias (else the name that it imports), an exception's or a pattern's capture, a
 `type` statement's, and the module's own name when HEAD lacks the file: its stem, or a
-package's folder for its `__init__.py`. A type parameter, such as `T` in `class Box[T]`,
-is no name here: the gate errs toward passing. Rules B and C read this one set. A name's words are its parts split at underscores and at changes of case,
-lower-cased: `people_count`, `peopleCount`, `PeopleCount` and `PEOPLE_COUNT` give people
-and count; a run of capitals ends before the capital that begins the next word, so
-`NPeople` gives n and people.
+package's folder for its `__init__.py`. A type parameter, such as `T` in `class Box[T]`, is
+no name here: the gate errs toward passing. Rules B and C read this one set. A name's words
+are its parts split at underscores and at changes of case, lower-cased: `people_count`,
+`peopleCount`, `PeopleCount` and `PEOPLE_COUNT` give people and count; a run of capitals
+ends before the capital that begins the next word, so `NPeople` gives n and people.
 
 **Rule A, a class named nowhere on the page.** A class (`ast.ClassDef`, nested ones too)
 that the file defines now is new when HEAD's version of the file does not define it and no
 module of `src/kb_mcp/` at HEAD does (a move is not new). A new class is refused when no
-code span of `docs/reference/concepts.md` holds its name as an identifier: a **Home.**
-list, an "In the code" link, *Mechanics*, *Kept apart* or a definition alike. Any code span
+code span of `docs/reference/concepts.md` holds its name as an identifier: a **Home.** list,
+an "In the code" link, *Mechanics*, *Kept apart* or a definition alike. Any code span
 counts, so that the gate never refuses a class that the check of homes of
 `tests/test_concepts.py` accepts; the repair asks for a **Home.**, the form that this check
-reads, so that one repair satisfies both. HEAD's classes come from one `git grep` of the
-lines under `src/kb_mcp/` that begin with `class`, indented or not, run only when the edit
-brings in a class, not from parsing the package: a line of a string that begins so can
-only make a class known or add a nearest name, so it errs toward passing.
+reads, so that one repair satisfies both. HEAD's classes come from one
+`git grep` of the lines under `src/kb_mcp/` that begin with `class`, indented or not, run
+only when the edit brings in a class, not from parsing the package: a line of a string that
+begins so can only make a class known or add a nearest name, so it errs toward passing.
 
 **Rule B, a word to avoid.** A rule of the names to avoid gives groups of words; a name
 holds the word to avoid when each group has a word among the name's words, unless the
@@ -80,9 +83,10 @@ module's path under `src/kb_mcp/` matches one of the rule's `allowed` patterns (
 `fnmatch`, whose `*` crosses `/`). A new name that holds one is refused.
 
 **Rule C, a retired name.** A new name that the names to avoid retire is refused, with what
-replaces it, wherever the file binds it, a function's local names included: the file
-retires names in every sense alone. A new module whose file name the file retires, such as
-`summary.py`, is refused likewise, and so is a new package of that name, `summary/__init__.py`.
+replaces it, wherever the file binds it, a function's local names included: the file retires
+names in every sense alone. A new module whose file name the file retires, such as
+`summary.py`, is refused likewise, and so is a new package of that name,
+`summary/__init__.py`.
 
 ## The message
 
@@ -104,12 +108,13 @@ lines:
   module, put its code in the module that defines the replacement.
 
 Rule A's nearest names are one list of at most five: first the identifiers within the code
-spans of the page's links to the edited module, a link's anchor aside, in the page's order; then, closest first by `difflib`'s ratio
-of the lower-cased names, ties by name, the identifiers of the page's code spans that begin
-with a capital and the classes at HEAD that share a word with the new name or that this
-ratio puts at 0.6 or more. Each comes once, with the heading of the page under which it
-first appears, or "not on the page". With none, the repair begins at "when the plan's". A
-clean edit prints nothing, and costs the agent no token.
+spans of the page's links to the edited module, a link's anchor aside, in the page's order;
+then, closest first by `difflib`'s ratio of the lower-cased names, ties by name, the
+identifiers of the page's code spans that begin with a capital and the classes at HEAD that
+share a word with the new name or that this ratio puts at 0.6 or more. Each comes once, with
+the heading of the page under which it first appears, or "not on the page". With none, the
+repair begins at "when the plan's". A clean edit prints nothing, and costs the agent no
+token.
 
 For example, take a page that holds
 
