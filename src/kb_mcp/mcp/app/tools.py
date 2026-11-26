@@ -165,7 +165,6 @@ class Ranking(Record):
     whole: bool  # every document matching the words is counted
     # Each document that meaning placed, and the chunk that matched.
     matched: dict[str, Matched] = Field(default_factory=dict)
-    counted: str = "found"  # what the count line calls the documents counted
     note: str = ""  # the sentences saying why meaning, or reranking, was not used
     pinned: int = 0  # the documents that the query names, first, by identifier
     order: tuple[int, ...] = ()  # how the documents after those were reranked, by place
@@ -247,14 +246,8 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
     matched = {path: chunk for path, (_, chunk) in near.found.items()}
     meant = {path: at for at, path in enumerate(by_meaning[len(first) :], 1)}
     if asked.mode == "semantic":
-        counted = "nearest in meaning"
         return Ranking(
-            paths=by_meaning,
-            whole=True,
-            matched=matched,
-            counted=counted,
-            pinned=len(first),
-            by_meaning=meant,
+            paths=by_meaning, whole=True, matched=matched, pinned=len(first), by_meaning=meant
         )
     updated = {path: s.updated for one, _ in found for path, s in one.items()}
     updated |= {path: score.updated for path, score in scores.items()}
@@ -267,10 +260,7 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
         for path, at in meant.items()
         if path not in placed or at < placed[path][0]
     }
-    counted = "found by words or meaning"
-    return replace(
-        lexical, paths=[*first, *fused], matched=higher, counted=counted, by_meaning=meant
-    )
+    return replace(lexical, paths=[*first, *fused], matched=higher, by_meaning=meant)
 
 
 def snippet_of(
@@ -759,13 +749,13 @@ class Library:
                 )
                 first = ranking(reader, self._meaning, asked)
                 ranked = reranked(reader, asked, first, self._reranking)
-                total, whole = len(ranked.paths), ranked.whole
+                total = len(ranked.paths)
                 paths = ranked.paths[offset : offset + size]
                 shown = sorted(
                     reader.indexed_documents(paths=paths), key=lambda e: paths.index(e.path)
                 )
             else:
-                (total, shown), whole = reader.recent(kept, sort, offset, size), True
+                total, shown = reader.recent(kept, sort, offset, size)
             # On the call's span, the SDK's: the mode, the documents found, whether words
             # stood in for meaning. Said here, as the docstring is the agent's to read.
             trace.get_current_span().set_attributes(
@@ -780,8 +770,8 @@ class Library:
             person, held = about(reader, kept, [entry.path for entry in shown])
             for number, entry in enumerate(shown, offset + 1):
                 passage = snippet_of(reader, entry, ranked, planned)
-                opening = responses.call(self.read, ref=entry.front.ref, section=passage.number)
-                items.append(responses.hit(number, entry, passage, opening, held.get(entry.path)))
+                snippet = replace(passage, text=responses.short(passage.text, responses.SNIPPET))
+                items.append(responses.hit(number, entry, snippet, ranked, held.get(entry.path)))
 
         def more(count: int) -> str:
             after = cursor_at(offset + count, build) + written(ranked.order)
@@ -793,11 +783,11 @@ class Library:
         # start: the hits make room for them.
         allowed = responses.budget(limit, SEARCH_LIMIT) - responses.tokens(ranked.note + person)
         count, footer = responses.page(items, total - offset, allowed, more)
-        counted = f"Documents {ranked.counted}: {total if whole else f'at least {total}'}"
-        header = f"{counted}; {responses.span(offset, count, built_at)}{ranked.note}"
+        span = responses.span(offset, count, built_at)
+        header = responses.found(ranked, len(planned.words), total, span)
         if planned.dropped:
             header += f" Only the first {MAX_WORDS} words of the query were searched."
-        return responses.answer(header, person + "\n".join(items[:count]), footer)
+        return responses.answer(header, person + "\n\n".join(items[:count]), footer)
 
     def ask(
         self, question: str, filters: SearchFilters | None = None, cursor: str | None = None
@@ -852,13 +842,7 @@ class Library:
             person, held = about(reader, kept, paths)
         pairs = [(indexed[path], passage) for path, passage in zip(paths, chosen, strict=True)]
         items = [
-            responses.passage(
-                number,
-                entry,
-                passage,
-                responses.call(self.read, ref=entry.front.ref, section=passage.number),
-                held.get(entry.path),
-            )
+            responses.hit(number, entry, passage, ranked, held.get(entry.path))
             for number, (entry, passage) in enumerate(pairs, offset + 1)
         ]
 
@@ -869,8 +853,8 @@ class Library:
         allowed = responses.BUDGET - responses.tokens(ranked.note + person)
         total = len(ranked.paths)
         count, footer = responses.page(items, total - offset, allowed, more)
-        counted = f"Documents {ranked.counted}: {total if ranked.whole else f'at least {total}'}"
-        header = f"{counted}; {responses.span(offset, count, built_at)}{ranked.note}"
+        span = responses.span(offset, count, built_at)
+        header = responses.found(ranked, len(planned.words), total, span)
         content = person + "\n\n".join(items[:count])
         return responses.answer(header, content, footer), pairs[:count], ranked
 

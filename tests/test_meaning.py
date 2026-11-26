@@ -530,6 +530,24 @@ def test_a_ranking_holds_the_chunk_of_each_document_that_meaning_placed(
     assert sections[PROJ_7] == 1
 
 
+def test_a_fused_hit_gives_its_place_in_each_search(data: Path) -> None:
+    """By words, "revert release": both words in WORDS's page, one in the notes.
+
+    By meaning, as scripted: the runbook, which no word finds, then the notes' plan. Each
+    hit gives its place in each search that found it; the header, each search's count.
+    """
+    path, start, end = plan_of(data)
+    ordered = Ordered([(RUNBOOK, 1, 0, 24), (path, 3, start, end)])
+    tools = Library(SqliteIndex(data / "index.sqlite"), data / "docs", ordered, "hybrid")
+    answer = tools.search("revert release")
+    assert {hit.title: hit.found for hit in hits_of(answer)} == {
+        WORDS: "words #1 (2)",
+        MIXED: "words #2 (1), meaning #2",
+        "Rollback runbook": "meaning #1",
+    }
+    assert header_of(answer)[0] == "Found: 2 by words (2 searched), the nearest 2 by meaning"
+
+
 def test_each_ranked_document_shows_its_chunk_s_section_else_its_words_else_the_first(
     tmp_path: Path,
 ) -> None:

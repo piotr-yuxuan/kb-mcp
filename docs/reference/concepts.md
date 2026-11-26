@@ -272,7 +272,7 @@ the work log's
 carry the absence; [`SearchFilters`](../../src/kb_mcp/mcp/app/tools.py),
 [`Asked.sort`](../../src/kb_mcp/mcp/app/tools.py),
 [`metadata`](../../src/kb_mcp/mcp/app/responses.py) and
-[`facts`](../../src/kb_mcp/mcp/app/responses.py), which serve the properties; the front
+[`hit`](../../src/kb_mcp/mcp/app/responses.py), which serve the properties; the front
 matter's keys `subtype`, `url` and `parent`, with the index's columns of the same names,
 and the filter `subtype`; the wrapper `<untrusted-reference-data>` of
 [`answer`](../../src/kb_mcp/mcp/app/responses.py) and the text
@@ -443,11 +443,14 @@ and reranking are calls to services; a reranker reads each candidate's title, he
 and the text about its best place. The evaluation scores rankings (MRR@10, Section@10).
 
 **In the code.** [`Ranking`](../../src/kb_mcp/mcp/app/tools.py), which holds the
-documents' paths and, for those that meaning placed, the chunk that matched
-([`Matched`](../../src/kb_mcp/search/domain/search.py));
+documents' paths; for those that meaning placed, the chunk that matched
+([`Matched`](../../src/kb_mcp/search/domain/search.py)); and, by relevance, each place
+by words with its count of searched words, `by_words`, each place by meaning,
+`by_meaning`, and the searched words of a ranking that judges, `searched`;
 [`ranking`](../../src/kb_mcp/mcp/app/tools.py),
 [`reranked`](../../src/kb_mcp/mcp/app/tools.py) and
-[`Reader.recent`](../../src/kb_mcp/search/adapters/sqlite_index.py); its mode,
+[`Reader.recent`](../../src/kb_mcp/search/adapters/sqlite_index.py); its count, written
+by [`found`](../../src/kb_mcp/mcp/app/responses.py); its mode,
 [`SearchMode`](../../src/kb_mcp/config/settings.py).
 
 **Home.** `SearchMode`.
@@ -490,8 +493,7 @@ and when it was built.
 [`Shown`](../../src/kb_mcp/mcp/app/tools.py);
 [`written`](../../src/kb_mcp/search/domain/reranking.py);
 [`Passage`](../../src/kb_mcp/search/domain/search.py);
-[`hit`](../../src/kb_mcp/mcp/app/responses.py) and
-[`passage`](../../src/kb_mcp/mcp/app/responses.py);
+[`hit`](../../src/kb_mcp/mcp/app/responses.py), which writes the hits of both;
 [`BUDGET`](../../src/kb_mcp/mcp/app/responses.py),
 [`PASSAGE_CHARS`](../../src/kb_mcp/search/domain/chunking.py) and
 [`Chunker.quoted`](../../src/kb_mcp/search/domain/chunking.py);

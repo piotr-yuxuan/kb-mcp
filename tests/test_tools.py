@@ -824,7 +824,7 @@ def test_read_names_ten_people_of_a_role_whole_then_how_many_more(tmp_path: Path
         *(Mention(role="commenter", name=each, at=(CREATED,)) for each in names),
     )
     library = built(tmp_path, [(issue("PROJ-1", "Broker", people=people), None)])
-    assert f"| author {names[0][:59]}… |" in library.search("broker")
+    assert facts(library.search("broker"))["PROJ-1"].endswith(f"| author {names[0][:59]}…")
     shown = "; ".join(f"{each} (1, last 2026-10-25)" for each in names[:10])
     read = parts(library.read("PROJ-1"))[1]
     assert f"\nauthor: {names[0]}\n" in read
@@ -1977,19 +1977,20 @@ def test_the_header_counts_the_documents_each_way_found(tmp_path: Path) -> None:
     """By words, with the words searched; named first; a listing, the documents it lists.
 
     Then the span shown and when the index was built. The issue named holds no word of
-    the query, and the fillers none.
+    the query, and the fillers none: they are titled Lorem 0 to Lorem 29, so 77 is no word
+    of theirs.
     """
     documents = [
         (page("196845", "Kafka"), "# Kafka\n\n## Retention\n\nSeven days of retention.\n"),
         (page("196846", "Kafka design"), None),
-        (issue("PROJ-7", "Unrelated"), None),
+        (issue("PROJ-77", "Unrelated"), None),
     ]
     library = built(tmp_path, documents)
     assert header_of(library.search("kafka retention")) == (
         "Found: 2 by words (2 searched)",
         "1 to 2 below. Index built 2026-10-20 21:52 UTC.",
     )
-    assert header_of(library.search("PROJ-7 kafka"))[0].startswith("Found: 1 named, 2 by words (")
+    assert header_of(library.search("PROJ-77 kafka"))[0].startswith("Found: 1 named, 2 by words (")
     listed = library.search(filters={"source": "jira"}, sort="updated")
     assert header_of(listed) == ("Listed: 1", "1 to 1 below. Index built 2026-10-20 21:52 UTC.")
 
@@ -2055,6 +2056,38 @@ def test_a_hit_carries_no_path_call_created_day_nor_as_of_day(tmp_path: Path) ->
         ]
         shown = parts(answer)[1].partition("\n\n")[2]
         assert [each for each in left_out if each in shown] == []
+
+
+def test_a_hit_by_words_gives_its_place_and_the_words_that_found_it(tmp_path: Path) -> None:
+    """Its place from 1 by words, and how many searched words found it, in search and ask.
+
+    The page holds both words of the query, the other its title's one. A ranking by a
+    date judges none: its hits say nothing of how they were found.
+    """
+    documents = [
+        (page("196845", "Kafka"), "# Kafka\n\n## Retention\n\nSeven days of retention.\n"),
+        (page("196846", "Kafka design"), None),
+    ]
+    library = built(tmp_path, documents)
+    expected = [("confluence:196845", "words #1 (2)"), ("confluence:196846", "words #2 (1)")]
+    for answer in (library.search("kafka retention"), library.ask("kafka retention")):
+        assert [(hit.ref, hit.found) for hit in hits_of(answer)] == expected
+    dated = hits_of(library.search("kafka retention", sort="updated"))
+    assert [hit.found for hit in dated] == [None, None]
+
+
+def test_a_document_the_query_names_is_found_named(tmp_path: Path) -> None:
+    """Named, though words find it too; the places by words leave it out, from 1.
+
+    The page holds one searched word, kafka; the fillers, Lorem 0 to Lorem 29, none.
+    """
+    documents = [(page("196845", "Kafka"), None), (issue("PROJ-77", "Kafka upgrade"), None)]
+    library = built(tmp_path, documents)
+    for answer in (library.search("PROJ-77 kafka"), library.ask("PROJ-77 kafka")):
+        assert [(hit.ref, hit.found) for hit in hits_of(answer)] == [
+            ("jira:PROJ-77", "named"),
+            ("confluence:196845", "words #1 (1)"),
+        ]
 
 
 def test_each_hit_ends_its_second_line_with_who(people: Library) -> None:
