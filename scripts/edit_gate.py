@@ -25,11 +25,11 @@ BY_HAND = f"run the hook by hand with an event, as {REFERENCE} shows"
 WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 # Git's line, under LC_ALL=C, when HEAD lacks the path that `git show` asks for.
 MISSING = re.compile(r"fatal: path '.*' (?:does not exist|exists on disk, but not) in 'HEAD'")
-# The page's headings, its code spans, which may cross lines, its links, as (text, target),
-# and an identifier within a code span, a module's file name being one.
+# The page's headings, its code spans, which may cross lines, its links, as (text, target)
+# with no anchor, and an identifier within a code span, a module's file name being one.
 HEADING = re.compile(r"^#{1,6} +(.+?) *$", re.MULTILINE)
 SPAN = re.compile(r"`([^`]+)`")
-LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+)\)")
+LINK = re.compile(r"\[([^\]]*)\]\(([^)\s#]+)[^)\s]*\)")
 IDENTIFIER = re.compile(r"[A-Za-z_]\w*(?:\.py\b)?")
 # The lines of HEAD's classes, nested ones too, for git grep; a class's name in one.
 CLASS_LINE = "^[[:space:]]*class[[:space:]]"

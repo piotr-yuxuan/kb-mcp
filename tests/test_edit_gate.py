@@ -661,6 +661,18 @@ def test_an_internal_error_says_so_and_never_blocks(
             ),
             id="bound otherwise at HEAD",
         ),
+        pytest.param(
+            "### ranking\n\n**In the code.** [`Ranking`](../../src/kb_mcp/mcp/app/tools.py#L1)"
+            " and [`shown`](../../src/kb_mcp/mcp/app/tools.py#shown).\n",
+            BASE,
+            {"kb_mcp/mcp/app/tools.py": RANKED_HIT},
+            refusal(
+                TOOLS,
+                f"Line 5: new class `RankedHit` {NOWHERE}reuse one of the nearest names:"
+                f" `Ranking` (under ranking), `shown` (under ranking). Else, {HOME}",
+            ),
+            id="links with anchors",
+        ),
     ],
 )
 def test_a_new_class_not_on_the_page_is_refused_with_its_nearest_names(
