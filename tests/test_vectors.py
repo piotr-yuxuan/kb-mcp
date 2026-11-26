@@ -1287,11 +1287,11 @@ def test_each_file_that_the_index_lacks_is_a_problem_of_embed(
 
 
 def test_embed_json_keys(data: Path, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]) -> None:
-    """Every key of embed's --format json, as its help and its telemetry name them.
+    """Every key of embed's --format json, as the data layout's "What index and embed print".
 
-    ``counts`` null when nothing was filled, for want of an index; else the help's keys,
-    ``pruned`` holding the fields of ``index.pruned`` and ``index.prune_skipped``, its
-    ``file`` a path when the prune is held back by it and null when it prunes; each problem
+    Five keys, ``run`` 16 lower-case hex digits; ``counts`` null when the run stopped before
+    it could fill, its one problem saying why; else embed's keys, ``pruned`` an object of
+    its own, its ``file`` a path when held back by it and null when it prunes; each problem
     and warning a ``where`` and a ``reason``. A chunk refused gives a problem, a file of
     the evaluation's that is no index holds the prune back, and a page added since the
     index gives a warning.
@@ -1314,6 +1314,7 @@ def test_embed_json_keys(data: Path, monkeypatch: MonkeyPatch, capsys: CaptureFi
     assert [set(each) for each in documents] == [
         {"run", "ending", "counts", "problems", "warnings"}
     ] * len(documents)
+    assert all(re.fullmatch(r"[0-9a-f]{16}", each["run"]) for each in documents)
     assert unfilled["counts"] is None
     for each in (held, pruned):
         assert set(each["counts"]) == {
@@ -1433,8 +1434,23 @@ def misspelt_chunking(data: Path, monkeypatch: MonkeyPatch, stack: ExitStack) ->
     return options
 
 
+def of_sections_the_index_lacks(
+    data: Path, monkeypatch: MonkeyPatch, stack: ExitStack
+) -> list[str]:
+    """Index the data directory; have embed cut each body into one section more."""
+    monkeypatch.setenv("KB_MCP_CHUNKING", "sections")
+    options = indexed(data, stack, Scripted())
+    cut = indexing_module.sections
+    monkeypatch.setattr(
+        indexing_module, "sections", lambda body: cut(f"{body}\n## More\n\nMore.\n")
+    )
+    return options
+
+
 # Each refusal of embed: what was wrong, the value or the valid ones, and what to do, as
-# the data layout's updates, the telemetry's index.not_built and the embeddings how-to say.
+# the data layout says in "Updates" and "Models and vectors", the telemetry in embed's
+# index.not_built and the README's run.failed, and the embeddings how-to; a chunk that
+# names a section the index lacks is said by the code alone.
 REFUSALS = [
     pytest.param(
         no_index, FAILED, ("no index at {index}", "build it with `kb-mcp index`"), id="no index"
@@ -1501,6 +1517,12 @@ REFUSALS = [
         ("chunking (config.toml)", "'sections'", "'windows'", "'section-paths'", "'small-to-big'"),
         id="chunking misspelt",
     ),
+    pytest.param(
+        of_sections_the_index_lacks,
+        FAILED,
+        ("run.failed", "{index}: a chunk names a section that the index lacks"),
+        id="a chunk naming a section the index lacks",
+    ),
 ]
 
 
@@ -1514,12 +1536,15 @@ def test_embed_refusals_say_what_to_do(
 ) -> None:
     """Each refusal is one error that says what was wrong, the value and what to do.
 
-    What a refusal patches is undone, and what it holds released, once embed has run.
+    Said in the error's line, or the traceback that follows it. What a refusal patches is
+    undone, and what it holds released, once embed has run.
     """
     with ExitStack() as stack:
         options = refused(data, stack.enter_context(pytest.MonkeyPatch.context()), stack)
         capsys.readouterr()
         assert main(["embed", "--yes", *options]) == status
-    (refusal,) = [line for line in capsys.readouterr().err.splitlines() if " [error " in line]
+    err = capsys.readouterr().err
+    assert [level for level, _ in said(err)].count("error") == 1
+    refusal = err[err.index(" [error ") :]
     index = (data / "index.sqlite").resolve()
     assert [each for each in fragments if each.format(index=index) not in refusal] == []
