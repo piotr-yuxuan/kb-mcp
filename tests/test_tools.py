@@ -1226,7 +1226,7 @@ def test_a_one_word_name_of_an_identity_is_never_shown_as_perhaps_the_same(
         [(front, None) for front in (*PERSONS, issue("PAY-3", "Ledger audit", people=(robin,)))],
     )
     lines = person_of(library.search(filters={"person": "Robin Example"}, sort="updated"))
-    assert lines[0].startswith("Person: Robin Example, ")
+    assert lines[0].startswith(f"Person: Robin Sample, {ROBIN}: ")
     assert not [line for line in lines if line.startswith("Perhaps the same")]
     alone = library.search(filters={"person": ROBIN_ALONE}, sort="created")
     assert sorted(refs(alone)) == ["t-20261020-1", "t-20261020-2"]

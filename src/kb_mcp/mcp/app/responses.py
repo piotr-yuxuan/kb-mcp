@@ -236,6 +236,20 @@ def as_of(entry: IndexedDocument) -> str:
     return "as of: unknown" if entry.as_of is None else f"as of {entry.as_of:%Y-%m-%d}"
 
 
+def as_of_days(entries: Sequence[IndexedDocument]) -> str:
+    """Say the as-of day of each scope that these documents come from, then a blank line.
+
+    The oldest day first, its scopes by name, then the scopes whose day is unknown;
+    nothing for no document.
+    """
+    days: dict[str, set[str]] = {}
+    for entry in entries:
+        day = "unknown" if entry.as_of is None else f"{entry.as_of:%Y-%m-%d}"
+        days.setdefault(day, set()).add(entry.front.scope)
+    said = "; ".join(f"{day} for {', '.join(sorted(each))}" for day, each in sorted(days.items()))
+    return said and f"As of: {said}.\n\n"
+
+
 def hit(
     number: int, entry: IndexedDocument, passage: Passage, ranked: Ranking, held: str | None
 ) -> str:

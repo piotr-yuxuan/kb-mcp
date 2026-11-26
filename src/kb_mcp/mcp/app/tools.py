@@ -779,15 +779,17 @@ class Library:
                 self.search, query=query, filters=filters, sort=sort, limit=limit, cursor=after
             )
 
-        # A note on falling back to words lengthens the header, and a person the block's
-        # start: the hits make room for them.
-        allowed = responses.budget(limit, SEARCH_LIMIT) - responses.tokens(ranked.note + person)
+        # A note on falling back to words lengthens the header, and the as-of line and a
+        # person the block's start: the hits make room for them.
+        start = responses.as_of_days(shown) + person
+        allowed = responses.budget(limit, SEARCH_LIMIT) - responses.tokens(ranked.note + start)
         count, footer = responses.page(items, total - offset, allowed, more)
         span = responses.span(offset, count, built_at)
         header = responses.found(ranked, len(planned.words), total, span)
         if planned.dropped:
             header += f" Only the first {MAX_WORDS} words of the query were searched."
-        return responses.answer(header, person + "\n\n".join(items[:count]), footer)
+        content = responses.as_of_days(shown[:count]) + person + "\n\n".join(items[:count])
+        return responses.answer(header, content, footer)
 
     def ask(
         self, question: str, filters: SearchFilters | None = None, cursor: str | None = None
@@ -850,12 +852,14 @@ class Library:
             after = cursor_at(offset + count, build) + written(ranked.order)
             return responses.call(self.ask, question=question, filters=filters, cursor=after)
 
-        allowed = responses.BUDGET - responses.tokens(ranked.note + person)
+        entries = [entry for entry, _ in pairs]
+        start = responses.as_of_days(entries) + person
+        allowed = responses.BUDGET - responses.tokens(ranked.note + start)
         total = len(ranked.paths)
         count, footer = responses.page(items, total - offset, allowed, more)
         span = responses.span(offset, count, built_at)
         header = responses.found(ranked, len(planned.words), total, span)
-        content = person + "\n\n".join(items[:count])
+        content = responses.as_of_days(entries[:count]) + person + "\n\n".join(items[:count])
         return responses.answer(header, content, footer), pairs[:count], ranked
 
     def quoted(self, question: str, mode: Mode) -> list[Shown]:

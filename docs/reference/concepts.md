@@ -493,7 +493,8 @@ and when it was built.
 [`Shown`](../../src/kb_mcp/mcp/app/tools.py);
 [`written`](../../src/kb_mcp/search/domain/reranking.py);
 [`Passage`](../../src/kb_mcp/search/domain/search.py);
-[`hit`](../../src/kb_mcp/mcp/app/responses.py), which writes the hits of both;
+[`hit`](../../src/kb_mcp/mcp/app/responses.py), which writes the hits of both, and
+[`as_of_days`](../../src/kb_mcp/mcp/app/responses.py), the as-of line that opens them;
 [`BUDGET`](../../src/kb_mcp/mcp/app/responses.py),
 [`PASSAGE_CHARS`](../../src/kb_mcp/search/domain/chunking.py) and
 [`Chunker.quoted`](../../src/kb_mcp/search/domain/chunking.py);
