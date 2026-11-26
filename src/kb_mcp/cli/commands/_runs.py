@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import structlog
 
-from kb_mcp.cli.adapters.run_record import RunBusyError, RunRecord
+from kb_mcp.cli.adapters.run_record import RunRecord
 from kb_mcp.cli.app.units import REFUSED, Planned, SourcesRefusedError, run_units
 from kb_mcp.cli.commands._embedding import indexing_of, open_endpoint
 from kb_mcp.cli.domain.command import INDEX, WHOLE
@@ -81,7 +81,10 @@ def recorded(
     try:
         if configuration is not None:
             planned(configuration, loaded.settings)
-        with record.holding():
+        with record.holding() as held:
+            if not held:
+                structlog.get_logger().error("run.busy", hint=BUSY)
+                return ExitStatus.REFUSED, None
             try:
                 if configuration is not None:
                     record.write_configuration(configuration)
@@ -107,9 +110,6 @@ def recorded(
                 if record.folder is not None and resumable(handed, settled):
                     resume = f"{PROGRAM} refresh --resume {run}"
                     structlog.get_logger().warning("run.resumable", resume=resume)
-    except RunBusyError:
-        structlog.get_logger().error("run.busy", hint=BUSY)
-        return ExitStatus.REFUSED, None
     except SourcesRefusedError as error:
         structlog.get_logger().error(REFUSED[error.stage], reason=str(error))
         return ExitStatus.REFUSED, None

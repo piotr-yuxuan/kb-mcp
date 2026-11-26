@@ -1154,8 +1154,6 @@ the writer of YAML, and how a run tells of itself.
 
 - `Problem` and `OutcomeWarning`: the one fails its unit; the other changes neither its
   ending nor what it removes.
-- `StoreBusyError` and `RunBusyError`: a store held fails the unit that would write it; a
-  run held refuses the invocation that would resume it.
 - `GoldenQuestion` and `Question`: the one is a golden question as its author writes it,
   its refs as given; the other is the same question with its refs resolved to the paths
   of the documents that the index holds.
