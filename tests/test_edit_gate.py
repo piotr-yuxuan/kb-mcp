@@ -502,6 +502,21 @@ def test_each_edit_tool_is_read_by_its_file_path(
     assert "Line 1: `excerpts` is a retired name." in gate.stderr
 
 
+def test_a_report_shows_ten_refusals_then_how_many_more(tmp_path: Path) -> None:
+    """Past ten refusals, the report shows the first ten, then a line saying how many more."""
+    repo = repository(tmp_path, BASE)
+    (repo / TOOLS).write_text("".join(f"people_count_{n} = 0\n" for n in range(1, 13)), "utf-8")
+    gate = gated(repo, edited(repo / TOOLS))
+    shown = [
+        f"Line {n}: `people_count_{n}` holds a word to avoid.\n"
+        f"Why: {PEOPLE['stated']}\nRepair: {PEOPLE['repair']}."
+        for n in range(1, 11)
+    ]
+    header = f"edit gate: 12 refusals in {TOOLS}, compared with HEAD."
+    report = [header, *shown, "And 2 more, shown once these are mended."]
+    assert (gate.returncode, gate.stderr) == (REFUSING, "\n\n".join(report) + "\n")
+
+
 def test_a_relative_file_path_is_read_from_the_working_directory(tmp_path: Path) -> None:
     """A ``file_path`` that is not absolute is taken from the directory that the hook runs in."""
     repo = repository(tmp_path, BASE)
@@ -859,6 +874,43 @@ def test_the_project_settings_run_the_gate_after_each_edit(
     assert gate_hooks == [("Edit|Write|MultiEdit", hook)]
 
 
+def declared(command: str, project: Path, stdin: str) -> subprocess.CompletedProcess[str]:
+    """Run the settings' command by the shell, as Claude Code does, for ``project``."""
+    return subprocess.run(  # noqa: S603 the shell on the settings' command, as Claude Code runs it
+        ["/usr/bin/env", "sh", "-c", command],
+        input=stdin,
+        cwd=project.parent,
+        env=environment(project, CLAUDE_PROJECT_DIR=str(project)),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+def test_the_settings_command_hands_a_refusal_to_the_agent(
+    tmp_path: Path, gate_hooks: list[tuple[str, dict[str, Any]]]
+) -> None:
+    """In a synced project, the declared command runs the gate: exit 2, the report on stderr.
+
+    The project's ``.venv/bin/python`` is this interpreter, its script the one under test.
+    """
+    ((_, hook),) = gate_hooks
+    repo = repository(tmp_path, BASE)
+    (repo / TOOLS).write_text("excerpts = []\n", "utf-8")
+    project = tmp_path / "project"
+    (project / ".venv" / "bin").mkdir(parents=True)
+    (project / ".venv" / "bin" / "python").symlink_to(sys.executable)
+    (project / "scripts").mkdir()
+    (project / "scripts" / "edit_gate.py").symlink_to(SCRIPT)
+    run = declared(hook["command"], project, edited(repo / TOOLS))
+    paragraph = (
+        "Line 1: `excerpts` is a retired name.\nWhy: the concepts retired it.\n"
+        "Repair: use `passages`."
+    )
+    assert (run.returncode, run.stderr) == (REFUSING, refusal(TOOLS, paragraph))
+
+
 def test_the_settings_command_fails_open_without_a_venv(
     tmp_path: Path, gate_hooks: list[tuple[str, dict[str, Any]]]
 ) -> None:
@@ -870,16 +922,7 @@ def test_the_settings_command_fails_open_without_a_venv(
     ((_, hook),) = gate_hooks
     project = tmp_path / "project"
     project.mkdir()
-    run = subprocess.run(  # noqa: S603 the shell on the settings' command, as Claude Code runs it
-        ["/usr/bin/env", "sh", "-c", hook["command"]],
-        input=edited(project / TOOLS),
-        cwd=tmp_path,
-        env=environment(project, CLAUDE_PROJECT_DIR=str(project)),
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=60,
-    )
+    run = declared(hook["command"], project, edited(project / TOOLS))
     line = (
         "edit gate: not checked: no .venv/bin/python or scripts/edit_gate.py in"
         f" {project}; run uv sync there\n"
