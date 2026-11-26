@@ -241,10 +241,10 @@ def hook(event: bytes) -> int:
     names = names_to_avoid(root)
     now, classes = bindings(code, relative)
     before = git(root, "show", f"HEAD:{relative}")
-    known, held = bindings(before or b"", f"HEAD:{relative}")
+    known, head_classes = bindings(before or b"", f"HEAD:{relative}")
     new = {name: line for name, line in now.items() if name not in known}
     found = refusals(names, inner, new, new_module=before is None)
-    fresh = {name: now[name] for name in classes - held}
+    fresh = {name: now[name] for name in classes - head_classes}
     if fresh and (root / CONCEPTS).is_file():
         listed = git(root, "grep", "--no-color", "-h", CLASS_LINE, "HEAD", "--", "src/kb_mcp")
         defined = set(CLASS.findall((listed or b"").decode("utf-8", "replace")))
