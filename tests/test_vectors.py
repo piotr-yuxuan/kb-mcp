@@ -13,6 +13,7 @@ import sys
 import threading
 import time
 from contextlib import ExitStack, closing
+from copy import replace
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -30,7 +31,6 @@ from kb_mcp.search.adapters.model_api import ModelError
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
 from kb_mcp.search.app import indexing as indexing_module
 from kb_mcp.search.app.indexing import (
-    CHANGED_MEANWHILE,
     Embedding,
     Indexing,
     build_index,
@@ -548,8 +548,8 @@ def test_an_index_names_the_store_s_key_of_each_chunk_s_vector(
     """Its keys are the store's keys of the texts that its chunking embeds, and no other."""
     embedder = counting()
     chunked(data, embedder, chunking)
-    with reading(data / "index.sqlite") as reader:
-        keys = reader.keys()
+    with closing(sqlite3.connect(data / "index.sqlite")) as connection:
+        keys = {key for (key,) in connection.execute("SELECT key FROM chunks")}
     assert keys == {vector_cache.vector_key(tiny().fingerprint, text) for text in embedder.texts}
 
 
@@ -687,8 +687,16 @@ def snapshot(index: Path) -> tuple[bytes, int, str]:
 
 def chunks_of(index: Path) -> list[Chunk]:
     """Give the chunks that an index holds, by path, section number and start."""
-    with reading(index) as reader:
-        return reader.chunks()
+    held = """
+    SELECT d.path, s.number, c.start, c."end", c.key
+    FROM chunks c JOIN sections s ON s.rowid = c.section JOIN documents d ON d.rowid = s.document
+    ORDER BY d.path, s.number, c.start
+    """
+    with closing(sqlite3.connect(index)) as connection:
+        return [
+            Chunk(path=path, number=number, start=start, end=end, vector_key=key)
+            for path, number, start, end, key in connection.execute(held)
+        ]
 
 
 def whole_chunks(data: Path, chunking: Chunking = "sections") -> list[Chunk]:
@@ -998,7 +1006,9 @@ def test_an_index_written_at_each_attempt_stops_embed(data: Path, monkeypatch: M
     with capture_logs() as logs:
         assert fill_and_prune(indexing(data)).counts is None
     (failed,) = [each for each in logs if each["event"] == "index.not_built"]
-    assert failed["reason"] == CHANGED_MEANWHILE
+    assert failed["reason"] == (
+        "another kb-mcp index or kb-mcp embed wrote the index during this run, twice"
+    )
 
 
 def test_index_and_embed_started_together_take_turns(data: Path) -> None:
@@ -1047,7 +1057,7 @@ def test_a_fill_that_fails_before_its_rename_leaves_the_index_as_it_was(
         with pytest.raises(RuntimeError):
             fill_and_prune(indexing(data))
     assert (data / "index.sqlite").read_bytes() == before
-    assert not list(data.glob(f"{sqlite_index.BUILDING}*"))
+    assert not list(data.glob(".index-*"))
     assert fill_and_prune(indexing(data)).counts is not None
 
 
@@ -1090,9 +1100,17 @@ def test_a_fill_killed_leaves_the_index_as_it_was(data: Path, capsys: CaptureFix
             child.kill()
             child.wait(30)
         assert (data / "index.sqlite").read_bytes() == before
-        assert list(data.glob(f"{sqlite_index.BUILDING}*.sqlite"))
-        assert data / "index.sqlite" in sqlite_index.indexes_in(data)
-        assert not any(path.name.startswith(".") for path in sqlite_index.indexes_in(data))
+        assert list(data.glob(".index-*.sqlite"))
+        # A prune over the data directory, as if it were the evaluation's folder, reads a
+        # whole index first, then lists the index, which names no model yet, and is held
+        # back by it: not by the build file, which sorts before it, a copy of it.
+        whole = data.parent / "whole.sqlite"
+        build_index(data / "docs", whole, MOMENT, Embedding(tiny(), data.parent / "whole.db"))
+        listing = replace(indexing(data), index=whole, evaluation_indexes=data)
+        filled = fill_and_prune(listing).counts
+        assert filled is not None
+        assert filled.pruned is not None
+        assert filled.pruned.file == str(data / "index.sqlite")
         assert not (data / "index.sqlite-wal").exists()
         capsys.readouterr()
         assert main(["embed", "--yes", *options]) == 0
