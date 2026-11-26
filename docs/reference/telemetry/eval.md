@@ -22,7 +22,7 @@ Evidence@ask 0.455`.
 |---|---|---|---|
 | `eval.question` | debug | `id`, `chunking`, `mode`, `seconds`, `reciprocal_rank` | A golden question is ranked in a mode, then answered as `ask` answers: its id, never its text; the seconds are those of its `search` as the server answers it |
 | `eval.evaluated` | info | `model`, `chunking`, `questions`, `embedded`, `index_seconds` | An index is evaluated: the questions, the texts embedded for its index, how long the index took |
-| `eval.refused` | error | `reason` | The golden file is refused, by the field at fault, or no question of it is left once those whose expected ref names no document of the index are skipped, each named: exit 2 |
+| `eval.refused` | error | `reason` | The golden file is refused, by the field at fault, or as not UTF-8, naming it and saying to save it as UTF-8, or no question of it is left once those whose expected ref names no document of the index are skipped, each named: exit 2 |
 | `eval.not_evaluated` | error | `reason` | A model fails, a source's file of the mirror does not read, naming it and `kb-mcp prepare`, a build waits for the vector cache's lock past 60 s, naming it and saying to wait for the `kb-mcp embed` or the prune that holds it to end, or to stop it, or a mode by meaning fell back to words, which would measure words twice: exit 1 |
 | `index.document` | debug | `path`, `type`, `sections` | A file of the mirror is indexed for the model |
 | `index.built` | info | `documents`, `sections`, `skipped`, `chunks`, `embedded`, `persons` | The model's index is complete, its people joined into persons without aliases |

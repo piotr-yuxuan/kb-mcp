@@ -54,6 +54,7 @@ from kb_mcp.search.app.meaning import Meaning
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from datetime import datetime
+    from pathlib import Path
 
     from kb_mcp.config.settings import Settings
     from kb_mcp.evaluation.domain.evaluation import Verdict
@@ -105,6 +106,15 @@ class GoldenError(ValueError):
 
 class EvaluationError(Exception):
     """An evaluation that would not measure what it says; the message says why."""
+
+
+def golden_text(path: Path) -> str:
+    """Read the golden file at ``path``; raise GoldenError when it is not UTF-8, and OSError."""
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as error:
+        message = f"{path}: not UTF-8, at byte {error.start}; save it as UTF-8"
+        raise GoldenError(message) from None
 
 
 def read_golden(
