@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -218,9 +219,16 @@ READERS = [
 
 
 def read_by(data: Path, command: list[str], text: str) -> int:
-    """Run a command on golden questions, with an endpoint of embeddings and a reranker."""
+    """Run a command on golden questions, with an endpoint of embeddings and a reranker.
+
+    It runs beside the data directory, where a relative --out is outside any git tree.
+    """
     (data / "golden.yaml").write_text(text, encoding="utf-8")
-    with serving(Scripted()) as url, serving(Reranks()) as rerank_url:
+    with (
+        contextlib.chdir(data.parent),
+        serving(Scripted()) as url,
+        serving(Reranks()) as rerank_url,
+    ):
         given = options(data, url)
         config = data.parent / "config.toml"
         config.write_text(f'{config.read_text("utf-8")}[rerank]\nurl = "{rerank_url}"\n', "utf-8")
