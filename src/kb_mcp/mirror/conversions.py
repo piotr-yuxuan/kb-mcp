@@ -2,7 +2,8 @@
 
 ``--sandbox`` keeps pandoc from reading any file but its input, or fetching anything. The
 cache's layout and its replacement: docs/reference/data-layout.md, "Pandoc's conversions".
-A key holds the whole of pandoc's input, with the converter's name, so a row never stales.
+A key holds the whole of pandoc's input, with the converter's name, so a row never stales;
+a converter's name stands for one function, as two under one name would share rows.
 """
 
 from __future__ import annotations
@@ -50,7 +51,8 @@ SETUP = (
     "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL"
 )
 # SQLite's primary codes of a damaged file; those, exactly, of one that it cannot read or
-# may not write; the low byte of an extended code, its primary code.
+# may not write, whose extended codes, such as SQLITE_READONLY_DIRECTORY, say nothing of
+# the file; the low byte of an extended code, its primary code.
 DAMAGED = frozenset({sqlite3.SQLITE_CORRUPT, sqlite3.SQLITE_NOTADB})
 UNUSABLE = frozenset({sqlite3.SQLITE_ERROR, sqlite3.SQLITE_READONLY})
 PRIMARY = 0xFF
@@ -120,6 +122,7 @@ class Pandoc(Record):
 
 def damaged(error: sqlite3.DatabaseError) -> bool:
     """Say whether an error of SQLite's is that of a damaged file, not of its use or its disk."""
+    # An error of the sqlite3 module's own, such as text that it cannot decode, has no code.
     return (getattr(error, "sqlite_errorcode", 0) & PRIMARY) in DAMAGED
 
 
@@ -143,7 +146,8 @@ class Conversions:
     def markdown(self, html: str) -> str:
         """Give the Markdown of ``html``: from the file, or converted, kept and committed.
 
-        The converter is named at a run's first conversion; a conversion that raises keeps no row.
+        The converter is named at a run's first conversion; when naming it raises, so does
+        that conversion, and the next asks again. A conversion that raises keeps no row.
         """
         if self._name is None:
             self._name = self._converter()
@@ -165,7 +169,7 @@ class Conversions:
         return markdown
 
     def drop_unused(self) -> int:
-        """Delete every row of the source that this run did not use; return how many."""
+        """Delete the source's rows that this run did not use, no other's; return how many."""
         deleted = self._connection.execute(
             "DELETE FROM conversions"
             " WHERE source = ? AND key NOT IN (SELECT value FROM json_each(?))",

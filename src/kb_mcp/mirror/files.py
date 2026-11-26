@@ -126,7 +126,7 @@ def source_file(docs: Path, source: str) -> SourceFile | None:
 
 
 def source_files(docs: Path) -> dict[str, SourceFile]:
-    """Read the file of each source of the mirror at ``docs`` that has one, by its folder."""
+    """Read each source's file at ``docs`` by its folder, or refuse it, as ``source_file`` does."""
     names = [file.parent.name for file in sorted(docs.glob(f"*/{SOURCE_FILE}"))]
     found = {name: source_file(docs, name) for name in names}
     return {name: each for name, each in found.items() if each is not None}
