@@ -647,3 +647,83 @@ def test_anchors_tables_of_contents_and_file_views_leave_no_mark() -> None:
     assert "unsupported" not in page
     assert "probe-notes.txt" not in page
     assert not context.unsupported
+
+
+def cells(page: str) -> list[list[str]]:
+    """Give each line of a pipe table as its cells' texts."""
+    return [[cell.strip() for cell in line.strip("|").split("|")] for line in page.splitlines()]
+
+
+def test_a_table_of_inline_cells_is_a_pipe_table() -> None:
+    """Cells of inline content make a pipe table, once the editor's empty paragraphs go."""
+    html = (
+        '<table class="confluenceTable"><tbody><tr>'
+        '<th class="confluenceTh"><p><strong>Time</strong></p></th>'
+        '<th class="confluenceTh"><p><strong>Topic</strong></p></th></tr>'
+        '<tr><td class="confluenceTd"><p>Ten</p><p /></td>'
+        '<td class="confluenceTd"><p>Budget</p><p><br/></p></td></tr></tbody></table>'
+    )
+    page = markdown(html)
+    assert all(line.startswith("|") for line in page.splitlines())
+    rows = cells(page)
+    assert (rows[0], rows[2]) == (["**Time**", "**Topic**"], ["Ten", "Budget"])
+
+
+def test_a_merged_cell_is_copied_where_it_spans(probe_page: str) -> None:
+    """A merged cell of inline content is in each position that it covers: each row reads alone.
+
+    A row shorter than the table, beside a merged cell, keeps its position empty.
+    """
+    html = (
+        "<table><tr><th>A</th><th>B</th><th>C</th></tr>"
+        '<tr><td colspan="2">Wide</td><td rowspan="3">Tall</td></tr>'
+        "<tr><td>Left</td><td>Middle</td></tr><tr><td>Short</td></tr></table>"
+    )
+    rows = cells(markdown(html))
+    assert [rows[0], *rows[2:]] == [
+        ["A", "B", "C"],
+        ["Wide", "Wide", "Tall"],
+        ["Left", "Middle", "Tall"],
+        ["Short", "", "Tall"],
+    ]
+    assert (
+        "- **Item** Inline over two columns\n\n  **Detail** Inline over two columns\n\n"
+        "  **State** Inline over two rows\n"
+    ) in probe_page
+    assert "in two paragraphs.\n\n  **State** Inline over two rows\n" in probe_page
+
+
+def test_a_merged_cell_with_blocks_stays_in_its_first_position(probe_page: str) -> None:
+    """A merged cell that holds blocks is in its first position alone, the others empty."""
+    assert probe_page.count("Blocks over two columns,") == 1
+    assert probe_page.count("Blocks over two rows,") == 1
+    # The positions that it covers are empty, and an empty cell shows nothing of its row.
+    assert "- **Item**\n\n  Blocks over two columns,\n\n  in two paragraphs.\n\n  **State**" in (
+        probe_page
+    )
+    assert "  **State** Plain C\n\n- **Detail** Last B\n\n  **State** Last C\n" in probe_page
+
+
+def test_a_table_with_blocks_in_its_cells_is_a_list_of_rows(probe_page: str) -> None:
+    """One item per row that shows something, each cell after its header in bold, blocks kept.
+
+    The table's caption is a paragraph before the list; a table without a head has no
+    headers to give.
+    """
+    assert markdown(fixture("view-meeting-notes-table.html")) == (
+        "- **Time** Ten\n\n  **Topic** Budget\n\n  **Presenter** A Person\n\n"
+        "  **Notes**\n\n  - First note\n"
+    )
+    assert "- **Item**\n\n  First paragraph.\n\n  Second paragraph.\n\n" in probe_page
+    assert "  **Detail**\n\n  - One\n  - Two\n\n" in probe_page
+    html = (
+        "<table><caption>Plan</caption>"
+        "<tr><td><p>One.</p><p>Two.</p></td><td>Three</td></tr></table>"
+    )
+    assert markdown(html) == "Plan\n\n- One.\n\n  Two.\n\n  Three\n"
+
+
+@pytest.mark.parametrize("name", sorted(path.name for path in FIXTURES.glob("*.html")))
+def test_no_html_table_is_left(name: str) -> None:
+    """No body of the sandbox's keeps a table, or any part of one, as HTML."""
+    assert not re.search(r"<(?:table|caption|tr|th|td)\b", markdown(fixture(name)))

@@ -6,10 +6,10 @@ mirror relies on is a constant of this module, and each kind of markup is one sm
 construct: when the site changes its HTML, the fix is here. Markup that no construct
 knows stays visible as a placeholder that names it, with its content kept.
 
-``normalise`` returns HTML that pandoc writes as Markdown without raw HTML, apart from a
-table that Markdown cannot hold and ``sub`` and ``sup``: a few tags and attributes,
-visible text only, a mirrored document linked by its ref and an asset by its relative
-path, and nothing that runs or fetches.
+``normalise`` returns HTML that pandoc writes as Markdown without raw HTML, apart from
+``sub`` and ``sup``: a few tags and attributes, visible text only, a table whose cells
+hold blocks as a list of its rows, a mirrored document linked by its ref and an asset by
+its relative path, and nothing that runs or fetches.
 """
 
 from __future__ import annotations
@@ -18,12 +18,14 @@ import posixpath
 import re
 from collections import Counter
 from collections.abc import Mapping
+from copy import deepcopy
 from pathlib import PurePosixPath
 from typing import Protocol, override
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from lxml.etree import ErrorTypes, LxmlError
 from lxml.html import Element, HtmlElement, HTMLParser, document_fromstring, tostring
+from lxml.html.builder import E
 from pydantic import Field, InstanceOf
 
 from kb_mcp.kernel.names import ISSUE_KEY
@@ -110,8 +112,7 @@ ATTRIBUTES: dict[str, frozenset[str]] = {
         frozenset[str](),
     ),
     **dict.fromkeys(("h1", "h2", "h3", "h4", "h5", "h6"), frozenset[str]()),
-    **dict.fromkeys(("table", "thead", "tbody", "tfoot", "tr", "caption"), frozenset[str]()),
-    **dict.fromkeys(("td", "th"), frozenset({"colspan", "rowspan"})),
+    **dict.fromkeys(("table", "thead", "tbody", "tfoot", "tr", "th", "td", "caption"), frozenset()),
     **dict.fromkeys(("strong", "b", "em", "i", "s", "del", "strike", "sub", "sup"), frozenset()),
     "ol": frozenset({"start"}),
     "code": frozenset({"class"}),
@@ -129,6 +130,17 @@ HEADING = re.compile(r"h([1-6])")
 # An XPath test that an element has the class $name, given with a space on each side.
 HAS_CLASS = "contains(concat(' ', normalize-space(@class), ' '), $name)"
 DEEPEST = 6
+# A table's own rows; what shows, text or an image; a merged cell's span, at most 999; and
+# what a cell holds that a pipe table cannot: two paragraphs, a line break, another block.
+ROWS = "./tr|./*/tr"
+SHOWS = "normalize-space() or .//img"
+SPAN = re.compile(r"[1-9][0-9]{0,2}")
+CELL_BLOCKS = (
+    BLOCKS
+    | {"div", "blockquote", "ul", "ol", "dl", "pre", "table", "hr"}
+    | {f"h{level}" for level in range(1, DEEPEST + 1)}
+)
+HOLDS_BLOCKS = f"count(p) > 1 or .//br or *[{' or '.join(f'self::{tag}' for tag in CELL_BLOCKS)}]"
 
 
 class LinkTargets(Record):
@@ -590,6 +602,57 @@ class TableHead(Construct):
         element.insert(element.index(holder) if holder is not element else 0, head)
 
 
+class HtmlTable(Construct):
+    """A table: a pipe table, or a list of its rows where a cell holds blocks."""
+
+    @override
+    def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
+        """Spread its merged cells, then leave it to pandoc or make it a list of its rows.
+
+        A merged cell of inline content is copied into each position that it covers, one that
+        holds blocks kept in its first; the list leaves out a row or a cell that shows nothing.
+        """
+        for empty in element.xpath(f".//p[not({SHOWS})]"):
+            empty.drop_tree()
+        below: dict[int, tuple[int, HtmlElement]] = {}  # by column: rows covered, and by what
+        for row in element.xpath(ROWS):
+            given, placed = list(row), []
+            while given or below.keys() - range(len(placed)):
+                column = len(placed)
+                if column in below:
+                    placed.append(deepcopy(below[column][1]))
+                    continue
+                cell = given.pop(0) if given else new("td")  # a short row's missing cell
+                width, height = (
+                    int(value) if SPAN.fullmatch(value := cell.get(name, "").strip()) else 1
+                    for name in ("colspan", "rowspan")
+                )
+                filler = new(cell.tag) if cell.xpath(f"boolean({HOLDS_BLOCKS})") else cell
+                placed += [cell, *(deepcopy(filler) for _ in range(width - 1))]
+                below |= dict.fromkeys(range(column, column + width), (height, filler))
+            row[:] = placed
+            below = {at: (rows - 1, filler) for at, (rows, filler) in below.items() if rows > 1}
+        if not element.xpath(f"boolean(({ROWS})/*[{HOLDS_BLOCKS}])"):
+            return
+        heads = dict(
+            enumerate(one_line(cell.text_content()) for cell in element.xpath("./thead/tr[1]/*"))
+        )
+        for paragraph in element.xpath(f"({ROWS})/*[not({HOLDS_BLOCKS})]/p"):
+            paragraph.drop_tag()  # an inline cell's one paragraph, so that its header joins it
+        items = []
+        for row in element.xpath(f"(./tr|./tbody/tr|./tfoot/tr)[{SHOWS}]"):
+            item = E.li()
+            for cell in row.xpath(f"*[{SHOWS}]"):
+                head = heads.get(row.index(cell), "")
+                tag = "div" if cell.xpath(f"boolean({HOLDS_BLOCKS})") else "p"
+                item.append(
+                    E(tag, *([E.strong(head), " "] if head else []), cell.text or "", *cell)
+                )
+            items.append(item)
+        captions = (E.p(caption.text or "", *caption) for caption in element.findall("caption"))
+        replace(element, E.div(*captions, E.ul(*items)))
+
+
 class Plain(Construct):
     """Any other element: kept if pandoc writes it as Markdown, else its content alone."""
 
@@ -632,6 +695,7 @@ PASSES: tuple[tuple[str, Construct], ...] = (
     ("//a", HtmlLink()),
     (EMBEDDED, HtmlEmbed()),
     ("//table", TableHead()),
+    ("//table", HtmlTable()),
     ("descendant::*", Plain()),
     ("descendant-or-self::*", Attributes()),
 )
