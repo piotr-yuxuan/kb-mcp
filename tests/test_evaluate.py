@@ -12,8 +12,9 @@ from datetime import UTC, datetime
 from itertools import count
 from pathlib import Path
 from string import Template
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
+import httpx
 import pytest
 import yaml
 from structlog.testing import capture_logs
@@ -49,6 +50,7 @@ from tests.endpoint import (
     Reranks,
     Scripted,
     connect_scripted,
+    listed,
     nothing_listening,
     serving,
     tiny,
@@ -1047,6 +1049,77 @@ def test_section_at_10_reads_the_questions_every_arm_found(
         assert kept["groups"][mode]["all"]["section"] == kept["per"][mode]["q2"]["section"]
         assert kept["groups"][mode]["keyword"]["section"] == kept["per"][mode]["q2"]["section"]
         assert kept["groups"][mode]["paraphrase"]["section"] is None
+
+
+@dataclass
+class Turned(Scripted):
+    """The scripted endpoint, and a model ``blind`` that turns the page titled Words away.
+
+    Its vector of a text holding the word points against the tiny model's, so that by
+    meaning alone it ranks that page last; of any other text, it is the tiny model's.
+    """
+
+    @override
+    def embed(self, request: httpx.Request) -> httpx.Response:
+        """Embed as the tiny model; for blind, turn each text holding the word away."""
+        answered = super().embed(request)
+        asked = json.loads(request.content)
+        if listed(asked["model"]) != listed("blind"):
+            return answered
+        body = answered.json()
+        for each, text in zip(body["data"], asked["input"], strict=True):
+            if "words" in text.lower():
+                each["embedding"] = [-value for value in each["embedding"]]
+        return httpx.Response(answered.status_code, json=body)
+
+
+# q1 expects two documents with evidence: words find 4003 alone, the blind model by meaning
+# 4006 alone. q2 expects 4003, which the blind model by meaning misses.
+TWO_FOUND = """
+- id: q1
+  question: "revert release"
+  expected: ["4003", "4006"]
+  evidence: {"4003": "revert release", "4006": "undo the rollout"}
+- id: q2
+  question: "revert the release"
+  expected: ["4003"]
+  evidence: {"4003": "revert release"}
+"""
+
+
+def test_section_at_10_is_aligned_across_two_indexes(
+    data: Path, capsys: CaptureFixture[str]
+) -> None:
+    """085, E7: a question is aligned when every arm, each index and mode, found one.
+
+    One expected document whose evidence it shows, not necessarily the same: q1 is
+    aligned, though no document is found by every arm; q2, which every arm of tiny's
+    index found, is not, in either index. Section@10 averages q1 alone, in each.
+    """
+    write(data / "docs", page("4006", "Steps"), "Undo the rollout.\n")
+    build_index(data / "docs", data / "index.sqlite", MOMENT)
+    (data / "golden.yaml").write_text(TWO_FOUND, encoding="utf-8")
+    answers = Turned({"tiny:latest": DIGEST, "blind:latest": "b1" * 32})
+    with serving(answers) as url:
+        two = ["--model", "tiny", "--model", "blind", "--chunking", "windows"]
+        assert main(["eval", "--yes", str(data / "golden.yaml"), *options(data, url), *two]) == 0
+    assert "Section@10 reads the questions whose expected document every arm found: 1." in (
+        capsys.readouterr().out.splitlines()
+    )
+    [results] = (data / "eval" / "results").glob("*.json")
+    tiny_index, blind = json.loads(results.read_text("utf-8"))["indexes"]
+    assert (tiny_index["model"], blind["model"]) == ("tiny", "blind")
+    # No document of q1 is found by every arm: words miss 4006, blind by meaning 4003.
+    assert blind["ranks"]["lexical"]["q1"][1] is None
+    assert blind["ranks"]["semantic"]["q1"][0] is None
+    assert blind["ranks"]["semantic"]["q2"] == [None]
+    assert all(tiny_index["ranks"][mode]["q2"] == [1] for mode in MODES)
+    for kept in (tiny_index, blind):
+        assert kept["aligned"] == 1
+        for mode in MODES:
+            assert kept["groups"][mode]["all"]["section"] == kept["per"][mode]["q1"]["section"]
+            assert kept["per"][mode]["q1"]["section"] is not None
+    assert all(tiny_index["per"][mode]["q2"]["section"] is not None for mode in MODES)
 
 
 def test_results_hold_every_measure_per_question(data: Path, capsys: CaptureFixture[str]) -> None:
