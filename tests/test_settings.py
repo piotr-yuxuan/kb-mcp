@@ -1,8 +1,12 @@
-"""Tests of the settings, their layers, and the guard on where data may live."""
+"""Tests of the settings, their layers, and the guard on where data may live.
+
+Each layer is arranged as a run meets it: a settings file under ``tmp_path``, the
+environment by ``monkeypatch``, and flags, all read by ``load_settings``.
+"""
 
 from __future__ import annotations
 
-import os
+import json
 import re
 import sys
 from ipaddress import IPv4Address
@@ -11,21 +15,18 @@ from typing import TYPE_CHECKING, Annotated, Literal
 
 import pytest
 from pydantic import BaseModel, Field, SecretStr, ValidationError, create_model
+from pydantic_core import to_jsonable_python
 
 from kb_mcp.cli.main import main
-from kb_mcp.config.load import UnsafeDataDirError, load_settings
+from kb_mcp.config.load import load_settings
 from kb_mcp.config.settings import (
     TABLE,
     Ignored,
-    LayerValue,
     Loaded,
     Settings,
     SettingsError,
-    environment_entries,
-    file_entries,
     setting_paths,
     settings_model,
-    settings_of,
     unsafe_location,
 )
 from kb_mcp.kernel.names import (
@@ -49,13 +50,40 @@ HOME = Path("/home/someone")
 FILE = "config.toml"
 # Values that no output may hold, as a secret or a value given.
 SENTINEL = "sentinel-0c1e5a"
-# Jira's site, by its path.
-SITE = ("sources", "jira", "site")
+# What a table or a variable under ``sources`` of no known connector is told, by its
+# source's name and its layer.
+NOT_A_SOURCE = (
+    "sources.{name} ({layer}): not a source: a source's name matches [a-z][a-z0-9]*, is"
+    " none of assets, blobs, http, https, and its connector, sources.{name}.connector or"
+    " its name, is one of confluence, jira, worklog"
+)
 
 
-def from_file(values: dict[str, object]) -> Settings:
-    """Build the settings from a settings file's values alone."""
-    return settings_of(file_entries(values, FILE, MODEL), HOME, MODEL).settings
+def loaded_from(
+    tmp_path: Path, text: str, flags: dict[str, tuple[str, object]] | None = None
+) -> Loaded:
+    """Load the settings from a settings file of this text, the environment and flags.
+
+    The home is ``home`` under ``tmp_path``, resolved.
+    """
+    home = (tmp_path / "home").resolve()
+    config = tmp_path / FILE
+    config.write_text(text, "utf-8")
+    return load_settings(config, flags or {}, home, MODEL)
+
+
+def toml(value: object) -> str:
+    """Write a value as TOML reads it back: a table inline, any other as JSON writes it."""
+    if isinstance(value, dict):
+        pairs = ", ".join(f"{json.dumps(key)} = {toml(inner)}" for key, inner in value.items())
+        return f"{{{pairs}}}"
+    return json.dumps(value)
+
+
+def from_file(tmp_path: Path, values: dict[str, object]) -> Settings:
+    """Load the settings from a settings file of these values alone, as ``loaded_from``."""
+    text = "".join(f"{json.dumps(key)} = {toml(value)}\n" for key, value in values.items())
+    return loaded_from(tmp_path, text).settings
 
 
 def jira(**values: object) -> dict[str, object]:
@@ -74,9 +102,10 @@ def user_log_folder(home: Path) -> Path:
     }[sys.platform]
 
 
-def test_settings_are_normalised() -> None:
+def test_settings_are_normalised(tmp_path: Path) -> None:
     """The site becomes https://<host>, the endpoint loses its trailing slash."""
     settings = from_file(
+        tmp_path,
         {
             "data_dir": "~/mirror",
             "model": "hf.co/Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0",
@@ -90,11 +119,11 @@ def test_settings_are_normalised() -> None:
                     "email": "someone@example.invalid",
                 },
             },
-        }
+        },
     )
     assert settings.sources.jira.site == "https://example.atlassian.net"
     assert settings.sources.jira.email == "someone@example.invalid"
-    assert settings.data_dir == HOME / "mirror"
+    assert settings.data_dir == (tmp_path / "home").resolve() / "mirror"
     assert settings.sources.confluence.spaces == ("ENG", "~5f1a2b")
     assert settings.sources.jira.projects == ("PAY",)
     assert (settings.model, settings.search_mode, settings.embedding_url) == (
@@ -114,45 +143,43 @@ def test_the_alias_file_is_in_the_data_directory() -> None:
     assert not any("alias" in ".".join(path) for path in setting_paths(MODEL))
 
 
-def test_the_default_embeddings_come_from_ollama_on_this_machine() -> None:
+def test_the_default_embeddings_come_from_ollama_on_this_machine(tmp_path: Path) -> None:
     """Ollama's own address, and the model that plan 018 chose."""
-    settings = from_file({})
+    settings = from_file(tmp_path, {})
     assert (settings.embedding_url, settings.model) == (
         "http://127.0.0.1:11434/v1",
         "qwen3-embedding:0.6b",
     )
 
 
-def test_by_default_index_cuts_windows_and_search_is_hybrid() -> None:
+def test_by_default_index_cuts_windows_and_search_is_hybrid(tmp_path: Path) -> None:
     """Plan 025: with no file, variable or flag, windows, searched by words and meaning."""
-    settings = settings_of([], HOME, MODEL).settings
+    settings = from_file(tmp_path, {})
     assert (settings.chunking, settings.search_mode) == ("windows", "hybrid")
 
 
-def test_the_default_data_directory_is_under_the_home() -> None:
+def test_the_default_data_directory_is_under_the_home(tmp_path: Path) -> None:
     """With nothing set, the data lives in ~/kb-mcp and no site is known."""
-    settings = from_file({})
-    assert (settings.sources.jira.site, settings.data_dir) == (None, HOME / "kb-mcp")
+    settings = from_file(tmp_path, {})
+    home = (tmp_path / "home").resolve()
+    assert (settings.sources.jira.site, settings.data_dir) == (None, home / "kb-mcp")
     assert (settings.sources.confluence.spaces, settings.sources.jira.projects) == ((), ())
 
 
 @pytest.mark.parametrize(
     ("given", "data_dir"),
-    [
-        (None, HOME / "kb-mcp"),
-        ("~", HOME),
-        ("~/mirror", HOME / "mirror"),
-        ("/data/mirror", Path("/data/mirror")),
-    ],
+    [(None, "kb-mcp"), ("~", ""), ("~/mirror", "mirror"), ("/data/mirror", "/data/mirror")],
 )
 def test_the_data_directory_is_absolute_with_the_home_given_for_the_tilde(
-    given: str | None, data_dir: Path
+    tmp_path: Path, given: str | None, data_dir: str
 ) -> None:
-    """Data written under a relative path would land below the current directory."""
-    entries = (
-        [] if given is None else [LayerValue(path=("data_dir",), value=given, layer="--data-dir")]
-    )
-    assert settings_of(entries, HOME, MODEL).settings.data_dir == data_dir
+    """Data written under a relative path would land below the current directory.
+
+    ``data_dir`` is under the home, or absolute, which ``/`` keeps whole.
+    """
+    flags = {"--data-dir": ("data_dir", given)}
+    settings = loaded_from(tmp_path, "", flags).settings
+    assert settings.data_dir == (tmp_path / "home").resolve() / data_dir
 
 
 def test_no_settings_hold_a_path_under_the_tilde_without_a_home() -> None:
@@ -243,7 +270,7 @@ def test_a_setting_of_a_type_that_has_no_kind_is_refused(annotation: object) -> 
         setting_paths(model)
 
 
-def test_each_source_s_table_is_composed_under_sources_in_name_order() -> None:
+def test_each_source_s_table_is_composed_under_sources_in_name_order(tmp_path: Path) -> None:
     """Plan 030: ``[sources.<name>]``, in name order, with the core's settings in theirs.
 
     Plan 059: each table ends with ``connector``, which names its connector.
@@ -265,8 +292,11 @@ def test_each_source_s_table_is_composed_under_sources_in_name_order() -> None:
         ("sources", "worklog", "archives"),
         ("sources", "worklog", "connector"),
     ]
-    given = {"sources": {"worklog": {"archives": False}, "confluence": {"spaces": ["MFS"]}}}
-    settings = settings_of(file_entries(given, FILE, model), HOME, model).settings
+    config = tmp_path / FILE
+    config.write_text(
+        '[sources.worklog]\narchives = false\n[sources.confluence]\nspaces = ["MFS"]\n', "utf-8"
+    )
+    settings = load_settings(config, {}, (tmp_path / "home").resolve(), model).settings
     assert (settings.sources.confluence.spaces, settings.sources.worklog.archives) == (
         ("MFS",),
         False,
@@ -340,11 +370,11 @@ def test_a_table_inside_a_source_s_table_is_refused_naming_it() -> None:
     ],
 )
 def test_unusable_settings_are_refused_by_name_and_layer(
-    values: dict[str, object], named: str
+    tmp_path: Path, values: dict[str, object], named: str
 ) -> None:
     """Each refusal names the setting at fault and the layer that gave it."""
     with pytest.raises(SettingsError, match=re.escape(named)):
-        from_file(values)
+        from_file(tmp_path, values)
 
 
 @pytest.mark.parametrize(
@@ -356,14 +386,17 @@ def test_unusable_settings_are_refused_by_name_and_layer(
         ("http://[::1]:4318", "http://[::1]:4318"),
     ],
 )
-def test_telemetry_s_endpoint_is_an_http_address_of_this_machine(given: str, endpoint: str) -> None:
+def test_telemetry_s_endpoint_is_an_http_address_of_this_machine(
+    tmp_path: Path, given: str, endpoint: str
+) -> None:
     """A literal address of this machine, with a port, which OTLP's paths follow."""
-    assert from_file({"telemetry": {"endpoint": given}}).telemetry.endpoint == endpoint
+    settings = from_file(tmp_path, {"telemetry": {"endpoint": given}})
+    assert settings.telemetry.endpoint == endpoint
 
 
-def test_telemetry_is_off_by_default() -> None:
+def test_telemetry_is_off_by_default(tmp_path: Path) -> None:
     """No endpoint is set, so nothing is sent anywhere."""
-    assert from_file({}).telemetry.endpoint is None
+    assert from_file(tmp_path, {}).telemetry.endpoint is None
 
 
 # What telemetry's endpoint off this machine, or not written as its address, is told.
@@ -394,55 +427,50 @@ TELEMETRY_FORM = (
     ],
 )
 def test_telemetry_s_endpoint_elsewhere_or_with_more_than_its_address_is_refused(
-    given: str, refusal: str
+    tmp_path: Path, given: str, refusal: str
 ) -> None:
     """Telemetry holds titles and queries: this machine alone, written as an address.
 
     Named, the setting and its layer, with why, never its value.
     """
     with pytest.raises(SettingsError) as refused:
-        from_file({"telemetry": {"endpoint": given}})
+        from_file(tmp_path, {"telemetry": {"endpoint": given}})
     assert str(refused.value) == refusal
 
 
-def test_an_empty_table_of_settings_leaves_them_at_their_defaults() -> None:
+def test_an_empty_table_of_settings_leaves_them_at_their_defaults(tmp_path: Path) -> None:
     """``[sources.jira]`` with nothing under it yet is a table of the settings."""
-    assert from_file({"sources": {"jira": {}}}).sources.jira.projects == ()
+    assert from_file(tmp_path, {"sources": {"jira": {}}}).sources.jira.projects == ()
 
 
-def test_an_empty_table_gives_each_setting_under_it_and_none_other() -> None:
-    """Each at its default, by the table's layer, so that it replaces a weaker value there."""
-    loaded = settings_of(
-        [
-            *file_entries({"model": "tiny"}, FILE, MODEL),
-            *file_entries({"sources": {"confluence": {"spaces": ["ENG"]}}}, FILE, MODEL),
-            *file_entries({"sources": {}}, "stronger", MODEL),
-        ],
-        HOME,
-        MODEL,
-    )
+def test_an_empty_table_gives_each_setting_under_it_and_none_other(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """Each at its default, by the table's layer, so that it replaces a weaker value there.
+
+    The stronger layer is the variable of ``sources``, an empty object.
+    """
+    stronger = "KB_MCP_SOURCES"
+    monkeypatch.setenv(stronger, "{}")
+    loaded = loaded_from(tmp_path, 'model = "tiny"\n[sources.confluence]\nspaces = ["ENG"]\n')
     assert loaded.settings.sources.confluence.spaces == ()
     under = [path for path, kind in setting_paths(MODEL).items() if path[0] == "sources"]
     assert loaded.layers == {
         "model": FILE,
-        **{".".join(path): "stronger" for path in under if setting_paths(MODEL)[path] != "table"},
+        **{".".join(path): stronger for path in under if setting_paths(MODEL)[path] != "table"},
     }
     assert loaded.ignored == (
-        Ignored(setting="sources.confluence.spaces", layer=FILE, why="replaced by stronger"),
+        Ignored(setting="sources.confluence.spaces", layer=FILE, why=f"replaced by {stronger}"),
     )
     assert loaded.replaced == {"sources.confluence.spaces"}
 
 
-def test_a_value_replacing_an_empty_table_s_default_replaces_no_value_given() -> None:
+def test_a_value_replacing_an_empty_table_s_default_replaces_no_value_given(
+    tmp_path: Path,
+) -> None:
     """The table's layer wrote none: the stronger value is its setting's, nothing ignored."""
-    loaded = settings_of(
-        [
-            *file_entries({"sources": {"jira": {}}}, FILE, MODEL),
-            LayerValue(path=("sources", "jira", "projects"), value=["PRB"], layer="--project"),
-        ],
-        HOME,
-        MODEL,
-    )
+    flags = {"--project": ("sources.jira.projects", ["PRB"])}
+    loaded = loaded_from(tmp_path, "[sources.jira]\n", flags)
     assert loaded.settings.sources.jira.projects == ("PRB",)
     assert loaded.layers == {
         "sources.jira.projects": "--project",
@@ -452,42 +480,43 @@ def test_a_value_replacing_an_empty_table_s_default_replaces_no_value_given() ->
     assert loaded.replaced == frozenset()
 
 
-def test_connector_at_the_top_is_not_a_setting_rather_than_moved() -> None:
+def test_connector_at_the_top_is_not_a_setting_rather_than_moved(tmp_path: Path) -> None:
     """Every source's table holds ``connector``, which no settings file held at its top."""
     with pytest.raises(SettingsError, match=re.escape(f"connector ({FILE}): not a setting")):
-        file_entries({"connector": "jira"}, FILE, MODEL)
+        loaded_from(tmp_path, 'connector = "jira"\n')
 
 
 @pytest.mark.parametrize("key", ["_cli_parse_args", "_env_file", "DATA_DIR", "unknown"])
-def test_the_model_refuses_a_key_that_names_no_setting_whatever_its_layer(key: str) -> None:
-    """A key that names no setting is refused, from any layer, never taken as an option."""
+def test_the_model_refuses_a_key_that_names_no_setting_whatever_its_layer(
+    tmp_path: Path, key: str
+) -> None:
+    """A key that names no setting is refused, from any layer, never taken as an option.
+
+    Here the layer is a flag named ``a layer``.
+    """
     with pytest.raises(SettingsError, match=re.escape(f"{key} (a layer):")):
-        settings_of([LayerValue(path=(key,), value="/etc/passwd", layer="a layer")], HOME, MODEL)
+        loaded_from(tmp_path, "", {"a layer": (key, "/etc/passwd")})
 
 
-def test_a_refusal_never_holds_the_value() -> None:
+def test_a_refusal_never_holds_the_value(tmp_path: Path) -> None:
     """The setting and its layer are named; what the layer held is not."""
     with pytest.raises(SettingsError) as refused:
-        from_file(jira(site="https://secret-host.example.invalid/wiki"))
+        from_file(tmp_path, jira(site="https://secret-host.example.invalid/wiki"))
     assert "secret-host" not in str(refused.value)
 
 
-def test_the_layer_of_a_path_that_names_no_setting_is_refused() -> None:
+def test_the_layer_of_a_path_that_names_no_setting_is_refused(tmp_path: Path) -> None:
     """A misspelt path would otherwise name the default layer, silently."""
     with pytest.raises(KeyError):
-        Loaded(settings=from_file({})).layer("sources.confluence.spacez")
+        loaded_from(tmp_path, "").layer("sources.confluence.spacez")
 
 
-def test_a_stronger_layer_replaces_a_weaker_one_and_the_weaker_is_ignored() -> None:
+def test_a_stronger_layer_replaces_a_weaker_one_and_the_weaker_is_ignored(
+    tmp_path: Path,
+) -> None:
     """A flag wins over the file; the file's value is recorded as replaced."""
-    loaded = settings_of(
-        [
-            LayerValue(path=SITE, value="https://file.example.invalid", layer=FILE),
-            LayerValue(path=SITE, value="https://flag.example.invalid", layer="--a-flag"),
-        ],
-        HOME,
-        MODEL,
-    )
+    flags = {"--a-flag": ("sources.jira.site", "https://flag.example.invalid")}
+    loaded = loaded_from(tmp_path, '[sources.jira]\nsite = "https://file.example.invalid"\n', flags)
     assert loaded.settings.sources.jira.site == "https://flag.example.invalid"
     assert loaded.layers == {"sources.jira.site": "--a-flag"}
     assert loaded.ignored == (
@@ -495,16 +524,10 @@ def test_a_stronger_layer_replaces_a_weaker_one_and_the_weaker_is_ignored() -> N
     )
 
 
-def test_a_stronger_list_replaces_a_weaker_one_whole() -> None:
+def test_a_stronger_list_replaces_a_weaker_one_whole(tmp_path: Path) -> None:
     """A list is never joined to another: the flag's spaces are all the spaces."""
-    loaded = settings_of(
-        [
-            *file_entries({"sources": {"confluence": {"spaces": ["ENG", "OPS"]}}}, FILE, MODEL),
-            LayerValue(path=("sources", "confluence", "spaces"), value=["MFS"], layer="--space"),
-        ],
-        HOME,
-        MODEL,
-    )
+    flags = {"--space": ("sources.confluence.spaces", ["MFS"])}
+    loaded = loaded_from(tmp_path, '[sources.confluence]\nspaces = ["ENG", "OPS"]\n', flags)
     assert loaded.settings.sources.confluence.spaces == ("MFS",)
     assert loaded.layers == {"sources.confluence.spaces": "--space"}
     assert loaded.ignored == (
@@ -512,21 +535,22 @@ def test_a_stronger_list_replaces_a_weaker_one_whole() -> None:
     )
 
 
-def test_a_value_replaces_a_weaker_table_above_or_below_it() -> None:
-    """A value at a table's place replaces the values under it, and the reverse."""
-    loaded = settings_of(
-        [
-            LayerValue(path=("sources", "jira", "projects"), value=["PLAT"], layer=FILE),
-            LayerValue(path=("sources", "jira"), value={}, layer="stronger"),
-            LayerValue(path=("sources", "jira", "projects"), value=["PRB"], layer="strongest"),
-        ],
-        HOME,
-        MODEL,
-    )
+def test_a_value_replaces_a_weaker_table_above_or_below_it(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """A value at a table's place replaces the values under it, and the reverse.
+
+    The variable of ``sources`` gives Jira's table a value, which no rule checks once
+    the flag's projects, under it, have replaced it.
+    """
+    stronger, strongest = "KB_MCP_SOURCES", "--project"
+    monkeypatch.setenv(stronger, '{"jira": 3}')
+    flags = {strongest: ("sources.jira.projects", ["PRB"])}
+    loaded = loaded_from(tmp_path, '[sources.jira]\nprojects = ["PLAT"]\n', flags)
     assert loaded.settings.sources.jira.projects == ("PRB",)
     assert loaded.ignored == (
-        Ignored(setting="sources.jira.projects", layer=FILE, why="replaced by stronger"),
-        Ignored(setting="sources.jira", layer="stronger", why="replaced by strongest"),
+        Ignored(setting="sources.jira.projects", layer=FILE, why=f"replaced by {stronger}"),
+        Ignored(setting="sources.jira", layer=stronger, why=f"replaced by {strongest}"),
     )
 
 
@@ -565,16 +589,6 @@ def test_the_loader_takes_the_file_then_the_flags_and_makes_the_home_s_path(
     }
 
 
-def loaded_from(
-    tmp_path: Path, text: str, flags: dict[str, tuple[str, object]] | None = None
-) -> Loaded:
-    """Load the settings from a settings file of this text, the environment and flags."""
-    home = (tmp_path / "home").resolve()
-    config = tmp_path / FILE
-    config.write_text(text, "utf-8")
-    return load_settings(config, flags or {}, home, MODEL)
-
-
 def test_the_log_folder_is_the_user_s_unless_one_is_set(
     tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
@@ -594,16 +608,25 @@ def test_the_log_folder_is_the_user_s_unless_one_is_set(
     assert loaded_from(tmp_path, '[logs]\ndir = "~/logs"\n').settings.logs.dir == home / "logs"
 
 
-def test_the_user_s_log_folder_passes_the_guard_too(
-    tmp_path: Path, monkeypatch: MonkeyPatch
-) -> None:
-    """A home inside a git working tree holds it: refused, naming the default layer."""
+def test_an_unsafe_place_is_a_settings_error(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    """The guard on places refuses as any setting is refused: its setting, its layer, why.
+
+    A data directory under a folder that may be synchronised is refused naming the
+    variable that gave it. The user's log folder passes the guard too: a home inside a
+    git working tree holds it, refused naming the default layer.
+    """
+    monkeypatch.setenv("KB_MCP_DATA_DIR", "~/Documents/mirror")
+    with pytest.raises(SettingsError) as refused:
+        loaded_from(tmp_path, "")
+    assert str(refused.value) == (
+        "data_dir (KB_MCP_DATA_DIR): under ~/Documents, which may be synchronised"
+    )
     (tmp_path / "repository" / ".git").mkdir(parents=True)
     home = (tmp_path / "repository" / "home").resolve()
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.delenv("XDG_STATE_HOME", raising=False)
     elsewhere = {"--data-dir": ("data_dir", str(tmp_path / "data"))}
-    with pytest.raises(UnsafeDataDirError, match=r"^logs\.dir \(default\): inside the git"):
+    with pytest.raises(SettingsError, match=r"^logs\.dir \(default\): inside the git"):
         load_settings(tmp_path / FILE, elsewhere, home, MODEL)
 
 
@@ -938,8 +961,7 @@ def test_secrets_come_from_the_environment_and_are_never_shown(
 ) -> None:
     """The token and the embedding key are read, and their text is in no representation.
 
-    Neither the settings, nor what the loader gives, nor the environment's entries,
-    which hold them before they are masked, show them.
+    Neither the settings nor what the loader gives show them.
     """
     monkeypatch.setenv("KB_MCP_SOURCES__JIRA__API_TOKEN", SENTINEL)
     monkeypatch.setenv("KB_MCP_EMBEDDING_API_KEY", f"{SENTINEL}-key")
@@ -950,8 +972,6 @@ def test_secrets_come_from_the_environment_and_are_never_shown(
     assert settings.embedding_api_key is not None
     assert settings.embedding_api_key.get_secret_value() == f"{SENTINEL}-key"
     assert SENTINEL not in f"{settings!r} {settings} {loaded!r}"
-    entries, _ = environment_entries(os.environ, MODEL)
-    assert SENTINEL not in f"{entries!r} {entries}"
 
 
 @pytest.mark.parametrize(
@@ -1109,6 +1129,422 @@ def test_variables_naming_no_setting_or_empty_are_ignored(
     }
 
 
+def test_loaded_json_keys(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    """What ``run.start`` logs as the settings: four keys, and no secret's value.
+
+    Each value ignored is its setting, if any, its layer and why; those replaced, a list.
+    """
+    variable = "KB_MCP_SOURCES__JIRA__SITE"
+    monkeypatch.setenv("KB_MCP_SOURCES__JIRA__API_TOKEN", SENTINEL)
+    monkeypatch.setenv("KB_MCP_UNKNOWN", SENTINEL)
+    monkeypatch.setenv(variable, "https://variable.example.invalid")
+    loaded = loaded_from(tmp_path, '[sources.jira]\nsite = "https://file.example.invalid"\n')
+    data = to_jsonable_python(loaded)
+    assert data.keys() == {"settings", "layers", "ignored", "replaced"}
+    assert data["layers"] == {
+        "sources.jira.api_token": "KB_MCP_SOURCES__JIRA__API_TOKEN",
+        "sources.jira.site": variable,
+    }
+    assert data["ignored"] == [
+        {"setting": None, "layer": "KB_MCP_UNKNOWN", "why": "names no setting"},
+        {"setting": "sources.jira.site", "layer": FILE, "why": f"replaced by {variable}"},
+    ]
+    assert data["replaced"] == ["sources.jira.site"]
+    assert SENTINEL not in json.dumps(data)
+
+
+def test_layering_takes_each_setting_from_the_strongest_of_five_layers(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """OpenTelemetry's endpoint, the file, a variable, a flag, then OpenTelemetry's switch.
+
+    Each layer added gives the endpoint and is named; with all five, each that lost is
+    ignored, replaced by the next.
+    """
+    shared, variable = "OTEL_EXPORTER_OTLP_ENDPOINT", "KB_MCP_TELEMETRY__ENDPOINT"
+    flag, disabled = "--telemetry-endpoint", "OTEL_SDK_DISABLED"
+    text = '[telemetry]\nendpoint = "http://127.0.0.1:4318"\n'
+    flags = {flag: ("telemetry.endpoint", "http://127.0.0.1:4320")}
+    monkeypatch.setenv(shared, "http://127.0.0.1:4317")
+    steps = [loaded_from(tmp_path, ""), loaded_from(tmp_path, text)]
+    monkeypatch.setenv(variable, "http://127.0.0.1:4319")
+    steps += [loaded_from(tmp_path, text), loaded_from(tmp_path, text, flags)]
+    monkeypatch.setenv(disabled, "true")
+    steps.append(loaded_from(tmp_path, text, flags))
+    won = [(each.settings.telemetry.endpoint, each.layers) for each in steps]
+    assert won == [
+        ("http://127.0.0.1:4317", {"telemetry.endpoint": shared}),
+        ("http://127.0.0.1:4318", {"telemetry.endpoint": FILE}),
+        ("http://127.0.0.1:4319", {"telemetry.endpoint": variable}),
+        ("http://127.0.0.1:4320", {"telemetry.endpoint": flag}),
+        (None, {"telemetry.endpoint": disabled}),
+    ]
+    assert steps[-1].ignored == (
+        Ignored(setting="telemetry.endpoint", layer=shared, why=f"replaced by {FILE}"),
+        Ignored(setting="telemetry.endpoint", layer=FILE, why=f"replaced by {variable}"),
+        Ignored(setting="telemetry.endpoint", layer=variable, why=f"replaced by {flag}"),
+        Ignored(setting="telemetry.endpoint", layer=flag, why=f"replaced by {disabled}"),
+    )
+
+
+def test_layering_ignores_a_variable_naming_no_setting_and_an_empty_one_as_written(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """Read without regard to case, each is named as written; the empty one by its setting.
+
+    Neither is refused: other tools and versions share the environment.
+    """
+    monkeypatch.setenv("Kb_Mcp_Nothing", "1")
+    monkeypatch.setenv("kb_mcp_Model", "")
+    loaded = loaded_from(tmp_path, "")
+    assert loaded.ignored == (
+        Ignored(setting=None, layer="Kb_Mcp_Nothing", why="names no setting"),
+        Ignored(setting="model", layer="kb_mcp_Model", why="empty"),
+    )
+    assert loaded.layers == {}
+
+
+@pytest.mark.parametrize("text", ['[sources.gitlab]\nsite = "x"\n', "[sources]\ngitlab = 3\n"])
+def test_layering_refuses_a_file_s_source_of_no_connector_with_the_rule(
+    tmp_path: Path, text: str
+) -> None:
+    """A table, or a value, under ``sources`` that names no source, with what a source is.
+
+    Its name a lower-case word that starts with a letter, none of the reserved names, and
+    its connector one of those always there.
+    """
+    with pytest.raises(SettingsError) as refused:
+        loaded_from(tmp_path, text)
+    assert str(refused.value) == NOT_A_SOURCE.format(name="gitlab", layer=FILE)
+
+
+@pytest.mark.parametrize(
+    ("text", "setting"),
+    [
+        ('sight = "x"\n', "sight"),
+        ("[unknown]\n", "unknown"),
+        ('[sources.jira]\nprojets = ["PLAT"]\n', "sources.jira.projets"),
+        ('[logs]\nfolder = "x"\n', "logs.folder"),
+    ],
+)
+def test_layering_refuses_a_file_s_key_naming_no_setting_by_its_path_and_file(
+    tmp_path: Path, text: str, setting: str
+) -> None:
+    """The file may hold no key that names no setting: named by its path and the file's name."""
+    config = tmp_path / "work.toml"
+    config.write_text(text, "utf-8")
+    with pytest.raises(SettingsError) as refused:
+        load_settings(config, {}, (tmp_path / "home").resolve(), MODEL)
+    assert str(refused.value) == f"{setting} (work.toml): not a setting"
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "kind"),
+    [
+        ("KB_MCP_LOGS", "notjson", "table"),
+        ("KB_MCP_SOURCES__JIRA", '["PLAT"]', "table"),
+        ("KB_MCP_SOURCES__JIRA__PROJECTS", "PLAT,PRB", "list"),
+        ("kb_mcp_sources__jira__projects", '{"PLAT": "PRB"}', "list"),
+    ],
+)
+def test_layering_refuses_a_table_or_a_list_variable_not_in_json_by_its_kind(
+    tmp_path: Path, monkeypatch: MonkeyPatch, name: str, value: str, kind: str
+) -> None:
+    """A table is a JSON object, a list a JSON array: the variable is named as written."""
+    monkeypatch.setenv(name, value)
+    with pytest.raises(SettingsError) as refused:
+        loaded_from(tmp_path, "")
+    assert str(refused.value) == f"{name}: not a {kind} in JSON"
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "setting"),
+    [
+        (
+            ("KB_MCP_SOURCES__JIRA", '{"projects": ["PRB"]}'),
+            ("KB_MCP_SOURCES__JIRA__SITE", "https://x.atlassian.net"),
+            "sources.jira",
+        ),
+        (
+            ("kb_mcp_sources__jira", "{}"),
+            ("KB_MCP_SOURCES__JIRA__SITE", "https://x.atlassian.net"),
+            "sources.jira",
+        ),
+        (
+            ("KB_MCP_SOURCES__JIRA__SITE", "https://x.atlassian.net"),
+            ("kb_mcp_sources__jira__site", "https://y.atlassian.net"),
+            "sources.jira.site",
+        ),
+    ],
+)
+def test_layering_refuses_two_variables_of_one_setting_naming_both(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+    first: tuple[str, str],
+    second: tuple[str, str],
+    setting: str,
+) -> None:
+    """A table's variable and one of its settings', the table's first; or one setting's twice.
+
+    No merge could name the one variable that gave the setting.
+    """
+    for name, value in (first, second):
+        monkeypatch.setenv(name, value)
+    with pytest.raises(SettingsError) as refused:
+        loaded_from(tmp_path, "")
+    assert str(refused.value) == (
+        f"{first[0]}, {second[0]}: both set {setting}, which one variable alone may set"
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "setting"),
+    [
+        ("KB_MCP_SOURCES__JIRA", '{"projets": []}', "sources.jira.projets"),
+        ("KB_MCP_SOURCES", '{"jira": {"projets": []}}', "sources.jira.projets"),
+        ("KB_MCP_LOGS", '{"folder": "x"}', "logs.folder"),
+    ],
+)
+def test_layering_refuses_a_key_naming_no_setting_in_a_variable_s_json(
+    tmp_path: Path, monkeypatch: MonkeyPatch, name: str, value: str, setting: str
+) -> None:
+    """A table's variable gives its settings by their keys: one naming none, by its path."""
+    monkeypatch.setenv(name, value)
+    with pytest.raises(SettingsError) as refused:
+        loaded_from(tmp_path, "")
+    assert str(refused.value) == f"{setting} ({name}): not a setting"
+
+
+@pytest.mark.parametrize(
+    ("text", "environment", "flags"),
+    [
+        pytest.param(
+            'data_dir = "~/data"\n[sources.worklog]\npath = "~/todo"\n', {}, {}, id="file"
+        ),
+        pytest.param(
+            "",
+            {"KB_MCP_DATA_DIR": "~/data", "KB_MCP_SOURCES__WORKLOG__PATH": "~/todo"},
+            {},
+            id="variables",
+        ),
+        pytest.param(
+            "",
+            {"KB_MCP_DATA_DIR": "~/data", "KB_MCP_SOURCES__WORKLOG": '{"path": "~/todo"}'},
+            {},
+            id="a-table-s-variable",
+        ),
+        pytest.param(
+            "",
+            {},
+            {"--data-dir": ("data_dir", "~/data"), "--path": ("sources.worklog.path", "~/todo")},
+            id="flags",
+        ),
+    ],
+)
+def test_layering_makes_a_path_under_the_tilde_the_home_s_whatever_its_layer(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+    text: str,
+    environment: dict[str, str],
+    flags: dict[str, tuple[str, object]],
+) -> None:
+    """The data directory and the work log's folder start in the home, whoever gives them."""
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    settings = loaded_from(tmp_path, text, flags).settings
+    home = (tmp_path / "home").resolve()
+    assert (settings.data_dir, settings.sources.worklog.path) == (home / "data", home / "todo")
+
+
+def test_layering_refuses_values_off_their_rules_naming_each_setting_and_its_layer(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """Every refusal at once, each by its setting and the layer that gave it, never its value.
+
+    A default refused names ``default``: the data directory's, under a home given relative.
+    """
+    variable = "KB_MCP_EMBEDDING_URL"
+    monkeypatch.setenv(variable, f"ftp://{SENTINEL}/v1")
+    flags = {"--data-dir": ("data_dir", f"{SENTINEL}/data")}
+    with pytest.raises(SettingsError) as refused:
+        loaded_from(tmp_path, f'model = "../{SENTINEL}"\n', flags)
+    assert str(refused.value) == (
+        "data_dir (--data-dir): an absolute path, or one under ~;"
+        " model (config.toml): the name of an embedding model, such as qwen3-embedding:0.6b;"
+        " embedding_url (KB_MCP_EMBEDDING_URL): an http or https address with a host, such"
+        " as http://127.0.0.1:11434/v1"
+    )
+    monkeypatch.delenv(variable)
+    with pytest.raises(SettingsError) as refused:
+        load_settings(tmp_path / "none.toml", {}, Path("relative"), MODEL)
+    assert str(refused.value) == "data_dir (default): an absolute path, or one under ~"
+
+
+@pytest.mark.parametrize(
+    ("given", "refusal"),
+    [("http://localhost:4318", TELEMETRY_ELSEWHERE), ("https://127.0.0.1:4318", TELEMETRY_FORM)],
+)
+def test_layering_ignores_opentelemetry_s_endpoint_with_the_setting_s_refusal(
+    tmp_path: Path, monkeypatch: MonkeyPatch, given: str, refusal: str
+) -> None:
+    """Shared by other programs, it is ignored, why the refusal that the setting's rule gives."""
+    shared = "OTEL_EXPORTER_OTLP_ENDPOINT"
+    monkeypatch.setenv(shared, given)
+    ignored = loaded_from(tmp_path, "").ignored
+    why = refusal.removeprefix(f"telemetry.endpoint ({FILE}): ")
+    assert ignored == (Ignored(setting="telemetry.endpoint", layer=shared, why=why),)
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "refusal"),
+    [
+        ("KB_MCP_SOURCES", '{"x": {}}', "sources.x (KB_MCP_SOURCES): not a setting"),
+        ("KB_MCP_SOURCES__X", "{}", NOT_A_SOURCE.format(name="x", layer="KB_MCP_SOURCES__X")),
+        (
+            "KB_MCP_SOURCES__X__URL",
+            "1",
+            NOT_A_SOURCE.format(name="x", layer="KB_MCP_SOURCES__X__URL"),
+        ),
+    ],
+)
+def test_layering_refuses_a_variable_of_an_unknown_source_each_by_its_own_message(
+    tmp_path: Path, monkeypatch: MonkeyPatch, name: str, value: str, refusal: str
+) -> None:
+    """A variable under a source of its own names no source, with what a source is.
+
+    A source inside the JSON of the variable of ``sources`` names no setting.
+    """
+    monkeypatch.setenv(name, value)
+    with pytest.raises(SettingsError) as refused:
+        loaded_from(tmp_path, "")
+    assert str(refused.value) == refusal
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'embedding_api_key = "s"\n[sources.gitlab]\nsite = "x"\n',
+        '[sources.gitlab]\nsite = "x"\n[sources.jira]\napi_token = "s"\n',
+        '[sources.jira]\napi_token = "s"\n[sources.gitlab]\nsite = "x"\n',
+    ],
+)
+def test_layering_refuses_a_file_s_source_of_no_connector_before_its_secret(
+    tmp_path: Path, text: str
+) -> None:
+    """Of the file's two refusals, the source is named, wherever the secret is written."""
+    with pytest.raises(SettingsError) as refused:
+        loaded_from(tmp_path, text)
+    assert str(refused.value) == NOT_A_SOURCE.format(name="gitlab", layer=FILE)
+
+
+# A table's variable whose JSON holds a key that names no setting.
+MISSPELT = {"KB_MCP_SOURCES__JIRA": '{"projets": []}'}
+
+
+@pytest.mark.parametrize(
+    ("text", "environment", "refusal"),
+    [
+        pytest.param(
+            'sight = "x"\n', MISSPELT, f"sight ({FILE}): not a setting", id="file-key-json-key"
+        ),
+        pytest.param(
+            'embedding_api_key = "s"\n',
+            MISSPELT,
+            f"embedding_api_key ({FILE}): a secret, read from KB_MCP_EMBEDDING_API_KEY alone",
+            id="file-secret-json-key",
+        ),
+        pytest.param(
+            'sight = "x"\n',
+            {"KB_MCP_LOGS": "notjson"},
+            "KB_MCP_LOGS: not a table in JSON",
+            id="file-key-not-json",
+        ),
+        pytest.param(
+            'sight = "x"\n',
+            {"KB_MCP_SOURCES__X__URL": "1"},
+            NOT_A_SOURCE.format(name="x", layer="KB_MCP_SOURCES__X__URL"),
+            id="file-key-variable-of-no-source",
+        ),
+        pytest.param(
+            "",
+            {
+                "KB_MCP_SOURCES__JIRA": '{"api_token": "s"}',
+                "KB_MCP_SOURCES__CONFLUENCE": '{"spacez": []}',
+            },
+            "sources.jira.api_token (KB_MCP_SOURCES__JIRA): a secret, read from"
+            " KB_MCP_SOURCES__JIRA__API_TOKEN alone",
+            id="json-secret-json-key",
+        ),
+        pytest.param(
+            "",
+            {
+                "KB_MCP_SOURCES__JIRA": '{"api_token": "s"}',
+                "KB_MCP_SOURCES__JIRA__SITE": "https://x.atlassian.net",
+            },
+            "KB_MCP_SOURCES__JIRA, KB_MCP_SOURCES__JIRA__SITE: both set sources.jira, which one"
+            " variable alone may set",
+            id="two-variables-one-secret",
+        ),
+        pytest.param(
+            'sight = "x"\n[sources.gitlab]\n',
+            {},
+            f"sight ({FILE}): not a setting",
+            id="file-key-then-no-source",
+        ),
+        pytest.param(
+            "[sources.gitlab]\n[unknown]\n",
+            {},
+            NOT_A_SOURCE.format(name="gitlab", layer=FILE),
+            id="file-no-source-then-key",
+        ),
+    ],
+)
+def test_layering_names_today_s_first_of_two_refusals_across_layers(
+    tmp_path: Path, monkeypatch: MonkeyPatch, text: str, environment: dict[str, str], refusal: str
+) -> None:
+    """The environment's own refusals first; then the file's, value by value, its secrets last.
+
+    In the environment, variable by variable: a source of no connector, then a table or
+    a list not in JSON; then two variables of one setting; then a secret in a variable's
+    JSON. Last of all, a key naming no setting in a variable's JSON.
+    """
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+    with pytest.raises(SettingsError) as refused:
+        loaded_from(tmp_path, text)
+    assert str(refused.value) == refusal
+
+
+def test_layering_lists_the_values_ignored_in_order(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """The variables that name no setting or are empty, by name; the shared endpoint refused.
+
+    Then the values replaced, the weakest first.
+    """
+    variable = "KB_MCP_SOURCES__JIRA__SITE"
+    given = {
+        "OTEL_EXPORTER_OTLP_ENDPOINT": "http://localhost:4318",
+        variable: "https://variable.example.invalid",
+        "KB_MCP_ZZZ": "1",
+        "KB_MCP_MODEL": "",
+        "KB_MCP_AAA": "1",
+    }
+    for name, value in given.items():
+        monkeypatch.setenv(name, value)
+    flags = {"--a-flag": ("sources.jira.site", "https://flag.example.invalid")}
+    loaded = loaded_from(tmp_path, '[sources.jira]\nsite = "https://file.example.invalid"\n', flags)
+    elsewhere = TELEMETRY_ELSEWHERE.removeprefix(f"telemetry.endpoint ({FILE}): ")
+    assert loaded.ignored == (
+        Ignored(setting=None, layer="KB_MCP_AAA", why="names no setting"),
+        Ignored(setting="model", layer="KB_MCP_MODEL", why="empty"),
+        Ignored(setting=None, layer="KB_MCP_ZZZ", why="names no setting"),
+        Ignored(setting="telemetry.endpoint", layer="OTEL_EXPORTER_OTLP_ENDPOINT", why=elsewhere),
+        Ignored(setting="sources.jira.site", layer=FILE, why=f"replaced by {variable}"),
+        Ignored(setting="sources.jira.site", layer=variable, why="replaced by --a-flag"),
+    )
+
+
 @pytest.mark.parametrize(
     "path",
     [
@@ -1171,12 +1607,12 @@ def test_any_other_host_is_not_loopback(host: str) -> None:
     assert not loopback(f"http://{host}:11434/v1")
 
 
-def test_an_address_with_a_user_part_is_neither_a_setting_nor_loopback() -> None:
+def test_an_address_with_a_user_part_is_neither_a_setting_nor_loopback(tmp_path: Path) -> None:
     """``127.0.0.1@example.com`` is example.com, with a user named 127.0.0.1."""
     url = "http://127.0.0.1@example.com/v1"
     assert not loopback(url)
     with pytest.raises(SettingsError, match="embedding_url"):
-        from_file({"embedding_url": url})
+        from_file(tmp_path, {"embedding_url": url})
 
 
 ARCHIVES = "KB_MCP_SOURCES__WORKLOG__ARCHIVES"
