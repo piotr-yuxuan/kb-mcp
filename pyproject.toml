@@ -77,7 +77,6 @@ name = "Within each context: entry, commands, options, use cases, effects, pure 
 type = "layers"
 containers = [
   "kb_mcp.cli",
-  "kb_mcp.evaluation",
   "kb_mcp.mcp",
   "kb_mcp.search",
   "kb_mcp.sources.*.fetch",
@@ -156,7 +155,6 @@ source_modules = [
   "kb_mcp.evaluation",
   "kb_mcp.cli.commands.serve",
   "kb_mcp.cli.commands.index",
-  "kb_mcp.cli.commands.evaluate",
   "kb_mcp.cli.commands.model",
 ]
 forbidden_modules = ["kb_mcp.sources"]
@@ -257,3 +255,45 @@ source_modules = [
   "kb_mcp.kernel",
 ]
 forbidden_modules = ["lxml", "playwright"]
+
+[[tool.importlinter.contracts]]
+id = "L"
+name = "The evaluation's pure modules use none of its effects, nor any other effect"
+type = "forbidden"
+source_modules = ["kb_mcp.evaluation.golden", "kb_mcp.evaluation.measures"]
+forbidden_modules = [
+  "kb_mcp.evaluation.rankings",
+  "kb_mcp.evaluation.agents",
+  "kb_mcp.**.adapters",
+  "kb_mcp.**.app",
+  "kb_mcp.observability",
+  "kb_mcp.config.load",
+  "kb_mcp.config.file",
+  "httpx",
+  "sqlite3",
+  "subprocess",
+  "socket",
+  "ssl",
+  "requests",
+  "truststore",
+  "certifi",
+  "anyio",
+  "playwright",
+  "mcp",
+  "structlog",
+  "logging",
+  "opentelemetry",
+  "rich",
+  "os",
+  "sys",
+  "time",
+  "fcntl",
+  "tempfile",
+  "shutil",
+  "threading",
+  "secrets",
+  "uuid",
+  "random",
+  "importlib",
+  "platformdirs",
+]
