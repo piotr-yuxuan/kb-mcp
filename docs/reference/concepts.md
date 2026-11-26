@@ -810,8 +810,8 @@ service; a failing service is skipped for a while rather than called on every qu
 [`RERANKING`](../../src/kb_mcp/kernel/names.py) and
 [`TELEMETRY`](../../src/kb_mcp/kernel/names.py);
 [`refused_endpoint`](../../src/kb_mcp/kernel/names.py), the services' rules, which
-[`rerank_address`](../../src/kb_mcp/config/settings.py) and
-[`telemetry_address`](../../src/kb_mcp/config/settings.py) check too;
+[`local_address`](../../src/kb_mcp/config/settings.py) checks too, for the reranking server
+and, by [`telemetry_address`](../../src/kb_mcp/config/settings.py), telemetry;
 [`loopback`](../../src/kb_mcp/kernel/names.py) and
 [`endpoint_host`](../../src/kb_mcp/kernel/names.py);
 [`QUIET_S`](../../src/kb_mcp/search/app/meaning.py), how long a failing service is

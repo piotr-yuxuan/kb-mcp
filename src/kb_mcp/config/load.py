@@ -10,19 +10,19 @@ import platformdirs
 
 from kb_mcp.config.file import git_root, read_settings_file
 from kb_mcp.config.settings import (
-    Loaded,
-    Settings,
     SettingsError,
-    environment_entries,
-    file_entries,
+    environment_values,
+    file_values,
     settings_of,
-    shared_entries,
+    shared_values,
     unsafe_location,
 )
 from kb_mcp.kernel.names import PROGRAM
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+
+    from kb_mcp.config.settings import Loaded, Settings
 
 
 def default_log_folder() -> Path:
@@ -46,44 +46,28 @@ def load_settings(
     except OSError as error:
         message = f"{path}: not readable ({type(error).__name__})"
         raise SettingsError(message) from error
-    environment, unread = environment_entries(os.environ, model)
-    below, above, unshared = shared_entries(os.environ)
-    loaded = settings_of(
-        [
-            *below,
-            *file_entries(values, path.name, model),
-            *environment,
-            *(
-                (tuple(setting.split(".")), value, flag, False)
-                for flag, (setting, value) in flags.items()
-                if value is not None
-            ),
-            *above,
-        ],
-        home,
-        model,
-    )
-    logs = loaded.settings.logs
-    settings = loaded.settings.model_copy(
-        update={
-            "data_dir": loaded.settings.data_dir.resolve(),
-            "logs": logs.model_copy(update={"dir": (logs.dir or default_log_folder()).resolve()}),
-        }
-    )
-    places = [
-        ("data_dir", settings.data_dir, ""),
-        *(("data_dir", part, f"{part.name}: ") for part in settings.parts),
-        ("logs.dir", settings.logs.dir, ""),
+    environment, unread = environment_values(os.environ, model)
+    below, above, unshared = shared_values(os.environ)
+    given = [
+        (tuple(setting.split(".")), value, flag, False)
+        for flag, (setting, value) in flags.items()
+        if value is not None
     ]
+    loaded = settings_of(
+        [*below, *file_values(values, path.name, model), *environment, *given, *above], home, model
+    )
+    folder = (loaded.settings.logs.dir or default_log_folder()).resolve()
+    logs = loaded.settings.logs.model_copy(update={"dir": folder})
+    changed = {"data_dir": loaded.settings.data_dir.resolve(), "logs": logs}
+    settings = loaded.settings.model_copy(update=changed)
+    places = [("data_dir", part, f"{part.name}: ") for part in settings.parts]
+    places = [("data_dir", settings.data_dir, ""), *places, ("logs.dir", settings.logs.dir, "")]
     for setting, place, where in places:
         resolved = place.resolve()
         problem = unsafe_location(resolved, home, git_root(resolved))
         if problem is not None:
             message = f"{setting} ({loaded.layer(setting)}): {where}{problem}"
             raise SettingsError(message)
-    return Loaded(
-        settings=settings,
-        layers=loaded.layers,
-        ignored=(*unread, *unshared, *loaded.ignored),
-        replaced=loaded.replaced,
+    return loaded.model_copy(
+        update={"settings": settings, "ignored": (*unread, *unshared, *loaded.ignored)}
     )

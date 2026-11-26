@@ -26,8 +26,8 @@ from unittest.mock import patch
 from kb_mcp.cli.main import parser
 from kb_mcp.config.file import SETTINGS_PATH
 from kb_mcp.config.load import default_log_folder
-from kb_mcp.config.settings import NESTING, PREFIX, setting_paths, variable
-from kb_mcp.kernel.names import MEANINGS, PROGRAM
+from kb_mcp.config.settings import setting_paths, variable
+from kb_mcp.kernel.names import MEANINGS, NESTING, PREFIX, PROGRAM
 from tests.composed import MODEL
 
 if TYPE_CHECKING:

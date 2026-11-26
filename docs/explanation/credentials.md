@@ -85,7 +85,7 @@ place where it would outlive a run:
 
 - **From the environment alone.** The settings file refuses a token, naming the
   variable to use instead
-  ([`file_entries`](../../src/kb_mcp/config/settings.py),
+  ([`file_values`](../../src/kb_mcp/config/settings.py),
   [`test_check_refuses_a_secret_in_the_settings_file`](../../tests/test_cli.py)), and no
   flag takes one, as [the commands](../reference/commands.md) show: it never sits in a
   file that other tools read, in your shell's history or on a command line. Generic
