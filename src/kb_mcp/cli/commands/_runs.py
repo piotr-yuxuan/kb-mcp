@@ -101,7 +101,7 @@ def recorded(
                 record.write_outcomes(entries)
 
             try:
-                done = run_units(units, last, started, write, dry_run=fixed.dry_run)
+                done = run_units(fixed, units, last, started, write)
             finally:
                 settled = {each.unit for each in units if each.refused is not None}
                 if record.folder is not None and resumable(handed, settled):

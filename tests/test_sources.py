@@ -29,7 +29,7 @@ from structlog.testing import capture_logs
 from kb_mcp.cli.app.sources import source_planned
 from kb_mcp.cli.app.units import run_units
 from kb_mcp.cli.domain.rows import Ran, Row
-from kb_mcp.cli.domain.runs import Unit
+from kb_mcp.cli.domain.runs import Configuration, Unit
 from kb_mcp.cli.domain.sources import chosen, fetch_described, given, refusals
 from kb_mcp.cli.main import main, parser
 from kb_mcp.kernel.names import Ending, ExitStatus, StoreBusyError
@@ -611,10 +611,19 @@ def run_each(stage: str, taken: Sequence[SourceRun]) -> Ran:
         for run in taken
         for part in range(len(run.source.connector.preparers) if stage == "prepare" else 1)
     ]
-    dry_run = any(run.dry_run for run in taken)
-    done = run_units(planned, (), FIRST, lambda _: None, dry_run=dry_run)
+    configuration = Configuration(
+        run="0" * 16,
+        command=stage,
+        started=FIRST,
+        stages=(stage,),
+        dry_run=any(run.dry_run for run in taken),
+        sources={stage: tuple(run.source.name for run in taken)},
+        options={stage: {}} if stage == "fetch" else {},
+        settings={},
+    )
+    done = run_units(configuration, planned, (), FIRST, lambda _: None)
     rows = [Row(source=str(unit.source), **dict(each)) for unit, each in done.outcomes.items()]
-    return Ran(run="0" * 16, exit_status=done.exit_status, sources=tuple(rows))
+    return Ran(run=done.run, exit_status=done.exit_status, sources=tuple(rows))
 
 
 def logged_as(logged: list[dict[str, object]], event: str) -> list[dict[str, object]]:

@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from kb_mcp.cli.domain.command import Stage
+    from kb_mcp.cli.domain.runs import Configuration
 
 TRACER = trace.get_tracer(__name__)
 # What each stage per source records, by name, written out so that a search for an event
@@ -68,18 +69,20 @@ class Planned(Record):
 
 
 class Done(Record):
-    """What an invocation of a run did: its exit status, each unit's last entry, its outcomes.
+    """What an invocation of a run did: its run id, its exit status, each unit's last entry.
 
-    ``entries`` are every unit's last, in their order, those of earlier invocations
-    included; ``outcomes`` this invocation's, by unit, in their order. ``recorded`` says
-    whether the run is recorded under ``runs/``, which a dry run is not, nor an index or
-    an embed whose data directory does not exist.
+    ``units`` are every unit's last entry, in their order, those of earlier invocations
+    included; ``outcomes``, which JSON leaves out, this invocation's, by unit, in their
+    order. ``recorded``, which JSON leaves out too, says whether the run is recorded
+    under ``runs/``, which a dry run is not, nor an index or an embed whose data
+    directory does not exist.
     """
 
+    run: str
     exit_status: ExitStatus
-    entries: tuple[Recorded, ...]
-    outcomes: Mapping[Unit, InstanceOf[Outcome]]
-    recorded: bool = True
+    units: tuple[Recorded, ...]
+    outcomes: Mapping[Unit, InstanceOf[Outcome]] = Field(exclude=True)
+    recorded: bool = Field(default=True, exclude=True)
 
 
 class Progress(Record):
@@ -153,12 +156,13 @@ class Progress(Record):
         """
         self.stopped("failed", f"stopped by {type(error).__name__}, which nothing caught")
 
-    def done(self) -> Done:
-        """Give what the invocation did: its status folds its own ending and each unit's last."""
+    def done(self, run: str) -> Done:
+        """Give what the invocation of ``run`` did: its status folds its ending and each last."""
         entries = tuple(self.entries[each] for each in self.units if each in self.entries)
         return Done(
+            run=run,
             exit_status=folded([*self.own, *(entry.ending for entry in entries)]),
-            entries=entries,
+            units=entries,
             outcomes={unit: self.outcomes[unit] for unit in self.units if unit in self.outcomes},
         )
 
@@ -216,17 +220,17 @@ def run_sources(
 
 
 def run_units(
+    configuration: Configuration,
     planned: Sequence[Planned],
     last: Sequence[Recorded],
     invocation: datetime,
     write: Callable[[tuple[Recorded, ...]], None],
-    *,
-    dry_run: bool,
 ) -> Done:
     """Run the units that this invocation takes, in their order; give what it did.
 
     It takes each unit whose last entry, among ``last``, did not end done, and each that
-    follows one that it takes; the others keep their entries. A unit over the whole runs
+    follows one that it takes; the others keep their entries; ``configuration`` names the
+    run and says whether it is a dry run. A unit over the whole runs
     whatever the endings before it. ``write`` is given every unit's last entry, in their
     order, as each unit ends, those of this invocation started at ``invocation``. Ctrl-C
     ends the unit that it stops interrupted, each later one taken not run, and the
@@ -248,7 +252,7 @@ def run_units(
             (each for each in planned if each.unit in taken), key=lambda each: each.unit.stage
         ):
             if stage not in WHOLE:
-                run_sources(stage, tuple(group), progress, dry_run=dry_run)
+                run_sources(stage, tuple(group), progress, dry_run=configuration.dry_run)
                 continue
             for each in group:
                 progress.acting = each.unit
@@ -258,4 +262,4 @@ def run_units(
     except Exception as error:
         progress.failed(error)
         raise
-    return progress.done()
+    return progress.done(configuration.run)
