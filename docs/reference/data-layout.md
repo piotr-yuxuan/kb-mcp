@@ -608,8 +608,9 @@ what it gave as content stays, and the raw store is read, never written:
   they are.
 - **Issue macros.** An issue macro, any element that carries `data-jira-key`, as
   Confluence's Jira macro and Jira's inline issue macro do, reads its key as a link to
-  the issue, by the rule of links below, such as `[PRB-3](jira:PRB-3)`; its icon, its
-  summary and its status at the time of rendering go. One whose `data-jira-key` is no
+  the issue, by the rule of links below, such as `[PRB-3](jira:PRB-3)`: the issue on the
+  site, unless the macro's own link leads to another site's, whose address it keeps; its
+  icon, its summary and its status at the time of rendering go. One whose `data-jira-key` is no
   issue key, as a table of issues by a query, reads an emphasised
   `[not mirrored: Jira issues]`, counted among what the mirror does not show (`prepare`'s
   `unsupported`).

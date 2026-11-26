@@ -439,11 +439,13 @@ class IssueMacro(Construct):
 
     @override
     def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
-        """Make the macro a link to its issue on the site, which links then rewrite."""
+        """Make the macro a link to its issue, by its own link if on another site, for links."""
         key = element.get(JIRA_KEY, "")
         if ISSUE_KEY.fullmatch(key):
+            given = next((link.get("href", "") for link in element.iter("a")), "")
+            foreign = given.lower().startswith(WEB_PREFIXES) and context.on_site(given) is None
             shown = new("a", key)
-            shown.set("href", f"/browse/{key}")
+            shown.set("href", given if foreign else f"/browse/{key}")
         else:
             shown = placeholder(context, "Jira issues", "not mirrored:")
         replace(element, shown)
