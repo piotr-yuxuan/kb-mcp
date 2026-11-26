@@ -97,7 +97,7 @@ class SearchFilters(TypedDict, total=False):
     """What narrows a search. Values match without regard to case; dates are ISO 8601.
 
     source worklog: the user's entries (notes, AI summaries) and transcripts (verbatim).
-    scope: as status() names it, such as space:ENG, or its key alone, in any source.
+    scope: such as space:ENG, or its key alone, in any source.
     person: in any role, by any of their names or their id.
     author: an issue's reporter, a page's creator; creator: an issue's.
     commented_*: by commenter if given; _after included, _before excluded.
@@ -735,8 +735,7 @@ class Library:
 
         Words match without regard to case or accents; issue keys, page ids and page
         addresses in the query put their documents first. With sort="updated" or
-        "created" and no query, lists the newest by that date. Each hit gives the read()
-        call of its best section; a long list ends with the call that continues it.
+        "created" and no query, lists the newest by that date.
         """
         given = checked(filters)
         bounded(query=(query, LONGEST["query"]), cursor=(cursor, LONGEST["cursor"]))
@@ -806,10 +805,8 @@ class Library:
         """Answer a question from the offline mirror with passages to quote, the best first.
 
         Ask in words; issue keys and page ids in the question put their documents first.
-        Each passage is the part of a document that answers best, verbatim, with its
-        title, ref, section, dates, site address and the read() call of its section: cite
-        it by ref. An answer holds what fits its budget, then the call that continues it.
-        filters narrow as search's do.
+        Each passage is the part of a document that answers best, verbatim. filters
+        narrow as search's do.
         """
         answer, pairs, ranked = self._asked(question, filters, cursor, self._mode)
         # On the call's span, the SDK's, as for search: the mode, the documents found,
