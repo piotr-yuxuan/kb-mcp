@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 import re
+import time
 from collections import Counter
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
@@ -109,7 +110,7 @@ def test_transcript_turn_groups_and_notes_are_headed_by_their_kind() -> None:
 
 
 @pytest.mark.parametrize(
-    ("units", "groups"),
+    ("sizes", "groups"),
     [
         (((300,), (300,), (300,), (300,)), ((0, 1, 2), (3,))),
         (((900,),), ((0,),)),
@@ -133,8 +134,8 @@ def test_transcript_turn_groups_and_notes_are_headed_by_their_kind() -> None:
         "line-feeds-within",
     ],
 )
-def test_turn_groups_hold_at_most_group_characters_but_a_longer_unit(
-    units: tuple[tuple[int, ...], ...], groups: tuple[tuple[int, ...], ...]
+def test_turn_groups_hold_at_most_group_characters_but_a_longer_turn(
+    sizes: tuple[tuple[int, ...], ...], groups: tuple[tuple[int, ...], ...]
 ) -> None:
     """A group ends before the turn that would take it past 900 characters; none is split.
 
@@ -142,10 +143,10 @@ def test_turn_groups_hold_at_most_group_characters_but_a_longer_unit(
     with its line feed, which counts: two turns of 451 are 902; a block cut in several is
     closed and opened again.
     """
-    names = [f"S{chr(ord('a') + index)}" for index in range(len(units))]
+    names = [f"S{chr(ord('a') + index)}" for index in range(len(sizes))]
     lines = [
-        [f"{name}: ".ljust(sizes[0] - 1, "x"), *("y" * (size - 1) for size in sizes[1:])]
-        for name, sizes in zip(names, units, strict=True)
+        [f"{name}: ".ljust(turn[0] - 1, "x"), *("y" * (size - 1) for size in turn[1:])]
+        for name, turn in zip(names, sizes, strict=True)
     ]
     expected = [
         line
@@ -157,7 +158,7 @@ def test_turn_groups_hold_at_most_group_characters_but_a_longer_unit(
             "#+end_quote",
         )
     ]
-    text = org_text("#+begin_quote", *(line for unit in lines for line in unit), "#+end_quote")
+    text = org_text("#+begin_quote", *(line for turn in lines for line in turn), "#+end_quote")
     assert headed(text) == org_text(*expected)
 
 
@@ -187,13 +188,18 @@ def test_turn_groups_hold_at_most_group_characters_but_a_longer_unit(
             (ALEX, *BLOCK, "** Notes", "#+caption: the budget", "| 1 |"),
         ),
         ((*BLOCK, ":NOTE:", "XQ: f.", ":END:"), (ALEX, *BLOCK, ":NOTE:", "XQ: f.", ":END:")),
+        (("#+name: x", *BLOCK, "XQ: g."), (ALEX, "#+name: x", *BLOCK, "** Notes", "XQ: g.")),
+        (
+            ("#+attr_html: :width 9", "#+NAME: x", *BLOCK),
+            (ALEX, "#+attr_html: :width 9", "#+NAME: x", *BLOCK),
+        ),
         ((*BLOCK, ":not a drawer"), (ALEX, *BLOCK, "** Notes", ":not a drawer")),
     ],
     ids=[
         "before-any-heading",
         "under-the-user-s",
         "after-a-group",
-        "one-heading-a-run",
+        "one-heading-a-stretch",
         "user-s-after-a-group",
         "one-level-below",
         "a-child-below-six",
@@ -201,6 +207,8 @@ def test_turn_groups_hold_at_most_group_characters_but_a_longer_unit(
         "a-block-of-code-is-text",
         "a-caption-is-its-element-s",
         "none-in-a-drawer",
+        "a-name-is-its-block-s",
+        "names-are-their-block-s",
         "no-drawer-is-text",
     ],
 )
@@ -245,7 +253,7 @@ def test_a_turn_group_heading_names_its_first_time_and_speakers(
 
 
 def test_a_bare_transcript_is_grouped_as_speakers_reads_it() -> None:
-    """Without quote blocks, turns on any line of text; a run ends at a heading; no Notes."""
+    """Without quote blocks, turns on any line of text; a stretch ends at a heading; no Notes."""
     lines = (
         "#+TITLE: Payments",
         "#+FILETAGS: :standup:",
@@ -394,6 +402,14 @@ INSIDE = {
         "#+caption: the budget table",
         "| a | b |",
     ),
+    "a-name-before-a-quote-block": ("#+name: x", "#+begin_quote", *SAID, "#+end_quote", "XQ: g."),
+    "attributes-before-a-quote-block": (
+        "#+attr_html: :width 9",
+        "#+name: x",
+        "#+begin_quote",
+        *SAID,
+        "#+end_quote",
+    ),
     "a-bare-transcript-in-an-example": ("#+begin_example", *SAID, "#+end_example"),
     "code-in-a-quote-block": (
         "#+begin_quote",
@@ -451,6 +467,23 @@ def test_a_heading_added_below_level_six_stays_a_child() -> None:
     assert "visible" in markdown
     assert "archived" not in markdown
     assert "Sam" not in markdown
+
+
+# Blocks nested in one another, each of its own name, and the seconds they take at most:
+# a pass over them, not one over each block's lines.
+NESTED, NESTED_S = 20_000, 5
+
+
+def test_nested_blocks_are_headed_in_time_that_grows_with_them() -> None:
+    """Where no heading may go is found once, not once for each block that holds a line."""
+    lines = [
+        *(f"#+begin_n{number}" for number in range(NESTED)),
+        "Alex: x",
+        *(f"#+end_n{number}" for number in reversed(range(NESTED))),
+    ]
+    began = time.perf_counter()
+    assert headed(org_text(*lines)) == org_text("** Transcript: Alex", *lines)
+    assert time.perf_counter() - began < NESTED_S
 
 
 def test_headed_keeps_every_line_in_order() -> None:
