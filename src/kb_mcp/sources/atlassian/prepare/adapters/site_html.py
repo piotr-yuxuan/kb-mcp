@@ -631,6 +631,7 @@ class HtmlTable(Construct):
 
         A merged cell of inline content is copied into each position that it covers, one that
         holds blocks kept in its first; the list leaves out a row or a cell that shows nothing.
+        A head row of inline cells labels the other rows' cells when one shows, else is a row.
         """
         for empty in element.xpath(f".//p[not({SHOWS})]"):
             empty.drop_tree()
@@ -654,13 +655,13 @@ class HtmlTable(Construct):
             below = {at: (rows - 1, filler) for at, (rows, filler) in below.items() if rows > 1}
         if not element.xpath(f"boolean(({ROWS})/*[{HOLDS_BLOCKS}])"):
             return
-        heads = dict(
-            enumerate(one_line(cell.text_content()) for cell in element.xpath("./thead/tr[1]/*"))
-        )
+        shown = element.xpath(f"({ROWS})[{SHOWS}]")
+        labels = element.xpath(f"./thead/tr[1][not(*[{HOLDS_BLOCKS}])]") if len(shown) > 1 else []
+        heads = {at: one_line(cell.text_content()) for row in labels for at, cell in enumerate(row)}
         for paragraph in element.xpath(f"({ROWS})/*[not({HOLDS_BLOCKS})]/p"):
             paragraph.drop_tag()  # an inline cell's one paragraph, so that its header joins it
         items = []
-        for row in element.xpath(f"(./tr|./tbody/tr|./tfoot/tr)[{SHOWS}]"):
+        for row in (row for row in shown if row not in labels):
             item = E.li()
             for cell in row.xpath(f"*[{SHOWS}]"):
                 head = heads.get(row.index(cell), "")

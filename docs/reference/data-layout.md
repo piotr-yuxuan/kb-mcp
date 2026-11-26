@@ -629,11 +629,12 @@ what it gave as content stays, and the raw store is read, never written:
   covers, so that every row reads alone; one that holds blocks stays in its first
   position alone, the others empty. A table whose cells hold inline content alone is a
   pipe table. A table with a cell that holds blocks (more than one paragraph, a line
-  break, or any block other than a paragraph) is a list of its rows: one item per body
-  row, each cell's content after its column's header in bold when the table has a head,
+  break, or any block other than a paragraph) is a list of its rows: one item per row,
   its blocks kept as blocks, and the table's caption, if any, a paragraph before the
-  list; a row or a cell that shows nothing, neither text nor an image, is left out. No
-  body holds an HTML table.
+  list; a row or a cell that shows nothing, neither text nor an image, is left out. When
+  the table's head is a row of inline cells and another row shows something, that row
+  is no item: each other row's cell follows its column's header in bold; else the head's
+  rows are items as the others are. No body holds an HTML table.
 - **Links.** A link to a document that the mirror holds names it by its ref, whichever
   source of the site holds it: `<source>:<key>`, else `<source>:<id>`, as
   [the concepts](concepts.md#document) define it, such as `[Its title](confluence:65664)`
