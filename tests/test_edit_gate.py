@@ -139,8 +139,9 @@ FIVE_HEAD = {
 CLOCK = "kb_mcp/kernel/clock.py"
 # A class that the tests bring into TOOLS, at line 5.
 RANKED_HIT = BASE["kb_mcp/mcp/app/tools.py"] + "\n\nclass RankedHit:\n    pass\n"
-# The exit codes, as the reference page gives them.
+# The exit codes, as the reference page gives them; the tree mode's when it finds any.
 CLEAN, UNCHECKED, REFUSING = 0, 1, 2
+FOUND = 1
 
 
 @pytest.fixture(scope="module")
@@ -262,10 +263,12 @@ def edited(path: Path) -> str:
     return json.dumps({"hook_event_name": "PostToolUse", "tool_name": "Edit", "tool_input": edit})
 
 
-def gated(repo: Path, stdin: str, **changed: str) -> subprocess.CompletedProcess[str]:
-    """Run the gate on ``stdin`` as the hook does, from outside ``repo``, in its environment."""
+def gated(
+    repo: Path, stdin: str, *arguments: str, script: Path = SCRIPT, **changed: str
+) -> subprocess.CompletedProcess[str]:
+    """Run ``script`` on ``stdin`` as the hook does, from outside ``repo``, in its environment."""
     return subprocess.run(  # noqa: S603 this interpreter, on the script under test
-        [sys.executable, "-I", str(SCRIPT)],
+        [sys.executable, "-I", str(script), *arguments],
         input=stdin,
         cwd=repo.parent,
         env=environment(repo, **changed),
@@ -676,4 +679,57 @@ def test_a_class_that_head_defines_elsewhere_is_not_new(tmp_path: Path, held: st
         BASE["kb_mcp/mcp/app/tools.py"] + "\n\nclass RankedPassage:\n    pass\n", "utf-8"
     )
     gate = gated(repo, edited(repo / TOOLS))
+    assert (gate.returncode, gate.stderr) == (CLEAN, "")
+
+
+def test_the_tree_mode_finds_words_to_avoid_and_retired_names(tmp_path: Path) -> None:
+    """``--tree`` applies rules B and C to every module of its own repository's package.
+
+    Every name counts as new, though HEAD holds it, a module's stem and file name among
+    them; each finding is the message's paragraph opening with ``<path>:<line>: ``, on
+    stderr, with no heading line; exit 1. A word that its rule allows passes, and rule A,
+    which needs a base, is the hook's alone. A copy of the script is run, so that its
+    repository is the scratch one.
+    """
+    repo = repository(
+        tmp_path,
+        {
+            "kb_mcp/mcp/app/tools.py": RANKED_HIT,
+            "kb_mcp/search/space_tree.py": '"""Where the scopes are."""\n',
+            "kb_mcp/search/summary.py": "people_count = 0\n\n\ndef shown() -> list[str]:\n"
+            "    excerpts = []\n    return excerpts\n",
+            "kb_mcp/sources/atlassian/fetch.py": "space_tree = {}\n",
+        },
+    )
+    (repo / CONCEPTS).write_text(EXAMPLE_PAGE, "utf-8")
+    copy = repo / "scripts" / "edit_gate.py"
+    copy.parent.mkdir()
+    copy.write_bytes(SCRIPT.read_bytes())
+    gate = gated(repo, "", "--tree", script=copy)
+    space = tomllib.loads(EXAMPLE_NAMES)["word"][2]
+    retired = "is a retired name.\nWhy: the concepts retired it.\nRepair:"
+    findings = [
+        (
+            "src/kb_mcp/search/space_tree.py:1: `space_tree` holds a word to avoid.\n"
+            f"Why: {space['stated']}\nRepair: {space['repair']}."
+        ),
+        (
+            "src/kb_mcp/search/summary.py:1: `people_count` holds a word to avoid.\n"
+            f"Why: {PEOPLE['stated']}\nRepair: {PEOPLE['repair']}."
+        ),
+        (
+            f"src/kb_mcp/search/summary.py:1: `summary.py` {retired} put its code in the module"
+            " that defines `before`."
+        ),
+        f"src/kb_mcp/search/summary.py:5: `excerpts` {retired} use `passages`.",
+    ]
+    assert (gate.returncode, gate.stderr) == (FOUND, "\n\n".join(findings) + "\n")
+
+
+def test_the_package_holds_no_word_to_avoid_nor_retired_name(tmp_path: Path) -> None:
+    """The real script's tree mode finds nothing in the repository's package, so CI holds it.
+
+    It is run from a scratch folder: its repository is its own, never the working directory.
+    """
+    gate = gated(tmp_path / "repo", "", "--tree")
     assert (gate.returncode, gate.stderr) == (CLEAN, "")
