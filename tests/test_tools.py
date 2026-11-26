@@ -2070,8 +2070,9 @@ def test_a_hit_carries_no_path_call_created_day_nor_as_of_day(tmp_path: Path) ->
 def test_a_hit_by_words_gives_its_place_and_the_words_that_found_it(tmp_path: Path) -> None:
     """Its place from 1 by words, and how many searched words found it, in search and ask.
 
-    The page holds both words of the query, the other its title's one. A ranking by a
-    date judges none: its hits say nothing of how they were found.
+    The page holds both words of the query, the other its title's one: ask stops before
+    that weak hit, and its call continues with it. A ranking by a date judges none: its
+    hits say nothing of how they were found.
     """
     documents = [
         (page("196845", "Kafka"), "# Kafka\n\n## Retention\n\nSeven days of retention.\n"),
@@ -2079,8 +2080,11 @@ def test_a_hit_by_words_gives_its_place_and_the_words_that_found_it(tmp_path: Pa
     ]
     library = built(tmp_path, documents)
     expected = [("confluence:196845", "words #1 (2)"), ("confluence:196846", "words #2 (1)")]
-    for answer in (library.search("kafka retention"), library.ask("kafka retention")):
-        assert [(hit.ref, hit.found) for hit in hits_of(answer)] == expected
+    asked = library.ask("kafka retention")
+    then = follow(library, asked)
+    assert then is not None
+    for shown in (hits_of(library.search("kafka retention")), hits_of(asked) + hits_of(then)):
+        assert [(hit.ref, hit.found) for hit in shown] == expected
     dated = hits_of(library.search("kafka retention", sort="updated"))
     assert [hit.found for hit in dated] == [None, None]
 
@@ -2088,12 +2092,16 @@ def test_a_hit_by_words_gives_its_place_and_the_words_that_found_it(tmp_path: Pa
 def test_a_document_the_query_names_is_found_named(tmp_path: Path) -> None:
     """Named, though words find it too; the places by words leave it out, from 1.
 
-    The page holds one searched word, kafka; the fillers, Lorem 0 to Lorem 29, none.
+    The page holds one searched word, kafka; the fillers, Lorem 0 to Lorem 29, none. Ask
+    stops before the page, a weak hit after a strong one, and its call continues with it.
     """
     documents = [(page("196845", "Kafka"), None), (issue("PROJ-77", "Kafka upgrade"), None)]
     library = built(tmp_path, documents)
-    for answer in (library.search("PROJ-77 kafka"), library.ask("PROJ-77 kafka")):
-        assert [(hit.ref, hit.found) for hit in hits_of(answer)] == [
+    asked = library.ask("PROJ-77 kafka")
+    then = follow(library, asked)
+    assert then is not None
+    for shown in (hits_of(library.search("PROJ-77 kafka")), hits_of(asked) + hits_of(then)):
+        assert [(hit.ref, hit.found) for hit in shown] == [
             ("jira:PROJ-77", "named"),
             ("confluence:196845", "words #1 (1)"),
         ]
