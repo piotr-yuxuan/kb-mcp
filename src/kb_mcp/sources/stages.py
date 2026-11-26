@@ -1,7 +1,6 @@
 """A source's part in the stages: its fetcher, if any, and its preparers, one interface each.
 
-A declaration names each by module path, its functions the methods, which take the run by
-position and give an ``Outcome``.
+A declaration names each by module path: a module whose functions take the run by position.
 """
 
 from __future__ import annotations
@@ -34,8 +33,9 @@ class Check(Record):
 class SourceRun(Record):
     """What a fetcher or a preparer runs with: its source, the settings, table, options, a dry run.
 
-    ``sources`` are every source configured; ``options``, its fetch's values by flag, None
-    when not given; ``now`` and ``sleep``, the clock and the pause between requests.
+    ``sources`` are every source configured; ``source_table``, its ``[sources.<name>]``;
+    ``options``, its fetch's values by flag, None when not given, and empty for a preparer;
+    ``now`` and ``sleep``, the clock and the pause between requests.
     """
 
     source: InstanceOf[Source]
