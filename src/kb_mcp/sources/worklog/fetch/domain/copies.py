@@ -32,7 +32,7 @@ class WorklogCopy(Record):
     Its title, status, labels, breadcrumb, people and dates are what the mirror's front
     matter says of it; ``links``, each relation to another document of the work log and
     that document's id; ``file``, the org file that holds it, from the work log's folder;
-    ``text``, the org text that determines what pandoc reads, a transcript's once headed.
+    ``text``, the org text as the read kept it; prepare heads a copy of a transcript's.
     """
 
     type: str

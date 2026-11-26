@@ -1,17 +1,18 @@
 """The work log's prepare: what its fetch kept in its copy store, as Markdown files of the mirror.
 
-It converts each document's text, a transcript's once ``headed`` has put a heading
-before each of its turn groups and runs of notes, through the source's rows of the cache
-of conversions, and hands every file to ``files``, which writes those that changed and
-removes, under the source's folder alone, those of documents gone. It reads nothing of
-the work log's folder, and nothing of the mirror but what ``files`` compares: deleting
-the source's folder of the mirror and preparing again gives it back, converting nothing.
-A run that meets a problem, a conversion that failed, removes no file, nor does one
-while a document carried over from the mirror waits for its first read, so that its file
-stays, but the old file of a document written again under another path, which no other
-document of the store could own; each problem says what it held back. Building and
-writing are each a span; each document is counted, and each conversion timed, by its
-document type, as ``docs/reference/telemetry/prepare.md`` lists them.
+It converts each document's text as the store keeps it, a copy of a transcript's once
+``headed`` has put a heading before each of its turn groups and its notes, through the
+source's rows of the cache of conversions, and hands every file to ``files``, which
+writes those that changed and removes, under the source's folder alone, those of
+documents gone. It reads nothing of the work log's folder, and nothing of the mirror but
+what ``files`` compares: deleting the source's folder of the mirror and preparing again
+gives it back, converting nothing. A run that meets a problem, a conversion that failed,
+removes no file, nor does one while a document carried over from the mirror waits for
+its first read, so that its file stays, but the old file of a document written again
+under another path, which no other document of the store could own; each problem says
+what it held back. Building and writing are each a span; each document is counted, and
+each conversion timed, by its document type, as ``docs/reference/telemetry/prepare.md``
+lists them.
 """
 
 from __future__ import annotations
@@ -89,7 +90,7 @@ def prepare_worklog(
 ) -> Outcome[WorklogCounts]:
     """Mirror what a work log's copy store holds into the folder of ``docs`` of its ``source``.
 
-    Each document's text, a transcript's once ``headed``, is converted through
+    Each document's text, a copy of a transcript's ``headed``, is converted through
     ``conversions``, the source's rows of the cache; a conversion that fails is a
     problem by the document's org file and id, never its content, which holds back that
     id. A link is written only when its other end has a file at its place once the run
