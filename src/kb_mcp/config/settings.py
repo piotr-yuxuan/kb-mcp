@@ -341,27 +341,18 @@ def settings_model(sources: Mapping[str, tuple[str, type[BaseModel]]]) -> type[S
     Raises SettingsError for a name that the model holds, such as ``json``; TypeError for a
     table holding a setting of no kind, one without a default, or a table.
     """
-    tables = {
-        name: create_model(
-            table.__name__,
-            __base__=table,
-            __doc__=table.__doc__,
-            **{
-                names.CONNECTOR: (
-                    Literal[connector],
-                    Field(default=connector, description=CONNECTOR_DESCRIPTION),
-                )
-            },
-        )
-        for name, (connector, table) in sources.items()
-    }
-    for name, table in tables.items():
+    tables = {}
+    for name, (connector, table) in sources.items():
         if hasattr(Sources, name):
             message = f"sources.{name}: a name that the settings' model holds; name it otherwise"
             raise SettingsError(message)
+        field = Literal[connector], Field(default=connector, description=CONNECTOR_DESCRIPTION)
+        composed = create_model(
+            table.__name__, __base__=table, __doc__=table.__doc__, **{names.CONNECTOR: field}
+        )
         try:
-            kinds = setting_paths(table)
-            table()
+            kinds = setting_paths(composed)
+            composed()
         except TypeError as error:
             message = f"sources.{name}: {error}"
             raise TypeError(message) from None
@@ -373,20 +364,10 @@ def settings_model(sources: Mapping[str, tuple[str, type[BaseModel]]]) -> type[S
         if inner:
             message = f"sources.{name}: a table inside a table: {', '.join(inner)}"
             raise TypeError(message)
-    composed = create_model(
-        Sources.__name__,
-        __base__=Sources,
-        **{
-            name: (table, Field(default_factory=table, description=table.__doc__))
-            for name, table in sorted(tables.items())
-        },
-    )
-    description = Settings.model_fields["sources"].description
-    return create_model(
-        "Settings",
-        __base__=Settings,
-        sources=(composed, Field(default_factory=composed, description=description)),
-    )
+        tables[name] = composed, Field(default_factory=composed, description=composed.__doc__)
+    held = create_model(Sources.__name__, __base__=Sources, **dict(sorted(tables.items())))
+    field = Field(default_factory=held, description=Settings.model_fields["sources"].description)
+    return create_model("Settings", __base__=Settings, sources=(held, field))
 
 
 def values_of(settings: Settings) -> dict[str, object]:
@@ -481,9 +462,7 @@ def refuse_secrets(values: Iterable[tuple], paths: Mapping[tuple[str, ...], Sett
 
 def file_values(values: Mapping[str, object], layer: str, model: type[Settings]) -> list[tuple]:
     """Give the settings file's values; refuse one of no source or no setting, then a secret."""
-    flat = [
-        each for name, value in values.items() for each in flattened(value, (name,), layer, model)
-    ]
+    flat = flattened(values, (), layer, model) if values else []
     paths = setting_paths(model)
     for path, _, _, _ in flat:
         refuse_not_a_source(path, layer, model)
@@ -517,33 +496,26 @@ def environment_values(
             why = "empty" if setting else "names no setting"
             ignored.append(Ignored(setting=setting, layer=name, why=why))
             continue
-        given[name] = path, text
-        if paths[path] in JSON_TYPES:
-            try:
-                given[name] = path, json.loads(text)
-            except ValueError:
-                given[name] = path, None
-            if not isinstance(given[name][1], JSON_TYPES[paths[path]]):
-                message = f"{name}: not a {paths[path]} in JSON"
-                raise SettingsError(message)
+        try:
+            value = json.loads(text) if paths[path] in JSON_TYPES else text
+        except ValueError:
+            value = text
+        if not isinstance(value, JSON_TYPES.get(paths[path], str)):
+            message = f"{name}: not a {paths[path]} in JSON"
+            raise SettingsError(message)
+        given[name] = path, value
     for name, (path, _) in given.items():
-        inner = [
-            other
-            for other, (deeper, _) in given.items()
-            if other != name and deeper[: len(path)] == path
-        ]
+        inner = [other for other in given if other != name and given[other][0][: len(path)] == path]
         if inner:
             message = (
                 f"{name}, {inner[0]}: both set {'.'.join(path)}, which one variable alone may set"
             )
             raise SettingsError(message)
-    values = [
-        each
-        for name, (path, value) in given.items()
-        for each in flattened(value, path, name, model)
-    ]
-    tables = [name for name, (path, _) in given.items() if paths[path] == "table"]
-    refuse_secrets((each for each in values if each[2] in tables), paths)
+    values = []
+    for name, (path, value) in given.items():
+        flat = flattened(value, path, name, model)
+        refuse_secrets(flat if paths[path] == "table" else (), paths)
+        values += flat
     return values, ignored
 
 
@@ -556,10 +528,7 @@ ENDPOINT = ("telemetry", "endpoint")
 
 
 def shared_values(environ: Mapping[str, str]) -> tuple[list[tuple], list[tuple], list[Ignored]]:
-    """Give OpenTelemetry's variables as values of the endpoint: those below, above, ignored.
-
-    The shared endpoint lies below the file, ignored if refused; ``true`` disables above all.
-    """
+    """Give OTEL's endpoint below the file, ignored if refused; its switch, when true, above all."""
     below, ignored, shared = [], [], environ.get(SHARED_ENDPOINT)
     if shared is not None:
         try:
@@ -581,9 +550,7 @@ def settings_of(values: Iterable[tuple], home: Path, model: type[Settings]) -> L
     Each is (path, value, layer, implicit); ``~`` is ``home``. Raises SettingsError naming each
     refusal's setting and layers, never values.
     """
-    paths = setting_paths(model)
-    kept: dict[tuple[str, ...], tuple] = {}
-    replaced: list[Ignored] = []
+    paths, kept, replaced = setting_paths(model), {}, []
     for path, value, layer, implicit in values:
         if path not in paths:
             message = f"{'.'.join(path)} ({layer}): not a setting"
