@@ -543,7 +543,8 @@ def overlapping(path: tuple[str, ...], other: tuple[str, ...]) -> bool:
 def settings_of(values: Iterable[tuple], home: Path, model: type[Settings]) -> Loaded:
     """Merge the values, weakest first, each replacing any at, under or above its path, and build.
 
-    Each is (path, value, layer, implicit); ``~`` is ``home`` in a path's value or default.
+    Each is (path, value, layer, implicit); ``~`` is ``home`` in a value of the path kind, a
+    default's included.
     Raises SettingsError naming each refusal's setting and layers, never values.
     """
     paths, kept, replaced = setting_paths(model), {}, []
@@ -567,7 +568,7 @@ def settings_of(values: Iterable[tuple], home: Path, model: type[Settings]) -> L
         tilde = isinstance(value, str | Path) and Path(value).parts[:1] == ("~",)
         made = home.joinpath(*Path(value).parts[1:]) if tilde and paths[path] == "path" else value
         reduce(lambda table, name: table.setdefault(name, {}), path[:-1], tree)[path[-1]] = made
-    layers = {".".join(path): layer for path, _, layer, _ in kept.values() if layer}
+    layers = {".".join(path): layer for path, _, layer, _ in kept.values() if layer is not None}
     try:
         settings = model.model_validate(tree)
     except ValidationError as error:
@@ -575,7 +576,11 @@ def settings_of(values: Iterable[tuple], home: Path, model: type[Settings]) -> L
         for problem in error.errors(include_input=False):
             where = tuple(map(str, problem["loc"]))
             given = sorted(
-                {by for other, _, by, _ in kept.values() if by and overlapping(other, where)}
+                {
+                    by
+                    for other, _, by, _ in kept.values()
+                    if by is not None and overlapping(other, where)
+                }
             )
             named = ", ".join(given) or DEFAULT_LAYER
             problems.append(f"{'.'.join(where)} ({named}): {problem['msg']}")
