@@ -413,6 +413,20 @@ def test_ollama_is_opened_only_when_the_endpoint_is_silent(mac: Mac, *, silent: 
         assert done.returncode == 0, done.stdout + done.stderr
 
 
+def test_a_missing_ollama_is_said_as_such(mac: Mac) -> None:
+    """D5: Ollama answers, but its command is not on PATH: said so, with how to install it.
+
+    No model is said not pulled, for none was asked of a command that is not there.
+    """
+    (mac.root / "bin" / "ollama").unlink()
+    done = mac.run()
+    shown = said(done.stdout)
+    assert "ollama is not on PATH" in shown
+    assert "brew install ollama" in shown
+    assert "not pulled" not in shown
+    assert mac.calls("ollama") == []
+
+
 def test_a_missing_model_is_pulled(mac: Mac) -> None:
     """D10: each model to evaluate that Ollama lacks is pulled, and no other."""
     mac.plan["models"] = [MODELS[0]]
