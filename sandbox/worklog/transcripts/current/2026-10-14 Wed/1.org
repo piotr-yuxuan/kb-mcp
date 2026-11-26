@@ -1,0 +1,340 @@
+#+TITLE: Post-incident review: card-auth latency, 14 October
+#+FILETAGS: :incident:payments:
+
+XQ: PIR for last Wednesday's card-auth SEV1. I was on leave that week, so I read the channel log cold last night. I'm here for Payouts: the failover raised whether payout-gateway moves too.
+
+#+begin_quote
+[10:00] Lukas Brennand: Morning. Let's give it a minute, people are still joining. Nadia said she might be a minute late, she's coming down from five.
+[10:00] Ruth Achebe-Lowe: Morning. I've shared the draft. Can everyone see it?
+[10:00] Theo Marchetti: Yes. The timeline's tiny on my laptop, but that's my laptop.
+[10:00] Morgan Abernethy: I can see it. I've got the channel log open on the other screen, in case we need to check a time.
+[10:00] Lukas Brennand: Good, keep it handy. You've read it end to end, which is more than most of us have.
+[10:00] Morgan Abernethy: Twice. It's long.
+[10:00] Nadia Ferreira: Hello, sorry, I'm here. The lifts on five are full of builders this week.
+[10:00] Lukas Brennand: The refurbishment?
+[10:00] Nadia Ferreira: Phase two, the east side. Everything smells of plaster. Anyway. Go on.
+[10:01] Lukas Brennand: Right. The usual opening, and I'll keep it short because the draft is long. This is a blameless review. We assume everyone did what made sense with what they could see at the time. If we catch ourselves asking who, I'll stop us and we'll ask what instead. Anyone can ask me to stop us, too.
+[10:01] Theo Marchetti: Noted.
+[10:01] Lukas Brennand: We want two things out of the next hour. A timeline we all agree on, and a short list of actions, each with one owner and a date. Anything without an owner by the end gets dropped. I wasn't involved, I was on a train back from Paris most of that evening, so I'll be asking naive questions. That's the job.
+[10:01] Ruth Achebe-Lowe: Lucky you.
+[10:01] Lukas Brennand: Lucky me. Who's here, for the page. Ruth, you were operations lead and you're the author. Theo was IC. Nadia's the approver. Morgan's here for Payouts, because the failover raised the question of whether payouts move with card-auth. Corinne scribed on the night but she's on annual leave this week, so she's left comments on the draft instead. Femi sent apologies; Support's notes are in the impact section.
+[10:02] Morgan Abernethy: And Dara, who answered the payouts question on the night, has the pager this morning, so you've got me instead.
+[10:02] Lukas Brennand: You'll do. Ruth, walk us through it.
+[10:02] Ruth Achebe-Lowe: Okay. Wednesday the 7th. Everything in the timeline is UTC, so add an hour for what the clock on the wall said. The short version: one of the four hardware security modules in the primary region went out of service for planned maintenance just before the evening peak, the other three couldn't keep up at the peak, and card-auth started rejecting authorisations with CAU-1301. We failed card-auth over to the standby region, and that stopped it.
+[10:03] Lukas Brennand: And the long version is the next twenty minutes.
+[10:03] Ruth Achebe-Lowe: Exactly. First line. 17:20, Security takes hsm-03 out of service. That's planned, it's a firmware update, and it was in their maintenance calendar as a two-hour window. We didn't know about it, which we'll come to.
+[10:03] Lukas Brennand: When you say we, you mean Payments Core?
+[10:03] Ruth Achebe-Lowe: Payments Core, the payments on-call, anyone on the payments side. I've asked around. Nobody had seen the notice.
+[10:04] Nadia Ferreira: I hadn't either, for what it's worth.
+[10:04] Ruth Achebe-Lowe: From 17:20 to about 17:38 nothing visible happens. The other three modules take over hsm-03's share. Queue depth goes up a bit, but traffic is still building towards the peak, so it's within limits. You can see it on the security module queue panel if you know to look, but nobody was looking, and there was no reason to.
+[10:04] Theo Marchetti: In hindsight the slope's quite obvious on that panel. Not at the time.
+[10:04] Lukas Brennand: Naive question number one, then. Why four modules, and whose are they? I've always thought of them as part of card-auth.
+[10:04] Nadia Ferreira: They're Security's. They sit inside the card data environment, and Security runs them for everyone who needs keys handled properly. card-auth is by far their biggest user, but not the only one.
+[10:05] Ruth Achebe-Lowe: Four in each region. Every card-auth pod holds a session to every module in its region, and the work goes to whichever modules are answering. Lose one and the others take its share. That's the design, it's meant to survive one module out.
+[10:05] Lukas Brennand: At any time of day?
+[10:05] Ruth Achebe-Lowe: That's the question, isn't it. We'll get there.
+[10:05] Theo Marchetti: Spoiler: not at the peak, with forty pods.
+[10:05] Ruth Achebe-Lowe: Right, back to the timeline. At 17:41 we get the first CAU-1301 rejections. That's what I've put as first impact. A trickle at first, a few dozen a minute.
+[10:06] Lukas Brennand: How do you know it's 17:41 and not earlier? From Lantern?
+[10:06] Ruth Achebe-Lowe: From the rejections counter in Lantern, and I checked it against the logs. There's nothing before 17:41. Then at 17:43 the autoscaler starts adding pods. We were on 22, which is normal for that time of the evening. By 17:49 we're at 40.
+[10:06] Lukas Brennand: Why would it add pods? I thought the problem was the modules.
+[10:06] Ruth Achebe-Lowe: It is the modules. But since the incident in September last year the autoscaler scales on in-flight requests per pod, not only on CPU. When the module queue slows down, every request takes longer, so there are more requests in flight on each pod, so it adds pods.
+[10:06] Theo Marchetti: Which is exactly what you want when the problem's an issuer, and exactly what you don't want here.
+[10:07] Ruth Achebe-Lowe: Right. Because every new pod opens its own sessions to the modules. The more pods, the more the modules switch between sessions, and the less actual work they do. I'll come back to it under causes, but I want it in the timeline because that's the moment it gets worse quickly.
+[10:07] Nadia Ferreira: How much worse?
+[10:07] Ruth Achebe-Lowe: Rejections go from a few dozen a minute at 17:43 to several hundred by 17:50. The graph's in the appendix.
+[10:07] Lukas Brennand: Okay. Keep going.
+[10:07] Ruth Achebe-Lowe: 17:47, I get paged. I'm at home, I'd just started cooking. I acknowledge at 17:49 and open card-auth overview on the laptop.
+[10:07] Lukas Brennand: What did you see when you opened it?
+[10:08] Ruth Achebe-Lowe: Honestly, at first, a mess. Latency by stage had the security module stage way up, the pods panel at 40, rejections climbing. My first thought was a traffic spike, because that's the usual reason for CAU-1301. But the request rate was normal for a Wednesday evening. A bit high. Not unusual.
+[10:08] Lukas Brennand: So not a spike.
+[10:08] Ruth Achebe-Lowe: Not a spike. Then at 17:51, CardAuthP99High fires. So now I've got two pages going.
+[10:08] Morgan Abernethy: Can I check one thing against the log? Your first message is at 17:50 in team-payments-core, "looking at card-auth, CAU-1301 climbing". So you were already in the dashboard before the alert. That matches.
+[10:08] Ruth Achebe-Lowe: Yes. I posted in team-payments-core first because there wasn't an incident channel yet.
+[10:09] Lukas Brennand: We'll come back to the paging under detection. What's next?
+[10:09] Ruth Achebe-Lowe: 17:58, I declare. SEV2, short name card-declines, "card authorisations rejected for some payments, all merchants". Klaxon makes the channel and pages the IC rota.
+[10:09] Lukas Brennand: Why SEV2 at that point?
+[10:09] Ruth Achebe-Lowe: Because I was looking at maybe six or seven percent rejected and the rest going through. It felt like a major degradation, not payments down. I know the page says choose the higher one when in doubt. I wasn't in doubt at the time. I'd change that now.
+[10:09] Lukas Brennand: That's fine, we'll do severity properly later. Let's not argue it twice.
+[10:10] Nadia Ferreira: I'll hold my questions for that, then.
+#+end_quote
+
+XQ: Ruth's 17:47 page has no source in the log; the alert only shows at 17:51. Ask where it came from if nobody else does.
+
+#+begin_quote
+[10:10] Ruth Achebe-Lowe: 18:01, Theo takes IC from the rota.
+[10:10] Theo Marchetti: I was primary on the IC rota that week. And I was on the bus, so for the first ten minutes or so I was running it from my phone.
+[10:10] Lukas Brennand: Is that in the draft?
+[10:10] Theo Marchetti: It isn't, and it should be. I couldn't see a dashboard properly until I got home at about 18:12. Until then it was chat on a phone with eleven percent battery.
+[10:10] Ruth Achebe-Lowe: I'll add it. It explains a couple of things, actually.
+[10:10] Theo Marchetti: It explains why I asked you three times what the pod count was.
+[10:10] Ruth Achebe-Lowe: It does.
+[10:10] Lukas Brennand: And the scribe?
+[10:10] Ruth Achebe-Lowe: Theo asked for one at 18:03, and Corinne took it at 18:04. She was still at her desk. Femi joined as communications lead at 18:09.
+[10:11] Morgan Abernethy: Corinne's log is very good, by the way. Every decision has the DECISION prefix, which made reading it cold much easier.
+[10:11] Lukas Brennand: I'll tell her. Go on, Ruth.
+[10:11] Ruth Achebe-Lowe: 18:04, I find hsm-03. The security module queue panel, per module, shows three modules with deep queues and one flat at zero. The runbook describes exactly this: if one module is flat at zero, it's out of service, page Payments Core, who'll ask Security to bring it back. Well, I am Payments Core, so I paged Security directly at 18:05.
+[10:11] Lukas Brennand: And Security answered?
+[10:12] Ruth Achebe-Lowe: Within three minutes. 18:08, their on-call says it's a planned firmware update, it's about halfway through, and stopping it halfway risks leaving the module unusable. Their estimate was about 45 minutes before it was back.
+[10:12] Nadia Ferreira: Did they say why it was at that time of day?
+[10:12] Ruth Achebe-Lowe: Not then. They were very apologetic, but at that point it was "it's planned, it's in the calendar". The why came later.
+[10:12] Lukas Brennand: So at 18:08 you know the cause, more or less, and you know it won't fix itself for 45 minutes.
+[10:12] Ruth Achebe-Lowe: Yes. That's where it stops being a diagnosis problem and becomes a what-do-we-do problem.
+[10:13] Lukas Brennand: Could Security have rolled the firmware back instead, to get the module back sooner?
+[10:13] Ruth Achebe-Lowe: I asked. Their answer was that rolling back halfway carries the same risk as stopping halfway. Either way you can end up with a module that won't come up until someone's physically looked at it.
+[10:13] Theo Marchetti: And I wouldn't want them gambling with a module that holds keys for everyone, not only for us. A module out for 45 minutes is a bad evening. A module out for a week is a much worse one.
+[10:13] Nadia Ferreira: Agreed. I don't think there's a finding there. They gave a straight answer quickly, which is what we need from them.
+[10:13] Lukas Brennand: And your dinner, Ruth?
+[10:14] Ruth Achebe-Lowe: Burnt. My partner rescued what he could. It's in the draft under what was difficult.
+[10:14] Lukas Brennand: What did you do?
+[10:14] Ruth Achebe-Lowe: 18:10, I lower 3DS step-up sampling to 0.5 and tell team-risk-ml. That's Lever B. Under the module queue the runbook says it helps a little, since every step-up costs extra cryptographic work. I went to 0.5 rather than 0.25 because I didn't have the hands for a conversation with Risk ML at that moment.
+[10:14] Lukas Brennand: Did it help?
+[10:14] Ruth Achebe-Lowe: A little. Maybe a percentage point. Which is about what the runbook promises.
+[10:14] Theo Marchetti: I'd say less than that, but it didn't hurt, and it was quick to undo.
+[10:15] Ruth Achebe-Lowe: Then 18:12. This is the one I'd like us to talk about. I lowered the autoscaler's maximum from 40 to 30.
+[10:15] Lukas Brennand: That's not in the runbook?
+[10:15] Ruth Achebe-Lowe: No. The runbook says don't add pods and never go above 40. It says nothing about going below. My reasoning was that forty pods on three modules is like fifty-three on four. We were well past the point where the modules spend more time switching between sessions than doing work, so fewer pods should mean less switching.
+[10:15] Nadia Ferreira: Did you tell anyone before you did it?
+[10:15] Ruth Achebe-Lowe: I said it in the channel as I did it. I didn't ask first, if that's the question.
+[10:16] Theo Marchetti: And I didn't stop it, for the record. I read it on the bus and thought it made sense.
+[10:16] Lukas Brennand: Nobody's on trial. What happened after?
+[10:16] Ruth Achebe-Lowe: It helped. Rejections went from fourteen percent at the worst point, which was 18:09, to about ten percent by 18:18. Not enough to call it mitigated, but it was the only thing that moved the line.
+[10:16] Morgan Abernethy: That matches the log. Corinne has you at 18:19 saying "ceiling change helping, ten percent, not enough".
+[10:16] Ruth Achebe-Lowe: Thank you. 18:15, Theo raises it to SEV1.
+[10:16] Theo Marchetti: My line was "SEV2 to SEV1: rejections across every merchant, strategic merchants among them, no module before 18:50". I'd just walked through my front door.
+[10:17] Ruth Achebe-Lowe: Klaxon pages the executive rota, and Ottilie is told by 18:20. The first Beacon update goes out at 18:26, from the template, approved by Femi and Theo.
+[10:17] Lukas Brennand: Eleven minutes. Inside the fifteen. Good.
+[10:17] Theo Marchetti: That was the template doing its job. Klaxon drafted it, Femi changed two words, I said yes.
+[10:17] Ruth Achebe-Lowe: Then the failover. 18:19, Theo proposes failing card-auth over to the standby region. 18:23, Bram says yes. 18:24, the standby card-auth starts scaling up from its twelve pods. 18:37, traffic switched. 18:41, rejections below half a percent. 18:47, p99 back under 800. 18:49, Theo declares it mitigated.
+[10:18] Lukas Brennand: I want to slow right down on the failover, but as its own topic. Finish the timeline first.
+[10:18] Ruth Achebe-Lowe: Sure. 18:52, step-up sampling back to 1.0. 18:58, Security says hsm-03 is back in service in the primary. 19:25, Theo resolves the incident in Klaxon, after watching it for over half an hour. card-auth stays in the standby region overnight. Thursday morning at 08:30 UTC we fail back, in the deploy window, under a change ticket. That took 21 minutes, and nobody noticed, which is how a failback should go.
+[10:18] Lukas Brennand: So resolution is the 7th at 19:25, which makes today day five. Just inside.
+[10:19] Nadia Ferreira: Just. I'd rather we weren't always on day five.
+[10:19] Lukas Brennand: Noted. Corrections to the timeline before we move on?
+[10:19] Morgan Abernethy: Two small ones. Theo's bus, which Ruth's adding. And the step-up flag: the draft has 18:52 for setting it back, and Corinne's log has 18:53. It's a minute, it doesn't matter, but the log's the source.
+[10:19] Ruth Achebe-Lowe: I'll take the log's time.
+[10:19] Theo Marchetti: One more. At 18:22 I asked in the channel whether payouts had to move with card-auth. That's not in the timeline, and it's why Bram's yes came at 18:23 and not 18:21.
+[10:19] Ruth Achebe-Lowe: Good point. Morgan, that's yours, really.
+[10:20] Morgan Abernethy: Dara's, on the night. Let's do it under the failover.
+#+end_quote
+
+XQ: Detection. The 17:47 page is the interesting bit. Payouts angle: PayoutQueueBacklog counts payouts, it doesn't wait on latency. Worth saying?
+
+#+begin_quote
+[10:21] Lukas Brennand: Detection, then. This is the section people skip, so let's not. Ruth, you were paged at 17:47 and the alert fired at 17:51. What paged you at 17:47?
+[10:21] Ruth Achebe-Lowe: This is the bit I find most uncomfortable, honestly. The first thing that reached my phone wasn't CardAuthP99High at all, it was Harbour, routing a P1 ticket from a merchant.
+[10:21] Lukas Brennand: So a merchant told us before our alerting did.
+[10:21] Ruth Achebe-Lowe: A merchant told Support, Support set it to P1, and Harbour paged the payments on-call, which was me. Six minutes after the first rejection, four minutes before our own alert.
+[10:21] Nadia Ferreira: Which merchant, out of interest? Not for the page.
+[10:21] Ruth Achebe-Lowe: One of the strategic ones. They watch their own decline rate, and apparently they watch it more closely than we do.
+[10:22] Nadia Ferreira: Well, at least the Harbour routing did what it was built for. P1 tickets page the payments on-call, that was the whole point of ENG-27.
+[10:22] Ruth Achebe-Lowe: It did. Although it was my second Harbour page that day. The first one, earlier, was a merchant who'd revoked its own API key and couldn't take payments. So when the second one came in, for a second I thought, here we go again, it's their integration.
+[10:22] Lukas Brennand: How long did that second thought last?
+[10:22] Ruth Achebe-Lowe: About as long as it took the dashboard to load. CAU-1301 isn't something a merchant can cause.
+[10:22] Theo Marchetti: Still. A merchant spotting it before we did is a sentence I'd like not to write again.
+[10:22] Lukas Brennand: Then let's write it once, plainly. The template says if merchants told us first, say so. Why was our alert four minutes behind a merchant?
+[10:23] Theo Marchetti: Because of what the alert is. CardAuthP99High is p99 over 800 milliseconds for ten minutes. It's a latency alert. It was built for the issuer case, where things get slow long before they fail, and it's good at that.
+[10:23] Lukas Brennand: And here?
+[10:23] Theo Marchetti: Here p99 crossed 800 at 17:41, the same minute as the first rejection, and the alert fired at 17:51. It did exactly what it says on the tin. The problem is that ten minutes is a long time when rejections are the whole story.
+[10:23] Lukas Brennand: Why did p99 cross at the same moment as the rejections? I'd have thought a rejection was quick.
+[10:23] Ruth Achebe-Lowe: You'd think so. But a CAU-1301 isn't refused at the door. The request waits in the module queue until the queue gives up on it, and only then is it rejected. So every rejection is a slow request first. That's why they count towards the p99.
+[10:24] Lukas Brennand: So the latency alert would always catch this, eventually.
+[10:24] Theo Marchetti: Eventually, yes. It's the ten minutes. For an issuer timeout, ten minutes is fine, because the first few minutes are often one issuer wobbling and recovering on its own, and we don't want to page people for that. For CAU-1301 there's no wobbling. If the module queue is refusing work, merchants are losing payments from the first minute.
+[10:24] Nadia Ferreira: Did we have anything that looks at CAU-1301 directly?
+[10:24] Ruth Achebe-Lowe: The counter exists, it's on the dashboard, it's in the metric reference. Nothing alerts on it.
+[10:25] Morgan Abernethy: Can I add a Payouts comparison? Not to say we're better, we're not. But PayoutQueueBacklog counts payouts in the queue. It doesn't wait for anything to get slow. When the bank stops acknowledging, the count climbs and we're paged on the count. The equivalent here would be paging on the rejections themselves.
+[10:25] Theo Marchetti: Yes. That's more or less where I landed. Let me hold the proposal for actions, though, or we'll design it now.
+[10:25] Lukas Brennand: Please. What about earlier still? Ruth said the queue was building from 17:20. Twenty minutes before first impact.
+[10:25] Ruth Achebe-Lowe: The queue depth was building, but I'm wary of alerting on queue depth. At the peak it goes up every evening and comes down again. We'd page people for the peak.
+[10:26] Theo Marchetti: There's a better signal, I think, which is one module flat at zero. That never happens in normal running. If it's flat, something's wrong or someone's working on it.
+[10:26] Lukas Brennand: Then why not alert on that?
+[10:26] Ruth Achebe-Lowe: Because Security already knows when a module is flat. They took it out. An alert on it would page us to tell us something Security did on purpose. What we lacked wasn't the signal, it was being told.
+[10:26] Nadia Ferreira: That's a contributing factor, not detection, I'd say. Let's keep it for causes.
+[10:26] Lukas Brennand: Agreed. One more on detection. The annotation strip, the deploys and flag changes along the top of every panel. Did it show anything?
+[10:27] Ruth Achebe-Lowe: Nothing. That's partly why I lost a couple of minutes. The runbook says a deploy or a Switchboard change in the half hour before is the first suspect, and the strip was empty, so I went looking for a traffic spike instead. Security's maintenance doesn't show on the strip. It's not a deploy and it's not a flag.
+[10:27] Theo Marchetti: If hsm-03 going into maintenance had been a line on that strip at 17:20, Ruth would have had the answer the moment she opened the dashboard.
+[10:27] Lukas Brennand: Good. So, for the detection section, three things, tell me if I've got them wrong. A merchant noticed first, through Support. Our alert fired as designed but it's a latency alert with a ten-minute window, which suits issuer timeouts and not module rejections. And the dashboard couldn't tell Ruth that a module was in planned maintenance.
+[10:28] Ruth Achebe-Lowe: That's it. I'd add that the runbook's Lever D step two did work. Once I looked at the per-module panel, it took me seconds.
+[10:28] Lukas Brennand: Put that under what went well. Was the alert that fired the one that should have fired? That's the template's question.
+[10:28] Theo Marchetti: It was a correct alert, and the wrong one for this failure. I'd write it that way.
+[10:28] Nadia Ferreira: Fine by me.
+[10:28] Morgan Abernethy: Small thing. Your timeline says "17:47 Ruth paged". It should say what paged her. Otherwise someone reading it in a year assumes it was the alert.
+[10:28] Ruth Achebe-Lowe: Yes. I'll change it to the Harbour page, with the ticket's priority. Without the merchant.
+[10:29] Lukas Brennand: Good. Failover next. This is the one I've got most questions about.
+#+end_quote
+
+XQ: Failover. ADR-021: IC of a SEV1 proposes, head of platform engineering or CTO decides. Dara's answer on payouts is at 18:22 in the log; check whether it's quoted right.
+
+#+begin_quote
+[10:29] Lukas Brennand: Theo, take us to 18:19. What did you know at that point?
+[10:29] Theo Marchetti: I knew a module was out and would be out for something like another 35 minutes. I knew Ruth's ceiling change had got us to about ten percent rejected and that nothing else on the runbook was going to do much more. And I knew it was the evening peak, so it wasn't going to get quieter by itself before the module came back. If anything, the next half hour is the busiest of the day.
+[10:29] Lukas Brennand: What were the options, as you saw them?
+[10:29] Theo Marchetti: Four, roughly. One, wait it out at ten percent for another half hour or more. Two, push step-up sampling further down, which needs Mireille or the Risk ML on-call below 0.25 and buys very little, since step-ups were only part of the module work. Three, a full region failover, everything, which is an hour's target and drags payouts and the ledger into it for a problem that was only card-auth's. Four, move card-auth alone to the standby region, where the modules were healthy and idle, and leave everything else where it was.
+[10:30] Lukas Brennand: How did you know the standby modules were healthy?
+[10:30] Theo Marchetti: Because since the game day the Lantern dashboards take the region as a variable. I flipped card-auth overview to the standby region on my laptop and the security module queue panel showed four modules, all idle, all answering. Before April that would have been a dashboard showing nothing at all.
+[10:30] Nadia Ferreira: That's one for what went well. The game day paid for itself there.
+[10:30] Lukas Brennand: Had anyone ever moved card-auth on its own before?
+[10:30] Theo Marchetti: Not on its own. At the game day it moved together with fx-quote, payout-gateway, settlement-batcher and the ledger, and merchant-api stayed in the primary and was pointed across. So the pointing-across part was rehearsed. card-auth going alone wasn't.
+[10:31] Lukas Brennand: Why not the full region failover, then? That one's at least been done for real once.
+[10:31] Theo Marchetti: Because of what it drags in. The full failover moves the ledger, so you fence writes and promote replicas. It moves payout-gateway, so payouts are paused until Payouts has confirmed with the bank which batches it received. The target is an hour. For a problem that lived entirely in card-auth's corner, that's a lot of moving parts to put at risk.
+[10:31] Morgan Abernethy: And the bank confirmation is a phone call to their operations desk. At twenty past six on a weekday evening, you'd be lucky to get someone quickly. I'd have argued against the full failover on that alone.
+[10:32] Nadia Ferreira: And the GBP close was long past by then, so a pause wouldn't have cost sellers a day, but EUR files sent overnight would have been held up. No, the smaller move was right.
+[10:32] Lukas Brennand: So you proposed the smaller move, knowing card-auth had never gone alone.
+[10:32] Theo Marchetti: I did. I thought the risk was small and the cost of waiting was certain. Every minute at ten percent was hundreds of buyers being turned away.
+[10:32] Ruth Achebe-Lowe: For what it's worth, I'd have proposed the same thing if Theo hadn't. I was halfway to typing it.
+[10:32] Lukas Brennand: Then the decision itself. You can't fail over on your own, as IC.
+[10:32] Theo Marchetti: No. The ADR says the IC of a SEV1 proposes it and the head of platform engineering or the CTO decides. Which is one reason I'd raised it to SEV1 at 18:15, though not the main one. I rang Bram at 18:19 and got his voicemail. I rang again at 18:21 and he picked up.
+[10:33] Lukas Brennand: What did he ask?
+[10:33] Theo Marchetti: Two things. Was the ledger touched, and did payouts have to move. Ledger was easy, card-auth writes its journal asynchronously and the ledger stays where it is. Payouts I didn't know for certain, so I asked in the channel at 18:22.
+[10:33] Morgan Abernethy: And Dara answered at 18:25 in the log. I'll read it, it's short. "Payouts stays in the primary. payout-gateway and settlement-batcher don't move, so there's nothing to confirm with the bank about in-flight batches. If card-auth moves alone, Payouts does nothing."
+[10:34] Lukas Brennand: 18:25? But Bram said yes at 18:23.
+[10:34] Morgan Abernethy: She'd said "checking, two minutes" at 18:22, which Theo passed on to Bram, and Bram said yes on condition that payouts stayed put. Her full answer came after. It took her three minutes because she was reading the payouts part of ADR-021 to make sure, on a day when she'd already spent the afternoon on a stuck EUR batch.
+[10:34] Theo Marchetti: That's right. Bram's words were roughly "yes, as long as payouts doesn't move, and tell me if it does".
+[10:34] Lukas Brennand: Morgan, is Dara's answer right?
+[10:34] Morgan Abernethy: It's right. The rule in the ADR about payouts restarting last is about a region failover, where the bank might have received a batch that the standby doesn't know about. If payout-gateway never moves, there's no such batch. But it's written for the full failover, so you have to read it twice to be sure it doesn't apply. That's three minutes nobody should have to spend in an incident.
+[10:35] Nadia Ferreira: So the card-auth-only case needs writing down, and the payouts answer with it.
+[10:35] Morgan Abernethy: That's what I'd like to take away, yes. The Payouts side of it, at least.
+[10:35] Lukas Brennand: Let's hold the owners for actions. Theo, after the yes?
+[10:35] Theo Marchetti: 18:23 I post the decision in the channel. 18:24 Ruth starts scaling the standby card-auth up from its minimum of twelve pods to thirty. We didn't go to forty on purpose.
+[10:35] Ruth Achebe-Lowe: Because of the sessions. Thirty pods on four healthy modules is comfortable, and I didn't want to spend the standby's modules the way we'd spent the primary's.
+[10:36] Theo Marchetti: The pods take about ninety seconds each to warm up, and Ruth staggered them so they didn't all open their module sessions at once, the way the runbook warns about restarts.
+[Capture 2: resumed after the connection dropped]
+[10:38] Lukas Brennand: Morgan, you froze for a bit there. We're at the traffic switch.
+[10:38] Morgan Abernethy: Sorry, the Wi-Fi on four does that. I missed the last minute or so.
+[10:38] Ruth Achebe-Lowe: Short version of what you missed: the switch itself was quick, about a minute. merchant-api stayed in the primary and was pointed at the standby card-auth, the same way as at the game day. 18:37 the switch, 18:41 rejections under half a percent.
+[10:38] Lukas Brennand: So fourteen minutes from the decision to traffic in the standby. What took the time?
+[10:38] Ruth Achebe-Lowe: Mostly the warm-up and the staggering. Maybe two minutes of me checking the step-up flag had the right value in the standby, because I remembered the game day, where Switchboard served stale values there.
+[10:39] Theo Marchetti: And it did have the right value. 0.5, replicated within seconds. That's the game day action that made Switchboard refresh its cache continuously. Another one for what went well.
+[10:39] Lukas Brennand: Good. Now my naive question. hsm-03 came back at 18:58. Traffic moved at 18:37. If we'd waited, we'd have had about twenty more minutes of rejections, at around ten percent. Was the failover worth it, for twenty minutes?
+[10:39] Theo Marchetti: Knowing what we know now, it's closer than it felt. But at 18:19 Security's estimate was an estimate, for a firmware update that was halfway through and couldn't be stopped. If it had gone wrong, the module could have been out until the next morning. I wasn't deciding about twenty minutes. I was deciding about twenty minutes or several hours.
+[10:40] Nadia Ferreira: And I'd say that's the right way to frame it in the document. The decision was made under uncertainty, and the uncertainty was real.
+[10:40] Lukas Brennand: What did it cost us to be in the standby region overnight?
+[10:40] Ruth Achebe-Lowe: Latency, a bit. card-auth in the standby still called risk-scorer and fx-quote in the primary, so every authorisation crossed regions twice. It added about 18 milliseconds to the p99. Nowhere near the budget.
+[10:40] Theo Marchetti: And the risk of the standby having a problem overnight with nobody watching closely. We kept the alert on both regions and the primary was healthy again, so we could have moved back at any time. We just didn't want to do it in a hurry.
+[10:40] Lukas Brennand: Which the ADR says, failback never in a hurry.
+[10:41] Nadia Ferreira: One thing I want on the record, and then I'll stop. Should an IC be able to move card-auth alone without ringing Bram? It's a smaller thing than a full region failover. Four minutes of ringing is four minutes.
+[10:41] Theo Marchetti: I'd say yes, personally. But it's not ours to decide in this room.
+[10:41] Nadia Ferreira: No. I'll raise it with Bram. It's not an action for the page, it's a conversation. I don't want the ADR rewritten in a PIR.
+[10:41] Lukas Brennand: Fair. So, for the page: the failover was proposed and decided as the ADR describes, it worked, it had to be improvised because nobody had written down card-auth going alone, and the payouts question took three minutes to answer for the same reason.
+[10:42] Ruth Achebe-Lowe: Yes.
+#+end_quote
+
+XQ: Impact and severity. Femi's figures are in the draft. Nadia will push on SEV1; Lukas said he'd argue the other side to test it.
+
+#+begin_quote
+[10:43] Lukas Brennand: Impact. Ruth, give us the numbers, with their sources.
+[10:43] Ruth Achebe-Lowe: Impact runs from 17:41 to 18:41, one hour. About 36,400 authorisations were rejected with CAU-1301 in that hour, from the rejections counter in Lantern. The approval rate across all issuers is usually around 91 percent at that time of day; at the worst point, 18:09, it was 78.
+[10:43] Lukas Brennand: How many merchants?
+[10:43] Ruth Achebe-Lowe: About 2,100 merchants had at least one authorisation rejected. Three strategic merchants among them. For one of the three it was much worse than the average, 31 percent of their authorisations rejected at the peak.
+[10:43] Nadia Ferreira: Why that one?
+[10:43] Ruth Achebe-Lowe: Their buyers go through a lot of 3DS step-ups. More step-ups, more cryptographic work per authorisation, so a bigger share of their requests sat in the module queue. Lowering the sampling helped them more than anyone, actually.
+[10:44] Lukas Brennand: What did merchants and buyers actually experience?
+[10:44] Ruth Achebe-Lowe: A buyer saw a decline asking them to try again. Nothing reached the issuer, so there was no hold on anyone's card, nothing captured, nothing in the ledger. No money moved wrongly. Support logged 41 tickets in Harbour during the hour and just after, 6 of them P1.
+[10:44] Lukas Brennand: Do we know how many of those buyers came back?
+[10:44] Ruth Achebe-Lowe: Femi's note says Product had a go at that from the retry pattern. Roughly six in ten rejected buyers tried again within ten minutes and got through. The rest we can't say. Some will have paid another way, some will have given up.
+[10:44] Theo Marchetti: I'd put that in as an estimate, clearly labelled. It's the number people will quote.
+[10:44] Ruth Achebe-Lowe: It's labelled. Femi was careful about that.
+[10:44] Lukas Brennand: Any fraud exposure from the step-up change?
+[10:45] Ruth Achebe-Lowe: Step-up sampling was at 0.5 for about three quarters of an hour. Risk ML said they'd look again when the chargeback labels mature, which is about sixty days. Nothing unusual in the declines since.
+[10:45] Morgan Abernethy: And for the page: no effect on payouts. payout-gateway didn't move, batches went every fifteen minutes as usual, and the GBP close that evening wasn't affected, since it's at 15:30 UK time, hours before.
+[10:45] Lukas Brennand: And Beacon? How many updates, and did merchants get a clear story?
+[10:45] Theo Marchetti: Three. The first at 18:26 from the template, saying some card payments were failing and we were investigating. The second at 18:56, mitigated and monitoring. The third at 19:27, resolved. Every thirty minutes, as the status page rules say.
+[10:45] Ruth Achebe-Lowe: Femi's note says most merchants who called Support had already seen Beacon, which made the calls shorter.
+[10:46] Nadia Ferreira: Did the updates single out the strategic merchants?
+[10:46] Theo Marchetti: No, and they shouldn't. Femi's team rang the three strategic merchants directly, during the incident. That's in the impact section too.
+[10:46] Lukas Brennand: Good, a line saying so. Now severity. Ruth declared a SEV2, Theo raised it to SEV1 at 18:15. Nadia, you had questions.
+[10:46] Nadia Ferreira: I did. My question was whether it should have been SEV1 from the start, at 17:58. But I've heard Ruth on it, and I'd rather ask the opposite. Was it a SEV1 at all?
+[10:46] Lukas Brennand: Let me argue that it wasn't, then, so we test it. SEV1 is payments or payouts down for many merchants. SEV2 is a major degradation. More than eight authorisations in ten were still going through at the worst point. That's a major degradation, not payments down. The September incident last year was a SEV1 because authorisations were failing across every issuer. This feels like a SEV2.
+[10:47] Ruth Achebe-Lowe: Across every issuer and every merchant is exactly what this was, though. It wasn't one issuer's cardholders. Every merchant was losing some payments, whatever card the buyer had.
+[10:47] Theo Marchetti: And three strategic merchants. The page says many merchants means more than about fifty, or any strategic merchant. We had both.
+[10:47] Lukas Brennand: That rule defines many merchants. It doesn't define down. One merchant in three of the strategic ones at thirty percent isn't down, either.
+[10:47] Theo Marchetti: Then the other rule. Choose the higher level when in doubt, downgrade when you know more. At 18:15 I had no module for another half hour, rejections across everyone at the peak, and a failover that the ADR only lets a SEV1 propose. I wasn't going to under-grade it and find out.
+[10:48] Nadia Ferreira: That's the bit I keep coming back to. If we call it a SEV2 now, we're saying the failover was proposed outside the rules.
+[10:48] Lukas Brennand: That's not a reason to grade it, though. The level is about impact, not about which levers it unlocks.
+[10:48] Nadia Ferreira: Agreed, and I wouldn't grade it for that reason alone. But on impact, I think it's a SEV1. Every merchant, at the peak, with strategic merchants hit hardest and no end in sight when the call was made. It stays a SEV1.
+[10:48] Lukas Brennand: Happy with that. I was arguing, not believing. But I do think the page is vague for this shape, a share of payments failing for everyone, and that's worth fixing so the next on-call doesn't have to decide it at 17:58 with a pan on the hob.
+[10:48] Ruth Achebe-Lowe: Please. I genuinely didn't know which one it was.
+[10:49] Lukas Brennand: Then that's an action for me, the page is mine. Let's move to causes.
+#+end_quote
+
+XQ: Causes. Ruth's draft has four contributing factors. Lukas will want branches, not one tidy chain.
+
+#+begin_quote
+[10:50] Lukas Brennand: Causes. Ten minutes left on the booking and we're behind, so let's be brisk. The technical chain first, then what let it happen. Ruth.
+[10:50] Ruth Achebe-Lowe: The chain is short. One module out of four. The remaining three can carry the evening peak on their own at the pod count we normally run. But the slower queue raised in-flight requests per pod, the autoscaler added pods up to forty, every new pod opened its own module sessions, the modules spent more and more of their time switching sessions, the queue filled, and card-auth started refusing work with CAU-1301.
+[10:50] Lukas Brennand: So the module going out didn't cause the rejections by itself.
+[10:50] Ruth Achebe-Lowe: Not by itself, I'm fairly sure. With three modules and 22 pods, we'd have been tight at the peak, maybe a handful of rejections. It's the three modules and the forty pods together.
+[10:51] Theo Marchetti: Can we prove that? I'd want it as a finding, not a belief.
+[10:51] Ruth Achebe-Lowe: Not yet. That's one of my actions, I think. The headroom in the runbook, two and a half times the normal peak, was measured during ENG-3's load tests with four modules. Nobody has ever measured it with three.
+[10:51] Lukas Brennand: Okay, that's a branch. What made it possible in the first place?
+[10:51] Ruth Achebe-Lowe: The maintenance, two ways. First, the timing. Security booked the firmware update from 17:00 to 19:00 UTC, which is six to eight in the evening UK time. From their point of view that's after business hours. From card-auth's point of view it's the start of the evening peak, because that's when marketplace buyers shop.
+[10:52] Nadia Ferreira: To be fair to Security, nobody has ever told them when our peak is. It's not written down anywhere they'd look.
+[10:52] Ruth Achebe-Lowe: No, and that's the point. And second, the notice. Security did send one, a week before, as their process says. It went to payments-crypto, a list we retired in March when the old working group on the modules wound down. Their maintenance calendar still had it as the payments contact. So the email went to a list with nobody on it.
+[10:52] Lukas Brennand: Not bounced?
+[10:52] Ruth Achebe-Lowe: Not bounced. The list was archived, not deleted, so it accepted mail quietly. That's a nice detail for "what was difficult".
+[10:53] Theo Marchetti: I'd call that a contributing factor rather than difficult. If the notice had reached the payments on-call, we'd have asked them to move it, and none of this happens.
+[10:53] Lukas Brennand: Agreed, it's a factor. Next branch, the autoscaler.
+[10:53] Ruth Achebe-Lowe: Yes. And I want to word this one carefully. The autoscaler scales on in-flight requests because of the September incident last year, when waiting workers used no CPU and the autoscaler didn't react. That change was right for issuer timeouts. Here it did the opposite of what we needed, because a slow module queue looks exactly like a slow issuer from the pod's point of view.
+[10:53] Lukas Brennand: That's a good line for the page as it stands. A change that was right for one failure made another one worse. No one did anything wrong.
+[10:54] Nadia Ferreira: And it's the factor I worry about most, because it'll happen again the next time a module goes, planned or not.
+[10:54] Lukas Brennand: The last one?
+[10:54] Ruth Achebe-Lowe: The runbook. Lever D tells you not to add pods. It doesn't tell you that removing them can help, and it doesn't mention moving card-auth to the standby at all. So the ceiling change and the failover were both improvised. They worked, but we invented them on the night.
+[10:54] Theo Marchetti: I'd add something that's not a cause but made it last longer. I was on a bus for the first ten minutes, as IC, on a phone. It didn't change any decision, but it slowed my questions down.
+[10:55] Lukas Brennand: Is there anything to do about that, or is it just life?
+[10:55] Theo Marchetti: Mostly life. The rota says acknowledge within five minutes for a SEV1, and I did. It doesn't say you have to be at a laptop. I don't think it should.
+[10:55] Lukas Brennand: Then it goes under difficult, not under factors. What went well? Quickly.
+[10:55] Ruth Achebe-Lowe: The per-module panel, which found hsm-03 in seconds. Security answering within three minutes. The Beacon template. Lantern and Switchboard working in the standby region, both thanks to the game day actions. And Corinne's log.
+[10:55] Morgan Abernethy: And Dara answering on payouts in three minutes, from the ADR, at the end of a long day. That deserves a line.
+[10:56] Lukas Brennand: It does. Difficult?
+[10:56] Ruth Achebe-Lowe: The empty annotation strip sending me to look for a traffic spike. Not knowing which severity it was. Theo on a phone. And the payouts question, which shouldn't have needed asking.
+[10:56] Lukas Brennand: And where we got lucky. Take this one seriously, please.
+[10:56] Theo Marchetti: The firmware update finishing cleanly. If it had failed, the primary would have been a module short until Security could replace it, and we'd have been running card-auth from the standby for days rather than overnight.
+[10:56] Nadia Ferreira: And the standby modules being idle. They were idle because nothing runs there, but if we'd been mid-way through a game day, or if the standby had been sized down further to save money, we'd have had nowhere to go.
+[10:57] Ruth Achebe-Lowe: And that it was a Wednesday, honestly. If this had happened on the Friday of the November peak, with twice the traffic, I don't think forty pods or thirty pods would have mattered.
+[10:57] Lukas Brennand: Good. Three real ones. Anyone think we've missed a cause?
+[10:57] Morgan Abernethy: Not a cause, a question. Does Security's maintenance calendar have other teams' old lists in it? If ours was stale since March, Payouts' might be too. We have a module path for the settlement files' signatures, I think.
+[10:57] Nadia Ferreira: Good question. I'll ask that as part of the conversation with Security. It's a broader thing than card-auth.
+[10:58] Lukas Brennand: Right. We're nearly out of time and we haven't done actions. Let's do them, even if we run over.
+#+end_quote
+
+XQ: Actions. Mine is the Payouts side of a card-auth-only failover. Don't volunteer for anything else this week.
+
+#+begin_quote
+[10:58] Lukas Brennand: Actions. One owner each, a date each, and the type. Prevent, detect, mitigate or process. Theo, you said you had a proposal on detection.
+[10:58] Theo Marchetti: Yes. A new alert on CAU-1301 itself, on the rejections counter, separate from CardAuthP99High, paging payments-primary. My proposal is to fire at more than 50 rejections a minute for two minutes.
+[10:58] Lukas Brennand: Why that number?
+[10:58] Theo Marchetti: Because the background is close to nothing. On a normal evening at the peak we see a few rejections a minute at the very most, and most evenings none. Fifty is well clear of the noise, and two minutes stops a single burst paging anyone. On the 7th it would have fired at 17:43.
+[10:59] Ruth Achebe-Lowe: Which is four minutes before the Harbour page, and eight before the latency alert.
+[10:59] Nadia Ferreira: Does it replace CardAuthP99High?
+[10:59] Theo Marchetti: No. CardAuthP99High stays as it is, for the issuer case, where it's the right alert. This one sits beside it. If both fire, the runbook already tells you which stage to look at.
+[10:59] Lukas Brennand: Type detect, owner Theo. Date?
+[10:59] Theo Marchetti: Friday the 16th. It's a small change in Lantern, and I'd like it live before the weekend.
+[10:59] Lukas Brennand: Good. Ruth, the autoscaler.
+[10:59] Ruth Achebe-Lowe: Two parts that belong together. First, a load test with three modules, to find the real headroom when one's out, and the pod count at which the modules start losing time to session switching. Second, from that, the autoscaler's ceiling follows the number of healthy modules instead of being a flat forty. My guess is ten pods per healthy module, which gives forty with four and thirty with three, but I want the load test to say so, not my guess.
+[11:00] Theo Marchetti: That would have done automatically what you did by hand at 18:12.
+[11:00] Ruth Achebe-Lowe: Earlier, and without anyone on a bus having to agree to it.
+[11:00] Lukas Brennand: One action or two?
+[11:00] Ruth Achebe-Lowe: One. The second part is meaningless without the first. Type prevent. And the end of the sprint, if the load test environment is free. I'll say in team-sre if it isn't.
+[11:01] Nadia Ferreira: When the number's known, the runbook gets the step for lowering the ceiling, and I approve it. I'm going through that page this afternoon anyway, but I won't add a step that hasn't been measured.
+[11:01] Lukas Brennand: Fine. Nadia, Security.
+[11:01] Nadia Ferreira: Mine, type process. I'll agree with Callum's team three things. No planned module maintenance in card-auth's evening peak, which I'll give them in UK time and in UTC so there's no doubt. Maintenance notices go to payments-oncall at quillmoor.example, not to a list. And maintenance shows up on Lantern's annotation strip, so the next Ruth sees it at a glance. Plus Morgan's question, whether other teams' contacts in their calendar are stale too.
+[11:02] Lukas Brennand: The strip is probably a ticket of its own once Security agrees.
+[11:02] Nadia Ferreira: Then I'll file it once they've agreed. Monday the 19th for the agreement. I'm seeing Callum on Monday anyway.
+[11:02] Lukas Brennand: Good. The failover. I'll take the card-auth-only section, since the failover runbook is ours in Site Reliability. Type mitigate. What triggers it, who proposes and decides, the scaling and the staggering, merchant-api pointing across, the checks Ruth did on the flags, and how to come back. Tuesday the 20th for the draft. And I'll put a card-auth-only failover into the November game day, so it's been done once on purpose before it's done again in anger.
+[11:03] Morgan Abernethy: And I'll write the Payouts part for your section. What Payouts checks when card-auth moves alone, the answer Dara had to find on the night, and when the payouts rule in the ADR does and doesn't apply. So the IC can read one paragraph instead of asking in the channel.
+[11:03] Lukas Brennand: Type mitigate as well. Date?
+[11:03] Morgan Abernethy: Monday the 19th, so you've got it a day before your draft. I'll ask Dara to read it, since she's the one who had to work it out.
+[11:03] Lukas Brennand: Perfect. And mine, the second one, process: a line on the incident management page for this shape of incident, a share of payments failing across every merchant. Friday the 16th, and I'll ask Nadia and Ruth to read it before it goes in.
+[11:04] Ruth Achebe-Lowe: Happy to.
+[11:04] Lukas Brennand: Anything else proposed that doesn't have an owner? Theo, earlier you mentioned paging on a module flat at zero.
+[11:04] Theo Marchetti: I did, and I'm not going to own it. Ruth's right, Security knows when a module is out. If Nadia's agreement holds, we'd hear about planned maintenance first, and an unplanned failure shows up in the new alert.
+[11:04] Lukas Brennand: Then it's dropped, and I'll say so in the page, with the reason. Anything else?
+[11:04] Morgan Abernethy: Just the payouts line in the impact section. I'll comment it on the draft rather than take your time.
+[11:05] Lukas Brennand: Thank you. So, to close. Ruth updates the timeline with today's corrections: the Harbour page, Theo's bus, the 18:22 question to Payouts, the flag at 18:53. The actions go in as ENG tickets labelled pir-action, without an epic since ENG-3 closed long ago, by Friday, day seven. Nadia signs off by day ten.
+[11:05] Nadia Ferreira: I will. Thank you, everyone. It was a good response, and it's a good draft. I'd like the next one to be less of a scramble, which is what these actions are for.
+[11:05] Theo Marchetti: Thanks, all. Ruth, the draft's really clear, by the way.
+[11:05] Ruth Achebe-Lowe: Thank you. Comments on the page by Thursday, please, so I can finish it on Friday.
+[11:06] Lukas Brennand: Thanks, everyone. I'll let you go, we're six minutes over.
+#+end_quote
+
+XQ: Payouts checks for the card-auth-only failover to Lukas by Monday; ask Dara to read them first. Comment the payouts line on Ruth's draft today.

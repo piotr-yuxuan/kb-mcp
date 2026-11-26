@@ -1,0 +1,70 @@
+#+TITLE: Settlement bank file format call, 16 October
+#+FILETAGS: :payouts:settlement:
+
+XQ: Call with our settlement bank's analyst about their new file layout, Yusuf on the line too. My questions, from yesterday's dry-run plan: the columns, the cut-offs while both layouts run, the test files. Yusuf wants to ask about the parked file.
+
+#+begin_quote
+Bank analyst: Good morning, thank you both for making the time. Can you hear me all right?
+Yusuf Achterberg: Perfectly, thanks. It's Yusuf, and Morgan from my team, who's doing the work on our side.
+Morgan Abernethy: Morning.
+Bank analyst: Lovely. So, as our letter said, we're replacing the current layout for settlement files with version three. I'll go through what changes and then take your questions. The main thing is the width. Version three has 26 columns, up from 22 today.
+Morgan Abernethy: Which ones are new?
+Bank analyst: Four. An end-to-end reference, a purpose code, the ultimate payee's name, and the charge bearer. And one move: the value date goes from column four to column seven, straight after the currency.
+Morgan Abernethy: That move is the one that worries me. Our file builder maps columns by position, so everything after column four shifts.
+Bank analyst: That's what most clients say. The new columns are all at the end, so if you handle the value date, the rest is additions.
+Morgan Abernethy: And the value date's format, does that change as well?
+Bank analyst: Slightly. Year first, eight digits, no separators. Today it's day first.
+Morgan Abernethy: Noted. So the move touches the format too, not only the position.
+Yusuf Achterberg: Which of the new ones are mandatory?
+Bank analyst: The end-to-end reference, always. The purpose code for EUR only; for GBP it can be empty. The ultimate payee name is optional. The charge bearer is fixed for SEPA, and optional for GBP.
+Morgan Abernethy: How long can the reference be, and what characters?
+Bank analyst: Up to 35 characters. Letters, digits and hyphens. Nothing else.
+Morgan Abernethy: Then we'll need to map our payout identifiers, they have an underscore in them. Fine. And amounts?
+Bank analyst: Ah, yes, I should have said. In version three amounts are in minor units, with no decimal point. So ten pounds is 1000.
+Morgan Abernethy: Good. That's how we store them anyway, so that's one conversion fewer.
+#+end_quote
+
+XQ: Value date moves and the new columns go at the end. Check the column map in settlement-batcher before anything else; payout ids need a mapping for the reference.
+
+#+begin_quote
+Yusuf Achterberg: Before we get to cut-offs, can I ask about last week? On the 7th one of our EUR files was parked rather than rejected, and it took us a while to find out why.
+Bank analyst: I saw the note. In the current layout, a file with any character outside the permitted set is parked for manual review, the whole file. Someone on our side looks at it, usually within the hour, and either releases it or tells you.
+Yusuf Achterberg: And in version three?
+Bank analyst: The one payment is rejected, with a reason code in the acknowledgement, and the rest of the file goes through. Nothing is parked for a character any more.
+Morgan Abernethy: So a bad apostrophe in one seller's name costs one payment, not a batch.
+Bank analyst: Exactly. The name fields still accept only the basic Latin set, though. That doesn't change.
+Yusuf Achterberg: That's a real improvement for us. Thank you.
+#+end_quote
+
+XQ: Cut-offs. Remember the EUR buffer has been live since Tuesday: last same-day EUR file at 13:30 Paris time.
+
+#+begin_quote
+Morgan Abernethy: Cut-off times. Do they change with version three?
+Bank analyst: The cut-offs themselves don't move. 15:30 UK time for same-day GBP, 14:00 Paris time for SEPA. But during the parallel run, while we accept both layouts, files in the new layout go through extra validation, which takes up to about four minutes instead of under one. So we ask for new-layout files at least 20 minutes before each cut-off.
+Morgan Abernethy: For EUR that's fine, we already stop at 13:30 Paris time. For GBP it's not. Our last batch before the cut-off is cut at 15:15 and usually accepted a few minutes later. With your 20 minutes, that batch wouldn't count.
+Bank analyst: Then the batch before it would be your last one for the same day, during the parallel run.
+Yusuf Achterberg: Or we keep GBP on the old layout until the parallel run is over. Can we switch one currency at a time?
+Bank analyst: Yes. You can send EUR in version three and GBP in the current layout during the parallel run, or the other way round. Most clients start with the currency that has more room before the cut-off.
+Morgan Abernethy: That'd be EUR for us, then. How long is the parallel run?
+Bank analyst: Six weeks from the day your test files pass. After that, only version three.
+Yusuf Achterberg: Do the acknowledgements change as well?
+Bank analyst: They gain one column, the reason code, for any payment we reject. Otherwise it's the same file, and the same timing once validation is done.
+Morgan Abernethy: So with the longer validation, an acknowledgement can come a few minutes later than today. Our stuck-batch alarm waits ten minutes, so that still fits, with less margin.
+Bank analyst: That's right. We'd expect most within five or six minutes during the parallel run.
+#+end_quote
+
+XQ: Switch EUR first and keep GBP on the old layout to protect the last GBP batch. Put it to Oskar; Support must not be told anything about GBP times changing.
+
+#+begin_quote
+Morgan Abernethy: Last thing from me, the test files. What do you need?
+Bank analyst: They go to our test gateway, never to production. The file name ends in TEST before the extension, and the header record carries the test flag. We need at least 25 payments in each test file, with every new column filled at least once, and at least one payment that should be rejected, so you can see the reason code come back.
+Morgan Abernethy: Can we use real seller accounts in them?
+Bank analyst: No, please don't. Only the test accounts on the list I'll send you. Real account details in a test file is something we have to report on our side.
+Yusuf Achterberg: And signed the same way as production files?
+Bank analyst: Signed, yes, but with your test certificate, not the production one. I'll send it with the specification and the account list.
+Morgan Abernethy: How many can we send a day, and when do we hear back?
+Bank analyst: Up to ten a day. Results by the next business morning, by email to Yusuf.
+Morgan Abernethy: That works. I'm sorry, I need to drop off shortly. Yusuf will pick up anything else.
+Yusuf Achterberg: I've got it. Send us the specification when you can, and I'll come back to you with the open questions.
+Bank analyst: Will do. Thank you both, have a good weekend.
+#+end_quote

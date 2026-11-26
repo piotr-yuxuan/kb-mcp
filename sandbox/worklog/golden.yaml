@@ -1,0 +1,204 @@
+# Plan 089's work-log questions, in eval's format: refs by document id.
+- id: w01
+  question: What did Dara find had made the bank park the EUR batch that got stuck on 7 October?
+  expected:
+  - t-20261012-1
+  partial:
+  - m-20261012-payouts-weekly
+  groups:
+  - worklog
+  - worklog-transcript
+  evidence:
+    t-20261012-1: a curly apostrophe in a seller's trading name
+- id: w02
+  question: If the guarded rollback button is pressed out of hours and nobody has taken incident command,
+    who has to approve it?
+  expected:
+  - t-20261012-1
+  partial:
+  - m-20261012-payouts-weekly
+  groups:
+  - worklog
+  - worklog-transcript
+  evidence:
+    t-20261012-1: the payments secondary if there is no IC
+- id: w03
+  question: According to my one-to-one with Yusuf, when are October's performance ratings being calibrated?
+  expected:
+  - t-20261014-2
+  partial:
+  - m-20261014-one-to-one-with-yusuf
+  groups:
+  - worklog
+  - worklog-transcript
+  evidence:
+    t-20261014-2: Tuesday the 20th, all the leads in one room
+- id: w04
+  question: Why was Yusuf against borrowing a Site Reliability engineer to fill the gap on the payouts
+    rota?
+  expected:
+  - t-20261014-2
+  partial:
+  - m-20261014-one-to-one-with-yusuf
+  groups:
+  - worklog
+  - worklog-transcript
+  evidence:
+    t-20261014-2: mostly phone calls to the bank's operations desk
+- id: w05
+  question: Did the Payouts team commit to shipping Oskar's self-serve rollback button, or is something
+    holding it back?
+  expected:
+  - m-20261012-payouts-weekly
+  partial:
+  - t-20261012-1
+  groups:
+  - worklog
+  - worklog-meeting
+  evidence:
+    m-20261012-payouts-weekly: its build waits for Ledger to review the guard rails
+- id: w06
+  question: On the evening of the card-auth incident, what reached Ruth's phone before the latency alert
+    did?
+  expected:
+  - t-20261014-1
+  partial:
+  - m-20261014-post-incident-review-card-auth-latency
+  groups:
+  - worklog
+  - worklog-transcript
+  evidence:
+    t-20261014-1: it was Harbour, routing a P1 ticket from a merchant
+- id: w07
+  question: What firing condition did Theo propose for the new alert on security module refusals?
+  expected:
+  - t-20261014-1
+  partial:
+  - m-20261014-post-incident-review-card-auth-latency
+  groups:
+  - worklog
+  - worklog-transcript
+  evidence:
+    t-20261014-1: more than 50 rejections a minute for two minutes
+- id: w08
+  question: How wide is the bank's version three settlement file compared with today's layout?
+  expected:
+  - t-20261016-meeting-1
+  partial:
+  - m-20261016-settlement-bank-file-format-call
+  groups:
+  - worklog
+  - worklog-transcript
+  evidence:
+    t-20261016-meeting-1: 26 columns, up from 22
+- id: w09
+  question: What's the smallest sample file the bank will take before we switch layouts?
+  expected:
+  - t-20261016-meeting-1
+  partial:
+  - m-20261016-settlement-bank-file-format-call
+  groups:
+  - worklog
+  - worklog-transcript
+  evidence:
+    t-20261016-meeting-1: at least 25 payments in each test file
+- id: w10
+  question: What did the card-auth latency review settle about the severity grade?
+  expected:
+  - m-20261014-post-incident-review-card-auth-latency
+  partial:
+  - t-20261014-1
+  groups:
+  - worklog
+  - worklog-meeting
+  evidence:
+    m-20261014-post-incident-review-card-auth-latency: kept the incident at SEV1 rather than downgrading
+      it
+- id: w11
+  question: How many LDG-4102s did the acquiring bank's reference change produce before Lena fixed the
+    matcher?
+  expected:
+  - t-20261013-1
+  partial:
+  - m-20261013-ledger-reconciliation-review
+  groups:
+  - worklog
+  - worklog-transcript
+  evidence:
+    t-20261013-1: Thirty-eight breaks over five runs
+- id: w12
+  question: Lena wants small reconciliation totals handled less urgently. Where would she draw the line?
+  expected:
+  - t-20261013-1
+  partial:
+  - m-20261013-ledger-reconciliation-review
+  groups:
+  - worklog
+  - worklog-transcript
+  evidence:
+    t-20261013-1: a ticket instead of a page below fifty pounds
+- id: w13
+  question: Why did the expand of the ledger migration on 20 October have to be over by midday?
+  expected:
+  - t-20261015-1
+  partial:
+  - m-20261015-ledger-schema-migration-planning
+  groups:
+  - worklog
+  - worklog-transcript
+  evidence:
+    t-20261015-1: half an hour before the EUR close
+- id: w14
+  question: Apart from ledger migrations, what else did Kwabena want the guarded payout rollback to look
+    at before it goes ahead?
+  expected:
+  - t-20261015-1
+  partial:
+  - m-20261015-ledger-schema-migration-planning
+  groups:
+  - worklog
+  - worklog-transcript
+  evidence:
+    t-20261015-1: the change history of Ledger's Switchboard flags
+- id: w15
+  question: What was behind the flood of missing settlement line breaks at the end of September?
+  expected:
+  - m-20261013-ledger-reconciliation-review
+  partial:
+  - t-20261013-1
+  groups:
+  - worklog
+  - worklog-meeting
+  evidence:
+    m-20261013-ledger-reconciliation-review: a change in the acquiring bank's settlement references
+- id: w16
+  question: Did Kwabena's team sign off Morgan's guard rail on crossing ledger schema changes as it was
+    written?
+  expected:
+  - m-20261015-ledger-schema-migration-planning
+  partial:
+  - t-20261015-1
+  groups:
+  - worklog
+  - worklog-meeting
+  evidence:
+    m-20261015-ledger-schema-migration-planning: accepted the rollback button's migration check, with
+      one addition
+- id: w17
+  question: Where did I reserve a seat for the week the ledger migration ran?
+  expected:
+  - d-20261013
+  groups:
+  - worklog
+  - worklog-day
+  evidence:
+    d-20261013: desk 4.17 on the fourth floor of Quill House
+- id: w18
+  question: What is the asset tag of the laptop the Workplace desk gave me?
+  expected:
+  - d-20261014
+  groups:
+  - worklog
+  - worklog-day
+  evidence:
+    d-20261014: asset tag is QL-7781
