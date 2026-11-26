@@ -14,7 +14,7 @@ words = [["people"], ["count", "counts", "n", "num", "number", "total", "many"]]
 repair = "say persons for a count of persons; people are a document's mentions"
 
 [[word]]
-stated = "Confluence's node or space tree"
+stated = "an origin's own words to define a concept in general, such as Confluence's node or space tree"
 words = [["space", "spaces"], ["tree", "trees"]]
 allowed = ["sources/*/*"]
 repair = "use the concepts' words, such as scope and document; an origin's own words stay in its connector's package"
