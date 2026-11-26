@@ -116,7 +116,10 @@ class Outcome[C: Counts](Record):
 
 
 class Invocation(Record):
-    """One start of the program: its command, how it reports, and what ``run.start`` says."""
+    """One start of the program: its command, how it reports, and what ``run.start`` says.
+
+    ``commands``: those whose old log files it removes; ``run``: the run it resumes, or None.
+    """
 
     command: str
     level: Level
@@ -127,8 +130,8 @@ class Invocation(Record):
     stderr_terminal: bool
     dry_run: bool = False
     traced: bool = True
-    commands: frozenset[str] = frozenset()  # those whose old log files it removes
-    run: str | None = None  # the run it resumes, or None
+    commands: frozenset[str] = frozenset()
+    run: str | None = None
     described: Mapping[str, object] = Field(default_factory=dict)
 
     @model_validator(mode="after")
