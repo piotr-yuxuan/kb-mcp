@@ -896,7 +896,8 @@ a document of the store not written, or carried over, also begins stays, such as
   so that its sections, and so search and `read(section=n)`, are a turn group's or its
   notes'. Its **speech** is what its people are read from, in stretches: the inside of
   each of its closed quote blocks when it has any, a `#+begin_quote` line with a later
-  `#+end_quote`, one never closed being text, and one within another part of it; else
+  `#+end_quote`, one never closed being text, and one within another part of it, but
+  one within a block of another name, such as an example, being one all the same; else
   the lines of text, below, between two of its headings. A **turn** is a line of speech
   that names a speaker, as above, with the lines of speech after it up to the next
   turn; a line of speech before any turn of its stretch is a turn too, that names no
@@ -912,7 +913,8 @@ a document of the store not written, or carried over, also begins stays, such as
   as `#+caption:` or `#+name:`: org would end the block or the drawer there, or part
   the element from its name, and pandoc drop what follows. A turn group that would
   begin there takes the turns up to the next place where one may begin, and the turns
-  of a stretch before any such place are in no group.
+  of a stretch before any such place are in no group; but a quote block's first group
+  takes its heading before the lines that name or caption the block.
 - A turn group's heading is `Transcript HH:MM: <speakers>`: `HH:MM` is the first time
   that one of its turns gives, the `H:MM` or `HH:MM` that begins its brackets, as
   written, `[01:02:03.5]` giving `01:02` and `[Capture 2: resumed]` none, left out with
