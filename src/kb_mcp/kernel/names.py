@@ -93,8 +93,6 @@ STAMP = "%Y%m%dT%H%M%SZ"
 # unit that a dry run leaves alone or that an interruption reached before it started; or
 # interrupted.
 type Ending = Literal["done", "failed", "sign in again", "not run", "interrupted"]
-SLUG_LENGTH = 60
-NOT_SLUG = re.compile(r"[^a-z0-9]+")
 
 
 class RefusedError(ValueError):
@@ -113,10 +111,10 @@ def require(pattern: re.Pattern[str], value: str, name: str) -> None:
 
 
 def slug(title: str) -> str:
-    """Name a title in a path: its base letters lowered and digits, runs of others one ``-``."""
+    """Name a title in a path: base letters lowered and digits, runs of others ``-``; 60 at most."""
     decomposed = unicodedata.normalize("NFKD", title).lower()
     kept = "".join(char for char in decomposed if not unicodedata.combining(char))
-    return NOT_SLUG.sub("-", kept).strip("-")[:SLUG_LENGTH].rstrip("-")
+    return re.sub(r"[^a-z0-9]+", "-", kept).strip("-")[:60].rstrip("-")
 
 
 class ExitStatus(IntEnum):
@@ -229,10 +227,8 @@ def refused_endpoint(url: str, service: Service, *, remote_allowed: bool) -> str
         return None
     if not (remote_allowed and service.flag):
         otherwise = f", or pass {service.flag}" if service.flag else ""
-        return (
-            f"not an address of this machine, where {service.sends} would go;"
-            f" write 127.0.0.1 for this one{otherwise}"
-        )
+        where = f"not an address of this machine, where {service.sends} would go;"
+        return f"{where} write 127.0.0.1 for this one{otherwise}"
     if not url.startswith("https://"):
         return "an endpoint off this machine is reached over https only"
     return None
