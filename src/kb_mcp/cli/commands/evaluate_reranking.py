@@ -17,8 +17,7 @@ from kb_mcp.evaluation.app.evaluation import (
     EvaluatedIndex,
     EvaluationError,
     GoldenError,
-    golden_text,
-    read_golden,
+    read_golden_file,
     skipping,
 )
 from kb_mcp.evaluation.app.reranked import (
@@ -32,7 +31,7 @@ from kb_mcp.evaluation.domain.evaluation import Verdict
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import BAR_DEPTHS, RERANKING, STAMP, ExitStatus
 from kb_mcp.kernel.records import Record
-from kb_mcp.mcp.app.tools import Library, UnanswerableError
+from kb_mcp.mcp.app.tools import Library
 from kb_mcp.search.adapters.embedding import connect
 from kb_mcp.search.adapters.model_api import ModelError, endpoint
 from kb_mcp.search.adapters.reranking import EVALUATION, rerank, served
@@ -71,11 +70,10 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, Dept
     """
     settings = loaded.settings
     try:
-        golden = golden_text(arguments.golden)
         index = Library(SqliteIndex(settings.index), settings.docs)
-        read, skipped = read_golden(golden, index.resolve)
+        golden, read, skipped = read_golden_file(arguments.golden, index.resolve)
         questions = chosen(read, arguments.sample, arguments.seed)
-    except (GoldenError, OSError, UnanswerableError, AgentsError) as error:
+    except (GoldenError, OSError, AgentsError) as error:
         structlog.get_logger().error("eval.refused", reason=str(error))
         return ExitStatus.REFUSED, None
     built_at = datetime.now(UTC)
