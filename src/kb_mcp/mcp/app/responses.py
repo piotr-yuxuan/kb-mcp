@@ -291,7 +291,7 @@ def hit(
         f"assignee {short(front.assignee, LABEL)}" if front.assignee else unassigned,
         f"author {short(front.author, LABEL)}" if front.author else "",
         f"creator {short(creator, LABEL)}" if creator else "",
-        f"in {short(' / '.join(front.breadcrumb))}" if front.breadcrumb else "",
+        f"in {short(' / '.join(front.breadcrumb), LABEL)}" if front.breadcrumb else "",
         held or "",
     )
     opening = passage.text.partition("\n")[0].lstrip("#").strip()
