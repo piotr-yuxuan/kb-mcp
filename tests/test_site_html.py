@@ -27,6 +27,7 @@ OWN = PurePosixPath("assets") / f"{'a' * 64}.png"
 INCLUDED = PurePosixPath("assets") / f"{'b' * 64}.png"
 HERE = PurePosixPath("confluence/MFS/196845-probe-complex.md")
 PRB_PROBE = PurePosixPath("jira/PRB/PRB-12.md")
+CLASSIC = PurePosixPath("confluence/MFS/98319-probe-classic-jira.md")
 LINK_TARGETS = LinkTargets(
     site=SITE,
     documents={
@@ -548,3 +549,54 @@ def test_an_escaped_emoji_is_its_character_outside_code(probe_page: str) -> None
         "[🎨 Brainstorm](https://other.example.invalid/x.png)",
         "    \\uD83D\\uDE80\n",
     ]
+
+
+def test_an_issue_macro_is_its_key() -> None:
+    """Confluence's issue macro is its key, linked as any link to the issue is.
+
+    Its icon, its summary and its status at the time of rendering go.
+    """
+    page = markdown(fixture("view-probe-classic-jira.html"), "98319", CLASSIC)
+    assert (
+        "A single issue: [PRB-3](https://site.example.invalid/browse/PRB-3) in a sentence."
+    ) in page
+    assert "Getting issue details" not in page
+    assert "STATUS" not in page
+    mirrored = (
+        '<p>See <span data-macro-name="jira" data-jira-key="PRB-1"><a href="/x">PRB-1</a> -'
+        ' <span class="summary">Getting issue details...</span></span>.</p>'
+    )
+    assert markdown(mirrored) == markdown('<p>See <a href="/browse/PRB-1">PRB-1</a>.</p>')
+
+
+def test_an_inline_issue_macro_of_jira_is_its_key() -> None:
+    """Jira's inline issue macro is its key, linked, without its icon or its status."""
+    issue = markdown(
+        fixture("description-eng-code.html"), "ENG-69", PurePosixPath("jira/ENG/ENG-69.md")
+    )
+    assert (
+        "Write the closing note for [ENG-1](https://site.example.invalid/browse/ENG-1) in "
+    ) in issue
+    assert "Done" not in issue
+    assert "epic.svg" not in issue
+
+
+def test_a_table_of_issues_by_query_is_a_placeholder() -> None:
+    """A macro whose key names no issue, as a table by a query, is not mirrored: counted."""
+    context = RenderContext(owner="98319", here=CLASSIC, link_targets=LINK_TARGETS)
+    page = Pandoc.find().markdown(normalise(fixture("view-probe-classic-jira.html"), context))
+    assert page.startswith(
+        "Before the classic table.\n\n*\\[not mirrored: Jira issues\\]*\n\nA single issue: "
+    )
+    assert context.unsupported == {"Jira issues": 1}
+
+
+def test_anchors_tables_of_contents_and_file_views_leave_no_mark() -> None:
+    """The three macros go with what they render, and none is counted as unsupported."""
+    here = PurePosixPath("confluence/MFS/7929862-probe-conversion.md")
+    context = RenderContext(owner="7929862", here=here, link_targets=LINK_TARGETS)
+    page = Pandoc.find().markdown(normalise(fixture("view-probe-conversion.html"), context))
+    assert "## Mentions and icons\n\nOwner: @A Person," in page
+    assert "unsupported" not in page
+    assert "probe-notes.txt" not in page
+    assert not context.unsupported
