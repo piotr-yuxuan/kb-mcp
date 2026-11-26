@@ -66,6 +66,8 @@ if TYPE_CHECKING:
 
 SEARCH_LIMIT = 8
 SEARCH_LIMITS = (1, 50)
+ASK_PASSAGES = 8
+ASK_PASSAGES_LIMITS = (1, 20)
 BROWSE_LIMIT = 50
 BROWSE_LIMITS = (1, 200)
 READ_CHARS = 12_000
@@ -80,8 +82,6 @@ NO_WORDS = (
     ' Give words, or sort="updated" or "created" to list the newest by that date.'
 )
 NO_QUESTION = "The question has no words to search: ask it in words."
-# The documents that one answer of ask quotes, at most, however short their passages.
-ASK_DOCUMENTS = 20
 NOT_MIRRORED = (
     "Not mirrored: the mirror holds no such document. It holds what was downloaded;"
     " status() says which scopes, and search() finds by words."
@@ -800,7 +800,11 @@ class Library:
         return responses.answer(header, content, footer)
 
     def ask(
-        self, question: str, filters: SearchFilters | None = None, cursor: str | None = None
+        self,
+        question: str,
+        filters: SearchFilters | None = None,
+        max_passages: int = ASK_PASSAGES,
+        cursor: str | None = None,
     ) -> str:
         """Answer a question from the offline mirror with passages to quote, the best first.
 
@@ -808,7 +812,7 @@ class Library:
         Each passage is the part of a document that answers best, verbatim. filters
         narrow as search's do.
         """
-        answer, pairs, ranked = self._asked(question, filters, cursor, self._mode)
+        answer, pairs, ranked = self._asked(question, filters, max_passages, cursor, self._mode)
         # On the call's span, the SDK's, as for search: the mode, the documents found,
         # whether words stood in for meaning, and the passages quoted.
         trace.get_current_span().set_attributes(
@@ -823,7 +827,12 @@ class Library:
         return answer
 
     def _asked(
-        self, question: str, filters: SearchFilters | None, cursor: str | None, mode: Mode
+        self,
+        question: str,
+        filters: SearchFilters | None,
+        max_passages: int,
+        cursor: str | None,
+        mode: Mode,
     ) -> tuple[str, list[tuple[IndexedDocument, Passage]], Ranking]:
         """Write ask's answer in a mode; give the documents and passages quoted, and the ranking."""
         given = checked(filters)
@@ -844,7 +853,7 @@ class Library:
             if not planned.words:
                 return responses.answer(NO_QUESTION), [], Ranking(paths=[], whole=True)
             ranked = reranked(reader, asked, ranking(reader, self._meaning, asked), self._reranking)
-            paths = ranked.paths[offset : offset + ASK_DOCUMENTS]
+            paths = ranked.paths[offset : offset + clamp(max_passages, ASK_PASSAGES_LIMITS)]
             indexed = {entry.path: entry for entry in reader.indexed_documents(paths=paths)}
             chosen = passages(reader, ranked, planned, paths)
             person, held = about(reader, kept, paths)
@@ -856,12 +865,18 @@ class Library:
 
         def more(count: int) -> str:
             after = cursor_at(offset + count, build) + written(ranked.order)
-            return responses.call(self.ask, question=question, filters=filters, cursor=after)
+            return responses.call(
+                self.ask,
+                question=question,
+                filters=filters,
+                max_passages=max_passages,
+                cursor=after,
+            )
 
         entries = [entry for entry, _ in pairs]
         start = responses.as_of_days(entries) + person
         notes = responses.notes(ranked, planned, first=not offset)
-        allowed = responses.BUDGET - responses.tokens(notes + start)
+        allowed = responses.budget(max_passages, ASK_PASSAGES) - responses.tokens(notes + start)
         total = len(ranked.paths)
         count, footer = responses.page(items, total - offset, allowed, more)
         span = responses.span(offset, count, built_at)
@@ -870,10 +885,10 @@ class Library:
         return responses.answer(header, content, footer), pairs[:count], ranked
 
     def quoted(self, question: str, mode: Mode) -> list[Shown]:
-        """Give the passages of ask's first answer in a mode, for an evaluation."""
+        """Give the passages of ask's first answer at its defaults, in a mode, for an evaluation."""
         return [
             Shown(path=entry.path, ref=entry.front.ref, section=passage.number, text=passage.text)
-            for entry, passage in self._asked(question, None, None, mode)[1]
+            for entry, passage in self._asked(question, None, ASK_PASSAGES, None, mode)[1]
         ]
 
     def scope_of(self, scope: str) -> str:

@@ -18,6 +18,8 @@ from kb_mcp.search.app.indexing import Embedding, build_index
 from kb_mcp.search.app.meaning import Meaning
 from tests.answers import (
     BUDGET,
+    CEILING,
+    NO_STRONG,
     built,
     continuation,
     estimate,
@@ -85,8 +87,9 @@ FOUND = {
 HOLIDAY = "# Holiday canteen\n\nLeave for a meal.\n"
 PASSAGE_CHARS = 2400
 ENOUGH = 40  # documents holding a word, more than one answer quotes
-GAMMA = "gamma notes " * 40  # so that fewer than 20 of their passages fit one answer
-ASK_DOCUMENTS = 20  # the documents that one answer quotes, at most
+GAMMA = "gamma notes " * 150  # so that fewer than 8 of their passages fit one answer
+ASK_PASSAGES = 8  # the hits that one answer quotes at most, by default
+MOST_PASSAGES = 20  # and with max_passages at its largest
 
 
 @pytest.fixture(scope="module")
@@ -223,11 +226,68 @@ def test_the_rarest_word_s_occurrence_with_most_words_about_it_is_the_centre(
     assert "ledger before the end" in first.passage
 
 
-def test_an_answer_quotes_20_documents_at_most_however_short(words: Library) -> None:
-    """Forty documents of a line each: twenty, then the call that continues."""
-    answer = words.ask("delta")
-    assert len(hits_of(answer)) == ASK_DOCUMENTS
-    assert continuation(answer) is not None
+def test_ask_quotes_the_default_passages_at_most(words: Library) -> None:
+    """Forty documents of a line each: eight an answer, however short, then the call.
+
+    The call that continues leaves max_passages at its default; following the calls gives
+    the forty once each, eight at a time.
+    """
+    answer: str | None = words.ask("delta")
+    pages = []
+    while answer is not None:
+        pages.append(refs(answer))
+        found = continuation(answer)
+        assert found is None or "max_passages" not in found[1]
+        answer = follow(words, answer)
+    assert [len(each) for each in pages] == [ASK_PASSAGES] * (ENOUGH // ASK_PASSAGES)
+    assert len({ref for each in pages for ref in each}) == ENOUGH
+
+
+@pytest.mark.parametrize(
+    ("asked", "quoted"), [(0, 1), (1, 1), (12, 12), (20, 20), (21, 20), (10**6, 20)]
+)
+def test_max_passages_takes_one_to_twenty(words: Library, asked: int, quoted: int) -> None:
+    """Brought within 1 to 20, as search's limit is within its own.
+
+    The call that continues quotes as many again, from the next document.
+    """
+    first = words.ask("delta", max_passages=asked)
+    assert [hit.place for hit in hits_of(first)] == list(range(1, quoted + 1))
+    then = follow(words, first)
+    assert then is not None
+    assert [hit.place for hit in hits_of(then)] == list(range(quoted + 1, 2 * quoted + 1))
+
+
+def test_a_weak_first_hit_quotes_up_to_max_passages(words: Library) -> None:
+    """No document holds both words, so the first is no strong match: as many hits still.
+
+    The default's eight, or the twelve asked; the fillers hold neither word.
+    """
+    for answer, quoted in (
+        (words.ask("delta quokka"), ASK_PASSAGES),
+        (words.ask("delta quokka", max_passages=12), 12),
+    ):
+        assert header_of(answer)[0] == f"Found: {ENOUGH} by words (2 searched)"
+        assert parts(answer)[0].endswith(f"\n{NO_STRONG}\n")
+        assert len(hits_of(answer)) == quoted
+
+
+def test_ask_fits_its_default_budget_and_the_ceiling_above_it(words: Library) -> None:
+    """Long passages: 4,000 estimated tokens at the default, 10,000 above it.
+
+    At the default, fewer than eight fit; one more asked, the nine fit, past what 4,000
+    holds; twenty asked, fewer fit. Each answer ends with the call that continues.
+    """
+    default = words.ask("gamma notes")
+    nine = words.ask("gamma notes", max_passages=ASK_PASSAGES + 1)
+    twenty = words.ask("gamma notes", max_passages=MOST_PASSAGES)
+    assert estimate(default) <= BUDGET
+    assert BUDGET < estimate(nine) <= CEILING
+    assert BUDGET < estimate(twenty) <= CEILING
+    assert len(hits_of(default)) < ASK_PASSAGES
+    assert len(hits_of(nine)) == ASK_PASSAGES + 1
+    assert ASK_PASSAGES + 1 < len(hits_of(twenty)) < MOST_PASSAGES
+    assert None not in [continuation(each) for each in (default, nine, twenty)]
 
 
 def test_an_answer_is_one_block_within_the_budget_and_goes_on(words: Library) -> None:
@@ -247,12 +307,12 @@ def test_an_answer_is_one_block_within_the_budget_and_goes_on(words: Library) ->
 
 
 def test_what_eval_measures_is_what_ask_s_first_answer_quotes(words: Library) -> None:
-    """The same documents and texts, those that fit the budget, fewer than 20 here."""
+    """The same documents and texts, those that fit the budget, fewer than 8 here."""
     shown = words.quoted("gamma notes", "lexical")
     quoted = hits_of(words.ask("gamma notes"))
     assert [each.path for each in shown] == [words.resolve(hit.ref) for hit in quoted]
     assert [each.text for each in shown] == [hit.passage for hit in quoted]
-    assert len(shown) < ASK_DOCUMENTS
+    assert len(shown) < ASK_PASSAGES
 
 
 def test_an_issue_key_in_the_question_puts_its_issue_first(words: Library) -> None:
@@ -380,7 +440,7 @@ def call_s_span(library: Library, question: str, telemetry: InMemory) -> dict[st
 def test_the_call_s_span_says_the_mode_the_documents_found_and_the_passages_quoted(
     words: Library, telemetry: InMemory
 ) -> None:
-    """Forty documents found by words, fewer passages than twenty within the budget."""
+    """Forty documents found by words, fewer passages than eight within the budget."""
     shown = len(hits_of(words.ask("gamma notes")))
     said = call_s_span(words, "gamma notes", telemetry)
     assert said == {
@@ -390,7 +450,7 @@ def test_the_call_s_span_says_the_mode_the_documents_found_and_the_passages_quot
         "kb_mcp.reranked": False,
         "kb_mcp.passages": shown,
     }
-    assert 0 < shown < ASK_DOCUMENTS
+    assert 0 < shown < ASK_PASSAGES
 
 
 def test_the_call_s_span_says_that_words_stood_in_for_meaning(
