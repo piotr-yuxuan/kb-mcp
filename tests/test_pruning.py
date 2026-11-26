@@ -690,8 +690,7 @@ def test_an_evaluation_index_of_schema_6_holds_the_prune_back(
     Its vectors are not deleted, though this version cannot read which they are.
     """
     windows = evaluated(data, data / "vectors.sqlite", "windows")
-    with closing(sqlite3.connect(windows)) as connection:
-        keys = {row[0] for row in connection.execute("SELECT key FROM chunks")}
+    keys = read_by(windows)
     as_schema_6(windows)
     status, result, err = held_back(data, capsys)
     assert (status, result["outcome"], result["file"]) == (0, "held back", str(windows))
@@ -1111,9 +1110,9 @@ PREFIXED = [
 ]
 
 
-@pytest.mark.parametrize(("model", "query", "document"), PREFIXED)
+@pytest.mark.parametrize(("model", "query_prefix", "text_prefix"), PREFIXED)
 def test_vectors_sqlite_is_the_data_layout_s(
-    data: Path, capsys: CaptureFixture[str], model: str, query: str, document: str
+    data: Path, capsys: CaptureFixture[str], model: str, query_prefix: str, text_prefix: str
 ) -> None:
     """The vector cache as embed writes it, as the data layout's "The vector cache" says.
 
@@ -1151,11 +1150,11 @@ def test_vectors_sqlite_is_the_data_layout_s(
         assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
         assert connection.execute("PRAGMA auto_vacuum").fetchone() == (INCREMENTAL,)
         stored = dict(connection.execute("SELECT key, vector FROM vectors").fetchall())
-    asked = [text for each in answers.asked if each != [f"{query}probe"] for text in each]
+    asked = [text for each in answers.asked if each != [f"{query_prefix}probe"] for text in each]
     assert asked
-    assert all(text.startswith(document) for text in asked)
+    assert all(text.startswith(text_prefix) for text in asked)
     unit = {
-        hashlib.sha256(f"{fingerprint}\0{text.removeprefix(document)}".encode()).hexdigest(): (
+        hashlib.sha256(f"{fingerprint}\0{text.removeprefix(text_prefix)}".encode()).hexdigest(): (
             np.array(vector(text)) / np.linalg.norm(vector(text))
         )
         for text in asked

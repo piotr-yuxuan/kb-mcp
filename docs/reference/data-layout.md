@@ -1181,6 +1181,11 @@ it `rebuild` its words from the sections copied; each write ends by `optimize`.
 | `key` | the key of its vector in the vector cache ([below](#the-vector-cache)), which only the prune reads |
 | `vector` | its vector, as the vector cache holds it |
 
+A chunk of `sections`, as of each chunking that cuts as it does
+([the chunkings](../explanation/chunking.md#the-four-chunkings)), ends at the last blank
+line that its limit holds: a line of nothing, or of spaces and tabs alone, as a blank
+line of CommonMark is.
+
 SQLite's indexes, each by its columns in order: `documents_key` on `documents (key)`,
 `documents_id` on `documents (id)`, `people_role_name` on `people (role, name)`,
 `people_person_role` on `people (person, role)`, `person_names_key` on
@@ -1257,14 +1262,14 @@ with no index, naming `kb-mcp index`, or one at another schema, naming `prepare`
 with one without `words` or of another `words`, "run kb-mcp index first", as its chunks
 would land on other sections; with one damaged, naming `kb-mcp index --rebuild`. It cuts
 each document's body again by this code's sections and the run's chunking, keys each
-chunk by the model's fingerprint, adds the chunks wanted that the index does not hold,
-their vectors from the vector cache, else from the model, and removes those it holds
-that none wants: a chunking or a model changed needs no rule of its own, a chunk of
-another range or key being replaced and an identical one kept. Nothing to add or remove,
-and the same model: nothing is written, `embed.unchanged`. Else a copy of the index, by
-SQLite's backup, beside it, takes the chunks removed and added, each naming its section
-by path and number, the model's meta rows and a new `build`, its `built_at` kept, and is
-renamed into place (`search.adapters.sqlite_index.SqliteIndex.fill`). Between `index`
+chunk by the embedding's fingerprint, adds the chunks wanted that the index does not
+hold, their vectors from the vector cache, else from the model, and removes those it
+holds that none wants: a chunking or a model changed needs no rule of its own, a chunk
+of another range or key being replaced and an identical one kept. Nothing to add or
+remove, and the same model: nothing is written, `embed.unchanged`. Else a copy of the
+index, by SQLite's backup, beside it, takes the chunks removed and added, each naming
+its section by path and number, the embedding's meta rows and a new `build`, its
+`built_at` kept, and is renamed into place (`search.adapters.sqlite_index.SqliteIndex.fill`). Between `index`
 and `embed`, a document added or changed has no chunks: search finds it by its words,
 not by its meaning, and `index` counts the documents awaiting vectors, those that the
 index's chunking cuts some text from; a page of white space alone, or of a title alone
@@ -1421,21 +1426,22 @@ the setting `rerank.url` (by default `http://127.0.0.1:9931/v1`, plan 022). Both
 connect through `search.adapters.model_api`, which refuses an address that is not a
 literal loopback one by the kernel's rule (`kernel.names.refused_endpoint`): for embeddings unless
 the command is given `--allow-remote-embeddings`, for reranking always. Nothing that
-the reranking server answers is stored. A model's fingerprint is the
-SHA-256 of its name, the digest that Ollama lists for it (`/api/tags`, empty from a
-server that lists none), its dimensions, its query and document prefixes, and the
-adapter's format version. `<data>/vectors.sqlite` keeps the vectors embedded, keyed
-by the SHA-256 of that fingerprint and the text, committed in batches; deleting it costs
-no embedding at the next `embed` while the index holds its chunks, each with its vector,
-but a full embedding of the mirror by the model once a whole rebuild of the index has
-dropped them, and of each evaluation's chunks at its next `eval`; it downloads nothing.
-A text that the endpoint refuses has no vector there, and is asked again at the next
-`embed`. A batch that the endpoint refuses is asked again a text at a time, a request
-each; when it refuses each text alone, the endpoint fails, not the texts: at once for a
-batch of several, and for a batch of one when the probe, a request of the query `probe`,
-is refused too. A model whose digest changes during a run, as `ollama pull` changes it, gives
-no vector under the fingerprint of its old weights: the run stops, saying that the model
-changed during this run and to run it again.
+the reranking server answers is stored. The embedding's fingerprint is the SHA-256 of
+the model's name, the digest that Ollama lists for it (`/api/tags`, empty from a server
+that lists none), its dimensions, the prefixes that its card asks for before a query and
+before each text embedded, and the adapter's format version. `<data>/vectors.sqlite`
+keeps the vectors embedded, keyed by the SHA-256 of that fingerprint and the text,
+committed in batches; deleting it costs no embedding at the next `embed` while the index
+holds its chunks, each with its vector, but a full embedding of the mirror by the model
+once a whole rebuild of the index has dropped them, and of each evaluation's chunks at
+its next `eval`; it downloads nothing. A text that the endpoint refuses has no vector
+there, and is asked again at the next `embed`. A batch that the endpoint refuses is
+asked again a text at a time, a request each; when it refuses each text alone, the
+endpoint fails, not the texts: at once for a batch of several, and for a batch of one
+when the probe, a request of the query `probe`, is refused too. A model whose digest
+changes during a run, as `ollama pull` changes it, gives no vector under the embedding's
+fingerprint, which names the digest of its old weights: the run stops, saying that the
+model changed during this run and to run it again.
 
 After each `embed`, the store is pruned (plan 023) to the vectors that
 `<data>/index.sqlite` and the indexes under `<data>/eval/indexes/` read, by the keys
@@ -1604,7 +1610,7 @@ Each of `indexes`, its measures by mode (`lexical`, `semantic`, `hybrid`):
 
 | Key | Value |
 |---|---|
-| `model`, `chunking`, `fingerprint` | the index's model, its chunking, and the model's fingerprint |
+| `model`, `chunking`, `fingerprint` | the index's model, its chunking, and the embedding's fingerprint |
 | `embedded`, `seconds` | the texts that the model embedded for it in this run, and how long its build took, in seconds |
 | `costs` | `chunks`; `characters`, of the texts that the chunks embed; `tokens`, that the endpoint reported, or null; `bytes`, of the index file; `estimated`, the characters at four a token |
 | `documents` | the documents indexed, counted by source, then by type |

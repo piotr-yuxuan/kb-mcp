@@ -352,7 +352,11 @@ def test_a_score_by_meaning_cannot_be_sorted_by_created_date() -> None:
 
 
 def test_chunks_end_at_the_last_blank_line_that_fits() -> None:
-    """Paragraphs are packed while they fit; white space never starts a chunk."""
+    """Paragraphs are packed while they fit; white space never starts a chunk.
+
+    A blank line may hold spaces and tabs, as the data layout's ``chunks`` says: the
+    chunk ends there, not at the line break of the paragraph after it.
+    """
     text = "\n\nfirst para\n\nsecond para\n\nthird paragraph here\n"
     ranges = chunks(text, limit=LIMIT)
     assert [text[start:end].strip() for start, end in ranges] == [
@@ -360,6 +364,11 @@ def test_chunks_end_at_the_last_blank_line_that_fits() -> None:
         "third paragraph here",
     ]
     assert all(end - start <= LIMIT and not text[start].isspace() for start, end in ranges)
+    spaced = "first para\n \t\nsecond\nparagraph here"
+    assert [spaced[start:end].strip() for start, end in chunks(spaced, limit=LIMIT)] == [
+        "first para",
+        "second\nparagraph here",
+    ]
 
 
 def test_a_long_paragraph_is_cut_at_a_line_break_then_a_space_then_anywhere() -> None:

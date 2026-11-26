@@ -1297,10 +1297,10 @@ def test_embed_json_keys(data: Path, monkeypatch: MonkeyPatch, capsys: CaptureFi
 
     Five keys, ``run`` 16 lower-case hex digits; ``counts`` null when the run stopped before
     it could fill, its one problem saying why; else embed's keys, ``pruned`` an object of
-    its own, its ``file`` a path when held back by it and null when it prunes; each problem
-    and warning a ``where`` and a ``reason``. A chunk refused gives a problem, a file of
-    the evaluation's that is no index holds the prune back, and a page added since the
-    index gives a warning.
+    its own, its ``seconds`` a number to the millisecond, its ``file`` a path when held
+    back by it and null when it prunes; each problem and warning a ``where`` and a
+    ``reason``. A chunk refused gives a problem, a file of the evaluation's that is no
+    index holds the prune back, and a page added since the index gives a warning.
     """
     monkeypatch.setenv("KB_MCP_CHUNKING", "sections")
     stray = data / "eval" / "indexes" / "x.sqlite"
@@ -1331,6 +1331,9 @@ def test_embed_json_keys(data: Path, monkeypatch: MonkeyPatch, capsys: CaptureFi
             *("outcome", "kept", "kept_for_evaluation", "deleted", "bytes_before"),
             *("bytes_after", "seconds", "shrinks", "converted", "reclaimed", "reason", "file"),
         }
+        seconds = each["counts"]["pruned"]["seconds"]
+        assert type(seconds) in {int, float}
+        assert seconds == round(seconds, 3)
     assert (held["counts"]["pruned"]["file"], pruned["counts"]["pruned"]["file"]) == (
         str(stray),
         None,

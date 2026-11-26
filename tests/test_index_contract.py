@@ -527,8 +527,8 @@ def test_nothing_is_near_in_an_index_without_chunks(written: Writes, tmp_path: P
         assert reader.nearest(query(NORTH), Filters(), 10) == {}
     index = tmp_path / "index.sqlite"
     assert read_by(index) == set()
-    embedded = Filled(index=index, model=EMBEDDED.model, chunks=0, documents=len(BOTH))
-    pruned = prune(tmp_path / "vectors.sqlite", index, tmp_path / "eval", embedded)
+    filled = Filled(index=index, model=EMBEDDED.model, chunks=0, documents=len(BOTH))
+    pruned = prune(tmp_path / "vectors.sqlite", index, tmp_path / "eval", filled)
     assert (pruned.outcome, pruned.file) == ("pruned", None)
 
 
@@ -554,8 +554,8 @@ def test_an_index_by_words_alone_names_no_model_and_no_keys(
     with written(BOTH).reading() as reader:
         assert reader.embedded() is None
     index = tmp_path / "index.sqlite"
-    embedded = Filled(index=index, model=EMBEDDED.model, chunks=0, documents=len(BOTH))
-    pruned = prune(tmp_path / "vectors.sqlite", index, tmp_path / "eval", embedded)
+    filled = Filled(index=index, model=EMBEDDED.model, chunks=0, documents=len(BOTH))
+    pruned = prune(tmp_path / "vectors.sqlite", index, tmp_path / "eval", filled)
     assert (pruned.outcome, pruned.file) == ("held back", str(index))
 
 

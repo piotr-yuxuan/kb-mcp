@@ -2190,21 +2190,27 @@ INDEX_COUNTS = {
 INDEX_PERSONS = {"count", "ambiguous", "unused", "chained"}
 INDEX_AMBIGUITY = {"name", "persons"}
 INDEX_ALIAS = {"name", "key", "target", "means", "held"}
-INDEX_ENTRY = {"where", "reason"}
+INDEX_PROBLEM = {"where", "reason"}
+INDEX_WARNING = {"where", "reason"}
 
 
 def test_index_json_keys(data: Path, capsys: CaptureFixture[str]) -> None:
     """Every key of ``index --format json``, at every depth, with what the data layout says.
 
     A mirror whose people leave names that could be several persons, two aliases that
-    change nothing, one naming one person and one naming several, and a file skipped, so
-    that each list holds an object; the same mirror again, which writes nothing; then no
-    mirror, so that nothing is built. The file skipped is a problem, which ends the unit
-    failed. The mirror's types, transcripts 5, meetings 3, issues 2 and a page, the most
-    first, which their names would sort the other way.
+    change nothing, one naming one person and one naming several, two transcripts whose
+    summaries link each other, and a file skipped, so that each list holds an object; the
+    same mirror again, which writes nothing; then no mirror, so that nothing is built. The
+    file skipped is a problem, which ends the unit failed. The mirror's types, transcripts
+    7, meetings 3, issues 2 and a page, the most first, which their names would sort the
+    other way, on both runs.
     """
     for front in PERSONS:
         write(data / "docs", front)
+    loop = [
+        write(data / "docs", worklog_document("transcript", one, "Loop", (), other))
+        for one, other in (("t-20261022-1", "t-20261022-2"), ("t-20261022-2", "t-20261022-1"))
+    ]
     (data / "docs" / "x.md").write_text("", encoding="utf-8")
     aliases = '"Jo Placeholder" = "Robin Example"\n"Alex" = "Sam Sample"\n'
     (data / "aliases.toml").write_text(aliases, encoding="utf-8")
@@ -2233,14 +2239,16 @@ def test_index_json_keys(data: Path, capsys: CaptureFixture[str]) -> None:
     several = unused["Alex"]["means"]
     assert set(several) == INDEX_AMBIGUITY
     assert (several["name"], set(several["persons"])) == ("Sam Sample", {SAM_2, SAM_3})
+    assert persons["chained"] == sorted(loop)
     assert document["problems"]
+    assert all(set(each) == INDEX_PROBLEM for each in document["problems"])
     assert document["warnings"]
-    entries = document["problems"] + document["warnings"]
-    assert all(set(each) == INDEX_ENTRY for each in entries)
+    assert all(set(each) == INDEX_WARNING for each in document["warnings"])
     _, out, _ = index(data, capsys, LEXICAL, "--format", "json")
     again = json.loads(out)
     assert again["ending"] == "failed"
     assert again["counts"]["unchanged"] is True
+    assert list(again["counts"]["types"]) == ["transcript", "meeting", "issue", "page"]
     alone = {"count": persons["count"], "ambiguous": [], "unused": [], "chained": []}
     assert again["counts"]["persons"] == alone
     assert (again["problems"], again["warnings"]) == (document["problems"], [])
@@ -2399,9 +2407,9 @@ def test_index_meta_rows_are_the_data_layout_s(data: Path) -> None:
     A digest is of JSON as ``json.dumps`` writes it by default, as the page writes the
     fingerprint's; that of the sources' files of two sources, by their names in order.
     Built by words alone, the embedding's four are empty; embed sets them, with a new
-    build, and keeps ``built_at``: the tiny model's name, its fingerprint as the vector
-    cache's section writes it, of the scripted digest, 16 dimensions and no prefix known,
-    and the chunking.
+    build, and keeps ``built_at``: the tiny model's name, the embedding's fingerprint, as
+    the vector cache's section writes it, of the scripted digest, 16 dimensions and no
+    prefix known, and the chunking.
     """
     write(data / "docs", page("196845", "Kafka"), BODY)
     write(data / "docs", issue("PAY-1", "Ledger export"), BODY)
@@ -2444,6 +2452,23 @@ def test_index_meta_rows_are_the_data_layout_s(data: Path) -> None:
     assert re.fullmatch("[0-9a-f]{32}", filled["build"])
     assert filled["build"] != built["build"]
     assert filled["built_at"] == built["built_at"]
+
+
+def test_no_alias_file_nor_one_of_a_comment_alone_means_an_empty_list(
+    data: Path, capsys: CaptureFixture[str]
+) -> None:
+    """The meta row ``aliases`` as the data layout gives it with no file: of ``[]``.
+
+    A file of a comment alone holds no alias, so that it means the same.
+    """
+    write(data / "docs", page("196845", "Kafka"), BODY)
+    aliases = f"{META} WHERE name = 'aliases'"
+    empty = [("aliases", hashlib.sha256(b"[]").hexdigest())]
+    assert index(data, capsys)[0] == 0
+    assert rows_of(data / "index.sqlite", aliases) == empty
+    (data / "aliases.toml").write_text("# Nobody yet.\n", encoding="utf-8")
+    assert index(data, capsys)[0] == 0
+    assert rows_of(data / "index.sqlite", aliases) == empty
 
 
 # Each refusal of the alias file, as the data layout lists them, and what its reason says
