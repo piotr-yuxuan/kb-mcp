@@ -68,7 +68,7 @@ PARTS = {
     "cli:evaluate": ("cli/options/evaluate",),
 }
 # The contexts and parts that plans have converged, which their targets hold.
-CONVERGED = ()
+CONVERGED = ("cli:evaluate",)
 
 ROOT = Path(__file__).parents[1]
 PACKAGE = "kb_mcp"
