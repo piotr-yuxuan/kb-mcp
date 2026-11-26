@@ -45,19 +45,22 @@ def finished[T](session: Callable[[], Awaitable[T]]) -> T:
     """Run a session with a server to its end, and give its result.
 
     Raise TimeoutError when its deadline passed, and ServerError when the server failed,
-    such as one that exits before it answers.
+    such as one that exits before it answers, saying the failure by its type and message.
     """
-    failure = ""
+    failure: BaseException | None = None
     timed_out = False
     try:
         return anyio.run(session)
     except* TimeoutError:
         timed_out = True
     except* (MCPError, OSError) as group:
-        failure = type(group.exceptions[0]).__name__
+        failure = group
     if timed_out:
         raise TimeoutError
-    message = f"the server did not answer ({failure})"
+    # The task groups of the SDK and of anyio nest the failure; its first is said.
+    while isinstance(failure, BaseExceptionGroup):
+        failure = failure.exceptions[0]
+    message = f"the server did not answer ({type(failure).__name__}: {failure})"
     raise ServerError(message)
 
 

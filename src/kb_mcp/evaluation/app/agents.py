@@ -232,18 +232,22 @@ def prepare(
 
     Each question is asked on both surfaces, each surface first for every other one.
     The directory must be new or empty, and where data may be (``check_out``). Raises
-    AgentsError, and TimeoutError or ServerError when a surface's server lists nothing.
-    ``eval.agent.prepared`` says at INFO the runs written.
+    AgentsError, and TimeoutError, saying that LISTING_S passed, or ServerError, when a
+    surface's server lists nothing. ``eval.agent.prepared`` says at INFO the runs written.
     """
     check_out(directory, asking.home)
     place = directory.resolve()
     served = {"A": tuple(tool for tool in tools if tool != "ask"), "B": tuple(tools)}
     # prepare's own consent, which its run was refused without, reaches its servers alone.
     consent = [EMBEDDINGS.flag] if asking.remote_embeddings else []
-    said = {
-        name: listed([*asking.server, *consent, "--tools", ",".join(each)], LISTING_S)
-        for name, each in served.items()
-    }
+    try:
+        said = {
+            name: listed([*asking.server, *consent, "--tools", ",".join(each)], LISTING_S)
+            for name, each in served.items()
+        }
+    except TimeoutError:
+        message = f"{LISTING_S:g} s passed"
+        raise TimeoutError(message) from None
     schema = json.dumps(AgentAnswer.model_json_schema(), indent=1)
     (directory / "prompts").mkdir(parents=True)
     runs = []

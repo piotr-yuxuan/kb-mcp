@@ -22,6 +22,7 @@ import pytest
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
+from kb_mcp.cli.commands import evaluate_agents
 from kb_mcp.cli.main import main
 from kb_mcp.evaluation.adapters.mcp_client import Answered
 from kb_mcp.evaluation.app import agents
@@ -567,6 +568,34 @@ def test_prepare_refuses_out_as_a_file_and_the_dry_run_checks_it(
     assert all(each in err for each in named)
     assert "would be prepared" not in out
     assert tree(world.root) == before
+
+
+@pytest.mark.parametrize(
+    ("cause", "named"),
+    [("timeout", "listed nothing: 0.001 s passed"), ("exit", "Connection closed")],
+)
+def test_a_silent_surface_keeps_its_cause_and_says_what_to_check(
+    world: World, capsys: CaptureFixture[str], monkeypatch: MonkeyPatch, cause: str, named: str
+) -> None:
+    """D5: exit 1, eval.agent.not_prepared, saying why in words and what to check.
+
+    A server that lists nothing in time, or one that exits before it answers: the cause,
+    then to check the server with ``kb-mcp doctor`` and ``kb-mcp serve``. No runs.
+    """
+    if cause == "timeout":
+        monkeypatch.setattr(agents, "LISTING_S", 0.001)
+    else:
+        exits = (sys.executable, "-c", "raise SystemExit(3)")
+        monkeypatch.setattr(evaluate_agents, "MODULE_COMMAND", exits)
+    out = world.root / "runs"
+    assert prepared(world, out, "--sample", "1") == FAILED
+    err = capsys.readouterr().err
+    assert ("error", "eval.agent.not_prepared") in said_on(err)
+    assert named in err
+    assert "kb-mcp doctor" in err
+    assert "kb-mcp serve" in err
+    assert "Error(" not in err
+    assert not (out / "runs.json").exists()
 
 
 def test_call_and_answer_ask_nothing(world: World, monkeypatch: MonkeyPatch) -> None:
