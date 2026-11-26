@@ -37,8 +37,13 @@ to the model.
 **A standing cost kept low**, a practice of this project's own. The instructions and the tool listing travel with every
 request. Older versions of Claude Code keep 2,048 characters of a server's
 instructions, so they stay within that, the key words first; with the listing, they
-stay within 2,600 estimated tokens, measured by the tests over stdio. `filters` stay on
-`ask`, so that a question about one space takes one call.
+stay within 2,600 estimated tokens, measured by the tests over stdio. What every answer
+would repeat is said there once instead: how to read a hit, and what the mirror is not,
+neither live nor whole. Plan 087 paid for it within the same bounds, out of the
+descriptions of `ask`, `search` and their filters, which no longer speak of a `read()`
+call or an address on each hit, since hits no longer carry them; the sentence on hits
+is sent only when `search` or `ask` is served. `filters` stay on `ask`, so that a
+question about one space takes one call.
 
 **Answers within a budget, and continued**, plan 006's own practice. Every answer fits 4,000 estimated tokens at
 its defaults, and ends with the call that continues it when cut: an agent never needs
