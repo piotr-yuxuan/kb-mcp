@@ -237,7 +237,8 @@ def ollama_ready(console: Console, url: str, models: list[str], seconds: float) 
     """Make Ollama answer at its address, opening it if silent; pull each model it lacks.
 
     Raises NotReadyError when Ollama does not answer within the seconds given, since every
-    step embeds. A model not pulled is said, and the steps that need it fail.
+    step embeds. A model not pulled is said, and the steps that need it fail; so is an
+    ``ollama`` command not on PATH, with how to install it, and then no model is pulled.
     """
     if not answers(url):
         console.print(f"Ollama does not answer at {url}: opening it.", style="yellow")
@@ -246,6 +247,13 @@ def ollama_ready(console: Console, url: str, models: list[str], seconds: float) 
             message = f"Ollama did not answer at {url} within {seconds:g} s: start it, then again."
             raise NotReadyError(message)
     console.print(f"Ollama answers at {url}.", style="green")
+    if not shutil.which("ollama"):
+        console.print(
+            "ollama is not on PATH, so no model is looked for or pulled: brew install ollama,"
+            " then run this script again; meanwhile, the steps of a model not in Ollama fail.",
+            style="red",
+        )
+        return
     for model in models:
         if run_command(["ollama", "show", model], 60).returncode == 0:
             console.print(f"{model}: in Ollama.", style="green")
