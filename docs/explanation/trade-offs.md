@@ -395,7 +395,7 @@ written, never normalised, merged or masked
 `FrontMatter.author` and `FrontMatter.assignee` name the one person of each role
 ([`FrontMatter.author`](../../src/kb_mcp/mirror/markdown.py)), so
 that what read the two keys, a hit's line among them
-([`facts`](../../src/kb_mcp/mcp/app/responses.py)), reads on.
+([`hit`](../../src/kb_mcp/mcp/app/responses.py)), reads on.
 
 - **Why.** Jira's creator and an issue's commenters had no key, and the user's
   feedback asked for the creator among the filters, and for the comments' authors with
