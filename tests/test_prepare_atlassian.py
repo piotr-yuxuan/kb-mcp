@@ -999,10 +999,12 @@ def test_either_source_first_writes_the_same_files(crossed: Sandbox, tmp_path: P
 def test_a_link_names_a_mirrored_document_by_its_ref_from_either_source(crossed: Sandbox) -> None:
     """A page names an issue, and an issue a page, by the ref of the other source's document."""
     crossed.run()
-    _, leaf = load(crossed.text("confluence/MFS/300-leaf.md"), "leaf")
-    _, issue = load(crossed.text("jira/PRB/PRB-1.md"), "issue")
+    leaf_front, leaf = load(crossed.text("confluence/MFS/300-leaf.md"), "leaf")
+    issue_front, issue = load(crossed.text("jira/PRB/PRB-1.md"), "issue")
     assert "See [PRB-1](jira:PRB-1) and [the news](confluence:600)." in leaf
     assert "See [the leaf](confluence:300)." in issue
+    # Each is the ref that the linked document's own front matter gives.
+    assert (leaf_front.ref, issue_front.ref) == ("confluence:300", "jira:PRB-1")
 
 
 def test_a_file_stays_as_it_is_when_a_document_it_links_is_renamed(crossed: Sandbox) -> None:
