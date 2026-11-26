@@ -38,6 +38,9 @@ INSTRUCTIONS = PAGE.parents[2] / "AGENTS.md"
 IDENTIFIER = re.compile(r"[A-Za-z_]\w*(?:\.py\b)?")
 # The script under test.
 SCRIPT = PAGE.parents[2] / "scripts" / "edit_gate.py"
+# The gate's reference page, and the project's settings for Claude Code, which run it.
+REFERENCE = PAGE.with_name("edit-gate.md")
+SETTINGS = PAGE.parents[2] / ".claude" / "settings.json"
 # The names to avoid of a scratch repository: the reference page's example.
 EXAMPLE_NAMES = """\
 [[word]]
@@ -733,3 +736,65 @@ def test_the_package_holds_no_word_to_avoid_nor_retired_name(tmp_path: Path) -> 
     """
     gate = gated(tmp_path / "repo", "", "--tree")
     assert (gate.returncode, gate.stderr) == (CLEAN, "")
+
+
+@pytest.fixture(scope="module")
+def gate_hooks() -> list[tuple[str, dict[str, Any]]]:
+    """Each hook after a tool that the project's settings declare to run the gate, by matcher."""
+    settings = json.loads(SETTINGS.read_text("utf-8"))
+    return [
+        (entry.get("matcher", ""), hook)
+        for entry in settings["hooks"]["PostToolUse"]
+        for hook in entry["hooks"]
+        if "scripts/edit_gate.py" in hook.get("command", "")
+    ]
+
+
+def test_the_project_settings_run_the_gate_after_each_edit(
+    gate_hooks: list[tuple[str, dict[str, Any]]],
+) -> None:
+    """One ``PostToolUse`` hook runs the gate after each Edit, Write or MultiEdit, in bounded time.
+
+    As the reference page says: the matcher ``Edit|Write|MultiEdit``, a command hook whose
+    command is the page's block of shell, a timeout of 10 seconds and its status message.
+    """
+    (command,) = (
+        token.content.removesuffix("\n")
+        for token in PARSER.parse(REFERENCE.read_text("utf-8"))
+        if token.type == "fence" and token.info == "sh"
+    )
+    hook = {
+        "type": "command",
+        "command": command,
+        "timeout": 10,
+        "statusMessage": "Checking the edit against the concepts",
+    }
+    assert gate_hooks == [("Edit|Write|MultiEdit", hook)]
+
+
+def test_the_settings_command_fails_open_without_a_venv(
+    tmp_path: Path, gate_hooks: list[tuple[str, dict[str, Any]]]
+) -> None:
+    """The declared command, in a project without ``.venv``, exits 1, never 2, and says why.
+
+    So a checkout not yet synced never hands the agent a refusal; the line is the reference
+    page's, the project's folder in place of ``/work/kb``.
+    """
+    ((_, hook),) = gate_hooks
+    project = tmp_path / "project"
+    project.mkdir()
+    run = subprocess.run(  # noqa: S603 the shell on the settings' command, as Claude Code runs it
+        ["/usr/bin/env", "sh", "-c", hook["command"]],
+        input=edited(project / TOOLS),
+        cwd=tmp_path,
+        env=environment(project, CLAUDE_PROJECT_DIR=str(project)),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    line = (
+        "edit gate: not checked: no .venv/bin/python or scripts/edit_gate.py in"
+        f" {project}; run uv sync there\n"
+    )
+    assert (run.returncode, run.stderr) == (UNCHECKED, line)
