@@ -3,7 +3,6 @@
 Pure: the answer comes in as JSON from the agent, untrusted, and the documents as the
 mirror holds them; refs are resolved by a function given, as ``read`` resolves them.
 ``ask_verdict`` holds plan 019's rule on whether ``ask`` stays among the default tools.
-A refusal names the field at fault, never what was found there.
 """
 
 from __future__ import annotations
@@ -12,7 +11,7 @@ from statistics import fmean
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field
 
 from kb_mcp.evaluation.domain.evaluation import (
     ALPHA,
@@ -70,14 +69,6 @@ class Harness(BaseModel):
     status: Literal["returned", "failed", "invalid"]
     model: str | None = Field(default=None, max_length=LONGEST_REF)
     tokens: int | None = Field(default=None, ge=0)
-
-
-def refusal(error: ValidationError) -> str:
-    """Say what a strict reading refused: each field at fault, never its value."""
-    return "; ".join(
-        f"{'.'.join(str(part) for part in each['loc']) or 'the whole'}: {each['msg']}"
-        for each in error.errors(include_input=False, include_url=False)
-    )
 
 
 class Graded(Record):
