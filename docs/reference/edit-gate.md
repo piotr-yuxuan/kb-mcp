@@ -91,7 +91,7 @@ lines, and on one line rule A comes before B, and B before C. Each paragraph has
 lines:
 
 - the line, the rule and its subject: "new class `RankedHit` is named nowhere on the
-  concepts page", "`people_count` holds a word to avoid", "`Document` is a retired name";
+  concepts page", "`people_count` holds a word to avoid", "`VectorStore` is a retired name";
 - `Why:` for rule A, each type has one home among the concepts, so that no concept and no
   duplicate enters unseen; for rule B, the rule's `stated` sentence; for rule C, the
   concepts retired it;
@@ -250,7 +250,7 @@ allowed = ["sources/*/*"]
 repair = "use the concepts' words, such as scope and document; an origin's own words stay in its connector's package"
 
 [retired]
-Document = "FrontMatter"
+VectorStore = "VectorCache"
 excerpts = "passages"
 "summary.py" = "before"
 ```
