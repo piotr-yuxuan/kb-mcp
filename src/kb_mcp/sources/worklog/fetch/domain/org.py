@@ -337,26 +337,22 @@ def link_target(value: str, *, bare: bool = True) -> PurePosixPath | None:
     return path
 
 
-def quoted(lines: Iterable[str]) -> list[str] | None:
-    """Return the lines inside the quote blocks, in order, or None when there is none.
+def quote_blocks(lines: Iterable[str]) -> list[tuple[int, int]]:
+    """Return each quote block's opening and closing lines, by their indices, in order.
 
     A block runs from a line ``#+begin_quote`` to the next ``#+end_quote``, in any case
     and indented or not; one never closed is no block, and its lines are text, as org
-    reads them. A block inside a block ends at the first ``#+end_quote``. Each block's
-    lines are added once, so that the time grows with the lines alone.
+    reads them. A block inside a block ends at the first ``#+end_quote``.
     """
-    found: list[str] | None = None
-    block: list[str] | None = None  # the lines of the block open, if any
-    for line in lines:
-        if block is None:
+    found: list[tuple[int, int]] = []
+    start: int | None = None  # the opening line of the block open, if any
+    for index, line in enumerate(lines):
+        if start is None:
             if QUOTE_START.fullmatch(line):
-                block = []
+                start = index
         elif QUOTE_END.fullmatch(line):
-            found = found if found is not None else []
-            found.extend(block)
-            block = None
-        else:
-            block.append(line)
+            found.append((start, index))
+            start = None
     return found
 
 
