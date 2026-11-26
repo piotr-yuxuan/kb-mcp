@@ -51,11 +51,12 @@ FAILING = 0.05
 
 
 class Counted:
-    """A server's scores, a query's texts asked once, the tokens that it counted summed.
+    """A server's scores for one arm, a query's texts asked once, the tokens counted summed.
 
     ``ask`` sends what the search before it sent: kept, it costs no second request, and
     the search's time alone is a reranking's. A failure is kept as an answer is, so that
-    a question's search, ranking and answer are all not reranked alike.
+    a question's search, ranking and answer are all not reranked alike. Each arm counts
+    its own, so that two depths that send the same texts send them each.
     """
 
     def __init__(self, score: Callable[[str, Sequence[str]], Reranked]) -> None:
@@ -88,11 +89,11 @@ class Counted:
 
 @dataclass(frozen=True)
 class Arms:
-    """What to measure: the mode, the depths, the scores counted, and the build's time."""
+    """What to measure: the mode, the depths, the server's scores, and the build's time."""
 
     mode: SearchMode
     depths: tuple[int, ...]
-    score: Counted
+    score: Callable[[str, Sequence[str]], Reranked]
     built_at: datetime
 
 
@@ -134,9 +135,9 @@ def measured(
     found: list[Arm] = []
     with task("questions", (1 + len(arms.depths)) * len(questions)) as asking:
         for depth in (0, *arms.depths):
-            reranking = Reranking(arms.score, depth) if depth else None
+            score = Counted(arms.score)
+            reranking = Reranking(score, depth) if depth else None
             library = plain.in_mode(arms.mode).rerank_with(reranking)
-            tokens = arms.score.tokens
             per, quoted, ranked, spent, failed = {}, {}, {}, [], 0
             naming = functools.partial(running, arm=f"depth {depth}", per=per)
             for question in asking.each(questions, naming):
@@ -174,8 +175,6 @@ def measured(
                 )
                 for size in arms.depths
             }
-            now = arms.score.tokens
-            counted = None if tokens is None or now is None else now - tokens
             times = (median(spent), percentile(spent, TAIL))
             groups = averages(per, questions, Measures.mean)
             asked = averages(quoted, questions, Quoted.mean)
@@ -187,7 +186,7 @@ def measured(
                     asked=asked,
                     ranks=ranks,
                     times=times,
-                    tokens=counted,
+                    tokens=score.tokens,
                     recall=recall,
                     failed=failed,
                 )

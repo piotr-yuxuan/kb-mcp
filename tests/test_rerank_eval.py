@@ -32,7 +32,7 @@ from tests.endpoint import (
     serving,
     tiny,
 )
-from tests.mirrors import MOMENT
+from tests.mirrors import MOMENT, page, write
 from tests.reference import Emitted, undocumented
 from tests.test_evaluate import GOLDEN, READERS, data, golden, read_by, ticking
 from tests.test_observed import said
@@ -264,7 +264,7 @@ def test_a_failed_reranking_keeps_the_plain_order_and_is_counted(data: Path) -> 
         return Reranked(scores=[float(place) for place in range(len(texts))], tokens=len(texts))
 
     settings = Settings(data_dir=data, model="tiny", search_mode="hybrid")
-    arms = measuring.Arms("hybrid", (2,), Counted(score), MOMENT)
+    arms = measuring.Arms("hybrid", (2,), score, MOMENT)
     index = EvaluatedIndex(tiny(), "windows")
     _, (plain, reranked) = measuring.measured(index, settings, questions, arms, ticking())
     assert (plain.failed, reranked.failed) == (0, 1)
@@ -314,6 +314,35 @@ def test_each_depth_asks_once_a_question_and_the_results_keep_no_question(
     assert [verdict["kept"] for verdict in record["verdicts"]] == [None]
     assert record["sample"] is None
     assert all(each["tokens"] for each in record["arms"][1:])
+
+
+def test_each_depth_sends_its_own_requests(data: Path, capsys: CaptureFixture[str]) -> None:
+    """D5: by words, every ranking is shorter than 20, so depths 20 and 30 send the same texts.
+
+    A second page on reverting a release gives q2 two documents to rerank. Each depth sends
+    the same texts, in the same order, and its tokens are those of its own requests.
+    """
+    write(data / "docs", page("4004", "Again"), "revert the release\n")
+    golden = data / "golden.yaml"
+    golden.write_text(GOLDEN, encoding="utf-8")
+    config = data.parent / "config.toml"
+    answers = Reranks()
+    with serving(Scripted()) as url, serving(answers) as rerank_url:
+        config.write_text(
+            f'model = "tiny"\nembedding_url = "{url}"\nsearch_mode = "lexical"\n'
+            f'[rerank]\nurl = "{rerank_url}"\n',
+            encoding="utf-8",
+        )
+        options = ["--config", str(config), "--data-dir", str(data), "--format", "json"]
+        depths = ["--depth", "20", "--depth", "30"]
+        assert main(["eval-rerank", "--yes", str(golden), *options, *depths]) == 0
+    arms = json.loads(capsys.readouterr().out)["arms"]
+    sent = [(each["query"], each["documents"]) for each in answers.asked]
+    half = len(sent) // 2
+    assert sent
+    assert sent[:half] == sent[half:]
+    assert [each["depth"] for each in arms] == [0, 20, 30]
+    assert arms[1]["tokens"] == arms[2]["tokens"] > 0
 
 
 def test_rerank_results_hold_the_digest_costs_and_fingerprint(data: Path) -> None:
@@ -504,8 +533,11 @@ def eval_arms(data: Path, clock: Callable[[], float]) -> ByArm:
 def rerank_arms(data: Path, clock: Callable[[], float]) -> ByArm:
     """Measure GOLDEN at depth 2, in hybrid mode; give each arm's measures and times."""
     settings = Settings(data_dir=data, model="tiny", search_mode="hybrid")
-    scores = Counted(lambda _query, texts: Reranked(scores=[0.0] * len(texts), tokens=None))
-    arms = measuring.Arms("hybrid", (2,), scores, MOMENT)
+
+    def score(_query: str, texts: Sequence[str]) -> Reranked:
+        return Reranked(scores=[0.0] * len(texts), tokens=None)
+
+    arms = measuring.Arms("hybrid", (2,), score, MOMENT)
     index = EvaluatedIndex(tiny(), "windows")
     _, found = measuring.measured(index, settings, golden(data), arms, clock)
     return [(arm.per, {}, arm.times) for arm in found]

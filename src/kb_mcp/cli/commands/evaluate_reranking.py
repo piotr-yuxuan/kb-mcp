@@ -23,7 +23,6 @@ from kb_mcp.evaluation.app.evaluation import (
 from kb_mcp.evaluation.app.reranked import (
     Arm,
     Arms,
-    Counted,
     depth_verdict,
     measured,
     recorded,
@@ -87,7 +86,7 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, Dept
             endpoint(reranker.url, None, RERANKING, remote_allowed=False) as server,
         ):
             listed = served(server)
-            score = Counted(functools.partial(rerank, server, reranker.model, bounds=EVALUATION))
+            score = functools.partial(rerank, server, reranker.model, bounds=EVALUATION)
             evaluated = EvaluatedIndex(connect(opened, settings.model), settings.chunking)
             arms = Arms(settings.search_mode, depths, score, built_at)
             of_index, found = measured(evaluated, settings, questions, arms, time.perf_counter)
