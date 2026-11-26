@@ -113,9 +113,11 @@ def prepared(
         structlog.get_logger().error("eval.agent.refused", reason=str(error))
         return ExitStatus.REFUSED, None
     except (TimeoutError, ServerError) as error:
-        structlog.get_logger().error(
-            "eval.agent.not_prepared", reason=f"a surface's server listed nothing ({error!r})"
+        reason = (
+            f"a surface's server listed nothing: {error}; check the server with kb-mcp doctor,"
+            " then that kb-mcp serve starts"
         )
+        structlog.get_logger().error("eval.agent.not_prepared", reason=reason)
         return ExitStatus.FAILED, None
     return ExitStatus.OK, RunsPrepared(
         runs=len(runs.runs), directory=arguments.out, written=True, skipped=skipped
