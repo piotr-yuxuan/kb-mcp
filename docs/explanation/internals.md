@@ -556,9 +556,8 @@ another space keeps its vectors, unless its chunking embeds the breadcrumb that 
 changed. What widens the texts embedded again:
 
 - **A chunking whose cuts shift.** `windows` cut the whole body at fixed steps from its
-  start, starting again at each heading that ends a window, so an edit shifts the
-  windows after it, all new texts, up to the first that starts at a heading where one
-  started before, while the windows before it are reused. `sections`, `section-paths` and `small-to-big` cut each section
+  start, so an edit shifts every window after it, all new texts, while the windows
+  before it are reused. `sections`, `section-paths` and `small-to-big` cut each section
   apart, so an edit re-embeds the chunks of its own section. Closing a work-log entry
   writes its `CLOSED:` line just under its heading, so by `windows` nearly every chunk
   of that entry is new, and no other entry's.

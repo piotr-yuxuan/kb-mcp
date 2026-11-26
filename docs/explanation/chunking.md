@@ -7,35 +7,26 @@ and records in the index, so that `search`, `ask` and `status` follow the index,
 setting. Plan 019 compared four, on plan 002's sandbox questions, by a rule set before
 the run, which kept `sections`. `windows` ranked best of the four, and is the default
 since plan 025, by the user's choice:
-[the defaults](#the-defaults-the-users-choice) say why. Plan 089 changed how `windows`
-cuts, at headings; the comparisons and counts recorded on this page were of the rule
-before it, which ignored the headings.
+[the defaults](#the-defaults-the-users-choice) say why.
 
 ## The four chunkings
 
 | Chunking | The chunks | The text embedded | What `ask` quotes of a chunk found |
 |---|---|---|---|
 | `sections` | each section's body, its paragraphs packed up to 1,200 characters | the title, the section's heading, the chunk | the chunk |
-| `windows` | the whole body, 300 tokens a window, each starting 240 after the last one's start, cut back to a white space in its last tenth, or to the last heading that it holds 60 tokens or more past its start, where the next one starts | the title, the window | the window |
+| `windows` | the whole body, 300 tokens a window, each starting 240 after the last one's start, cut back to a white space in its last tenth | the title, the window | the window |
 | `section-paths` | as `sections` | the title, the breadcrumb, the heading path (`A > B`), each cut to 200 characters, the chunk | the chunk |
 | `small-to-big` | as `sections`, up to 128 tokens | as `section-paths` | its section, whole up to 2,400 characters, else 2,400 of it centred on the chunk |
 
 - **`sections`** is plan 011's, and was the control of the first comparison; the
   control is now the setting's chunking, `windows` by default.
-- **`windows`** cuts at a heading only where one lies well inside a window: 300 tokens
-  is the user's figure and a fifth of overlap the usual one; Chroma found 200 to 400
-  tokens strong even without overlap ([chroma]). A window that holds the start of a section
-  240 characters or more past its own start ends at the last such start, unless white
-  space alone comes before it, and the next window starts there, with no overlap, so
-  that a window begins with the heading of what it holds, such as a transcript's turn
-  group, which names its speakers. A heading in a window's first 240 characters, such
-  as the title's before a long first section, cuts nothing, so that no window holds a
-  title alone; a window may still hold several whole short sections. Otherwise two
-  windows in a row share 200 to 240 characters when no word passes 40, since a window
-  ends at its last white space in its last tenth; a window starts exactly 240 tokens
-  after the last one's start, inside a word if one is there, the window before holding
-  that word whole. Across 1,080 characters of white space alone the next window starts
-  at the next word instead, so that none is blank.
+- **`windows`** ignores the headings: 300 tokens is the user's figure and a fifth
+  of overlap the usual one; Chroma found 200 to 400 tokens strong even without overlap
+  ([chroma]). Two windows in a row share 200 to 240 characters when no word passes 40,
+  since a window ends at its last white space in its last tenth; a window starts
+  exactly 240 tokens after the last one's start, inside a word if one is there, the
+  window before holding that word whole. Across 1,080 characters of white space alone
+  the next window starts at the next word instead, so that none is blank.
 - **`section-paths`** keeps 011's chunks, and says where each sits: the page's place in
   its space and the headings above it, the sense of "hierarchical" that tells the model
   the context. The heading of level 1 at the body's start is the title, as the mirror
@@ -209,9 +200,8 @@ chunking:
 
 - **A cut that shifts re-embeds more than what changed.** `sections`, `section-paths`
   and `small-to-big` cut each section on its own, so an edit re-embeds the chunks of
-  the section it touches. `windows` cut the whole body at fixed steps, starting again
-  at each heading that ends a window: an edit shifts the windows after it, which are
-  all new texts, up to the first that starts at a heading where one started before.
+  the section it touches. `windows` cut the whole body at fixed steps: an edit shifts
+  every window after it, which are all new texts.
 - **A name in the embedded text re-embeds everything under it.** A title that changes
   re-embeds every chunk of the page, by any chunking; a heading renamed re-embeds the
   chunks under it by `section-paths` and `small-to-big`, whose texts carry the heading
