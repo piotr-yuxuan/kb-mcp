@@ -15,7 +15,7 @@ from pydantic import model_validator
 
 from kb_mcp.kernel import names
 from kb_mcp.kernel.fields import Fields, RepresentationError
-from kb_mcp.kernel.names import RefusedError, require
+from kb_mcp.kernel.names import WORKLOG_SCOPE_TYPE, RefusedError, require
 from kb_mcp.kernel.records import Record
 
 if TYPE_CHECKING:
@@ -337,7 +337,7 @@ def load(text: str, path: str) -> tuple[FrontMatter, str]:
             links.append(Link(relation=link.text("relation"), document=other))
     if former:
         kept = [(each, key) for each in ("space", "project") if (key := fields.optional_text(each))]
-        scope = scope_name(*(kept or [(names.WORKLOG_SCOPE_TYPE, source)])[0])
+        scope = scope_name(*(kept or [(WORKLOG_SCOPE_TYPE, source)])[0])
         subtype, parent = "issue_type", None
     else:
         scope, subtype, parent = fields.text("scope"), "subtype", fields.optional_text("parent")
