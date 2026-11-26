@@ -69,7 +69,6 @@ class Counts(Protocol):
 
     def text(self, detail: Detail, /) -> str:
         """Write the counts, short or detailed."""
-        ...
 
 
 class Outcome[C: Counts](Record):
@@ -100,10 +99,8 @@ class Outcome[C: Counts](Record):
     @model_validator(mode="after")
     def check_outcome(self) -> Self:
         """Refuse an outcome done or not run with a problem."""
-        if self.ending in {"done", "not run"} and self.problems:
-            message = (
-                f"ending {self.ending} with {len(self.problems)} problems: a problem fails its unit"
-            )
+        if self.ending in {"done", "not run"} and (found := len(self.problems)):
+            message = f"ending {self.ending} with {found} problems: a problem fails its unit"
             raise RefusedError(message)
         return self
 
@@ -119,10 +116,7 @@ class Outcome[C: Counts](Record):
 
 
 class Invocation(Record):
-    """One start of the program: its command, how it reports, and what ``run.start`` says.
-
-    ``commands``: those whose old log files it removes; ``run``: the run it resumes, or None.
-    """
+    """One start of the program: its command, how it reports, and what ``run.start`` says."""
 
     command: str
     level: Level
@@ -133,8 +127,8 @@ class Invocation(Record):
     stderr_terminal: bool
     dry_run: bool = False
     traced: bool = True
-    commands: frozenset[str] = frozenset()
-    run: str | None = None
+    commands: frozenset[str] = frozenset()  # those whose old log files it removes
+    run: str | None = None  # the run it resumes, or None
     described: Mapping[str, object] = Field(default_factory=dict)
 
     @model_validator(mode="after")
