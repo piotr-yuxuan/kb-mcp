@@ -48,9 +48,9 @@ Redeploy the previous tag from the release pipeline, then check that the health 
 
 A hit opens at a line `<n>. <ref> | section <s>`, `<n>` being its place in the answer;
 its next line is what the ranking and the document say of it; the rest, up to the next
-hit's first line, is its passage. A blank line separates two hits. The heading, the
-title and the breadcrumb, the titles of the document's ancestors joined by ` / `, are
-cut at 200 characters. The heading is said once: a passage that opens with its
+hit's first line, is its passage. A blank line separates two hits. The heading and the
+title are cut at 200 characters, and the breadcrumb, the titles of the document's
+ancestors joined by ` / `, at 60. The heading is said once: a passage that opens with its
 section's heading line leaves the heading off the first line, which then reads
 `section <s>`.
 

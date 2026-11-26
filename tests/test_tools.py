@@ -2163,6 +2163,15 @@ def test_a_hit_cuts_each_name_type_and_status_at_60_characters(tmp_path: Path) -
     }
 
 
+def test_a_hit_cuts_its_breadcrumb_at_60_characters(tmp_path: Path) -> None:
+    """The ancestors' titles joined by " / ", cut as labels are, in search's hit and ask's."""
+    crumbs = ("Engineering handbook", "Platform teams and their services", "Streams")
+    library = built(tmp_path, [(page("196845", "Kafka", breadcrumb=crumbs), None)])
+    cut = f"{' / '.join(crumbs)[:59]}…"
+    for answer in (library.search("kafka"), library.ask("kafka")):
+        assert facts(answer) == {"196845": f"author A Person | in {cut}"}
+
+
 def test_an_issue_without_assignee_says_so_and_a_work_log_entry_its_status(
     tmp_path: Path,
 ) -> None:
