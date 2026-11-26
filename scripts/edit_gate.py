@@ -1,12 +1,5 @@
 #!/usr/bin/env python3
-"""The edit gate: refuse the new names of an edit under src/kb_mcp/ that the concepts rule out.
-
-Claude Code runs it after each Edit, Write or MultiEdit, the event as JSON on stdin; it
-compares the edited module with its version at HEAD. Exit 0: nothing refused, or not the
-gate's file; 2: refused, the report on stderr; 1: not checked, one line on stderr saying why.
-With --tree, it applies rules B and C to every module of the package, every name new: exit 0
-when it finds none, 1 when it finds some. The contract is docs/reference/edit-gate.md.
-"""
+"""The edit gate, after each edit under src/kb_mcp/ or with --tree: docs/reference/edit-gate.md."""
 
 from __future__ import annotations
 
@@ -21,7 +14,6 @@ import sys
 import tomllib
 from difflib import SequenceMatcher
 from pathlib import Path
-from typing import Any
 
 # The names to avoid and the concepts page, under the repository's root.
 NAMES = "docs/reference/names-to-avoid.toml"
@@ -100,10 +92,7 @@ def words_of(name: str) -> set[str]:
 
 
 def bindings(source: bytes, label: str) -> tuple[dict[str, int], set[str]]:
-    """Give each name that a module binds, in the reference page's forms, at its first line.
-
-    And the names of the classes that it defines, nested ones too.
-    """
+    """Give each name that a module binds at its first line, and the classes that it defines."""
     try:
         tree = ast.parse(source)
     except SyntaxError as error:
@@ -138,7 +127,7 @@ def bindings(source: bytes, label: str) -> tuple[dict[str, int], set[str]]:
     return found, classes
 
 
-def names_to_avoid(root: Path) -> dict[str, Any]:
+def names_to_avoid(root: Path) -> dict:
     """Give the names to avoid under root, as tomllib reads them, once their shape is checked."""
     try:
         names = tomllib.loads((root / NAMES).read_text("utf-8"))
@@ -167,11 +156,7 @@ def names_to_avoid(root: Path) -> dict[str, Any]:
 def unnamed(
     page: str, relative: str, fresh: dict[str, int], defined: set[str]
 ) -> list[tuple[int, str, str]]:
-    """Give rule A's refusals of the new classes, `fresh` with their lines, as (line, rule, text).
-
-    A class that HEAD's classes, `defined`, or a code span of the page hold passes; the
-    nearest names begin with those of the page's links to the module at `relative`.
-    """
+    """Give rule A's refusals of the new classes, `fresh`, that `defined` and `page` lack."""
     parts = HEADING.split(page)
     under: dict[str, str] = {}
     for heading, text in zip(["", *parts[1::2]], parts[::2], strict=True):
@@ -202,12 +187,11 @@ def unnamed(
 
 
 def refusals(
-    names: dict[str, Any], inner: str, new: dict[str, int], *, new_module: bool
+    names: dict, inner: str, new: dict[str, int], *, new_module: bool
 ) -> list[tuple[int, str, str]]:
     """Give rules B and C's refusals of a module's new names as (line, rule, text), in order.
 
-    `inner` is the module's path under src/kb_mcp/; a new module's stem and file name are
-    new names at line 1.
+    `inner` is the module's path under src/kb_mcp/; a new module's name is new, at line 1.
     """
     retired = names["retired"]
     file_name = inner.rpartition("/")[2]
@@ -277,10 +261,7 @@ def hook(event: bytes) -> int:
 
 
 def tree(root: Path) -> int:
-    """Apply rules B and C to every module of src/kb_mcp/ under root, every name new.
-
-    Write each finding to stderr as `<path>:<line>: ` and its paragraph; give the exit code.
-    """
+    """Apply rules B and C to every module of src/kb_mcp/ under root, writing what they find."""
     names = names_to_avoid(root)
     package = root / "src/kb_mcp"
     found = []
