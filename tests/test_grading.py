@@ -14,8 +14,8 @@ from kb_mcp.evaluation.domain.grading import (
     Harness,
     ask_verdict,
     grade,
-    refusal,
 )
+from kb_mcp.kernel.records import refused_fields
 
 if TYPE_CHECKING:
     from kb_mcp.evaluation.domain.grading import Graded
@@ -157,7 +157,7 @@ def test_a_malformed_answer_is_refused_naming_the_field_never_the_value(
     """Strict: a string is no boolean, no field unknown, bounds kept; the value never said."""
     with pytest.raises(ValidationError) as refused:
         AgentAnswer.model_validate_json(given.replace("'", '"'))
-    said = refusal(refused.value)
+    said = refused_fields(refused.value)
     assert said.startswith(named)
     assert SENTINEL not in said
 

@@ -40,10 +40,9 @@ from kb_mcp.evaluation.domain.grading import (
     Harness,
     ask_verdict,
     grade,
-    refusal,
 )
 from kb_mcp.kernel.names import EMBEDDINGS
-from kb_mcp.kernel.records import Record
+from kb_mcp.kernel.records import Record, refused_fields
 from kb_mcp.mcp.app.responses import tokens
 
 if TYPE_CHECKING:
@@ -332,7 +331,7 @@ def logged(directory: Path, run: AgentRun) -> list[Logged]:
     try:
         return [Logged.model_validate_json(line) for line in lines]
     except ValidationError as error:
-        message = f"calls/{run.id}.jsonl: {refusal(error)}"
+        message = f"calls/{run.id}.jsonl: {refused_fields(error)}"
         raise AgentsError(message) from None
 
 
@@ -460,7 +459,7 @@ def answer(directory: Path, name: str, given: str) -> AgentAnswer:
             with refused.open("a", encoding="utf-8") as counted:
                 counted.write("refused\n")
             said = "again: kept as your failure" if times else "send it once more, corrected"
-            message = f"answer refused, {refusal(error)}; {said}"
+            message = f"answer refused, {refused_fields(error)}; {said}"
             raise AgentsError(message) from None
         kept.write_text(accepted.model_dump_json(), encoding="utf-8")
     structlog.get_logger().info("eval.agent.answered", agent_run=run.id)
@@ -529,7 +528,7 @@ def judged(
             else None
         )
     except ValidationError as error:
-        message = f"{named.parent.name}/{named.name}: {refusal(error)}"
+        message = f"{named.parent.name}/{named.name}: {refused_fields(error)}"
         raise AgentsError(message) from None
     calls = logged(directory, run)
     broken = next((BROKEN[each.status] for each in calls if each.status in BROKEN), "")
