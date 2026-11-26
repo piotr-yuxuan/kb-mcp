@@ -997,8 +997,11 @@ A question that the user writes in a golden file, an input [store](#store), with
 refs of the documents that answer it and of those that help; the evaluation scores
 [rankings](#ranking) against it.
 
-- **In the code.** [`GoldenQuestion`](../../src/kb_mcp/evaluation/domain/golden.py) and
-  [`Golden`](../../src/kb_mcp/evaluation/domain/golden.py).
+- **In the code.** [`GoldenQuestion`](../../src/kb_mcp/evaluation/golden.py),
+  [`Golden`](../../src/kb_mcp/evaluation/golden.py) and
+  [`read_golden`](../../src/kb_mcp/evaluation/golden.py), which gives each a
+  [`Question`](../../src/kb_mcp/evaluation/golden.py), its refs resolved to paths.
+- **Home.** `GoldenQuestion`, `Golden`, `Question` and `GoldenError`.
 
 ### measure
 
@@ -1006,12 +1009,18 @@ A number about a [ranking](#ranking) or about an answer, for one golden question
 many on average: how the ranking answers the question, such as MRR@10 or Section@10, or
 what the answer costs, such as its tokens and E/kT, the evidence that the answers hold
 per thousand of their tokens, a ratio of two sums over the questions that have evidence.
+Section@10, compared across arms, averages the questions that are aligned: those for which
+every arm found an expected document whose evidence it shows, not necessarily the same one.
+An agent's answer is graded alike: found, grounded in its quotes, and its evidence quoted.
 
-- **In the code.** [`Measures`](../../src/kb_mcp/evaluation/domain/evaluation.py),
-  [`measure`](../../src/kb_mcp/evaluation/domain/evaluation.py),
-  [`Quoted`](../../src/kb_mcp/evaluation/domain/evaluation.py), whose
-  [`Quoted.mean`](../../src/kb_mcp/evaluation/domain/evaluation.py) sums E/kT, and
-  [`CUTOFF`](../../src/kb_mcp/evaluation/domain/evaluation.py).
+- **In the code.** [`Measures`](../../src/kb_mcp/evaluation/measures.py),
+  [`measure`](../../src/kb_mcp/evaluation/measures.py),
+  [`Quoted`](../../src/kb_mcp/evaluation/measures.py), whose
+  [`Quoted.mean`](../../src/kb_mcp/evaluation/measures.py) sums E/kT,
+  [`CUTOFF`](../../src/kb_mcp/evaluation/measures.py), and
+  [`grade`](../../src/kb_mcp/evaluation/measures.py), which gives
+  [`Graded`](../../src/kb_mcp/evaluation/measures.py).
+- **Home.** `Measures`, `Quoted` and `Graded`.
 
 ### default rule
 
@@ -1030,11 +1039,34 @@ spends stays within the rule's bound. Of those that qualify, the cheapest within
 rule's margin of the best mean is kept, else the control. A verdict names the value
 kept, or says why there is none, and changes no setting.
 
-- **In the code.** [`DefaultRule`](../../src/kb_mcp/evaluation/domain/evaluation.py),
+- **In the code.** [`DefaultRule`](../../src/kb_mcp/evaluation/measures.py),
   whose `values`, named or not, give its kind,
-  [`Verdict`](../../src/kb_mcp/evaluation/domain/evaluation.py),
-  [`verdict`](../../src/kb_mcp/evaluation/domain/evaluation.py) and
-  [`RULES`](../../src/kb_mcp/evaluation/domain/evaluation.py).
+  [`Verdict`](../../src/kb_mcp/evaluation/measures.py),
+  [`verdict`](../../src/kb_mcp/evaluation/measures.py) and
+  [`RULES`](../../src/kb_mcp/evaluation/measures.py).
+- **Home.** `DefaultRule` and `Verdict`.
+
+### evaluation
+
+A measurement of what the program serves against golden questions, comparing arms on the
+same questions under the default rules, its results kept as ids and numbers, never a
+question's text. Its parts: the **arm**, one configuration compared (a search mode over
+an evaluated index, an index of another model or chunking, a reranking depth, or a set of
+tools offered to an agent); the **evaluated index**, built apart from the served
+[index](#index), per model and chunking, from the mirror and the
+[vector cache](#vector-cache); the **agent run**, one golden question put to an agent with
+one set of tools, bounded in calls and seconds, known by an id, with its prompt, its calls
+logged, its answer, its report and its judgement; the **results**.
+
+- **In the code.** [`rankings`](../../src/kb_mcp/evaluation/rankings.py), which runs
+  `eval` and `eval-rerank`, and [`agents`](../../src/kb_mcp/evaluation/agents.py), which
+  runs `eval-agents`, over the pure [`golden`](../../src/kb_mcp/evaluation/golden.py) and
+  [`measures`](../../src/kb_mcp/evaluation/measures.py).
+- **Home.** `Costs`, `IndexMeasures`, `Arm`, `Counted`, `EvaluatedIndex`, `Arms`,
+  `EvaluationError`, `Asking`, `AgentRun`, `Expected`, `Runs`, `Logged`, `Called`,
+  `ServerError`, `Quote`, `AgentAnswer`, `Harness`, `AgentRunOutcome`, `Results`,
+  `Difference`, `GradeVerdict`, `AgentsError`, `IndexesEvaluated`, `DepthsEvaluated` and
+  `RunsPrepared`.
 
 ### command
 
@@ -1103,6 +1135,12 @@ the writer of YAML, and how a run tells of itself.
   ending nor what it removes.
 - `StoreBusyError` and `RunBusyError`: a store held fails the unit that would write it; a
   run held refuses the invocation that would resume it.
+- `GoldenQuestion` and `Question`: the one is a golden question as its author writes it,
+  its refs as given; the other is the same question with its refs resolved to the paths
+  of the documents that the index holds.
+- `AgentRun` and `Running`: an agent run is one golden question put to an agent, and no
+  invocation of the program, though each of its calls through the bridge is one; a
+  [run](#run) is an invocation.
 - `DefaultRule` and `ask_verdict`: both keep a default unless a challenger qualifies;
   but `ask_verdict` decides a tool, not a setting, on a gain alone, by one paired
   difference of agents' successes, its p-value Holm-adjusted over the three measures
