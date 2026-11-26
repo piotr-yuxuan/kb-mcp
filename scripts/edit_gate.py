@@ -194,7 +194,8 @@ def refusals(
     `inner` is the module's path under src/kb_mcp/; a new module's name is new, at line 1.
     """
     retired = names["retired"]
-    file_name = inner.rpartition("/")[2]
+    # A package is named by its folder: pkg/__init__.py by pkg.py, as the module would be.
+    file_name = inner.removesuffix("/__init__.py").rpartition("/")[2].removesuffix(".py") + ".py"
     found = []
     if new_module:
         new = {**new, file_name.removesuffix(".py"): 1}

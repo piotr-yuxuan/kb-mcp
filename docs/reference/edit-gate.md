@@ -54,8 +54,8 @@ holds. The gate reads names, not bodies: a duplicate under a new and dissimilar 
 A name is new when the file binds it now and did not at HEAD: a function's, a class's, an
 argument's, an assignment's, a loop's or a `with`'s target, an attribute assigned, an
 import's alias (else the name that it imports), an exception's or a pattern's capture, a
-`type` statement's, and the module's own stem when HEAD lacks the file. Rules B and C read
-this one set. A name's words are its parts split at underscores and at changes of case,
+`type` statement's, and the module's own name when HEAD lacks the file: its stem, or a
+package's folder for its `__init__.py`. Rules B and C read this one set. A name's words are its parts split at underscores and at changes of case,
 lower-cased: `people_count`, `peopleCount`, `PeopleCount` and `PEOPLE_COUNT` give people
 and count; a run of capitals ends before the capital that begins the next word, so
 `NPeople` gives n and people.
@@ -80,7 +80,7 @@ module's path under `src/kb_mcp/` matches one of the rule's `allowed` patterns (
 **Rule C, a retired name.** A new name that the names to avoid retire is refused, with what
 replaces it, wherever the file binds it, a function's local names included: the file
 retires names in every sense alone. A new module whose file name the file retires, such as
-`summary.py`, is refused likewise.
+`summary.py`, is refused likewise, and so is a new package of that name, `summary/__init__.py`.
 
 ## The message
 
