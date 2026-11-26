@@ -7,7 +7,6 @@ characters; by meaning, the unit of the chunking.
 
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING
 
 import pytest
@@ -17,11 +16,21 @@ from kb_mcp.mcp.app.tools import Library, UnanswerableError
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.indexing import Embedding, build_index
 from kb_mcp.search.app.meaning import Meaning
-from tests.answers import BUDGET, built, continuation, estimate, follow, parts
+from tests.answers import (
+    BUDGET,
+    built,
+    continuation,
+    estimate,
+    follow,
+    header_of,
+    hits_of,
+    parts,
+    person_of,
+)
 from tests.endpoint import connect_scripted, tiny
 from tests.mirrors import MOMENT, PEOPLE, PERSONS, fillers, issue, page, write
 from tests.test_people import ROBIN
-from tests.test_tools import ROBIN_DOCUMENTS
+from tests.test_tools import ROBIN_DOCUMENTS, facts, refs
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,12 +41,6 @@ if TYPE_CHECKING:
     from kb_mcp.mcp.app.tools import SearchFilters
     from tests.conftest import InMemory
 
-# A passage's two lines about it, then its text, which runs to the next passage.
-ABOUT = re.compile(
-    r"^(\d+)\. (.*) \| [a-z][a-z0-9]*:(\S+) \| section (\d+)(?:: (.*))?"
-    r" \| updated (\d{4}-\d\d-\d\d \d\d:\d\d UTC) \| (as of[^|]*) \| (.*)\n(.*) \| (read\(.*\))\n",
-    re.MULTILINE,
-)
 RETENTION = (
     "# Kafka\n\nLead.\n\n## Retention\n\nKafka keeps logs for seven days.\n\n## Other\n\nNone.\n"
 )
@@ -86,22 +89,6 @@ GAMMA = "gamma notes " * 40  # so that fewer than 20 of their passages fit one a
 ASK_DOCUMENTS = 20  # the documents that one answer quotes, at most
 
 
-def passages(answer: str) -> list[dict[str, str]]:
-    """Read each passage of an answer: what its lines say, its ref's key or id, and its text."""
-    block = parts(answer)[1]
-    found = list(ABOUT.finditer(block))
-    ends = [match.start() - 2 for match in found[1:]] + [len(block)]
-    names = (
-        *("number", "title", "ref", "section", "heading", "updated", "as of", "facts"),
-        "address",
-    )
-    return [
-        dict(zip(names, match.groups()[:9], strict=True))
-        | {"read": match[10], "text": block[match.end() : end]}
-        for match, end in zip(found, ends, strict=True)
-    ]
-
-
 @pytest.fixture(scope="module")
 def words(tmp_path_factory: TempPathFactory) -> Library:
     """Serve a mirror by words alone: Kafka's retention, a long section, an issue, many pages."""
@@ -135,54 +122,56 @@ def words(tmp_path_factory: TempPathFactory) -> Library:
 
 
 def test_a_passage_quotes_the_section_that_holds_the_words(words: Library) -> None:
-    """Its text is the section as the mirror holds it; its lines say what and where it is."""
-    (first, *_) = passages(words.ask("how long does kafka keep logs?"))
+    """Its text is the section as the mirror holds it; its first lines say what it is.
+
+    Its section, read, holds it; read gives the page's address too, which a hit leaves out.
+    """
+    answer = words.ask("how long does kafka keep logs?")
+    (first, *_) = hits_of(answer)
     section = RETENTION[RETENTION.index("## Retention") : RETENTION.index("## Other")]
-    assert first["text"] == section
-    assert (first["title"], first["ref"], first["section"], first["heading"]) == (
+    assert first.passage == section
+    assert (first.title, first.ref, first.section, first.updated) == (
         "Kafka",
-        "196845",
-        "2",
-        "Retention",
+        "confluence:196845",
+        2,
+        "2026-10-20",
     )
-    assert first["updated"] == "2026-10-20 21:52 UTC"
-    assert first["address"] == "https://example.atlassian.net/wiki/x/1"
-    assert first["read"] == 'read(ref="confluence:196845", section=2)'
+    assert "https://example.atlassian.net/wiki/x/1" not in answer
     assert section in words.read("196845", section=2)
 
 
 def test_a_long_section_is_cut_after_a_line_within_2400_characters(words: Library) -> None:
     """4,500 characters: the passage ends at the last line break of the first 2,400."""
-    (first, *_) = passages(words.ask("broker sizing"))
+    (first, *_) = hits_of(words.ask("broker sizing"))
     section = LONG[LONG.index("## Sizing") :]
     within = section[:PASSAGE_CHARS]
-    assert first["text"] == within[: within.rfind("\n") + 1]
-    assert first["address"] == "confluence/ENG/196846-brokers.md"
+    assert first.passage == within[: within.rfind("\n") + 1]
+    assert first.ref == "confluence:196846"
 
 
 def test_a_long_paragraph_is_cut_at_2400_characters(words: Library) -> None:
     """No line break in the second half of the 2,400: none is waited for."""
-    (first, *_) = passages(words.ask("pool sizing"))
-    assert first["text"] == PARAGRAPH[PARAGRAPH.index("## Pooling") :][:PASSAGE_CHARS]
+    (first, *_) = hits_of(words.ask("pool sizing"))
+    assert first.passage == PARAGRAPH[PARAGRAPH.index("## Pooling") :][:PASSAGE_CHARS]
 
 
 def test_a_long_section_is_quoted_about_the_question_s_words(words: Library) -> None:
     """The words in its last line: 2,400 characters of its end, from a line's start."""
-    (first, *_) = passages(words.ask("zebracrossing quota"))
+    (first, *_) = hits_of(words.ask("zebracrossing quota"))
     section = TAIL[TAIL.index("## Crossings") :]
     end = section[-PASSAGE_CHARS:]
-    assert first["text"] == end[end.index("\n") + 1 :]
-    assert first["text"].endswith("zebracrossing quota met\n")
+    assert first.passage == end[end.index("\n") + 1 :]
+    assert first.passage.endswith("zebracrossing quota met\n")
 
 
 @pytest.mark.parametrize("ref", sorted(FOUND))
 def test_the_question_s_words_are_found_as_the_index_finds_them(words: Library, ref: str) -> None:
     """Whatever their case or accents, between underscores, both words where they meet."""
     _, tail, question = FOUND[ref]
-    (first, *_) = passages(words.ask(question))
-    assert first["ref"] == ref
-    assert first["text"].endswith(tail)
-    assert len(first["text"]) <= PASSAGE_CHARS
+    (first, *_) = hits_of(words.ask(question))
+    assert first.ref == f"confluence:{ref}"
+    assert first.passage.endswith(tail)
+    assert len(first.passage) <= PASSAGE_CHARS
 
 
 def test_the_rarest_word_s_occurrence_with_most_words_about_it_is_the_centre(
@@ -192,47 +181,47 @@ def test_the_rarest_word_s_occurrence_with_most_words_about_it_is_the_centre(
 
     The passage is the section's last 2,400 characters, from a line's start.
     """
-    (first, *_) = passages(words.ask("falcon ledger"))
+    (first, *_) = hits_of(words.ask("falcon ledger"))
     end = SCORED[SCORED.index("## Log") :][-PASSAGE_CHARS:]
-    assert first["text"] == end[end.index("\n") + 1 :]
-    assert "ledger before the end" in first["text"]
+    assert first.passage == end[end.index("\n") + 1 :]
+    assert "ledger before the end" in first.passage
 
 
 def test_an_answer_quotes_20_documents_at_most_however_short(words: Library) -> None:
     """Forty documents of a line each: twenty, then the call that continues."""
     answer = words.ask("delta")
-    assert len(passages(answer)) == ASK_DOCUMENTS
+    assert len(hits_of(answer)) == ASK_DOCUMENTS
     assert continuation(answer) is not None
 
 
 def test_an_answer_is_one_block_within_the_budget_and_goes_on(words: Library) -> None:
     """At most 4,000 estimated tokens; following the calls gives each document once."""
     answer: str | None = words.ask("gamma notes")
-    refs: list[str] = []
+    quoted: list[str] = []
     while answer is not None:
         assert estimate(answer) <= BUDGET
         assert parts(answer)[1]
-        refs += [each["ref"] for each in passages(answer)]
+        quoted += refs(answer)
         answer = follow(words, answer)
-    assert len(refs) == len(set(refs)) == ENOUGH
+    assert len(quoted) == len(set(quoted)) == ENOUGH
     first = words.ask("gamma notes")
     assert continuation(first) is not None
-    assert first.startswith(f"Documents found: {ENOUGH}; 1 to ")
+    found, span = header_of(first)
+    assert (found, span[: len("1 to ")]) == (f"Found: {ENOUGH} by words (2 searched)", "1 to ")
 
 
 def test_what_eval_measures_is_what_ask_s_first_answer_quotes(words: Library) -> None:
     """The same documents and texts, those that fit the budget, fewer than 20 here."""
     shown = words.quoted("gamma notes", "lexical")
-    quoted = passages(words.ask("gamma notes"))
-    assert [each.path for each in shown] == [words.resolve(each["ref"]) for each in quoted]
-    assert [each.text for each in shown] == [each["text"] for each in quoted]
+    quoted = hits_of(words.ask("gamma notes"))
+    assert [each.path for each in shown] == [words.resolve(hit.ref) for hit in quoted]
+    assert [each.text for each in shown] == [hit.passage for hit in quoted]
     assert len(shown) < ASK_DOCUMENTS
 
 
 def test_an_issue_key_in_the_question_puts_its_issue_first(words: Library) -> None:
     """Named, it comes first, though another document holds the words better."""
-    (first, second, *_) = passages(words.ask("is PROJ-7 about kafka retention?"))
-    assert (first["ref"], second["ref"]) == ("PROJ-7", "196845")
+    assert refs(words.ask("is PROJ-7 about kafka retention?"))[:2] == ["PROJ-7", "196845"]
 
 
 @pytest.mark.parametrize(
@@ -257,8 +246,7 @@ def test_filters_are_refused_as_search_refuses_them(
 
 def test_filters_narrow_and_a_question_without_words_is_refused(words: Library) -> None:
     """The issue alone in its project; a question of marks alone has nothing to search."""
-    found = passages(words.ask("brokers", filters={"scope": "project:proj"}))
-    assert [each["ref"] for each in found] == ["PROJ-7"]
+    assert refs(words.ask("brokers", filters={"scope": "project:proj"})) == ["PROJ-7"]
     assert words.ask("?!") == "The question has no words to search: ask it in words."
 
 
@@ -277,55 +265,53 @@ def test_people_and_created_dates_narrow_as_search_s_do(
 ) -> None:
     """The passages of the made-up people that pass, and none other."""
     people = built(tmp_path, [(front, None) for front in PEOPLE])
-    found = passages(people.ask("which broker?", filters=filters))
-    assert sorted(each["ref"] for each in found) == expected
+    assert sorted(refs(people.ask("which broker?", filters=filters))) == expected
 
 
 @pytest.mark.parametrize("value", ["robin example", "Robin Sample", ROBIN])
 def test_a_person_narrows_the_passages_as_search_s_filter_does(tmp_path: Path, value: str) -> None:
     """Plan 043, criterion 6: Robin's documents of three sources, by any name or the id."""
     persons = built(tmp_path, [(front, None) for front in PERSONS])
-    found = passages(persons.ask("lorem ipsum?", filters={"person": value}))
-    assert sorted(each["ref"] for each in found) == ROBIN_DOCUMENTS
+    found = refs(persons.ask("lorem ipsum?", filters={"person": value}))
+    assert sorted(found) == ROBIN_DOCUMENTS
 
 
 def test_a_person_s_passages_open_as_search_s_hits_do_and_name_their_roles(
     tmp_path: Path,
 ) -> None:
-    """Plan 043: the person as search gives them, then Robin's roles ending each first line."""
+    """Plan 043: the person as search gives them, then Robin's roles ending each second line.
+
+    After the as-of line and a blank line, as in search's block; then the hits.
+    """
     persons = built(tmp_path, [(front, None) for front in PERSONS])
     answer = persons.ask("ledger", filters={"person": "Robin Sample"})
-    searched = persons.search(filters={"person": "Robin Sample"}, sort="updated")
-    header = parts(searched)[1].partition("\n\n")[0]
-    assert parts(answer)[1].startswith(f"{header}\n\n1. ")
-    assert {each["ref"]: each["facts"].rpartition(" | ")[2] for each in passages(answer)} == {
+    lines = person_of(persons.search(filters={"person": "Robin Sample"}, sort="updated"))
+    assert lines[0].startswith("Person: Robin Sample, ")
+    assert person_of(answer) == lines
+    assert parts(answer)[1].partition("\n\n")[2].startswith("\n".join(lines) + "\n\n1. ")
+    assert {ref: about.rpartition(" | ")[2] for ref, about in facts(answer).items()} == {
         "300001": "Robin Sample: author",
         "PAY-1": "Robin Sample: creator",
         "PAY-2": "Robin Sample: commenter 2 (last 2026-10-20)",
     }
 
 
-def test_a_passage_s_first_line_ends_with_who_and_when(tmp_path: Path) -> None:
-    """As a hit's: an issue's type, status, assignee, author and created day; a page's last two.
+def test_a_passage_s_second_line_ends_with_who_as_a_hit_s_does(tmp_path: Path) -> None:
+    """An issue's type, status, assignee and author; a page's author; no created day.
 
-    After its as-of day, its scope's, which the test mirror says of space:ENG alone.
+    No as-of day either: the block's as-of line gives each scope's, of which the test
+    mirror says space:ENG's alone.
     """
     people = built(tmp_path, [(front, None) for front in PEOPLE])
-    said = passages(people.ask("which broker?"))
-    assert {each["ref"]: each["as of"] for each in said} == {
-        "PROJ-1": "as of: unknown",
-        "PROJ-2": "as of: unknown",
-        "PROJ-3": "as of: unknown",
-        "196845": "as of 2026-10-20",
-    }
-    found = {each["ref"]: each["facts"] for each in said}
-    assert found == {
-        "PROJ-1": "Bug | Done | assignee Ada Example | author Bo Sample | created 2026-10-25",
-        "PROJ-2": (
-            "Task | To Do | assignee Hélène Example | author Ada Example | created 2026-10-22"
-        ),
-        "PROJ-3": "Story | To Do | assignee Ada Example | author A Person | created 2026-10-25",
-        "196845": "author Bo Sample | created 2026-10-21",
+    answer = people.ask("which broker?")
+    assert parts(answer)[1].startswith(
+        "As of: 2026-10-20 for space:ENG; unknown for project:PROJ.\n\n1. "
+    )
+    assert facts(answer) == {
+        "PROJ-1": "Bug | Done | assignee Ada Example | author Bo Sample",
+        "PROJ-2": "Task | To Do | assignee Hélène Example | author Ada Example",
+        "PROJ-3": "Story | To Do | assignee Ada Example | author A Person",
+        "196845": "author Bo Sample",
     }
 
 
@@ -340,7 +326,7 @@ def test_without_vectors_ask_answers_by_words_and_says_why(tmp_path: Path) -> No
     )
     answer = library.ask("kafka retention")
     assert "Ranked by words alone: the index holds no vectors" in parts(answer)[0]
-    assert passages(answer)[0]["ref"] == "196845"
+    assert refs(answer)[0] == "196845"
 
 
 def call_s_span(library: Library, question: str, telemetry: InMemory) -> dict[str, object]:
@@ -359,7 +345,7 @@ def test_the_call_s_span_says_the_mode_the_documents_found_and_the_passages_quot
     words: Library, telemetry: InMemory
 ) -> None:
     """Forty documents found by words, fewer passages than twenty within the budget."""
-    shown = len(passages(words.ask("gamma notes")))
+    shown = len(hits_of(words.ask("gamma notes")))
     said = call_s_span(words, "gamma notes", telemetry)
     assert said == {
         "kb_mcp.mode": "lexical",
@@ -414,8 +400,8 @@ def test_by_meaning_each_chunking_quotes_its_unit(
 ) -> None:
     """The chunk itself; the window, here the whole body; small-to-big, its section whole."""
     library = by_meaning(tmp_path, chunking, HOLIDAY)
-    (first, *_) = passages(library.ask("vacation lunch"))
-    assert (first["ref"], first["section"], first["text"]) == ("4002", "1", text)
+    (first, *_) = hits_of(library.ask("vacation lunch"))
+    assert (first.ref, first.section, first.passage) == ("confluence:4002", 1, text)
 
 
 def test_small_to_big_quotes_2400_characters_of_a_long_section_about_its_chunk(
@@ -429,7 +415,7 @@ def test_small_to_big_quotes_2400_characters_of_a_long_section_about_its_chunk(
     near = "Leave for a meal.\n\n"
     body = f"# Office notes\n\n{filler}{near}{filler}"
     library = by_meaning(tmp_path, "small-to-big", body, "Office notes")
-    (first, *_) = passages(library.ask("vacation lunch"))
-    assert len(first["text"]) == PASSAGE_CHARS
-    assert near in first["text"]
-    assert first["text"] in body
+    (first, *_) = hits_of(library.ask("vacation lunch"))
+    assert len(first.passage) == PASSAGE_CHARS
+    assert near in first.passage
+    assert first.passage in body

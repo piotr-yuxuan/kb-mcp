@@ -20,7 +20,7 @@ from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.indexing import build_index
 from kb_mcp.search.app.reranking import Reranking
 from kb_mcp.search.domain.reranking import PLACES, split_order, written
-from tests.answers import built, continuation, follow, parts
+from tests.answers import built, continuation, follow, hits_of, parts
 from tests.endpoint import Reranks, nothing_listening, relevance, serving
 from tests.mirrors import MOMENT, fillers, issue, page, write
 from tests.test_serve import GUARDED, ROOT, talk
@@ -97,8 +97,8 @@ def order(served: Library, query: str = QUERY) -> list[str]:
 
 
 def titles(answer: str) -> list[str]:
-    """List the titles of an answer's documents, in order."""
-    return re.findall(r"^\d+\. (.+)$", parts(answer)[1], re.MULTILINE)
+    """List the titles of an answer's hits, in order."""
+    return [hit.title for hit in hits_of(answer)]
 
 
 def zeta(root: Path, path: str) -> int:
@@ -148,7 +148,7 @@ def test_search_and_ask_show_the_order_reranked(root: Path) -> None:
     wanted = [title(root, path) for path in expected(root, order(library(root, None)))]
     reranked = library(root, Reranking(Scripted(), DEPTH))
     assert titles(reranked.search(QUERY, limit=50)) == wanted
-    asked = [line.split(" | ")[0] for line in titles(reranked.ask(QUERY))]
+    asked = titles(reranked.ask(QUERY))
     assert asked == wanted[: len(asked)]
     assert len(asked) > DEPTH
 
@@ -263,7 +263,7 @@ def test_ask_s_cursor_carries_the_order_too(root: Path, monkeypatch: MonkeyPatch
     served = library(root, Reranking(scorer, DEPTH))
     first = served.ask(QUERY)
     scorer.failing = RerankError(DOWN, "unanswered")
-    every = [line.split(" | ")[0] for line in pages(served, first)]
+    every = pages(served, first)
     assert len(titles(first)) < len(every)
     assert every == wanted
     assert len(scorer.asked) == 1
