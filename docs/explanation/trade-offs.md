@@ -322,13 +322,47 @@ The mirror is a folder of Markdown files, one per document with its front matter
   the site's HTML as GitHub's Markdown. Files serve agents that prefer to search and read
   files, and any other tool; the server adds ranking, budgets and citations. As the index
   reads the files alone, the two never disagree.
-- **Cost.** pandoc must be on `PATH`. What Markdown cannot hold stays as HTML (a table
-  whose cells hold blocks), and a macro that only JavaScript draws is a placeholder that
-  names it.
+- **Cost.** pandoc must be on `PATH`. What a pipe table cannot hold, a table whose cells
+  hold blocks, becomes a list of its rows, each cell after its column's header: the
+  blocks stay, the grid goes ([the data
+  layout](../reference/data-layout.md#confluences-and-jiras-bodies)). A macro that only
+  JavaScript draws is a placeholder that names it.
 - **Rejected.** Serving the site's HTML; files alone, without search; exports to Word or
   PDF, which do not scale to a site.
 - **Settled** by plan 005 and
   plan 006.
+
+## Jira from its rendered HTML
+
+Jira's descriptions and comments are converted from the HTML that the site renders for
+them, which the raw store keeps beside their ADF, the Atlassian Document Format, as
+Confluence's pages are from their view, through the one module that knows the site's
+markup ([`normalise`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)).
+Passes mend what Jira's HTML loses or bloats: a code panel keeps its language, from its
+brush, else its `pre`'s class, else the renderer's message ("Unable to find source-code
+formatter for language: ..."), which goes, as
+[`Code`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py) keeps the
+`pre`'s text alone; any other panel is a blockquote labelled by its title, else "Panel",
+so that its blocks stay apart from the text around them
+([`Panel`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)), and a
+code panel never is; monospace, `tt`, is inline code.
+
+- **Why.** One reader of one origin's markup, which Confluence's pages need anyway. ADF
+  names `java` for 91 of the sandbox's 133 code blocks that the HTML renders as `bash`,
+  `yaml` or `text`, while the HTML is right for all 133 once the renderer's message is
+  read. ADF names an image's file by its name alone, and each of its extension nodes
+  would need a reader of its own.
+- **Cost.** What the HTML does not say: a panel's kind, which only its background
+  colour hints, so that every panel of Jira reads "Panel"; an Atlassian emoji, which only
+  its image's file names, reads as nothing. An expand's body is no longer set apart, an
+  open task carries no mark, a decision reads `<>` before its text, and a status is bold
+  text in brackets. A person @-mentioned keeps the name rendered; the account id beside
+  it is not used.
+- **Rejected.** Converting Jira from the ADF, for its exact structure, panels' kinds
+  and the account ids of people @-mentioned among it, at the price of a second reader of
+  the origin's markup and the wrong languages above. Leaving the renderer's message, 9,336 characters
+  in 30 of the sandbox's code blocks, about 311 each.
+- **Settled** by plan 088.
 
 ## Pandoc's conversions kept by their input
 
@@ -347,7 +381,8 @@ Every run still reads the store and builds every document's HTML.
   this one has nothing to invalidate: with `--sandbox`, pandoc reads its standard input
   alone, and its version and arguments are in the key
   ([`Pandoc.html_converter`](../../src/kb_mcp/mirror/conversions.py));
-  what else a file depends on, a link made relative, a user's name, the site, is inside
+  what else a file depends on, whether a document that it links is mirrored, a user's
+  name, the site, is inside
   the HTML that each run builds afresh, or in the front matter, which pandoc never
   reads. On that store, a mirror with nothing changed took 2.3 seconds, against 31.2
   from no cache, and wrote no file; [the tests](../../tests/test_prepare_atlassian.py) find the
@@ -488,6 +523,36 @@ parent's from its snapshot in the raw store
   broken by a move. A breadcrumb of parent keys, as Jira's was: meaningless to a model.
   Asking the site for each missing ancestor: the prepare reads the raw store alone.
 - **Settled** by plan 057; folders as documents by plan 061.
+
+## A body's links by ref
+
+A link in a body to a document that the mirror holds names it by its ref, such as
+`[PRB-3](jira:PRB-3)`, whichever source of the site holds it, found through one map of
+the mirror's documents
+([`LinkTargets.documents`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py));
+a link to a page or an issue that the mirror does not hold keeps its address on the site;
+links to assets and the spaces' trees' links stay relative ([the data
+layout](../reference/data-layout.md#confluences-and-jiras-bodies)).
+
+- **Why.** The ref is the shortest target, and the one that `read` takes: the sandbox's
+  bodies held 206 targets of 60 characters or more to documents' files, 13,292
+  characters, where a ref takes about 15. A document's file no longer changes when a
+  document that it links moves or is renamed, but for the text of a link that took the
+  other's title. A document that the mirror does not hold is no document of the program: no
+  scope lists it, `read` would refuse its ref, and its address is all that a person or a
+  tool can follow, as for an issue's former key after a move, which the site redirects.
+- **Cost.** A Markdown viewer, and an agent that reads files, no longer follow a link to
+  a document's file: the data layout's rule of how a ref names a file, or `read`,
+  replaces it. The first prepare after the change converted again every document that
+  links a mirrored one, about a full conversion, once, and `embed` embedded their
+  changed chunks again. A document stored for the first time, or no longer mirrored,
+  still changes the files that link it, from its address to its ref or back.
+- **Rejected.** Refs for documents that the mirror does not hold too: a ref that `read`
+  refuses and no person can follow, and a former key's ref that names nothing. Relative
+  paths to the documents' files, as before: long between spaces and sources
+  (`../../confluence/<SPACE>/<id>-<slug>.md`), and changed whenever the document is
+  renamed or moves.
+- **Settled** by plan 088.
 
 ## As-of times through the mirror
 
