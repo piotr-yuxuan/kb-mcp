@@ -188,7 +188,7 @@ def built(data: Path, embedder: Embedder | None = None) -> None:
 
 
 def prune_now(store: Path) -> str:
-    """Prune the store at once, as embed does after the index beside it; give the outcome.
+    """Prune the store at once, as embed does after the index beside it; say what became of it.
 
     "deferred" while a build, or another prune, holds the store's lock.
     """
