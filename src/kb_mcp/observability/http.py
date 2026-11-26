@@ -44,10 +44,8 @@ REQUEST_DURATION = metrics.get_meter(__name__).create_histogram(
 
 def server(url: httpx.URL) -> dict[str, AttributeValue]:
     """Give the conventions' ``server.address`` and ``server.port``, its scheme's if none."""
-    return {
-        SERVER_ADDRESS: url.host,
-        SERVER_PORT: url.port or (HTTP_PORT if url.scheme == "http" else HTTPS_PORT),
-    }
+    port = url.port or (HTTP_PORT if url.scheme == "http" else HTTPS_PORT)
+    return {SERVER_ADDRESS: url.host, SERVER_PORT: port}
 
 
 @contextmanager
