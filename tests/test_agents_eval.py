@@ -25,7 +25,7 @@ from mcp.client.stdio import StdioServerParameters
 
 from kb_mcp.cli.commands import evaluate_agents
 from kb_mcp.cli.main import main
-from kb_mcp.evaluation.adapters.mcp_client import Answered
+from kb_mcp.evaluation.adapters.mcp_client import Called
 from kb_mcp.evaluation.app import agents
 from kb_mcp.evaluation.domain.grading import ask_verdict
 from kb_mcp.mcp.app.tools import Library
@@ -284,9 +284,9 @@ def test_runs_by_words_need_no_consent_whatever_the_endpoint(
     assert written["remote_embeddings"] is False
     started: list[list[str]] = []
 
-    def recorded(command: list[str], *_: object) -> Answered:
+    def recorded(command: list[str], *_: object) -> Called:
         started.append(command)
-        return Answered(text="an answer", refused=False)
+        return Called(status="answered", text="an answer")
 
     monkeypatch.setattr(agents, "called", recorded)
     run = runs_of(out)[0]
@@ -311,9 +311,9 @@ def test_a_call_of_runs_off_this_machine_needs_its_own_consent(
     assert prepared(world, out, "--sample", "1", "--allow-remote-embeddings") == 0
     started: list[list[str]] = []
 
-    def recorded(server: list[str], *_: object) -> Answered:
+    def recorded(server: list[str], *_: object) -> Called:
         started.append(server)
-        return Answered(text="an answer", refused=False)
+        return Called(status="answered", text="an answer")
 
     monkeypatch.setattr(agents, "called", recorded)
     run = runs_of(out)[0]
@@ -950,9 +950,9 @@ def test_runs_prepared_with_the_consent_in_their_server_s_command_are_refused(
     (out / "runs.json").write_text(json.dumps(written), "utf-8")
     started: list[list[str]] = []
 
-    def recorded(command: list[str], *_: object) -> Answered:
+    def recorded(command: list[str], *_: object) -> Called:
         started.append(command)
-        return Answered(text="an answer", refused=False)
+        return Called(status="answered", text="an answer")
 
     monkeypatch.setattr(agents, "called", recorded)
     outdated, other = (run["id"] for run in runs_of(out))
@@ -985,9 +985,9 @@ def test_each_call_starts_the_server_that_prepare_named(
     assert prepared(world, out, "--sample", "1", *options) == 0
     started: list[list[str]] = []
 
-    def recorded(server: list[str], *_: object) -> Answered:
+    def recorded(server: list[str], *_: object) -> Called:
         started.append(server)
-        return Answered(text="an answer", refused=False)
+        return Called(status="answered", text="an answer")
 
     monkeypatch.setattr(agents, "called", recorded)
     run = runs_of(out)[0]

@@ -34,11 +34,11 @@ class ToolListing(Record):
     tools: list[dict[str, object]]
 
 
-class Answered(Record):
-    """A tool's answer, as text, and whether the tool refused the call."""
+class Called(Record):
+    """What a call through the bridge gave: how it went, and the text for the agent."""
 
+    status: str  # answered, refused by the tool, timeout or failed
     text: str
-    refused: bool
 
 
 def finished[T](session: Callable[[], Awaitable[T]]) -> T:
@@ -92,20 +92,20 @@ def listed(server: Sequence[str], deadline_s: float) -> ToolListing:
 
 def called(
     server: Sequence[str], tool: str, arguments: dict[str, object], deadline_s: float
-) -> Answered:
+) -> Called:
     """Start the server, call one tool, and give its answer as text.
 
-    Raises TimeoutError past ``deadline_s`` seconds, the server then stopped, and
-    ServerError.
+    Its status is ``answered``, or ``refused`` by the tool. Raises TimeoutError past
+    ``deadline_s`` seconds, the server then stopped, and ServerError.
     """
 
-    async def session() -> Answered:
+    async def session() -> Called:
         with anyio.fail_after(deadline_s):
             async with started(server) as client:
                 result = await client.call_tool(tool, arguments)
                 text = "\n".join(
                     part.text for part in result.content if isinstance(part, TextContent)
                 )
-                return Answered(text=text, refused=result.is_error)
+                return Called(status="refused" if result.is_error else "answered", text=text)
 
     return finished(session)

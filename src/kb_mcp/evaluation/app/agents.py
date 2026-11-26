@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from kb_mcp.config.file import git_root
 from kb_mcp.config.settings import unsafe_location
-from kb_mcp.evaluation.adapters.mcp_client import ServerError, called, listed
+from kb_mcp.evaluation.adapters.mcp_client import Called, ServerError, called, listed
 from kb_mcp.evaluation.domain.evaluation import Question
 from kb_mcp.evaluation.domain.grading import (
     AgentAnswer,
@@ -344,13 +344,6 @@ def locked(directory: Path, run: AgentRun) -> Iterator[None]:
         yield
 
 
-class Called(Record):
-    """What a call through the bridge gave: how it went, and the text for the agent."""
-
-    status: str  # answered, refused by the tool, timeout or failed
-    text: str
-
-
 def call(directory: Path, name: str, tool: str, given: str, *, consented: bool) -> Called:
     """Make one call of a run: start its server, call the tool, log the call, give its answer.
 
@@ -413,10 +406,7 @@ def call(directory: Path, name: str, tool: str, given: str, *, consented: bool) 
         named = {"kb_mcp.surface": run.surface, "gen_ai.tool.name": tool}
         with TRACER.start_as_current_span("eval.agent.call", attributes=named) as span:
             try:
-                answered = called(server, tool, arguments, runs.call_s)
-                done = Called(
-                    status="refused" if answered.refused else "answered", text=answered.text
-                )
+                done = called(server, tool, arguments, runs.call_s)
             except TimeoutError:
                 done = Called(status="timeout", text=f"no answer within {runs.call_s:g} seconds")
             except ServerError as error:
