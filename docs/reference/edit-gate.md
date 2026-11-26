@@ -55,7 +55,8 @@ A name is new when the file binds it now and did not at HEAD: a function's, a cl
 argument's, an assignment's, a loop's or a `with`'s target, an attribute assigned, an
 import's alias (else the name that it imports), an exception's or a pattern's capture, a
 `type` statement's, and the module's own name when HEAD lacks the file: its stem, or a
-package's folder for its `__init__.py`. Rules B and C read this one set. A name's words are its parts split at underscores and at changes of case,
+package's folder for its `__init__.py`. A type parameter, such as `T` in `class Box[T]`,
+is no name here: the gate errs toward passing. Rules B and C read this one set. A name's words are its parts split at underscores and at changes of case,
 lower-cased: `people_count`, `peopleCount`, `PeopleCount` and `PEOPLE_COUNT` give people
 and count; a run of capitals ends before the capital that begins the next word, so
 `NPeople` gives n and people.
@@ -102,7 +103,7 @@ lines:
   module, put its code in the module that defines the replacement.
 
 Rule A's nearest names are one list of at most five: first the identifiers within the code
-spans of the page's links to the edited module, in the page's order; then, closest first by `difflib`'s ratio
+spans of the page's links to the edited module, a link's anchor aside, in the page's order; then, closest first by `difflib`'s ratio
 of the lower-cased names, ties by name, the identifiers of the page's code spans that begin
 with a capital and the classes at HEAD that share a word with the new name or that this
 ratio puts at 0.6 or more. Each comes once, with the heading of the page under which it
