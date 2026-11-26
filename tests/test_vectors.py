@@ -6,12 +6,13 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
 import threading
 import time
-from contextlib import closing
+from contextlib import ExitStack, closing
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -42,6 +43,7 @@ from kb_mcp.search.domain.indexes import Put, UnavailableIndexError
 from kb_mcp.search.domain.search import Chunk, Embedded, Filters, Matched, sections
 from tests.answers import parts
 from tests.endpoint import (
+    DIGEST,
     DIMENSIONS,
     Scripted,
     connect_scripted,
@@ -1264,3 +1266,242 @@ def test_each_file_that_the_index_lacks_is_a_problem_of_embed(
     (problem,) = document["problems"]
     assert problem["where"] == "confluence/ENG/1-broken.md"
     assert problem["reason"].startswith("not in the index: front matter without exactly")
+
+
+def test_embed_json_keys(data: Path, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]) -> None:
+    """Every key of embed's --format json, as its help and its telemetry name them.
+
+    ``counts`` null when nothing was filled, for want of an index; else the help's keys,
+    ``pruned`` holding the fields of ``index.pruned`` and ``index.prune_skipped``, its
+    ``file`` a path when the prune is held back by it and null when it prunes; each problem
+    and warning a ``where`` and a ``reason``. A chunk refused gives a problem, a file of
+    the evaluation's that is no index holds the prune back, and a page added since the
+    index gives a warning.
+    """
+    monkeypatch.setenv("KB_MCP_CHUNKING", "sections")
+    stray = data / "eval" / "indexes" / "x.sqlite"
+    with serving(Scripted(refused={"Rollback\nRelease\nThe deploy of the seller service."})) as url:
+        embed = ["embed", "--yes", "--format", "json", *config(data, "tiny", url)]
+        assert main(embed) == FAILED
+        unfilled = json.loads(capsys.readouterr().out)
+        stray.parent.mkdir(parents=True)
+        stray.write_bytes(b"no index")
+        assert chained(data, capsys, url, "--format", "json") == FAILED
+        held = json.loads(capsys.readouterr().out)
+        stray.unlink()
+        write(data / "docs", page("196847", "Later"))
+        assert main(embed) == FAILED
+        pruned = json.loads(capsys.readouterr().out)
+    documents = (unfilled, held, pruned)
+    assert [set(each) for each in documents] == [
+        {"run", "ending", "counts", "problems", "warnings"}
+    ] * len(documents)
+    assert unfilled["counts"] is None
+    for each in (held, pruned):
+        assert set(each["counts"]) == {
+            *("index", "model", "chunks", "documents", "skipped", "added", "removed"),
+            *("embedded", "found", "unchanged", "pruned"),
+        }
+        assert set(each["counts"]["pruned"]) == {
+            *("outcome", "kept", "kept_for_evaluation", "deleted", "bytes_before"),
+            *("bytes_after", "seconds", "shrinks", "converted", "reclaimed", "reason", "file"),
+        }
+    assert (held["counts"]["pruned"]["file"], pruned["counts"]["pruned"]["file"]) == (
+        str(stray),
+        None,
+    )
+    listed = (unfilled["problems"], held["problems"], pruned["warnings"])
+    keyed = [[set(each) for each in items] for items in listed]
+    assert keyed == [[{"where", "reason"}]] * len(listed)
+
+
+def indexed(data: Path, stack: ExitStack, answers: Scripted | None = None) -> list[str]:
+    """Index the data directory; give the options of a run of the tiny model.
+
+    Its endpoint answers as scripted, or, given no answers, nothing listens there.
+    """
+    url = stack.enter_context(nothing_listening() if answers is None else serving(answers))
+    options = config(data, "tiny", url)
+    assert main(["index", "--yes", *options]) == 0
+    return options
+
+
+def no_index(data: Path, _: MonkeyPatch, stack: ExitStack) -> list[str]:
+    """Leave the data directory without an index."""
+    return config(data, "tiny", stack.enter_context(nothing_listening()))
+
+
+def no_mirror(data: Path, monkeypatch: MonkeyPatch, stack: ExitStack) -> list[str]:
+    """Leave the data directory without a mirror, and so without an index."""
+    shutil.rmtree(data / "docs")
+    return no_index(data, monkeypatch, stack)
+
+
+def of_another_schema(data: Path, _: MonkeyPatch, stack: ExitStack) -> list[str]:
+    """Index the data directory, then say that its index is of schema 5."""
+    options = indexed(data, stack)
+    with closing(sqlite3.connect(data / "index.sqlite")) as connection:
+        connection.execute("UPDATE meta SET value = '5' WHERE name = 'schema'")
+        connection.commit()
+    return options
+
+
+def of_another_cut(data: Path, monkeypatch: MonkeyPatch, stack: ExitStack) -> list[str]:
+    """Index the data directory, then make its index one that records no files."""
+    options = indexed(data, stack)
+    unrecorded(data, monkeypatch)
+    return options
+
+
+def of_a_chunking_lacking(data: Path, _: MonkeyPatch, stack: ExitStack) -> list[str]:
+    """Index and embed the data directory, then say that its chunks were cut by paragraphs."""
+    options = indexed(data, stack, Scripted())
+    assert main(["embed", "--yes", *options]) == 0
+    with closing(sqlite3.connect(data / "index.sqlite")) as connection:
+        connection.execute("UPDATE meta SET value = 'paragraphs' WHERE name = 'chunking'")
+        connection.commit()
+    return options
+
+
+def damaged(data: Path, _: MonkeyPatch, stack: ExitStack) -> list[str]:
+    """Index the data directory, then overwrite the root page of its documents."""
+    options = indexed(data, stack)
+    damage(data / "index.sqlite", "documents")
+    return options
+
+
+def changed_meanwhile(data: Path, monkeypatch: MonkeyPatch, stack: ExitStack) -> list[str]:
+    """Index the data directory; have another run rebuild it before each of embed's writes."""
+    options = indexed(data, stack, Scripted())
+    fill = SqliteIndex.fill
+
+    def meanwhile(self: SqliteIndex, *arguments: object) -> str | None:
+        assert update_index(indexing(data), MOMENT, rebuild=True).counts is not None
+        return fill(self, *arguments)
+
+    monkeypatch.setattr(SqliteIndex, "fill", meanwhile)
+    return options
+
+
+def lock_held(data: Path, monkeypatch: MonkeyPatch, stack: ExitStack) -> list[str]:
+    """Index the data directory, then hold its lock, for longer than a run waits."""
+    options = indexed(data, stack, Scripted())
+    monkeypatch.setattr(vector_cache, "WAIT_S", 0.3)
+    lock = stack.enter_context((data / "index.sqlite.lock").open("a"))
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    return options
+
+
+def not_answering(data: Path, _: MonkeyPatch, stack: ExitStack) -> list[str]:
+    """Index the data directory, where nothing listens at the endpoint."""
+    return indexed(data, stack)
+
+
+def not_pulled(data: Path, _: MonkeyPatch, stack: ExitStack) -> list[str]:
+    """Index the data directory, whose endpoint lists another model alone."""
+    return indexed(data, stack, Scripted({"other:latest": DIGEST}))
+
+
+def elsewhere(data: Path, _: MonkeyPatch, __: ExitStack) -> list[str]:
+    """Give an endpoint off this machine, without the flag that allows it."""
+    return config(data, "tiny", "https://embeddings.example/v1")
+
+
+def misspelt_chunking(data: Path, monkeypatch: MonkeyPatch, stack: ExitStack) -> list[str]:
+    """Give settings whose chunking is no chunking."""
+    options = no_index(data, monkeypatch, stack)
+    settings = Path(options[1])
+    settings.write_text(f'{settings.read_text("utf-8")}chunking = "window"\n', "utf-8")
+    return options
+
+
+# Each refusal of embed: what was wrong, the value or the valid ones, and what to do, as
+# the data layout's updates, the telemetry's index.not_built and the embeddings how-to say.
+REFUSALS = [
+    pytest.param(
+        no_index, FAILED, ("no index at {index}", "build it with `kb-mcp index`"), id="no index"
+    ),
+    pytest.param(
+        no_mirror, FAILED, ("no index at {index}", "build it with `kb-mcp index`"), id="no mirror"
+    ),
+    pytest.param(
+        of_another_schema,
+        FAILED,
+        (
+            "{index} is not an index that this version reads",
+            "`kb-mcp prepare`",
+            "then `kb-mcp index`, then `kb-mcp embed`",
+        ),
+        id="another schema",
+    ),
+    pytest.param(
+        of_another_cut, FAILED, ("cut otherwise", "run kb-mcp index first"), id="another cut"
+    ),
+    pytest.param(
+        of_a_chunking_lacking,
+        FAILED,
+        (
+            "{index} is not an index that this version reads",
+            "rebuild it with `kb-mcp index`, then `kb-mcp embed`",
+        ),
+        id="a chunking this version lacks",
+    ),
+    pytest.param(
+        damaged,
+        FAILED,
+        ("{index} is damaged", "rebuild it with `kb-mcp index --rebuild`"),
+        id="damaged",
+    ),
+    pytest.param(
+        changed_meanwhile,
+        FAILED,
+        ("kb-mcp index or kb-mcp embed wrote the index during this run", "twice"),
+        id="changed meanwhile",
+    ),
+    pytest.param(lock_held, FAILED, ("{index}.lock", "held it"), id="lock held"),
+    pytest.param(
+        not_answering,
+        FAILED,
+        ("no answer from the embedding endpoint", "ollama serve"),
+        id="no answer",
+    ),
+    pytest.param(
+        not_pulled,
+        FAILED,
+        ("tiny: not in Ollama's list of models", "ollama pull tiny"),
+        id="model not pulled",
+    ),
+    pytest.param(
+        elsewhere,
+        REFUSED,
+        ("embedding_url: not an address of this machine", "--allow-remote-embeddings"),
+        id="endpoint elsewhere",
+    ),
+    pytest.param(
+        misspelt_chunking,
+        REFUSED,
+        ("chunking (config.toml)", "'sections'", "'windows'", "'section-paths'", "'small-to-big'"),
+        id="chunking misspelt",
+    ),
+]
+
+
+@pytest.mark.parametrize(("refused", "status", "fragments"), REFUSALS)
+def test_embed_refusals_say_what_to_do(
+    data: Path,
+    capsys: CaptureFixture[str],
+    refused: Callable[[Path, MonkeyPatch, ExitStack], list[str]],
+    status: int,
+    fragments: tuple[str, ...],
+) -> None:
+    """Each refusal is one error that says what was wrong, the value and what to do.
+
+    What a refusal patches is undone, and what it holds released, once embed has run.
+    """
+    with ExitStack() as stack:
+        options = refused(data, stack.enter_context(pytest.MonkeyPatch.context()), stack)
+        capsys.readouterr()
+        assert main(["embed", "--yes", *options]) == status
+    (refusal,) = [line for line in capsys.readouterr().err.splitlines() if " [error " in line]
+    index = (data / "index.sqlite").resolve()
+    assert [each for each in fragments if each.format(index=index) not in refusal] == []
