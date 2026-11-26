@@ -57,11 +57,12 @@ TARGETS = {
     "kernel": (200, 3, 8, 700),
     "sources": (150, 4, 8, 700),
     "(root)": (10, 2, 0, 700),
+    "sources:shared": (120, 3, 6, 700),
 }
 BUDGET = (12_000, 70, 160, 700)
 # Each part of a context that a plan converges apart, as "<context>:<part>", by the paths
 # of its modules under the package, each a module or a package, without ".py".
-PARTS = {}
+PARTS = {"sources:shared": ("sources/__init__", "sources/declaration", "sources/stages")}
 # The contexts and parts that plans have converged, which their targets hold.
 CONVERGED = ()
 
