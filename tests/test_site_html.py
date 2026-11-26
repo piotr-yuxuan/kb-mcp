@@ -26,6 +26,7 @@ SITE = "https://site.example.invalid"
 OWN = PurePosixPath("assets") / f"{'a' * 64}.png"
 INCLUDED = PurePosixPath("assets") / f"{'b' * 64}.png"
 HERE = PurePosixPath("confluence/MFS/196845-probe-complex.md")
+PRB_PROBE = PurePosixPath("jira/PRB/PRB-12.md")
 LINK_TARGETS = LinkTargets(
     site=SITE,
     documents={
@@ -74,6 +75,22 @@ def inline_page() -> str:
         "196938",
         PurePosixPath("confluence/MFS/196938-probe-inline-elements.md"),
     )
+
+
+@pytest.fixture(scope="module")
+def probe_page() -> str:
+    """Give *Probe conversion*, plan 088's page, as Markdown."""
+    return markdown(
+        fixture("view-probe-conversion.html"),
+        "7929862",
+        PurePosixPath("confluence/MFS/7929862-probe-conversion.md"),
+    )
+
+
+@pytest.fixture(scope="module")
+def probe_issue() -> str:
+    """Give the description of the issue *Probe conversion*, plan 088's, as Markdown."""
+    return markdown(fixture("description-prb-probe.html"), "PRB-12", PRB_PROBE)
 
 
 def test_a_table_keeps_its_cell_texts(complex_page: str) -> None:
@@ -453,3 +470,81 @@ def test_an_alt_text_of_hidden_characters_alone_reads_image() -> None:
     """A link never has an empty text."""
     page = markdown('<p><img src="/wiki/download/attachments/9/%E2%80%8B"></p>')
     assert page.startswith("[image](")
+
+
+def test_a_mention_is_at_its_name(probe_page: str) -> None:
+    """A person's link reads @ and the name as the site renders it, with no link."""
+    assert "Owner: @A Person," in probe_page
+    assert "/wiki/people/" not in probe_page
+    # By its address alone; a name that has its @; a mention without text leaves nothing.
+    by_address = '<p>To <a href="/wiki/people/account-1?ref=confluence">A Person</a>.</p>'
+    assert markdown(by_address) == "To @A Person.\n"
+    assert markdown('<p>To <a data-linked-resource-type="userinfo">@A Person</a>.</p>') == (
+        "To @A Person.\n"
+    )
+    assert markdown('<p>To <a data-linked-resource-type="userinfo" href="/x"> </a>.</p>') == (
+        "To .\n"
+    )
+
+
+def test_a_jira_mention_is_at_its_name(probe_issue: str) -> None:
+    """Jira's link to a profile reads @ and the name, with no link, as does its class alone."""
+    assert "Owner: @A Person," in probe_issue
+    assert "ViewProfile" not in probe_issue
+    comment = markdown(fixture("comment-prb-probe.html"), "PRB-12", PRB_PROBE)
+    assert comment == "Seen by @A Person.\n"
+    assert markdown('<p><a class="user-hover">A Person</a></p>') == "@A Person\n"
+
+
+def test_an_emoticon_is_its_plain_text(probe_page: str, probe_issue: str) -> None:
+    """Its fallback's emoji, else its alt text, else nothing; a short name is no emoji."""
+    assert "approved (tick) and launched" in probe_page
+    assert "pleased 😀 and done ." in probe_issue
+    assert "emoticons" not in probe_page + probe_issue
+    html = (
+        '<p><img class="emoticon" data-emoji-fallback="✅" alt="(tick)"'
+        ' src="/images/icons/emoticons/check.png"></p>'
+    )
+    assert markdown(html) == "✅\n"
+
+
+def test_an_emoticon_of_another_host_is_its_plain_text() -> None:
+    """An emoji's image on another host reads as the emoji, with no link to the host."""
+    html = (
+        '<p>Launched <img class="emoticon emoticon-blue-star" data-emoji-shortname=":rocket:"'
+        ' data-emoji-fallback="\\uD83D\\uDE80" alt=":rocket:"'
+        ' src="https://emoji.example.invalid/standard/rocket.png">.</p>'
+    )
+    assert markdown(html) == "Launched 🚀.\n"
+
+
+def test_a_site_icon_is_its_alt_text(complex_page: str) -> None:
+    """An issue type's avatar and a priority's icon read as their alt texts, with no link."""
+    row = next(line for line in complex_page.splitlines() if "PRB-7" in line)
+    cells = [cell.strip() for cell in row.strip("|").split("|")]
+    assert (cells[0], cells[4]) == ("Idea", "Medium")
+    assert "universal_avatar" not in complex_page
+    assert "/images/icons/" not in complex_page
+    icon = '<p>An <img class="icon" src="/images/icons/issuetypes/epic.svg"> epic</p>'
+    assert markdown(icon) == "An epic\n"
+
+
+def test_an_escaped_emoji_is_its_character_outside_code(probe_page: str) -> None:
+    """An escaped surrogate pair reads as its character, in texts, tails and attributes.
+
+    In code it stays as written; one that hides a character is cleaned as any text is.
+    """
+    assert "and launched 🚀." in probe_page
+    html = (
+        "<h2>\\uD83D\\uDDD3 Date</h2>"
+        "<p><b>Goals</b> \\uD83E\\uDD45 <code>\\uD83D\\uDE80</code> \\uD83D\\uDE80"
+        " tag\\uDB40\\uDC41s</p>"
+        '<p><img src="https://other.example.invalid/x.png" alt="\\uD83C\\uDFA8 Brainstorm"></p>'
+        "<pre>\\uD83D\\uDE80</pre>"
+    )
+    assert markdown(html).split("\n\n") == [
+        "## 🗓 Date",
+        "**Goals** 🥅 `\\uD83D\\uDE80` 🚀 tags",
+        "[🎨 Brainstorm](https://other.example.invalid/x.png)",
+        "    \\uD83D\\uDE80\n",
+    ]

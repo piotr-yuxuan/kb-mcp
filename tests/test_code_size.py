@@ -29,7 +29,7 @@ type Target = tuple[int, int, int, int]  # lines, files, types, largest
 # Each context's ceilings: no measure may pass its own, nor a ceiling stand above its
 # bound, so that they fall as the context shrinks; a plan raises one on the user's word.
 CEILINGS = {
-    "sources/atlassian": (4_850, 35, 77, 1_000, 160),
+    "sources/atlassian": (4_900, 35, 77, 1_000, 160),
     "search": (4_300, 20, 77, 1_250, 220),
     "cli": (4_150, 55, 30, 300, 60),
     "sources/worklog": (2_000, 24, 24, 650, 90),
