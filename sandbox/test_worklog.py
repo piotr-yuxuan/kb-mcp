@@ -50,9 +50,13 @@ def flat(text: str) -> str:
 
 
 def kb_mcp(arguments: list[str], home: Path) -> None:
-    """Run the command line on the sandbox's work log alone, in a scratch home."""
+    """Run the command line on the sandbox's work log alone, in a scratch home.
+
+    Neither the settings nor the folders of XDG reach it, as ``tests/conftest.py`` has it,
+    so that no log lands in the user's state folder.
+    """
     with pytest.MonkeyPatch.context() as patched:
-        for name in [name for name in os.environ if name.startswith("KB_MCP_")]:
+        for name in [name for name in os.environ if name.startswith(("KB_MCP_", "XDG_"))]:
             patched.delenv(name)
         patched.setenv("HOME", str(home))
         patched.setenv("KB_MCP_SOURCES__WORKLOG__PATH", str(WORKLOG))
@@ -107,9 +111,11 @@ def test_every_ref_names_a_document_that_prepare_writes(
 def test_each_evidence_is_its_document_s_and_neither_its_partials_nor_its_question(
     golden: list[dict[str, object]], prepared: dict[str, Prepared]
 ) -> None:
-    """Evidence: 3 to 12 words of its expected document, free of markup, nowhere else asked."""
+    """Evidence: 3 to 12 words of each expected document, free of markup, nowhere else asked."""
     problems = []
     for question in golden:
+        if set(question.get("evidence", {})) != set(question["expected"]):
+            problems.append(f"{question['id']}: evidence is not for each expected document")
         for ref, phrase in question.get("evidence", {}).items():
             said = flat(phrase)
             if len(said.split()) not in EVIDENCE_WORDS or MARKUP.search(phrase):
@@ -138,7 +144,11 @@ def test_every_meeting_links_its_transcript_and_two_transcripts_are_long(
     assert sorted(linked) == sorted(
         key for key, each in prepared.items() if each.front["type"] == "transcript"
     )
-    sizes = [path.stat().st_size for path in WORKLOG.rglob("*.org")]
+    sizes = [
+        path.stat().st_size
+        for folder in ("transcripts", "meetings")
+        for path in (WORKLOG / folder).rglob("*.org")
+    ]
     assert sum(size >= LONG_TRANSCRIPT for size in sizes) >= LONG_TRANSCRIPTS
 
 
