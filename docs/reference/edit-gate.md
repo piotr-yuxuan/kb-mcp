@@ -31,7 +31,9 @@ read alike. The repository is the edited file's own: its absolute path up to the
 `src/kb_mcp`, so that a session started in one checkout checks an edit of a worktree
 against that worktree. The gate checks a file whose path under that root starts with
 `src/kb_mcp/` and ends with `.py`, in a root that holds
-`docs/reference/names-to-avoid.toml`; any other edit exits 0 at once, silent.
+`docs/reference/names-to-avoid.toml`; any other edit exits 0 at once, silent. Rule A reads
+the concepts page beside it, `docs/reference/concepts.md`: a root without that page has
+rules B and C alone.
 
 The file as it is now is compared with HEAD's version of the same path, empty when HEAD
 lacks it. The concepts page and the names to avoid are read from the working tree, so that
@@ -64,9 +66,9 @@ list, an "In the code" link, *Mechanics*, *Kept apart* or a definition alike. An
 counts, so that the gate never refuses a class that the check of homes of
 `tests/test_concepts.py` accepts; the repair asks for a **Home.**, the form that this check
 reads, so that one repair satisfies both. HEAD's classes come from one `git grep` of the
-lines under `src/kb_mcp/` that begin with `class`, not from parsing the package: a line of
-a string that begins so can only make a class known or add a nearest name, so it errs
-toward passing.
+lines under `src/kb_mcp/` that begin with `class`, indented or not, run only when the edit
+brings in a class, not from parsing the package: a line of a string that begins so can
+only make a class known or add a nearest name, so it errs toward passing.
 
 **Rule B, a word to avoid.** A rule of the names to avoid gives groups of words; a name
 holds the word to avoid when each group has a word among the name's words, unless the
@@ -97,8 +99,8 @@ lines:
   commit; for rule B, the rule's `repair`; for rule C, use the replacement, or, for a
   module, put its code in the module that defines the replacement.
 
-Rule A's nearest names are one list of at most five: first the code spans of the page's
-links to the edited module, in the page's order; then, closest first by `difflib`'s ratio
+Rule A's nearest names are one list of at most five: first the identifiers within the code
+spans of the page's links to the edited module, in the page's order; then, closest first by `difflib`'s ratio
 of the lower-cased names, ties by name, the identifiers of the page's code spans that begin
 with a capital and the classes at HEAD that share a word with the new name or that this
 ratio puts at 0.6 or more. Each comes once, with the heading of the page under which it

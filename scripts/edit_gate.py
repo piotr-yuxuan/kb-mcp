@@ -13,27 +13,50 @@ import ast
 import fnmatch
 import json
 import os
+import posixpath
 import re
 import subprocess
 import sys
 import tomllib
+from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-# The names to avoid, under the repository's root.
+# The names to avoid and the concepts page, under the repository's root.
 NAMES = "docs/reference/names-to-avoid.toml"
+CONCEPTS = "docs/reference/concepts.md"
 # What to do when the event cannot be read.
 BY_HAND = "run the hook by hand with an event, as docs/reference/edit-gate.md shows"
 # A name's words: a run of capitals ends before the capital that begins the next word.
 WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 # Git's line, under LC_ALL=C, when HEAD lacks the path that `git show` asks for.
 MISSING = re.compile(r"fatal: path '.*' (?:does not exist|exists on disk, but not) in 'HEAD'")
-# The subjects of rules B and C, and rule C's reason.
+# The page's headings, its code spans, which may cross lines, its links, as (text, target),
+# and an identifier within a code span, a module's file name being one.
+HEADING = re.compile(r"^#{1,6} +(.+?) *$", re.MULTILINE)
+SPAN = re.compile(r"`([^`]+)`")
+LINK = re.compile(r"\[([^\]]*)\]\(([^)\s]+)\)")
+IDENTIFIER = re.compile(r"[A-Za-z_]\w*(?:\.py\b)?")
+# The lines of HEAD's classes, nested ones too, for git grep; a class's name in one.
+CLASS_LINE = "^[[:space:]]*class[[:space:]]"
+CLASS = re.compile(r"\bclass\s+(\w+)")
+# What follows the subject of rules A, B and C, with rule A's and C's reasons; rule A's last
+# repair.
+NOWHERE = (
+    "is named nowhere on the concepts page.\nWhy: each type has one home among the concepts,"
+    " so that no concept and no duplicate enters unseen."
+)
+HOME = (
+    "when the plan's *Concepts* declares the concept, name the class in a **Home.** of its"
+    f" entry on {CONCEPTS}, the form that tests/test_concepts.py reads, in the same commit."
+)
 HELD = "holds a word to avoid."
 RETIRED = "is a retired name.\nWhy: the concepts retired it."
-# The refusals that one report shows; how long git may take, in seconds; env's status when
-# it finds no git on PATH.
+# The refusals that one report shows; rule A's nearest names, and the least ratio of a
+# similar one; how long git may take, in seconds; env's status when it finds no git on PATH.
 SHOWN = 10
+NEAREST = 5
+SIMILAR = 0.6
 GIT_SECONDS = 5
 NOT_FOUND = 127
 
@@ -57,7 +80,8 @@ def git(root: Path, *arguments: str) -> bytes | None:
         reason = f"timed out after {GIT_SECONDS} s"
     else:
         reason = done.stderr.decode("utf-8", "replace").partition("\n")[0]
-        if done.returncode == 0:
+        # git grep exits 1, saying nothing, when no line matches.
+        if done.returncode == 0 or (done.returncode == 1 and not done.stderr):
             return done.stdout
         if done.returncode == NOT_FOUND:
             message = "git is not on PATH; install it"
@@ -68,8 +92,16 @@ def git(root: Path, *arguments: str) -> bytes | None:
     raise NotCheckedError(message)
 
 
-def bindings(source: bytes, label: str) -> dict[str, int]:
-    """Give each name that a module binds, in the reference page's forms, at its first line."""
+def words_of(name: str) -> set[str]:
+    """Give a name's words: its parts split at underscores and changes of case, lower-cased."""
+    return {word.lower() for word in WORD.findall(name)}
+
+
+def bindings(source: bytes, label: str) -> tuple[dict[str, int], set[str]]:
+    """Give each name that a module binds, in the reference page's forms, at its first line.
+
+    And the names of the classes that it defines, nested ones too.
+    """
     try:
         tree = ast.parse(source)
     except SyntaxError as error:
@@ -79,12 +111,14 @@ def bindings(source: bytes, label: str) -> dict[str, int]:
         )
         raise NotCheckedError(message) from None
     found: dict[str, int] = {}
+    classes = set()
     for node in ast.walk(tree):
         match node:
+            case ast.ClassDef(name=name):
+                classes.add(name)
             case (
                 ast.FunctionDef(name=name)
                 | ast.AsyncFunctionDef(name=name)
-                | ast.ClassDef(name=name)
                 | ast.arg(arg=name)
                 | ast.Name(id=name, ctx=ast.Store())
                 | ast.Attribute(attr=name, ctx=ast.Store())
@@ -99,6 +133,43 @@ def bindings(source: bytes, label: str) -> dict[str, int]:
             case _:
                 continue
         found[name] = min(found.get(name, node.lineno), node.lineno)
+    return found, classes
+
+
+def unnamed(
+    page: str, relative: str, fresh: dict[str, int], defined: set[str]
+) -> list[tuple[int, str, str]]:
+    """Give rule A's refusals of the new classes, `fresh` with their lines, as (line, rule, text).
+
+    A class that HEAD's classes, `defined`, or a code span of the page hold passes; the
+    nearest names begin with those of the page's links to the module at `relative`.
+    """
+    parts = HEADING.split(page)
+    under: dict[str, str] = {}
+    for heading, text in zip(["", *parts[1::2]], parts[::2], strict=True):
+        spans = " ".join(SPAN.findall(f"{heading}\n{text}"))
+        under = dict.fromkeys(IDENTIFIER.findall(spans), heading) | under
+    linked = [
+        name
+        for label, target in LINK.findall(page)
+        if posixpath.normpath(posixpath.join(posixpath.dirname(CONCEPTS), target)) == relative
+        for name in IDENTIFIER.findall(" ".join(SPAN.findall(label)))
+    ]
+    near = {name for name in under if name[:1].isupper()} | defined
+    found = []
+    for name, line in fresh.items():
+        if name in under or name in defined:
+            continue
+        words = words_of(name)
+        ratio = {each: SequenceMatcher(None, name.lower(), each.lower()).ratio() for each in near}
+        similar = [each for each in near if ratio[each] >= SIMILAR or words & words_of(each)]
+        similar.sort(key=lambda each: (-ratio[each], each))
+        nearest = [
+            f"`{each}` ({f'under {under[each]}' if each in under else 'not on the page'})"
+            for each in dict.fromkeys(linked + similar)
+        ][:NEAREST]
+        reuse = f"reuse one of the nearest names: {', '.join(nearest)}. Else, " if nearest else ""
+        found.append((line, "A", f"new class `{name}` {NOWHERE}\nRepair: {reuse}{HOME}"))
     return found
 
 
@@ -119,7 +190,7 @@ def refusals(
         moved = f"put its code in the module that defines `{retired[file_name]}`"
         found.append((1, "C", f"`{file_name}` {RETIRED}\nRepair: {moved}."))
     for name, line in new.items():
-        words = {word.lower() for word in WORD.findall(name)}
+        words = words_of(name)
         found += [
             (line, "B", f"`{name}` {HELD}\nWhy: {rule['stated']}\nRepair: {rule['repair']}.")
             for rule in names["word"]
@@ -159,11 +230,17 @@ def hook(event: bytes) -> int:
     except tomllib.TOMLDecodeError as error:
         message = f"{NAMES} does not parse: {error}; mend it"
         raise NotCheckedError(message) from None
-    now = bindings(source, relative)
+    now, classes = bindings(source, relative)
     before = git(root, "show", f"HEAD:{relative}")
-    known = bindings(before or b"", f"HEAD:{relative}")
+    known, _ = bindings(before or b"", f"HEAD:{relative}")
     new = {name: line for name, line in now.items() if name not in known}
     found = refusals(names, inner, new, new_module=before is None)
+    fresh = {name: new[name] for name in classes & new.keys()}
+    if fresh and (root / CONCEPTS).is_file():
+        listed = git(root, "grep", "-h", "-E", CLASS_LINE, "HEAD", "--", "src/kb_mcp") or b""
+        defined = set(CLASS.findall(listed.decode("utf-8", "replace")))
+        page = (root / CONCEPTS).read_text("utf-8")
+        found = sorted(found + unnamed(page, relative, fresh, defined))
     if not found:
         return 0
     counted = f"{len(found)} refusal{'s' if len(found) > 1 else ''}"
