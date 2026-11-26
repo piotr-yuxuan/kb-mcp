@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from kb_mcp.kernel.names import CHUNKINGS, Chunking
-from kb_mcp.search.domain.chunking import CHUNKERS, section_chunks
+from kb_mcp.search.domain.chunking import CHUNKERS
 from kb_mcp.search.domain.search import sections
 from tests.mirrors import page
 
@@ -115,9 +115,17 @@ def test_a_chunk_s_range_is_in_the_body_and_its_section_holds_its_middle(
 
 
 def test_sections_cuts_as_011_did_and_returns_the_chunk() -> None:
-    """The control is 011's passages, unchanged; its unit is the chunk."""
-    cut = sections(f"# {TITLE}\n\nFirst.\n\n## Second\n\nMore.\n")
-    assert CHUNKERS["sections"].cut(FRONT, cut) == section_chunks(TITLE, cut)
+    """The control is 011's passages, unchanged; its unit is the chunk.
+
+    A chunk a section, from its body's first character that is not white space to its
+    end, embedded with the title, then the heading unless it is the title.
+    """
+    body = f"# {TITLE}\n\nFirst.\n\n## Second\n\nMore.\n"
+    cut = sections(body)
+    assert CHUNKERS["sections"].cut(FRONT, cut) == [
+        (0, body.index("First."), body.index("## Second"), f"{TITLE}\nFirst."),
+        (1, body.index("More."), len(body), f"{TITLE}\nSecond\nMore."),
+    ]
     assert CHUNKERS["sections"].quoted((5, 9), (0, 40)) == (5, 9)
 
 
