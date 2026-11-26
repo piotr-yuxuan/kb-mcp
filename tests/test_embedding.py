@@ -275,7 +275,8 @@ def test_three_failures_give_up_and_a_refusal_is_not_retried() -> None:
     """Three 503s, a gateway's: the endpoint's failure after waiting 1 then 4 seconds.
 
     Three 500s: a refusal, which may be the text's. A 400: refused at once. A refused
-    batch goes again text by text, then the probe judges: each refused, the refusal stands.
+    batch, as the data layout's "Models and vectors" says, goes again a text at a time,
+    then, each refused alone, the probe: a request each, its refusal the endpoint's.
     """
     answers = Scripted()
     embedder = tiny(answers)
@@ -286,15 +287,18 @@ def test_three_failures_give_up_and_a_refusal_is_not_retried() -> None:
     with pytest.raises(ModelError, match="answered 503") as failed:
         embedder.documents(["undo"])
     assert not isinstance(failed.value, EmbeddingRefusedError)
-    assert (len(answers.asked), waits) == (DOCUMENTS.attempts, [1.0, 4.0])
-    answers.statuses = [500] * (DOCUMENTS.attempts + 2)
+    assert (answers.asked, waits) == ([["undo"]] * DOCUMENTS.attempts, [1.0, 4.0])
+    fallback = [["undo"], ["probe"]]  # the text alone, then the probe
+    answers.asked.clear()
+    answers.statuses = [500] * (DOCUMENTS.attempts + len(fallback))
     with pytest.raises(EmbeddingRefusedError, match="answered 500"):
         embedder.documents(["undo"])
-    answers.statuses = [400, 400, 400]
+    assert answers.asked == [["undo"]] * DOCUMENTS.attempts + fallback
+    answers.asked.clear()
+    answers.statuses = [400] * (1 + len(fallback))
     with pytest.raises(EmbeddingRefusedError, match="answered 400"):
         embedder.documents(["undo"])
-    # The text alone and the probe, after each refusal: two requests more each.
-    assert len(answers.asked) == 2 * DOCUMENTS.attempts + 1 + 2 * 2
+    assert answers.asked == [["undo"], *fallback]
 
 
 def test_a_query_the_probe_and_the_list_of_models_make_one_attempt() -> None:

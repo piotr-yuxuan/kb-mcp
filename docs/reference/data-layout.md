@@ -1430,7 +1430,10 @@ no embedding at the next `embed` while the index holds its chunks, each with its
 but a full embedding of the mirror by the model once a whole rebuild of the index has
 dropped them, and of each evaluation's chunks at its next `eval`; it downloads nothing.
 A text that the endpoint refuses has no vector there, and is asked again at the next
-`embed`. A model whose digest changes during a run, as `ollama pull` changes it, gives
+`embed`. A batch that the endpoint refuses is asked again a text at a time, a request
+each; when it refuses each text alone, the endpoint fails, not the texts: at once for a
+batch of several, and for a batch of one when the probe, a request of the query `probe`,
+is refused too. A model whose digest changes during a run, as `ollama pull` changes it, gives
 no vector under the fingerprint of its old weights: the run stops, saying that the model
 changed during this run and to run it again.
 
