@@ -1301,6 +1301,39 @@ def test_to_sign_in_again_ranks_above_a_failure_and_below_an_interruption(
     assert ran.exit_status == ExitStatus.INTERRUPTED
 
 
+class UnforeseenError(Exception):
+    """An error that no fetcher, preparer nor stage catches, as a defect would raise."""
+
+
+@pytest.mark.usefixtures("signed_in")
+def test_an_uncaught_error_fails_its_unit_by_its_type(
+    home: Path, worklog: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """The data layout: an error that nothing catches ends its unit failed, then the run.
+
+    Confluence's fetch raises one, not an OSError: its unit fails, its problem naming the
+    error's type alone, never its message; Jira's and the work log's, which the run takes
+    after it, are not run, so that a resume runs them; the run fails, exit 1.
+    """
+
+    def raising(*_: object) -> None:
+        message = "value-sentinel-083"
+        raise UnforeseenError(message)
+
+    monkeypatch.setattr(fetcher, "run_fetch", raising)
+    config = settings_file(home, worklog, atlassian=True)
+    assert main(command(home, config, "fetch", "--yes")) == ExitStatus.FAILED
+    (folder,) = (home / "data" / "runs").iterdir()
+    entries = json.loads((folder / "outcomes.json").read_text("utf-8"))["units"]
+    reason = "stopped by UnforeseenError, which nothing caught"
+    assert [(each["source"], each["ending"], each["problems"]) for each in entries] == [
+        ("confluence", "failed", [{"where": "confluence", "reason": reason}]),
+        ("jira", "not run", []),
+        ("worklog", "not run", []),
+    ]
+    assert "value-sentinel-083" not in json.dumps(entries)
+
+
 def test_a_source_named_without_its_table_is_refused_beside_one_that_has_it(
     home: Path, capsys: CaptureFixture[str]
 ) -> None:

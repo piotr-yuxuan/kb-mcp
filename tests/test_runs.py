@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING
 import pytest
 from structlog.testing import capture_logs
 
-from kb_mcp.cli.adapters.run_record import RunBusyError, RunRecord
+from kb_mcp.cli.adapters.run_record import RunRecord
 from kb_mcp.cli.app import resumption
 from kb_mcp.cli.app.units import Planned, run_units
 from kb_mcp.cli.domain.runs import (
@@ -222,15 +222,6 @@ def test_the_record_reads_back_what_it_wrote_and_refuses_a_damaged_file_by_its_f
     assert "value-sentinel" not in str(refused.value)
     with pytest.raises(FileNotFoundError):
         RunRecord(tmp_path / "fedcba9876543210").read_configuration()
-
-
-def test_one_invocation_at_a_time_holds_a_run(tmp_path: Path) -> None:
-    """Q9: a second holder of one run is refused while the first holds it, not after."""
-    first, second = RunRecord(tmp_path / RUN), RunRecord(tmp_path / RUN)
-    with first.holding(), pytest.raises(RunBusyError), second.holding():
-        pass
-    with second.holding():
-        pass
 
 
 def test_a_record_without_a_folder_reads_back_what_it_kept() -> None:
@@ -1098,6 +1089,34 @@ def test_a_resume_is_refused_for_no_record_another_data_directory_or_no_consent(
     assert said in capsys.readouterr().err
 
 
+def test_a_busy_run_says_how_to_wait(
+    home: Path, site: FakeSite, endpoint: str, capsys: CaptureFixture[str]
+) -> None:
+    """Q9 and the telemetry: one invocation at a time holds a run, the second refused.
+
+    A fetch of Jira fails, its search answering 400; its resume, while another invocation
+    holds the run, is refused, exit 2, no unit run and its record untouched, by an error
+    run.busy whose hint says what is wrong and what to do: another invocation holds the
+    run, to try again once it ends. Once that one ends, the resume runs, and fetches Jira.
+    """
+    options = given(home, endpoint)
+    site.search_status = 400
+    fetch = ["fetch", "--yes", "--format", "json", *options, *SINCE, "jira"]
+    assert main(fetch) == ExitStatus.FAILED
+    run = json.loads(capsys.readouterr().out)["run"]
+    site.search_status = 200
+    folder = home / "data" / "runs" / run
+    kept = tree(folder)
+    with RunRecord(folder).holding():
+        assert main(["refresh", "--yes", "--resume", run, *options]) == ExitStatus.REFUSED
+    assert tree(folder) == kept
+    (busy,) = logged_as(home, "run.busy")
+    assert busy["level"] == "error"
+    assert "another invocation holds this run" in busy["hint"]
+    assert "try again once it ends" in busy["hint"]
+    assert main(["refresh", "--yes", "--resume", run, *options]) == ExitStatus.OK
+
+
 @pytest.mark.parametrize(
     "command",
     [["fetch", "--since", "banana"], ["refresh", "--until", "banana"]],
@@ -1132,8 +1151,7 @@ def test_a_resume_refuses_a_record_that_lacks_what_a_stage_needs_naming_its_file
     """The data layout: a field missing, or refused, is refused by its file and field, exit 2.
 
     Its options emptied, whose index's --rebuild its index reads; its fetch without an
-    option that Jira's fetch declares; a setting refused, by its path in the settings. A
-    folder copied under another run's id, whose record names its own, is refused alike.
+    option that Jira's fetch declares; a setting refused, by its path in the settings.
     """
     options = given(home, endpoint)
     with monkeypatch.context() as patch:
@@ -1160,11 +1178,47 @@ def test_a_resume_refuses_a_record_that_lacks_what_a_stage_needs_naming_its_file
         (line,) = [each for each in capsys.readouterr().err.splitlines() if where in each]
         assert said in line
     configured.write_text(json.dumps(held), "utf-8")
-    copied = "fedcba9876543210"
-    shutil.copytree(configured.parent, configured.parent.parent / copied)
-    assert main(["refresh", "--yes", "--resume", copied, *options]) == ExitStatus.REFUSED
-    assert f"run {copied}: runs/{copied}/configuration.json: run: " in capsys.readouterr().err
     assert main(["refresh", "--yes", "--resume", run, *options]) == ExitStatus.OK
+
+
+def test_a_record_of_another_id_is_refused(
+    home: Path, endpoint: str, capsys: CaptureFixture[str]
+) -> None:
+    """The data layout: a field refused is named by its file and field, never its value.
+
+    A run's folder copied under another id, whose configuration names the run's own:
+    its resume is refused, exit 2, by the file's path from the data directory and the
+    field ``run``, never the id that the field holds.
+    """
+    options = given(home, endpoint)
+    run = fetched_worklog(capsys, options)
+    runs = home / "data" / "runs"
+    copied = "fedcba9876543210"
+    shutil.copytree(runs / run, runs / copied)
+    assert main(["refresh", "--yes", "--resume", copied, *options]) == ExitStatus.REFUSED
+    where = f"run {copied}: runs/{copied}/configuration.json: run: "
+    (line,) = [each for each in capsys.readouterr().err.splitlines() if where in each]
+    assert run not in line
+
+
+@pytest.mark.parametrize("name", ["configuration.json", "outcomes.json"])
+def test_an_unreadable_record_is_refused_by_its_type(
+    home: Path, endpoint: str, capsys: CaptureFixture[str], name: str
+) -> None:
+    """The data layout: a file of a run's record that does not read, a folder in its place.
+
+    Its resume is refused, exit 2, by the file's path from the data directory and the
+    type of the error that reading it raised.
+    """
+    options = given(home, endpoint)
+    run = fetched_worklog(capsys, options)
+    path = home / "data" / "runs" / run / name
+    path.unlink()
+    path.mkdir()
+    assert main(["refresh", "--yes", "--resume", run, *options]) == ExitStatus.REFUSED
+    where = f"run {run}: runs/{run}/{name}: "
+    (line,) = [each for each in capsys.readouterr().err.splitlines() if where in each]
+    assert "IsADirectoryError" in line
 
 
 @pytest.mark.usefixtures("site")
