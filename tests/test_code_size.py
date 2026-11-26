@@ -37,9 +37,9 @@ CEILINGS = {
     "mcp": (1_450, 6, 11, 950, 50),
     "config": (850, 5, 18, 750, 40),
     "observability": (800, 6, 16, 450, 50),
-    "mirror": (850, 12, 12, 300, 60),
+    "mirror": (700, 5, 12, 300, 40),
     "kernel": (450, 5, 20, 200, 60),
-    "sources": (400, 5, 19, 250, 30),
+    "sources": (350, 5, 11, 200, 20),
     "(root)": (100, 3, 2, 100, 10),
 }
 # Each context's targets, and each converging part's, which hold once it converges; the
