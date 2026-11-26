@@ -28,9 +28,11 @@ breadcrumb:
 #+OPTIONS: arch:t d:t p:t H:6 ^:nil -:nil
 #+TITLE: Vendor call, 27 October
 
+** Notes
 Called on <2026-10-27 Tue 15:00>, by phone.
 XQ: ask who signs for the vendor.
 
+** Transcript: Sam Sample, Jo Placeholder
 #+begin_quote
 Sam Sample: The vendor's signed copy arrives next week.
 Jo Placeholder: Then the renewal closes before the quarter ends.

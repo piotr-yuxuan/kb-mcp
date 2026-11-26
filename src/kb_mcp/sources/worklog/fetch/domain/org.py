@@ -3,10 +3,10 @@
 It reads a file's settings (the keywords it declares, ``#+TITLE``, ``#+FILETAGS``), its
 headings (stars, keyword, priority, ``COMMENT``, title, statistics cookies, tags), its
 outline (a heading's own lines, then its children), a heading's property drawer and
-planning line, timestamps, a day's title, a link to a file and the lines of quote
-blocks; and it writes what pandoc reads for one document, its headings moved to another
-level. It reads leniently: a line that matches no rule is text, and a timestamp that
-names no real day or time is none.
+planning line, timestamps, a day's title, a link to a file, its quote blocks and the
+lines that are not text; and it writes what pandoc reads for one document, its headings
+moved to another level. It reads leniently: a line that matches no rule is text, and a
+timestamp that names no real day or time is none.
 """
 
 from __future__ import annotations
@@ -73,6 +73,12 @@ SEARCH = "::"
 # The lines that open and close a quote block, in any case, its options after a blank.
 QUOTE_START = re.compile(r"[ \t]*#\+begin_quote(?:[ \t].*)?", re.IGNORECASE)
 QUOTE_END = re.compile(r"[ \t]*#\+end_quote[ \t]*", re.IGNORECASE)
+# A line that org does not read as text: blank, a setting, a drawer's line, a planning or
+# clock line, or a comment, which is # alone or before a blank.
+NOT_TEXT = re.compile(
+    rf"[ \t]*|{SETTING.pattern}|{PROPERTY.pattern}|(?:{PLANNING.pattern}|[ \t]*CLOCK:).*"
+    r"|[ \t]*#(?:[ \t].*)?"
+)
 # What pandoc reads before a document: subtrees tagged noexport kept, drawers and planning
 # lines kept, headings to level 6, _, ^ and -- as written, archived subtrees as asked.
 EXCLUDE_TAGS = "#+EXCLUDE_TAGS:"
