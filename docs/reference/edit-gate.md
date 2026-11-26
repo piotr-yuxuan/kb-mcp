@@ -87,8 +87,8 @@ module's path under `src/kb_mcp/` matches one of the rule's `allowed` patterns (
 **Rule C, a retired name.** A new name that the names to avoid retire is refused, with what
 replaces it, wherever the file binds it, a function's local names included: the file retires
 names in every sense alone. A new module whose file name the file retires, such as
-`summary.py`, is refused likewise, and so is a new package of that name,
-`summary/__init__.py`.
+`vector_store.py`, is refused likewise, and so is a new package of that name,
+`vector_store/__init__.py`.
 
 ## The message
 
@@ -264,7 +264,7 @@ repair = "use the concepts' words, such as scope and document; an origin's own w
 [retired]
 VectorStore = "VectorCache"
 excerpts = "passages"
-"summary.py" = "before"
+"vector_store.py" = "VectorCache"
 ```
 
 `sources/*/*` is every connector's package, never the modules of `sources/` itself, which
@@ -276,8 +276,9 @@ is stated on the concepts page or in `AGENTS.md` before the file holds it. The f
 only names retired in every sense, each with one replacement: a single English word retired
 in one sense, and a name with no one replacement, stay out, since a name cannot show its
 sense. It keeps names, never a record's text. The tests hold it: each `stated`, white space
-folded, is on the concepts page or in `AGENTS.md`; no retired name is named on the concepts
-page; each replacement is bound in the package.
+folded, is on the concepts page or in `AGENTS.md`; no retired name, nor a retired module's
+stem, is named in a code span of the concepts page, case aside; each replacement is bound
+in the package.
 
 ## The tree mode
 
