@@ -1012,14 +1012,14 @@ value.
 
 - **In the code.** [`Settings`](../../src/kb_mcp/config/settings.py), its tables and
   its kinds ([`SettingKind`](../../src/kb_mcp/config/settings.py)),
-  [`Loaded`](../../src/kb_mcp/config/settings.py),
-  [`LayerValue`](../../src/kb_mcp/config/settings.py) and
+  [`Loaded`](../../src/kb_mcp/config/settings.py) and
   [`Ignored`](../../src/kb_mcp/config/settings.py), by
-  [`load_settings`](../../src/kb_mcp/config/load.py); a fetch's options, each an
+  [`load_settings`](../../src/kb_mcp/config/load.py), whose layers
+  [`settings_of`](../../src/kb_mcp/config/settings.py) merges; a fetch's options, each an
   [`Option`](../../src/kb_mcp/sources/declaration.py), which may replace a setting for one
   run.
 - **Home.** `Settings`, `Sources`, `Logs`, `Telemetry`, `Rerank`, `LocalPath`,
-  `SettingKind`, `Loaded`, `LayerValue`, `Ignored`, `SettingsError` and `Option`.
+  `SettingKind`, `Loaded`, `Ignored`, `SettingsError` and `Option`.
 
 ## Mechanics
 

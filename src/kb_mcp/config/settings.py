@@ -484,15 +484,6 @@ def variable(path: tuple[str, ...]) -> str:
     return f"{PREFIX}{NESTING.join(path).upper()}"
 
 
-class LayerValue(Record):
-    """A value that a layer, None for a default, gives a setting; ``implicit``: an empty table's."""
-
-    path: tuple[str, ...]
-    value: object = Field(repr=False)
-    layer: str | None
-    implicit: bool = False
-
-
 class Ignored(Record):
     """A value read and not used: the setting it would set, if any, its layer, and why."""
 
@@ -538,8 +529,8 @@ def refuse_not_a_source(path: tuple[str, ...], layer: str, model: type[Settings]
 
 def entries_of(
     value: object, path: tuple[str, ...], layer: str, model: type[Settings]
-) -> list[LayerValue]:
-    """Give a value that a layer read at a path as entries: a table's, one per value in it.
+) -> list[tuple]:
+    """Give a value that a layer read at a path as (path, value, layer, implicit), a table's flat.
 
     An empty table of the model gives each setting under it its default, ``implicit``.
     """
@@ -551,27 +542,22 @@ def entries_of(
         ]
     if value == {} and setting_paths(model).get(path) == "table":
         return [
-            LayerValue(path=setting, value=default, layer=layer, implicit=True)
+            (setting, default, layer, True)
             for setting, default in defaults(model).items()
             if setting[: len(path)] == path
         ]
-    return [LayerValue(path=path, value=value, layer=layer)]
+    return [(path, value, layer, False)]
 
 
-def refuse_secrets(
-    entries: Iterable[LayerValue], paths: Mapping[tuple[str, ...], SettingKind]
-) -> None:
+def refuse_secrets(entries: Iterable[tuple], paths: Mapping[tuple[str, ...], SettingKind]) -> None:
     """Raise SettingsError for a secret that these entries write, naming its own variable."""
-    for entry in entries:
-        if paths.get(entry.path) == "secret" and not entry.implicit:
-            setting = ".".join(entry.path)
-            message = f"{setting} ({entry.layer}): a secret, read from {variable(entry.path)} alone"
+    for path, _, layer, implicit in entries:
+        if paths.get(path) == "secret" and not implicit:
+            message = f"{'.'.join(path)} ({layer}): a secret, read from {variable(path)} alone"
             raise SettingsError(message)
 
 
-def file_entries(
-    values: Mapping[str, object], layer: str, model: type[Settings]
-) -> list[LayerValue]:
+def file_entries(values: Mapping[str, object], layer: str, model: type[Settings]) -> list[tuple]:
     """Give the settings file's values as entries; refuse an unknown one, then a secret."""
     entries = [
         entry
@@ -579,11 +565,10 @@ def file_entries(
         for entry in entries_of(value, (name,), layer, model)
     ]
     paths = setting_paths(model)
-    for entry in entries:
-        setting = ".".join(entry.path)
-        refuse_not_a_source(entry.path, layer, model)
-        if entry.path not in paths:
-            message = f"{setting} ({layer}): not a setting"
+    for path, _, _, _ in entries:
+        refuse_not_a_source(path, layer, model)
+        if path not in paths:
+            message = f"{'.'.join(path)} ({layer}): not a setting"
             raise SettingsError(message)
     refuse_secrets(entries, paths)
     return entries
@@ -595,7 +580,7 @@ JSON_TYPES: dict[SettingKind, type] = {"table": dict, "list": list}
 
 def environment_entries(
     environ: Mapping[str, str], model: type[Settings]
-) -> tuple[list[LayerValue], list[Ignored]]:
+) -> tuple[list[tuple], list[Ignored]]:
     """Give the variables of the prefix as entries, without regard to case, and those ignored.
 
     Ignored: one naming no setting, or empty. Refused: a table or a list not in JSON, two
@@ -638,7 +623,7 @@ def environment_entries(
         for path, name in scanned
         for entry in entries_of(decoded.get(name, environ[name]), path, name, model)
     ]
-    refuse_secrets((entry for entry in entries if entry.layer in decoded), paths)
+    refuse_secrets((entry for entry in entries if entry[2] in decoded), paths)
     return entries, ignored
 
 
@@ -650,21 +635,17 @@ SDK_DISABLED = "OTEL_SDK_DISABLED"
 ENDPOINT = ("telemetry", "endpoint")
 
 
-def shared_entries(
-    environ: Mapping[str, str],
-) -> tuple[list[LayerValue], list[LayerValue], list[Ignored]]:
+def shared_entries(environ: Mapping[str, str]) -> tuple[list[tuple], list[tuple], list[Ignored]]:
     """Give OpenTelemetry's variables as entries of the endpoint: those below, above, ignored.
 
     The shared endpoint lies below the file, ignored if refused; ``true`` disables above all.
     """
-    below: list[LayerValue] = []
+    below: list[tuple] = []
     ignored: list[Ignored] = []
     shared = environ.get(SHARED_ENDPOINT)
     if shared is not None:
         try:
-            below.append(
-                LayerValue(path=ENDPOINT, value=telemetry_address(shared), layer=SHARED_ENDPOINT)
-            )
+            below.append((ENDPOINT, telemetry_address(shared), SHARED_ENDPOINT, False))
         except ValueError as error:
             ignored.append(
                 Ignored(setting=".".join(ENDPOINT), layer=SHARED_ENDPOINT, why=str(error))
@@ -672,41 +653,42 @@ def shared_entries(
     disabled = environ.get(SDK_DISABLED, "").strip().lower() == "true"
     return (
         below,
-        [LayerValue(path=ENDPOINT, value=None, layer=SDK_DISABLED)] if disabled else [],
+        [(ENDPOINT, None, SDK_DISABLED, False)] if disabled else [],
         ignored,
     )
 
 
-def settings_of(entries: Iterable[LayerValue], home: Path, model: type[Settings]) -> Loaded:
+def settings_of(entries: Iterable[tuple], home: Path, model: type[Settings]) -> Loaded:
     """Merge the entries, weakest first, each replacing any at or under its path whole, and build.
 
-    ``~`` is ``home``. Raises SettingsError naming each refusal's setting and layers, never values.
+    Each is (path, value, layer, implicit). ``~`` is ``home``. Raises SettingsError naming each
+    refusal's setting and layers, never values.
     """
     paths = setting_paths(model)
     at_defaults = [
-        LayerValue(path=path, value=value, layer=None)
+        (path, value, None, False)
         for path, value in defaults(model).items()
         if paths[path] == "path"
     ]
-    kept: dict[tuple[str, ...], LayerValue] = {}
-    replaced: list[tuple[LayerValue, str | None]] = []
+    kept: dict[tuple[str, ...], tuple] = {}
+    replaced: list[tuple[tuple, str | None]] = []
     for entry in [*at_defaults, *entries]:
-        if entry.path not in paths:
-            message = f"{'.'.join(entry.path)} ({entry.layer}): not a setting"
+        if entry[0] not in paths:
+            message = f"{'.'.join(entry[0])} ({entry[2]}): not a setting"
             raise SettingsError(message)
         overlapping = [
             path
             for path in kept
-            if path[: len(entry.path)] == entry.path or entry.path[: len(path)] == path
+            if path[: len(entry[0])] == entry[0] or entry[0][: len(path)] == path
         ]
-        replaced.extend((kept.pop(path), entry.layer) for path in overlapping)
-        kept[entry.path] = entry
+        replaced.extend((kept.pop(path), entry[2]) for path in overlapping)
+        kept[entry[0]] = entry
     values: dict[str, object] = {}
     for path, entry in kept.items():
         table = values
         for name in path[:-1]:
             table = table.setdefault(name, {})
-        value = entry.value
+        value = entry[1]
         if (
             paths[path] == "path"
             and isinstance(value, str | Path)
@@ -714,9 +696,7 @@ def settings_of(entries: Iterable[LayerValue], home: Path, model: type[Settings]
         ):
             value = home.joinpath(*Path(value).parts[1:])
         table[path[-1]] = value
-    layers = {
-        ".".join(path): entry.layer for path, entry in kept.items() if entry.layer is not None
-    }
+    layers = {".".join(path): layer for path, (_, _, layer, _) in kept.items() if layer is not None}
     try:
         settings = model.model_validate(values)
     except ValidationError as error:
@@ -732,9 +712,9 @@ def settings_of(entries: Iterable[LayerValue], home: Path, model: type[Settings]
             problems.append(f"{where} ({named}): {problem['msg']}")
         raise SettingsError("; ".join(problems)) from None
     said = [
-        (".".join(weaker.path), weaker.layer, stronger)
-        for weaker, stronger in replaced
-        if weaker.layer is not None and not weaker.implicit
+        (".".join(path), layer, stronger)
+        for (path, _, layer, implicit), stronger in replaced
+        if layer is not None and not implicit
     ]
     return Loaded(
         settings=settings,
