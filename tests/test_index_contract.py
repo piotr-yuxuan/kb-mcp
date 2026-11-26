@@ -9,9 +9,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
-import sqlite3
 from annotationlib import Format
-from contextlib import closing
 from copy import replace
 from datetime import timedelta
 from inspect import signature
@@ -29,6 +27,7 @@ from kb_mcp.search.domain import people
 from kb_mcp.search.domain.indexes import Change, Put, Skipped
 from kb_mcp.search.domain.search import WORDS, Chunk, Embedded, Filters, quote, sections
 from tests.mirrors import MOMENT, issue, location, page, worklog_document, write
+from tests.test_vectors import chunks_of, read_by
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -519,11 +518,18 @@ def test_a_tie_by_meaning_goes_to_the_newest_then_the_path(
 
 
 def test_nothing_is_near_in_an_index_without_chunks(written: Writes, tmp_path: Path) -> None:
-    """A model named and no chunk: no document, no key, and the model still named."""
+    """A model named and no chunk: no document, no key, and the model still named.
+
+    It says that it reads no vector, unlike one by words alone, so that a prune prunes.
+    """
     with written(BOTH, EMBEDDED).reading() as reader:
         assert reader.embedded() == EMBEDDED
         assert reader.nearest(query(NORTH), Filters(), 10) == {}
-    assert keys_in(tmp_path) == set()
+    index = tmp_path / "index.sqlite"
+    assert read_by(index) == set()
+    embedded = Filled(index=index, model=EMBEDDED.model, chunks=0, documents=len(BOTH))
+    pruned = prune(tmp_path / "vectors.sqlite", index, tmp_path / "eval", embedded)
+    assert (pruned.outcome, pruned.file) == ("pruned", None)
 
 
 def test_an_index_names_its_model_and_the_keys_of_its_chunks(
@@ -537,7 +543,7 @@ def test_an_index_names_its_model_and_the_keys_of_its_chunks(
     with index.reading() as reader:
         assert reader.embedded() == EMBEDDED
         summary = reader.index_status()
-    assert keys_in(tmp_path) == {"k", "k-broker"}
+    assert read_by(tmp_path / "index.sqlite") == {"k", "k-broker"}
     assert (summary.model, summary.chunks, summary.chunking) == (EMBEDDED.model, 3, "sections")
 
 
@@ -590,7 +596,7 @@ READS = {
 }
 
 
-def test_the_reader_offers_what_ranking_calls(written: Writes) -> None:
+def test_the_reader_offers_the_reads_of_its_interface(written: Writes) -> None:
     """Each read of plan 080's interface, by its parameters, their kinds and defaults.
 
     And what it gives, its annotations read as text, as they are written.
@@ -615,40 +621,19 @@ def held_of(index: SqliteIndex) -> Held:
         return reader.held()
 
 
-def outcomes(before: Mapping[str, str], after: Mapping[str, str]) -> tuple[int, int, int, int]:
+def document_counts(
+    before: Mapping[str, str], after: Mapping[str, str]
+) -> tuple[int, int, int, int]:
     """Count an update's documents by the digests that the index held before and after it.
 
-    Of those held before, each is copied, its digest the same; replaced, its path held
-    with another; or removed. Each path held after alone is added. Every document put
-    again here changes, so that its digest tells a copy from a replacement; a whole update
-    keeps nothing, so that nothing is held before it.
+    The counts of ``index``'s JSON of those names: of those held before, each is copied,
+    its digest the same; replaced, its path held with another; or removed. Each path held
+    after alone is added. Every document put again here changes, so that its digest tells
+    a copy from a replacement.
     """
     copied = sum(after.get(path) == digest for path, digest in before.items())
     removed = len(before.keys() - after.keys())
     return copied, len(after.keys() - before.keys()), len(before) - copied - removed, removed
-
-
-# Each chunk of an index, by path, section number and start, as the reader's chunks came.
-CHUNKS = """
-    SELECT d.path, s.number, c.start, c."end", c.key FROM chunks c
-    JOIN sections s ON s.rowid = c.section JOIN documents d ON d.rowid = s.document
-    ORDER BY d.path, s.number, c.start
-"""
-
-
-def chunks_in(folder: Path) -> list[Chunk]:
-    """Read by SQL every chunk of the index that ``sqlite`` wrote in ``folder``."""
-    with closing(sqlite3.connect(folder / "index.sqlite")) as connection:
-        return [
-            Chunk(path=path, number=number, start=start, end=end, vector_key=key)
-            for path, number, start, end, key in connection.execute(CHUNKS)
-        ]
-
-
-def keys_in(folder: Path) -> set[str]:
-    """Read by SQL the vector cache's keys of the chunks of the index written in ``folder``."""
-    with closing(sqlite3.connect(folder / "index.sqlite")) as connection:
-        return {key for (key,) in connection.execute("SELECT key FROM chunks")}
 
 
 EDITED = replace(RUNBOOK, labels=("ops", "revert"))
@@ -660,7 +645,7 @@ def test_a_document_put_again_is_replaced(written: Writes) -> None:
     index = written(BOTH)
     before = held_of(index)
     index.update(change(put=[FilledDocument(front=EDITED, body=EDITED_BODY)]), before.build)
-    assert outcomes(before.documents, held_of(index).documents) == (1, 0, 1, 0)
+    assert document_counts(before.documents, held_of(index).documents) == (1, 0, 1, 0)
     with index.reading() as reader:
         assert reader.build() != before.build
         assert reader.scores(quote("ledger"), Filters()) == ({}, True)
@@ -689,7 +674,7 @@ def test_a_document_removed_leaves_no_trace(written: Writes) -> None:
     path = location(LONE)
     before = held_of(index)
     index.update(change(removed=[path]), before.build)
-    assert outcomes(before.documents, held_of(index).documents) == (2, 0, 0, 1)
+    assert document_counts(before.documents, held_of(index).documents) == (2, 0, 0, 1)
     with index.reading() as reader:
         assert reader.scores(quote("solitary"), Filters(), every=True) == ({}, True)
         assert reader.snippet(path, quote("solitary")) is None
@@ -726,23 +711,33 @@ def test_held_gives_each_document_s_digest_and_each_file_skipped(written: Writes
     index.update(change(skipped=[unread, refused]), held.build)
     with index.reading() as reader:
         assert reader.held().skipped == {refused.path: refused, unread.path: unread}
-        assert reader.index_status().skipped == len(reader.held().skipped)
+        assert reader.index_status().skipped == len((refused, unread))
     index.update(change(), build_of(index))
     assert held_of(index).skipped == {}
 
 
 def test_an_update_of_a_build_no_longer_held_changes_nothing(written: Writes) -> None:
-    """Another run wrote the index meanwhile: nothing changes; a whole update checks nothing."""
+    """Another run wrote the index meanwhile: nothing changes; a whole update checks nothing.
+
+    And copies nothing, as the data layout's ``copied`` says: a document put again under
+    the digest that the index holds, its body edited, is held as put, not as it was.
+    """
     index = written(BOTH)
     build = build_of(index)
     index.update(change(removed=[RUNBOOK_PATH]), "another build")
     with index.reading() as reader:
         assert reader.build() == build
         assert len(reader.listing(Filters())) == len(BOTH)
-    index.update(change(put=[BOTH[0]], whole=True), "another build")
-    assert outcomes({}, held_of(index).documents) == (0, 1, 0, 0)
+    before = held_of(index)
+    same = before.documents[RUNBOOK_PATH]
+    edited = replace(put_of(FilledDocument(front=EDITED, body=EDITED_BODY)), digest=same)
+    index.update(replace(change(whole=True), put=(edited,)), "another build")
+    after = held_of(index)
+    assert (after.build != before.build, after.documents) == (True, {RUNBOOK_PATH: same})
     with index.reading() as reader:
         assert [each.path for each in reader.listing(Filters())] == [RUNBOOK_PATH]
+        assert list(reader.scores(quote("revert"), Filters())[0]) == [RUNBOOK_PATH]
+        assert reader.scores(quote("ledger"), Filters())[0] == {}
 
 
 def test_of_two_files_of_one_source_and_id_the_first_by_its_path_s_parts_is_held(
@@ -762,7 +757,7 @@ def test_of_two_files_of_one_source_and_id_the_first_by_its_path_s_parts_is_held
     assert [(each.path, each.digest) for each in after.skipped.values()] == [
         (later.path, later.digest)
     ]
-    assert outcomes(before.documents, after.documents) == (2, 0, 0, 0)
+    assert document_counts(before.documents, after.documents) == (2, 0, 0, 0)
     nested = replace(later, path="confluence/ENG/1000/1.md")
     flat = replace(later, path="confluence/ENG/1000-1.md")
     index.update(replace(change(), put=(flat, nested)), after.build)
@@ -770,7 +765,7 @@ def test_of_two_files_of_one_source_and_id_the_first_by_its_path_s_parts_is_held
     assert sorted((each.path, each.digest) for each in last.skipped.values()) == sorted(
         [(RUNBOOK_PATH, digest(RUNBOOK_BODY)), (flat.path, flat.digest)]
     )
-    assert outcomes(after.documents, last.documents) == (1, 1, 0, 1)
+    assert document_counts(after.documents, last.documents) == (1, 1, 0, 1)
     with index.reading() as reader:
         (entry,) = reader.indexed_documents(refs=[RUNBOOK.id])
         assert entry.path == nested.path
@@ -791,7 +786,7 @@ def test_a_document_replaced_or_removed_takes_its_chunks_with_it(
         assert reader.embedded() == EMBEDDED
         assert list(reader.nearest(query(NORTH), Filters(), 10)) == [UPGRADE_PATH]
         summary = reader.index_status()
-    assert keys_in(tmp_path) == {"k-broker"}
+    assert read_by(tmp_path / "index.sqlite") == {"k-broker"}
     assert (summary.chunks, summary.awaiting) == (1, 1)
 
 
@@ -896,10 +891,13 @@ def test_a_fill_adds_and_removes_chunks_and_names_the_model(
     with index.reading() as reader:
         assert reader.embedded() == EMBEDDED
         assert list(reader.nearest(query(EAST), Filters(), 10)) == [COMPASS_PATH]
-    assert chunks_in(tmp_path) == [north[0], east[0]]
-    assert keys_in(tmp_path) == {"k-north", "k-east"}
+    assert chunks_of(tmp_path / "index.sqlite") == [north[0], east[0]]
+    assert read_by(tmp_path / "index.sqlite") == {"k-north", "k-east"}
     index.fill(build, EMBEDDED, {}, [north[0]])
-    assert (build_of(index), chunks_in(tmp_path)) == (with_chunks, [north[0], east[0]])
+    assert (build_of(index), chunks_of(tmp_path / "index.sqlite")) == (
+        with_chunks,
+        [north[0], east[0]],
+    )
     other = replace(EMBEDDED, chunking="windows")
     index.fill(with_chunks, other, {}, [north[0]])
     with index.reading() as reader:
@@ -907,8 +905,8 @@ def test_a_fill_adds_and_removes_chunks_and_names_the_model(
         assert reader.embedded() == other
         _, chunk = reader.nearest(query(NORTH), Filters(), 10)[COMPASS_PATH]
         assert (chunk.number, reader.text(COMPASS_PATH, chunk.start, chunk.end)) == (2, "east text")
-    assert chunks_in(tmp_path) == [east[0]]
-    assert keys_in(tmp_path) == {"k-east"}
+    assert chunks_of(tmp_path / "index.sqlite") == [east[0]]
+    assert read_by(tmp_path / "index.sqlite") == {"k-east"}
 
 
 def test_a_chunk_that_names_no_section_is_refused(written: Writes, tmp_path: Path) -> None:
@@ -920,7 +918,7 @@ def test_a_chunk_that_names_no_section_is_refused(written: Writes, tmp_path: Pat
         index.fill(build, EMBEDDED, {stray: query(NORTH)}, ())
     with index.reading() as reader:
         assert (reader.build(), reader.embedded()) == (build, None)
-    assert chunks_in(tmp_path) == []
+    assert chunks_of(tmp_path / "index.sqlite") == []
 
 
 def test_a_document_replaced_has_no_chunks_until_filled(written: Writes, tmp_path: Path) -> None:
@@ -937,14 +935,14 @@ def test_a_document_replaced_has_no_chunks_until_filled(written: Writes, tmp_pat
         ],
         EMBEDDED,
     )
-    held = chunks_in(tmp_path)
+    held = chunks_of(tmp_path / "index.sqlite")
     index.update(change(put=[FilledDocument(front=COMPASS, body=NEAR_BODY)]), build_of(index))
-    assert [chunk.path for chunk in chunks_in(tmp_path)] == [UPGRADE_PATH]
-    assert keys_in(tmp_path) == {"k-broker"}
+    assert [chunk.path for chunk in chunks_of(tmp_path / "index.sqlite")] == [UPGRADE_PATH]
+    assert read_by(tmp_path / "index.sqlite") == {"k-broker"}
     again = filled([FilledDocument(front=COMPASS, body=NEAR_BODY, chunks=parts)])
     index.fill(build_of(index), EMBEDDED, again, ())
-    assert chunks_in(tmp_path) == held
-    assert keys_in(tmp_path) == {"k-north", "k-broker"}
+    assert chunks_of(tmp_path / "index.sqlite") == held
+    assert read_by(tmp_path / "index.sqlite") == {"k-north", "k-broker"}
 
 
 BLANK = page("3001", "Blank")
