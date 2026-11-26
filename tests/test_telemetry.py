@@ -29,7 +29,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.observability import SDK
-from kb_mcp.observability.observed import early, redacted
+from kb_mcp.observability.observed import early, observed, redacted
 from kb_mcp.observability.telemetry import Exported
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
 from tests.collector import LOGS, METRICS, TRACES, Collector, attributes, collecting, plain
@@ -51,7 +51,7 @@ from tests.test_api_token import (
     served,
 )
 from tests.test_fetching import SITE
-from tests.test_observed import said
+from tests.test_observed import invocation, said
 from tests.test_settings import user_log_folder
 
 if TYPE_CHECKING:
@@ -506,6 +506,50 @@ def test_an_endpoint_that_never_answers_ends_check_in_bounded_time_with_one_warn
     assert on == f"telemetry: on, to {endpoint} (config.toml)"
     assert said(undelivered) == [("warning", "telemetry.undelivered")]
     assert not any(scope.partition(".")[0] == SDK for scope, _ in collector.records())
+
+
+@pytest.mark.usefixtures("providers")
+def test_a_failed_shutdown_is_logged_at_debug(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+    """A provider that raises as it shuts down is logged at DEBUG, by its type, with what it raised.
+
+    The run goes on to its end and keeps its status; then telemetry is said undelivered,
+    once, as at the limit. The provider's own shutdown is done before it raises. The
+    API's providers are this session's already, so the run installs none of its own; the
+    loggers' levels, the SDK's that the run's end silences among them, are put back.
+    """
+    shutdown = TracerProvider.shutdown
+
+    def failing(provider: TracerProvider) -> None:
+        shutdown(provider)
+        message = "the provider broke"
+        raise RuntimeError(message)
+
+    monkeypatch.setattr(TracerProvider, "shutdown", failing)
+    sdk = logging.getLogger(SDK)
+    level = sdk.level
+    collector = Collector()
+    try:
+        with (
+            early(),
+            collecting(collector) as endpoint,
+            observed(invocation("info"), tmp_path, endpoint) as running,
+        ):
+            pass
+    finally:
+        sdk.setLevel(level)
+    assert running.status == ExitStatus.OK
+    (path,) = tmp_path.iterdir()
+    lines = [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+    events = [line["event"] for line in lines if line["logger"].partition(".")[0] != SDK]
+    assert events[-3:] == ["run.end", "telemetry.shutdown_failed", "telemetry.undelivered"]
+    failed, undelivered = (line for line in lines if line["event"].startswith("telemetry."))
+    assert (failed["level"], failed["provider"]) == ("debug", "TracerProvider")
+    assert "the provider broke" in json.dumps(failed["exception"])
+    assert (undelivered["level"], undelivered["endpoint"], undelivered["reason"]) == (
+        "warning",
+        endpoint,
+        "not all sent within 5 s",
+    )
 
 
 def test_ctrl_c_while_the_end_awaits_telemetry_ends_the_run_with_its_own_status(
