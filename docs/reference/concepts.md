@@ -107,7 +107,8 @@ connector, one of each connector, of its name, in
 [`SOURCES`](../../src/kb_mcp/sources/registry.py), and each other that the settings name,
 by [`configured`](../../src/kb_mcp/sources/registry.py); its table, `[sources.<name>]`,
 whose `connector` names its connector; [`SourceRun`](../../src/kb_mcp/sources/stages.py),
-which binds it to its settings;
+which binds it to its settings; its file of the mirror, a
+[`SourceFile`](../../src/kb_mcp/mirror/markdown.py);
 [`FrontMatter.source`](../../src/kb_mcp/mirror/markdown.py) and the index's column
 `documents.source`, which hold its name; and the filter `source` of
 [`SearchFilters`](../../src/kb_mcp/mcp/app/tools.py), which
@@ -673,7 +674,9 @@ absolute by [`Option.absolute`](../../src/kb_mcp/sources/declaration.py). The un
 stage's record, such as
 [`FetchCounts`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py),
 [`PrepareCounts`](../../src/kb_mcp/mirror/files.py), which each connector's prepare
-extends, and [`IndexCounts`](../../src/kb_mcp/search/app/indexing.py); embed's
+extends, with the files that it changed, its
+[`Changes`](../../src/kb_mcp/mirror/files.py), and
+[`IndexCounts`](../../src/kb_mcp/search/app/indexing.py); embed's
 [`Filled`](../../src/kb_mcp/search/app/indexing.py). The ending:
 [`Ending`](../../src/kb_mcp/kernel/names.py) and
 [`folded`](../../src/kb_mcp/kernel/names.py),
@@ -764,7 +767,9 @@ and persons;
 [`ApiEmbedder.fingerprint`](../../src/kb_mcp/search/adapters/embedding.py); and pandoc's
 converter name, version line and arguments
 ([`Pandoc.html_converter`](../../src/kb_mcp/mirror/conversions.py),
-[`Pandoc.org_converter`](../../src/kb_mcp/mirror/conversions.py)). The cache keys
+[`Pandoc.org_converter`](../../src/kb_mcp/mirror/conversions.py)); a conversion
+that pandoc cannot give raises [`PandocError`](../../src/kb_mcp/mirror/conversions.py).
+The cache keys
 are [`vector_key`](../../src/kb_mcp/search/adapters/vector_cache.py) and the conversion
 cache's key, each the SHA-256 of a fingerprint, a NUL and the input. A server that lists
 no digest of its model leaves the embedding's fingerprint blind to new weights under one
@@ -1010,7 +1015,9 @@ value.
   [`Loaded`](../../src/kb_mcp/config/settings.py),
   [`LayerValue`](../../src/kb_mcp/config/settings.py) and
   [`Ignored`](../../src/kb_mcp/config/settings.py), by
-  [`load_settings`](../../src/kb_mcp/config/load.py).
+  [`load_settings`](../../src/kb_mcp/config/load.py); a fetch's options, each an
+  [`Option`](../../src/kb_mcp/sources/declaration.py), which may replace a setting for one
+  run.
 - **Home.** `Settings`, `Sources`, `Logs`, `Telemetry`, `Rerank`, `LocalPath`,
   `SettingKind`, `Loaded`, `LayerValue`, `Ignored`, `SettingsError` and `Option`.
 
