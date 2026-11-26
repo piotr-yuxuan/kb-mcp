@@ -5,18 +5,18 @@ from __future__ import annotations
 from functools import partial
 from typing import TYPE_CHECKING
 
-from kb_mcp.cli.commands._runs import recorded
-from kb_mcp.cli.commands._stages import planned
 from kb_mcp.cli.domain.command import FETCH, INDEX, PREPARE, STAGES
-from kb_mcp.cli.domain.runs import Configuration, keyed
 from kb_mcp.cli.domain.sources import chosen, fetch_options
+from kb_mcp.cli.planned import planned
+from kb_mcp.cli.recorded import recorded
+from kb_mcp.cli.runs import Configuration, keyed
 from kb_mcp.config.settings import values_of, without_secrets
 
 if TYPE_CHECKING:
     import argparse
     from datetime import datetime
 
-    from kb_mcp.cli.app.units import Done
+    from kb_mcp.cli.runs import Done
     from kb_mcp.config.settings import Loaded
     from kb_mcp.kernel.names import Detail, ExitStatus
 

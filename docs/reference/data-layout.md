@@ -387,7 +387,7 @@ the file, `<source>/copies.json`, and the field, never its value.
 
 ## Runs
 
-Owned by `cli.adapters.run_record.RunRecord`; nothing else reads or writes under
+Owned by `cli.recorded.RunRecord`; nothing else reads or writes under
 `<data>/runs/`. Each run of `fetch`, `prepare`, `index`, `embed` and `refresh` records
 itself in a folder of its own, `<data>/runs/<run id>/`, its id 16 lower-case hex digits, as
 its result names it (062); but a dry run, which writes nothing, and an `index` or an

@@ -26,12 +26,11 @@ import pytest
 from opentelemetry import trace
 from structlog.testing import capture_logs
 
-from kb_mcp.cli.app.sources import source_planned
-from kb_mcp.cli.app.units import run_units
-from kb_mcp.cli.domain.rows import Ran, Row
-from kb_mcp.cli.domain.runs import Configuration, Unit
 from kb_mcp.cli.domain.sources import chosen, fetch_described, given, refusals
 from kb_mcp.cli.main import main, parser
+from kb_mcp.cli.planned import source_planned
+from kb_mcp.cli.recorded import run_units
+from kb_mcp.cli.runs import Configuration, Ran, Row, Unit
 from kb_mcp.kernel.names import Ending, ExitStatus, StoreBusyError
 from kb_mcp.kernel.records import Outcome, Problem
 from kb_mcp.mirror import conversions as pandoc_adapter
@@ -621,7 +620,7 @@ def run_each(stage: str, taken: Sequence[SourceRun]) -> Ran:
         options={stage: {}} if stage == "fetch" else {},
         settings={},
     )
-    done = run_units(configuration, planned, (), FIRST, lambda _: None)
+    done = run_units(configuration, planned, (), FIRST, None)
     rows = [Row(source=str(unit.source), **dict(each)) for unit, each in done.outcomes.items()]
     return Ran(run=done.run, exit_status=done.exit_status, sources=tuple(rows))
 

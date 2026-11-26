@@ -722,18 +722,22 @@ builds before its echo, and [`Running`](../../src/kb_mcp/observability/observed.
 invocation under way, with its run id, log and trace, by
 [`observed`](../../src/kb_mcp/observability/observed.py); the event `run.start`, which
 logs the settings, secrets masked. The configuration:
-[`Configuration`](../../src/kb_mcp/cli/domain/runs.py), resolved by each command that
+[`Configuration`](../../src/kb_mcp/cli/runs.py), resolved by each command that
 enables a stage, [`Command.stages`](../../src/kb_mcp/cli/domain/command.py), recorded and
-read back by [`RunRecord`](../../src/kb_mcp/cli/adapters/run_record.py), whose settings
+read back by [`RunRecord`](../../src/kb_mcp/cli/recorded.py), whose settings
 are [`without_secrets`](../../src/kb_mcp/config/settings.py) and, read back,
 [`with_secrets`](../../src/kb_mcp/config/settings.py), relative values made
 absolute by [`Option.absolute`](../../src/kb_mcp/sources/declaration.py). The units:
-[`Unit`](../../src/kb_mcp/cli/domain/runs.py), [`units_of`](../../src/kb_mcp/cli/domain/runs.py),
-[`followed`](../../src/kb_mcp/cli/domain/runs.py) and, for a resume,
-[`attempted`](../../src/kb_mcp/cli/domain/runs.py); each run by
-[`run_units`](../../src/kb_mcp/cli/app/units.py), its last entry a
-[`Recorded`](../../src/kb_mcp/cli/domain/runs.py); `refresh`, and its `--resume`,
-[`resumption`](../../src/kb_mcp/cli/app/resumption.py). The outcome:
+[`Unit`](../../src/kb_mcp/cli/runs.py), [`units_of`](../../src/kb_mcp/cli/runs.py),
+[`followed`](../../src/kb_mcp/cli/runs.py) and, for a resume,
+[`attempted`](../../src/kb_mcp/cli/runs.py); each made as its stage does it by
+[`planned`](../../src/kb_mcp/cli/planned.py), a [`Planned`](../../src/kb_mcp/cli/runs.py),
+and run by [`run_units`](../../src/kb_mcp/cli/recorded.py), its last entry a
+[`Recorded`](../../src/kb_mcp/cli/runs.py). What an invocation gives: a
+[`Done`](../../src/kb_mcp/cli/runs.py), a [`Ran`](../../src/kb_mcp/cli/runs.py) of a
+[`Row`](../../src/kb_mcp/cli/runs.py) per source, or an
+[`Ended`](../../src/kb_mcp/cli/runs.py); `refresh`, and its `--resume`,
+[`resumption`](../../src/kb_mcp/cli/planned.py). The outcome:
 [`Outcome`](../../src/kb_mcp/kernel/records.py), with
 [`OutcomeWarning`](../../src/kb_mcp/kernel/records.py), whose counts are each
 stage's record, such as
