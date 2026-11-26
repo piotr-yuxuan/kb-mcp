@@ -126,10 +126,7 @@ What a hit leaves out, and where an agent finds it:
 
 Answers a question with passages to quote, the best first: one [hit](#hits) per
 document, its passage a quote, `max_passages` at most and as many as fit the budget,
-then the call that continues. When a page's first hit is a [strong
-match](concepts.md#ranking), the page stops before its first hit that is not one, and
-the call continues from that hit; a page that a cursor continues judges its own first
-hit.
+then the call that continues.
 
 - `question`: the question, in words, at most 500 characters. Refs, such as
   `confluence:196845`, issue keys and page ids in it put their documents first.

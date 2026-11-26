@@ -19,7 +19,6 @@ from collections import Counter
 from contextlib import contextmanager
 from copy import replace
 from datetime import UTC, datetime
-from itertools import takewhile
 from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
 import structlog
@@ -855,8 +854,6 @@ class Library:
                 return responses.answer(NO_QUESTION), [], Ranking(paths=[], whole=True)
             ranked = reranked(reader, asked, ranking(reader, self._meaning, asked), self._reranking)
             paths = ranked.paths[offset : offset + clamp(max_passages, ASK_PASSAGES_LIMITS)]
-            # The gap: after a strong first hit, the page stops before the first weak one.
-            paths = list(takewhile(ranked.strength, paths)) or paths
             indexed = {entry.path: entry for entry in reader.indexed_documents(paths=paths)}
             chosen = passages(reader, ranked, planned, paths)
             person, held = about(reader, kept, paths)

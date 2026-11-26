@@ -1126,8 +1126,7 @@ of the query's words found it, then its passage
 ([the reference](../reference/mcp-tools.md#hits)). A ranking by relevance with words
 judges each document a strong match or not, and an answer whose first document is not
 one says so, with how to recover. `ask` quotes 8 hits at most by default, up to 20 by
-`max_passages`, within the budget that it had before, and after a strong first hit stops
-before the first weak one, the gap. What `read` gives left the hits:
+`max_passages`, within the budget that it had before. What `read` gives left the hits:
 the path in the mirror, the call that reads the section, the site's address, the
 update's time of day, the created day and each hit's as-of day, which one line of the
 answer gives for each scope.
@@ -1145,16 +1144,13 @@ answer gives for each scope.
   2,500 tokens gave 0.356 too: hence 8, and the budget kept. The tokens saved come from
   the layout instead: the address and the call took 26.7% of `ask`'s characters, and
   what left saves about 195 characters a passage, each piece one `read` away; the
-  heading said twice cost about 57 tokens more. The gap stops paying for weak hits once
-  a strong one answers, and ships only while the sandbox measures it losing at most 0.02
-  of Evidence@ask, and 0.05 in any group.
+  heading said twice cost about 57 tokens more.
 - **Cost.** An agent that wants a link, a path or a created day pays a `read`, and one
   that reads files loses the path that each hit gave. The found field adds about 25
   characters a hit. In the lexical mode, every searched word rarely finds one document
   for a long question, so "No strong match" shows often there; in the hybrid mode, the
   first three of both searches carry it. A weak first hit still quotes up to
-  `max_passages`: the dearest answer when it helps least. After a strong first hit, the
-  evidence in a weak one costs the call that continues. A reranker's probability
+  `max_passages`: the dearest answer when it helps least. A reranker's probability
   would judge strength better, and it is off by default.
 - **Rejected.** Scores in the hits, or a threshold on them, which mix scales that cannot
   be compared; 5 passages, or a budget of 2,500 tokens, each of which lost evidence on

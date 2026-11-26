@@ -272,34 +272,6 @@ def test_a_weak_first_hit_quotes_up_to_max_passages(words: Library) -> None:
         assert len(hits_of(answer)) == quoted
 
 
-def test_ask_stops_before_the_first_weak_hit_after_a_strong_first(tmp_path: Path) -> None:
-    """Three pages hold both words, four the one: the three, then the call that continues.
-
-    The continued page opens with a weak hit, so it quotes up to max_passages. A page
-    that a cursor continues judges its own first hit: two a page, the second stops at
-    the third strong hit, and the weak ones follow two a page.
-    """
-    strong = [(page(str(196845 + each), f"Kafka {each}"), RETENTION) for each in range(3)]
-    weak = [
-        (page(str(196855 + each), f"Brokers {each}"), f"# Brokers {each}\n\nKafka.\n")
-        for each in range(4)
-    ]
-    library = built(tmp_path, strong + weak)
-    strong_refs, weak_refs = ({front.id for front, _ in each} for each in (strong, weak))
-    first = library.ask("kafka retention")
-    then = follow(library, first)
-    assert then is not None
-    assert (set(refs(first)), set(refs(then))) == (strong_refs, weak_refs)
-    assert (NO_STRONG in first, continuation(then)) == (False, None)
-    answer: str | None = library.ask("kafka retention", max_passages=2)
-    pages = []
-    while answer is not None:
-        pages.append(set(refs(answer)))
-        answer = follow(library, answer)
-    assert [len(each) for each in pages] == [2, 1, 2, 2]
-    assert (pages[0] | pages[1], pages[2] | pages[3]) == (strong_refs, weak_refs)
-
-
 def test_ask_fits_its_default_budget_and_the_ceiling_above_it(words: Library) -> None:
     """Long passages: 4,000 estimated tokens at the default, 10,000 above it.
 
@@ -344,14 +316,8 @@ def test_what_eval_measures_is_what_ask_s_first_answer_quotes(words: Library) ->
 
 
 def test_an_issue_key_in_the_question_puts_its_issue_first(words: Library) -> None:
-    """Named, it comes first, though another document holds the words better.
-
-    Named, it is a strong match, and the other not, so the call continues with it.
-    """
-    answer = words.ask("is PROJ-7 about kafka retention?")
-    then = follow(words, answer)
-    assert then is not None
-    assert (refs(answer) + refs(then))[:2] == ["PROJ-7", "196845"]
+    """Named, it comes first, though another document holds the words better."""
+    assert refs(words.ask("is PROJ-7 about kafka retention?"))[:2] == ["PROJ-7", "196845"]
 
 
 @pytest.mark.parametrize(
