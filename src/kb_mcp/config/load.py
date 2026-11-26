@@ -10,7 +10,6 @@ import platformdirs
 
 from kb_mcp.config.file import git_root, read_settings_file
 from kb_mcp.config.settings import (
-    LayerValue,
     Loaded,
     Settings,
     SettingsError,
@@ -55,7 +54,7 @@ def load_settings(
             *file_entries(values, path.name, model),
             *environment,
             *(
-                LayerValue(path=tuple(setting.split(".")), value=value, layer=flag)
+                (tuple(setting.split(".")), value, flag, False)
                 for flag, (setting, value) in flags.items()
                 if value is not None
             ),

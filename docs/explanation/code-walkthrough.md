@@ -66,7 +66,7 @@ layers, each stronger than the last: the file
 the environment
 ([`environment_entries`](../../src/kb_mcp/config/settings.py)) and
 the flags. [`settings_of`](../../src/kb_mcp/config/settings.py)
-merges their [`LayerValue`](../../src/kb_mcp/config/settings.py) rows,
+merges their values, each a path, a value and its layer,
 weakest first, into one [`Settings`](../../src/kb_mcp/config/settings.py),
 which Pydantic validates, and keeps each value's layer in a
 [`Loaded`](../../src/kb_mcp/config/settings.py). A value refused is
