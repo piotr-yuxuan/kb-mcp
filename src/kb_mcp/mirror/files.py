@@ -64,12 +64,9 @@ class PrepareCounts(Record):
     def text(self, _detail: Detail) -> str:
         """Write the counts of documents, of conversions run and reused, of files."""
         return (
-            f"documents: {self.documents}\n"
-            f"converted by pandoc: {self.converted}\n"
-            f"reused from the cache: {self.reused}\n"
-            f"files written: {self.changes.written}\n"
-            f"files unchanged: {self.changes.unchanged}\n"
-            f"files removed: {self.changes.removed}\n"
+            f"documents: {self.documents}\nconverted by pandoc: {self.converted}\n"
+            f"reused from the cache: {self.reused}\nfiles written: {self.changes.written}\n"
+            f"files unchanged: {self.changes.unchanged}\nfiles removed: {self.changes.removed}\n"
         )
 
 
@@ -115,11 +112,10 @@ def source_file(docs: Path, source: str) -> SourceFile | None:
             message = f"{path}: keys other than {', '.join(KEYS)}"
             raise RepresentationError(message)
         roles, as_of = fields.object("roles"), fields.object("as_of")
-        containers = fields.texts("containers") if "containers" in fields.value else ()
         with fields.refusals():
             return SourceFile(
                 roles={name: roles.texts(name) for name in roles.value},
-                containers=containers,
+                containers=fields.texts("containers") if "containers" in fields.value else (),
                 as_of={scope: as_of.time(scope) for scope in as_of.value},
             )
     except ValueError as error:
