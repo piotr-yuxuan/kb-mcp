@@ -31,6 +31,8 @@ from kb_mcp.mirror.markdown import one_line, visible
 
 # The attribute of the wrapper that the site renders around a macro's output.
 MACRO = "data-macro-name"
+# What an issue macro, Confluence's or Jira's, names: an issue's key, or a query's id.
+JIRA_KEY = "data-jira-key"
 # The parts of a panel: its title, and what holds its content.
 PANEL_HEADER = "panelHeader"
 PANEL_CONTENT = "panelContent"
@@ -401,6 +403,21 @@ class Computed(Record):
         replace(element, new("p", None, mark, new("code", query) if query else None))
 
 
+class IssueMacro(Construct):
+    """An issue macro: a link to the issue by its key, or a placeholder for a query's issues."""
+
+    @override
+    def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
+        """Make the macro a link to its issue on the site, which links then rewrite."""
+        key = element.get(JIRA_KEY, "")
+        if ISSUE_KEY.fullmatch(key):
+            shown = new("a", key)
+            shown.set("href", f"/browse/{key}")
+        else:
+            shown = placeholder(context, "Jira issues", "not mirrored:")
+        replace(element, shown)
+
+
 # What each macro of the site becomes; a macro absent from this table is unsupported.
 MACROS: dict[str, Construct] = {
     "info": Panel(kind="Info", body=INFORMATION_BODY, header=INFORMATION_TITLE),
@@ -419,6 +436,8 @@ MACROS: dict[str, Construct] = {
     "jira": AS_RENDERED,
     "blog-posts": AS_RENDERED,
     "detailssummary": Computed(name="page properties report", query=REPORT_QUERY),
+    # Marks that carry nothing that the text, or the attachments' section, lacks.
+    **dict.fromkeys(("anchor", "toc", "view-file"), Removed()),
 }
 
 
@@ -602,6 +621,7 @@ class Attributes(Construct):
 PASSES: tuple[tuple[str, Construct], ...] = (
     ("descendant-or-self::*|//comment()|//processing-instruction()", Visible()),
     (REMOVED, Removed()),
+    (f"//*[@{JIRA_KEY}]", IssueMacro()),
     (f"//*[@{MACRO}]", Macro()),
     (f"//ul[contains(concat(' ', normalize-space(@class), ' '), ' {TASK_LIST} ')]/li", HtmlTask()),
     ("//img", Image()),
