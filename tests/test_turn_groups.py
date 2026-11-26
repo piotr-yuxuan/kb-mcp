@@ -2,17 +2,20 @@
 
 The expectations come from the plan's D2 and the data layout's "The work log", written
 by hand: consecutive turns of at most 900 characters of org text, each line's line feed
-counted, but a unit longer alone, headed ``Transcript HH:MM: <speakers>``; the user's
-notes outside the quote blocks headed ``Notes`` after a turn group or before any
-heading; a bare transcript grouped as its speakers are read, without ``Notes``; a
-heading one level below the user's, at most 6, else level 2; every line kept, in order.
-The prepare runs the real pandoc, as ``tests/test_prepare_worklog.py`` does.
+counted, but a turn longer alone, headed ``Transcript HH:MM: <speakers>``; a stretch of
+blank lines unheaded; no heading inside a block or a drawer, nor after a line that names
+the element below it; the user's notes outside the quote blocks headed ``Notes`` after a
+turn group or before any heading; a bare transcript grouped as its speakers are read,
+without ``Notes``; a heading one level below the user's, else level 2; every line kept,
+in order. The prepare and pandoc's words run the real pandoc, as
+``tests/test_prepare_worklog.py`` does.
 """
 
 from __future__ import annotations
 
 import copy
 import re
+from collections import Counter
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -36,8 +39,9 @@ if TYPE_CHECKING:
 BLOCK = ("#+begin_quote", "Alex: x", "#+end_quote")
 ALEX = "** Transcript: Alex"
 # A heading that headed adds, at any level, and a quote block's delimiter line.
-ADDED = re.compile(r"\*{1,6} (?:Transcript(?: [0-9]{1,2}:[0-9]{2})?(?:: .+)?|Notes)")
+ADDED = re.compile(r"\*+ (?:Transcript(?: [0-9]{1,2}:[0-9]{2})?(?:: .+)?|Notes)")
 DELIMITER = re.compile(r"[ \t]*#\+(?:begin|end)_quote.*", re.IGNORECASE)
+WORD = re.compile(r"\w+")
 SEED, TRANSCRIPTS = 89, 300
 # The lines that the generated transcripts are made of; a turn's text is added to some.
 POOL = (
@@ -114,6 +118,8 @@ def test_transcript_turn_groups_and_notes_are_headed_by_their_kind() -> None:
         (((890,), (10,), (10,)), ((0, 1), (2,))),
         (((500, 400), (10,)), ((0,), (1,))),
         (((300, 300, 300, 300),), ((0,),)),
+        (((451,), (451,)), ((0,), (1,))),
+        (((449,), (450,)), ((0, 1),)),
     ],
     ids=[
         "three-a-group",
@@ -123,15 +129,18 @@ def test_transcript_turn_groups_and_notes_are_headed_by_their_kind() -> None:
         "to-the-bound",
         "two-lines-a-turn",
         "never-split",
+        "line-feeds-counted",
+        "line-feeds-within",
     ],
 )
 def test_turn_groups_hold_at_most_group_characters_but_a_longer_unit(
     units: tuple[tuple[int, ...], ...], groups: tuple[tuple[int, ...], ...]
 ) -> None:
-    """A group ends before the unit that would take it past 900 characters; none is split.
+    """A group ends before the turn that would take it past 900 characters; none is split.
 
-    Each unit is a turn of its own speaker, then lines that name none, each line of the
-    size given with its line feed; a block cut in several is closed and opened again.
+    Each turn has its own speaker, then lines that name none, each line of the size given
+    with its line feed, which counts: two turns of 451 are 902; a block cut in several is
+    closed and opened again.
     """
     names = [f"S{chr(ord('a') + index)}" for index in range(len(units))]
     lines = [
@@ -169,10 +178,15 @@ def test_turn_groups_hold_at_most_group_characters_but_a_longer_unit(
         ),
         (
             ("****** Six", *BLOCK, "XQ: e."),
-            ("****** Six", "****** Transcript: Alex", *BLOCK, "****** Notes", "XQ: e."),
+            ("****** Six", "******* Transcript: Alex", *BLOCK, "******* Notes", "XQ: e."),
         ),
         ((*BLOCK, "#hashtag"), (ALEX, *BLOCK, "** Notes", "#hashtag")),
         ((*BLOCK, "#+begin_src python"), (ALEX, *BLOCK, "** Notes", "#+begin_src python")),
+        (
+            (*BLOCK, "#+caption: the budget", "| 1 |"),
+            (ALEX, *BLOCK, "** Notes", "#+caption: the budget", "| 1 |"),
+        ),
+        ((*BLOCK, ":NOTE:", "XQ: f.", ":END:"), (ALEX, *BLOCK, ":NOTE:", "XQ: f.", ":END:")),
         ((*BLOCK, ":not a drawer"), (ALEX, *BLOCK, "** Notes", ":not a drawer")),
     ],
     ids=[
@@ -182,9 +196,11 @@ def test_turn_groups_hold_at_most_group_characters_but_a_longer_unit(
         "one-heading-a-run",
         "user-s-after-a-group",
         "one-level-below",
-        "at-most-six",
+        "a-child-below-six",
         "a-tag-is-text",
         "a-block-of-code-is-text",
+        "a-caption-is-its-element-s",
+        "none-in-a-drawer",
         "no-drawer-is-text",
     ],
 )
@@ -279,14 +295,13 @@ def test_a_bare_transcript_is_grouped_as_speakers_reads_it() -> None:
     [
         (("y" * 299,) * 5, (3, 2)),
         (("[Capture 2: resumed after the connection dropped]",), (1,)),
-        (("", ""), (2,)),
     ],
-    ids=["by-size", "a-marker-alone", "blank-lines"],
+    ids=["by-size", "a-marker-alone"],
 )
 def test_a_quote_block_without_turns_is_grouped_by_lines(
     quoted: tuple[str, ...], groups: tuple[int, ...]
 ) -> None:
-    """Each line a unit alone, grouped by size as turns are, each group under Transcript."""
+    """Each line a turn alone, grouped by size, each group under Transcript."""
     starts = [sum(groups[:index]) for index in range(len(groups))]
     expected = [
         line
@@ -339,6 +354,103 @@ def test_an_unclosed_quote_block_stays_text(
 ) -> None:
     """Notes after a closed block; with none closed, the speech of a bare transcript."""
     assert headed(org_text(*lines)) == org_text(*expected)
+
+
+def test_a_stretch_of_blank_lines_takes_no_heading() -> None:
+    """A quote block of blank lines alone takes no Transcript; the notes after it, Notes."""
+    lines = ("#+begin_quote", "", " \t", "#+end_quote", "XQ: a note.")
+    assert headed(org_text(*lines)) == org_text(*lines[:4], "** Notes", "XQ: a note.")
+
+
+# Turns of about 250 characters, so that four make more than a group.
+SAID = [f"[09:{minute:02}] {('Alex', 'Sam')[minute % 2]}: {'said ' * 48}" for minute in range(8)]
+# Transcripts where a heading could fall inside a block or a drawer, or between an
+# element and the line that captions it.
+INSIDE = {
+    "a-logbook-in-a-bare-transcript": (
+        "#+TITLE: Call with Sam",
+        "* Call with Sam",
+        ":LOGBOOK:",
+        "- Note taken on [2026-10-12 Mon 09:00] \\\\",
+        "  remember to send the deck",
+        ":END:",
+        *SAID,
+    ),
+    "a-drawer-after-a-quote-block": (
+        "#+begin_quote",
+        *SAID[:4],
+        "#+end_quote",
+        ":NOTE:",
+        "inside drawer text",
+        ":END:",
+        "#+begin_quote",
+        *SAID[4:],
+        "#+end_quote",
+    ),
+    "a-caption-before-a-table": (
+        "#+begin_quote",
+        *SAID,
+        "#+end_quote",
+        "#+caption: the budget table",
+        "| a | b |",
+    ),
+    "a-bare-transcript-in-an-example": ("#+begin_example", *SAID, "#+end_example"),
+    "code-in-a-quote-block": (
+        "#+begin_quote",
+        *SAID[:2],
+        "#+begin_src python",
+        *(f"def f{number}(x: int) -> int: return x" for number in range(40)),
+        "#+end_src",
+        *SAID[2:],
+        "#+end_quote",
+    ),
+}
+
+
+@pytest.mark.parametrize("lines", INSIDE.values(), ids=INSIDE.keys())
+def test_no_heading_goes_inside_a_block_a_drawer_or_after_a_caption(
+    lines: tuple[str, ...],
+) -> None:
+    """Pandoc's Markdown holds the same words before and after, but the headings added.
+
+    Org would end the block or the drawer at a heading, or part a table from its caption,
+    and pandoc drop what follows; a heading inside an example would stay literal text, so
+    each heading added is one of the Markdown's sections.
+    """
+    parsed = org.read(org_text(*lines))
+    text = org.pandoc_input(parsed.declarations, parsed.lines, parsed.keywords, archives=True)
+    pandoc = Pandoc.find()
+    added = [line for line in headed(text).split("\n") if line not in text.split("\n")]
+    words = Counter(word for line in added if ADDED.fullmatch(line) for word in WORD.findall(line))
+    markdown = pandoc.org_markdown(headed(text))
+    assert Counter(WORD.findall(markdown)) - words == Counter(
+        WORD.findall(pandoc.org_markdown(text))
+    )
+    titles = [line.split(" ", 1)[1] for line in added if ADDED.fullmatch(line)]
+    assert set(titles) <= {each.heading for each in sections(markdown)}
+
+
+def test_a_heading_added_below_level_six_stays_a_child() -> None:
+    """An archived heading of level 6 keeps its speech out of the mirror without archives."""
+    text = org.pandoc_input(
+        (),
+        [
+            "* Kept",
+            "#+begin_quote",
+            "Alex: visible words",
+            "#+end_quote",
+            "****** Old capture :ARCHIVE:",
+            "#+begin_quote",
+            "Sam: archived words",
+            "#+end_quote",
+        ],
+        org.DEFAULT_KEYWORDS,
+        archives=False,
+    )
+    markdown = Pandoc.find().org_markdown(headed(text))
+    assert "visible" in markdown
+    assert "archived" not in markdown
+    assert "Sam" not in markdown
 
 
 def test_headed_keeps_every_line_in_order() -> None:
