@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 from statistics import fmean
@@ -19,6 +20,7 @@ from kb_mcp.evaluation.domain.evaluation import RULES, Measures, Question, Verdi
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.mcp.app.tools import Library
 from kb_mcp.observability.progress import drawn
+from kb_mcp.search.adapters import vector_cache
 from kb_mcp.search.adapters.reranking import Reranked, RerankError
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.meaning import Meaning
@@ -33,6 +35,7 @@ from tests.endpoint import (
 from tests.mirrors import MOMENT
 from tests.reference import Emitted, undocumented
 from tests.test_evaluate import GOLDEN, READERS, data, golden, read_by, ticking
+from tests.test_observed import said
 from tests.test_progress import Recorded
 
 if TYPE_CHECKING:
@@ -604,3 +607,39 @@ def test_eval_rerank_records_as_documented(telemetry: InMemory, data: Path) -> N
         refused = ["eval-rerank", "--yes", str(data / "golden.yaml")]
         assert main([*refused, "--data-dir", str(data)]) == ExitStatus.REFUSED
     assert undocumented("eval-rerank", emitted) == []
+
+
+# What each cause of a run that measures nothing says: the file and its remedy, or what to do.
+NOT_EVALUATED = {
+    "source": "confluence/_source.json: not JSON; `kb-mcp prepare` writes it again",
+    "lock": "wait for the kb-mcp embed or the prune that holds it to end, or stop it",
+}
+
+
+@pytest.mark.parametrize(
+    ("command", "cause"),
+    [(READERS[1][0], "source"), (READERS[1][0], "lock"), (READERS[0][0], "lock")],
+)
+def test_eval_rerank_refuses_a_damaged_source_or_a_held_cache(
+    data: Path,
+    capsys: CaptureFixture[str],
+    monkeypatch: MonkeyPatch,
+    command: list[str],
+    cause: str,
+) -> None:
+    """D5: as eval, exit 1 and eval.not_evaluated, saying what to do; no results written.
+
+    A source's file of the mirror that does not read is named, with ``kb-mcp prepare``; the
+    vector cache's lock, held by a prune past the wait, is named with what to do, in both
+    commands.
+    """
+    monkeypatch.setattr(vector_cache, "WAIT_S", 0)
+    if cause == "source":
+        (data / "docs" / "confluence" / "_source.json").write_text("{not json", encoding="utf-8")
+    store = data / "vectors.sqlite"
+    with vector_cache.exclusive(store) if cause == "lock" else contextlib.nullcontext():
+        assert read_by(data, command, GOLDEN) == ExitStatus.FAILED
+    err = capsys.readouterr().err
+    assert ("error", "eval.not_evaluated") in said(err)
+    assert NOT_EVALUATED[cause] in err
+    assert not (data / "eval" / "results").exists()
