@@ -513,7 +513,7 @@ def test_a_former_work_log_file_reads_in_the_work_log_s_scope_type(
     So that a rename of that type renames the scope of the former files with the
     prepared ones', which the work log's own rule then takes.
     """
-    monkeypatch.setattr(markdown.names, "WORKLOG_SCOPE_TYPE", "log")
+    monkeypatch.setattr(markdown, "WORKLOG_SCOPE_TYPE", "log")
     transcript = FORMER_ISSUE.replace("source: jira", "source: worklog").replace(
         "project: PRB", "project: null"
     )
