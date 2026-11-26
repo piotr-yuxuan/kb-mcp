@@ -18,6 +18,7 @@ from kb_mcp.mcp.app.tools import (
     UnanswerableError,
     search_filters,
 )
+from kb_mcp.mirror.files import SOURCE_FILE, dumped
 from kb_mcp.mirror.markdown import ROLES, Link, Mention
 from kb_mcp.search.adapters import sqlite_index
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
@@ -25,11 +26,13 @@ from kb_mcp.search.app.indexing import build_index
 from tests.answers import built, continuation, follow, header_of, hits_of, parts, person_of
 from tests.mirrors import (
     CREATED,
+    DECLARED,
     FILLERS,
     LOREM,
     MOMENT,
     PEOPLE,
     PERSONS,
+    fillers,
     issue,
     location,
     page,
@@ -1844,6 +1847,31 @@ def test_each_document_is_served_as_of_its_scope_s_time_else_unknown(varied: Lib
     assert ", as of: unknown)" in varied.browse(scope="project:PROJ")
 
 
+def test_the_block_opens_with_each_scope_s_as_of_day(tmp_path: Path) -> None:
+    """One line, then a blank one: the oldest day first, unknown last, each scope by name.
+
+    The scopes of the hits shown alone. The test mirror's source files say space:ENG's
+    as-of time, MOMENT's; project:PROJ's is two days older here; space:OPS's is unknown.
+    """
+    docs = tmp_path / "docs"
+    fillers(docs)
+    for front in (
+        page("196845", "Kafka runbook"),
+        page("196846", "Kafka design", scope="space:OPS"),
+        issue("PROJ-7", "Kafka upgrade"),
+    ):
+        write(docs, front)
+    older = replace(DECLARED["jira"], as_of={"project:PROJ": MOMENT - timedelta(days=2)})
+    (docs / "jira" / SOURCE_FILE).write_bytes(dumped(older))
+    build_index(docs, tmp_path / "index.sqlite", MOMENT)
+    library = Library(SqliteIndex(tmp_path / "index.sqlite"), docs)
+    opening = "As of: 2026-10-18 for project:PROJ; 2026-10-20 for space:ENG; unknown for space:OPS."
+    assert parts(library.search("kafka"))[1].startswith(f"{opening}\n\n1. ")
+    assert parts(library.search("kafka", filters={"scope": "space:ENG"}))[1].startswith(
+        "As of: 2026-10-20 for space:ENG.\n\n1. "
+    )
+
+
 def test_status_says_what_the_index_holds(varied: Library) -> None:
     """Counts by type and by scope, each scope's as-of time where known, and the build time.
 
@@ -1945,6 +1973,27 @@ def test_what_changed_pages_through_every_document_once(varied: Library) -> None
     ]
 
 
+def test_the_header_counts_the_documents_each_way_found(tmp_path: Path) -> None:
+    """By words, with the words searched; named first; a listing, the documents it lists.
+
+    Then the span shown and when the index was built. The issue named holds no word of
+    the query, and the fillers none.
+    """
+    documents = [
+        (page("196845", "Kafka"), "# Kafka\n\n## Retention\n\nSeven days of retention.\n"),
+        (page("196846", "Kafka design"), None),
+        (issue("PROJ-7", "Unrelated"), None),
+    ]
+    library = built(tmp_path, documents)
+    assert header_of(library.search("kafka retention")) == (
+        "Found: 2 by words (2 searched)",
+        "1 to 2 below. Index built 2026-10-20 21:52 UTC.",
+    )
+    assert header_of(library.search("PROJ-7 kafka"))[0].startswith("Found: 1 named, 2 by words (")
+    listed = library.search(filters={"source": "jira"}, sort="updated")
+    assert header_of(listed) == ("Listed: 1", "1 to 1 below. Index built 2026-10-20 21:52 UTC.")
+
+
 @pytest.mark.parametrize("parent", ["999999", "PROJ-7", "196846"])
 def test_a_parent_outside_the_space_is_not_mirrored(varied: Library, parent: str) -> None:
     """A parent that the space does not hold lists nothing."""
@@ -1965,6 +2014,47 @@ def test_hits_show_a_status_other_than_current(varied: Library) -> None:
     answer = varied.search("kafka")
     assert "| current" not in answer
     assert "| Task | Done |" in answer
+
+
+def test_a_hit_opens_with_its_ref_and_section_then_its_heading_and_title(tmp_path: Path) -> None:
+    """Its place, ref, section and heading, then its title; a blank line before the next hit.
+
+    The page's third section holds the word that its title lacks; the issue's first, its
+    title's section, has no heading of its own. A snippet is one line, after the second.
+    """
+    body = f"# Rollback plan\n\n## Overview\n\n{LOREM}\n\n## Steps\n\nRoll the release back.\n"
+    documents = [(page("196845", "Rollback plan"), body), (issue("PROJ-7", "Release notes"), None)]
+    answer = built(tmp_path, documents).search("release rollback")
+    shown = [(hit.place, hit.ref, hit.section, hit.heading, hit.title) for hit in hits_of(answer)]
+    assert shown == [
+        (1, "confluence:196845", 3, "Steps", "Rollback plan"),
+        (2, "jira:PROJ-7", 1, None, "Release notes"),
+    ]
+    block = parts(answer)[1]
+    assert "\n\n1. confluence:196845 | section 3: Steps | Rollback plan\n" in block
+    assert "\nRoll the release back.\n\n2. jira:PROJ-7 | section 1 | Release notes\n" in block
+
+
+def test_a_hit_carries_no_path_call_created_day_nor_as_of_day(tmp_path: Path) -> None:
+    """D2, in search's hits and in ask's: of its times, the day of its update alone.
+
+    Read's front matter gives the path, the address, the time of day and the created day;
+    the block's as-of line, which opens it, the scope's day.
+    """
+    url = "https://example.atlassian.net/wiki/x/1"
+    fronts = [
+        page("196845", "Kafka runbook", url=url, created=MOMENT - timedelta(days=3)),
+        issue("PROJ-7", "Kafka upgrade"),
+    ]
+    library = built(tmp_path, [(front, None) for front in fronts])
+    left_out = [*map(location, fronts), url, "read(", "created", "2026-10-17", "as of", "UTC"]
+    for answer in (library.search("kafka"), library.ask("kafka")):
+        assert sorted((hit.ref, hit.updated) for hit in hits_of(answer)) == [
+            ("confluence:196845", "2026-10-20"),
+            ("jira:PROJ-7", "2026-10-20"),
+        ]
+        shown = parts(answer)[1].partition("\n\n")[2]
+        assert [each for each in left_out if each in shown] == []
 
 
 def test_each_hit_ends_its_second_line_with_who(people: Library) -> None:

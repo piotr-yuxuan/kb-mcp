@@ -140,6 +140,42 @@ def test_a_passage_quotes_the_section_that_holds_the_words(words: Library) -> No
     assert section in words.read("196845", section=2)
 
 
+def test_a_passage_is_a_hit_whose_text_is_its_quote(tmp_path: Path) -> None:
+    """Ask's hit is laid out as search's: the same second line, then the quote, verbatim.
+
+    Its second line has the breadcrumb, as search's has it.
+    """
+    front = page("196845", "Kafka", breadcrumb=("Engineering", "Streams"))
+    library = built(tmp_path, [(front, RETENTION)])
+    asked = hits_of(library.ask("kafka retention"))
+    searched = hits_of(library.search("kafka retention"))
+    section = RETENTION[RETENTION.index("## Retention") : RETENTION.index("## Other")]
+    assert [(hit.ref, hit.section, hit.title, hit.passage) for hit in asked] == [
+        ("confluence:196845", 2, "Kafka", section)
+    ]
+    assert [hit.about for hit in asked] == ["author A Person | in Engineering / Streams"]
+    assert [(hit.found, hit.updated, hit.about) for hit in asked] == [
+        (hit.found, hit.updated, hit.about) for hit in searched
+    ]
+
+
+def test_a_quote_that_opens_with_its_heading_does_not_repeat_it(words: Library) -> None:
+    """Kafka's retention, quoted from its heading line: its first line says section 2 alone.
+
+    A quote of a section's end, below its heading, gives the heading on the first line.
+    """
+    retention = words.ask("how long does kafka keep logs?")
+    (first, *_) = hits_of(retention)
+    assert (first.section, first.heading) == (2, None)
+    assert first.passage.startswith("## Retention\n")
+    assert "\n\n1. confluence:196845 | section 2 | Kafka\n" in parts(retention)[1]
+    crossings = words.ask("zebracrossing quota")
+    (first, *_) = hits_of(crossings)
+    assert (first.section, first.heading) == (2, "Crossings")
+    assert "## Crossings" not in first.passage
+    assert "\n\n1. confluence:196848 | section 2: Crossings | Rules\n" in parts(crossings)[1]
+
+
 def test_a_long_section_is_cut_after_a_line_within_2400_characters(words: Library) -> None:
     """4,500 characters: the passage ends at the last line break of the first 2,400."""
     (first, *_) = hits_of(words.ask("broker sizing"))
