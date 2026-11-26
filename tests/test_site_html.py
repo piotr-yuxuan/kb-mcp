@@ -732,6 +732,34 @@ def test_a_table_with_blocks_in_its_cells_is_a_list_of_rows(probe_page: str) -> 
     assert markdown(html) == "Plan\n\n- One.\n\n  Two.\n\n  Three\n"
 
 
+def test_a_head_row_that_labels_no_other_row_is_a_row_of_its_own() -> None:
+    """A head row labels the others only when its cells are inline and another row shows.
+
+    A head row of blocks, or one that alone shows, is an item with its blocks kept; a
+    head's second row is an item too.
+    """
+    plan = "".join(
+        f"<tr><th><p><strong>{label}</strong></p></th><th><ul><li>{item}</li></ul></th></tr>"
+        for label, item in (("Must have:", "Login"), ("Nice to have:", "Dark mode"))
+    )
+    assert markdown(f"<table><tbody>{plan}</tbody></table>") == (
+        "- **Must have:**\n\n  - Login\n\n- **Nice to have:**\n\n  - Dark mode\n"
+    )
+    decision = "<tr><th><p>Decision</p></th><th><p>Ship on Friday.</p><p>Not later.</p></th></tr>"
+    assert markdown(f"<table>{decision}</table>") == (
+        "- Decision\n\n  Ship on Friday.\n\n  Not later.\n"
+    )
+    empty = "<tr><td><p /></td><td><ul><li></li></ul></td></tr>"
+    assert markdown(f"<table><tr><th>Time</th><th>Notes</th></tr>{empty}</table>") == (
+        "- Time\n\n  Notes\n"
+    )
+    heads = "<thead><tr><th>A</th><th>B</th></tr><tr><th>a2</th><th>b2</th></tr></thead>"
+    body = "<tbody><tr><td><p>x</p><p>y</p></td><td>z</td></tr></tbody>"
+    assert markdown(f"<table>{heads}{body}</table>") == (
+        "- **A** a2\n\n  **B** b2\n\n- **A**\n\n  x\n\n  y\n\n  **B** z\n"
+    )
+
+
 @pytest.mark.parametrize("name", sorted(path.name for path in FIXTURES.glob("*.html")))
 def test_no_html_table_is_left(name: str) -> None:
     """No body of the sandbox's keeps a table, or any part of one, as HTML."""
