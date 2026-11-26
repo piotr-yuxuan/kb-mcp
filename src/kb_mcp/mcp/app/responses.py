@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from kb_mcp.mirror.markdown import RELATIONS, ROLES
 from kb_mcp.search.domain import people
-from kb_mcp.search.domain.search import tree_key
+from kb_mcp.search.domain.search import MAX_WORDS, tree_key
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -30,6 +30,7 @@ if TYPE_CHECKING:
         IndexStatus,
         Passage,
         Place,
+        Plan,
     )
 
 BUDGET = 4_000  # estimated tokens of an answer to arguments at or below their defaults
@@ -44,6 +45,10 @@ DEPTH = 10  # levels of indentation, at most
 CHILDREN = 20  # children of a container that its read lists, then the call of browse
 # Estimated tokens kept for an answer's header and the markers of its block.
 RESERVE = 100
+DROPPED = f" Only the first {MAX_WORDS} words of the query were searched."
+NO_STRONG = (
+    "No strong match: rephrase in the words the documents would use, or check the live site."
+)
 SPACES = re.compile(r"\s+")
 # How each name of a person joined them, as a person's answer says it.
 JOINED = {
@@ -131,8 +136,17 @@ def span(offset: int, count: int, built_at: datetime) -> str:
     return f"{shown}. Index built {stamp(built_at)}."
 
 
+def notes(ranked: Ranking, planned: Plan, *, first: bool) -> str:
+    """Write a header's notes, ``ranked``'s then DROPPED, and NO_STRONG on a weak first page.
+
+    Weak: in a ranking that judges, its first document is no strong match, or it holds none.
+    """
+    weak = first and ranked.searched and not any(map(ranked.strength, ranked.paths[:1]))
+    return ranked.note + (DROPPED if planned.dropped else "") + (f"\n{NO_STRONG}" if weak else "")
+
+
 def found(ranked: Ranking, words: int, total: int, shown: str) -> str:
-    """Write an answer's header: what each search found, then ``shown``, then the notes.
+    """Write an answer's header: what each search found, then ``shown``, its span and notes.
 
     ``words`` counts the query's searched words, none for a listing of ``total``
     documents. A ranking by a date, which places none, counts every document after those
@@ -143,11 +157,11 @@ def found(ranked: Ranking, words: int, total: int, shown: str) -> str:
     named = f"{ranked.pinned} named, " if ranked.pinned else ""
     nearest = f"the nearest {len(ranked.by_meaning)} by meaning"
     if ranked.by_meaning and not ranked.searched:
-        return f"Found: {named}{nearest}; {shown}{ranked.note}"
+        return f"Found: {named}{nearest}; {shown}"
     least = "" if ranked.whole else "at least "
     count = len(ranked.by_words) if ranked.searched else total - ranked.pinned
     also = f", {nearest}" if ranked.by_meaning else ""
-    return f"Found: {named}{least}{count} by words ({words} searched){also}; {shown}{ranked.note}"
+    return f"Found: {named}{least}{count} by words ({words} searched){also}; {shown}"
 
 
 def cut(text: str, budget: int) -> int:

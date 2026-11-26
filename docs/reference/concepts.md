@@ -450,7 +450,12 @@ by words with its count of searched words, `by_words`, each place by meaning,
 [`ranking`](../../src/kb_mcp/mcp/app/tools.py),
 [`reranked`](../../src/kb_mcp/mcp/app/tools.py) and
 [`Reader.recent`](../../src/kb_mcp/search/adapters/sqlite_index.py); its count, written
-by [`found`](../../src/kb_mcp/mcp/app/responses.py); its mode,
+by [`found`](../../src/kb_mcp/mcp/app/responses.py); a strong match, judged by
+[`Ranking.strength`](../../src/kb_mcp/mcp/app/tools.py) by the rule
+[`strong`](../../src/kb_mcp/search/domain/search.py) and its
+[`STRONG_PLACE`](../../src/kb_mcp/search/domain/search.py), and the line of a weak first
+page, [`NO_STRONG`](../../src/kb_mcp/mcp/app/responses.py), which
+[`notes`](../../src/kb_mcp/mcp/app/responses.py) writes; its mode,
 [`SearchMode`](../../src/kb_mcp/config/settings.py).
 
 **Home.** `SearchMode`.

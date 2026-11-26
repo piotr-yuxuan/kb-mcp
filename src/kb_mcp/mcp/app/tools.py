@@ -42,7 +42,6 @@ from kb_mcp.search.domain.reranking import (
     written,
 )
 from kb_mcp.search.domain.search import (
-    MAX_WORDS,
     Filters,
     Matched,
     Passage,
@@ -52,6 +51,7 @@ from kb_mcp.search.domain.search import (
     identifiers,
     plan_query,
     rank,
+    strong,
     tree_order,
 )
 
@@ -173,6 +173,16 @@ class Ranking(Record):
     by_words: dict[str, tuple[int, int]] = Field(default_factory=dict)
     by_meaning: dict[str, int] = Field(default_factory=dict)
     searched: int = 0  # the searched words of a ranking that judges, by words or fused
+
+    def strength(self, path: str) -> bool | None:
+        """Judge a document a strong match, by ``strong``; None in a ranking that judges none."""
+        if not self.searched:
+            return None
+        place, found = self.by_words.get(path, (0, 0))
+        named, meant = path in self.paths[: self.pinned], self.by_meaning.get(path, 0)
+        return strong(
+            named=named, found=found, searched=self.searched, by_words=place, by_meaning=meant
+        )
 
 
 class Asked(Record):
@@ -779,15 +789,14 @@ class Library:
                 self.search, query=query, filters=filters, sort=sort, limit=limit, cursor=after
             )
 
-        # A note on falling back to words lengthens the header, and the as-of line and a
-        # person the block's start: the hits make room for them.
+        # The notes lengthen the header, and the as-of line and a person the block's start:
+        # the hits make room for them.
         start = responses.as_of_days(shown) + person
-        allowed = responses.budget(limit, SEARCH_LIMIT) - responses.tokens(ranked.note + start)
+        notes = responses.notes(ranked, planned, first=not offset)
+        allowed = responses.budget(limit, SEARCH_LIMIT) - responses.tokens(notes + start)
         count, footer = responses.page(items, total - offset, allowed, more)
         span = responses.span(offset, count, built_at)
-        header = responses.found(ranked, len(planned.words), total, span)
-        if planned.dropped:
-            header += f" Only the first {MAX_WORDS} words of the query were searched."
+        header = responses.found(ranked, len(planned.words), total, span + notes)
         content = responses.as_of_days(shown[:count]) + person + "\n\n".join(items[:count])
         return responses.answer(header, content, footer)
 
@@ -854,11 +863,12 @@ class Library:
 
         entries = [entry for entry, _ in pairs]
         start = responses.as_of_days(entries) + person
-        allowed = responses.BUDGET - responses.tokens(ranked.note + start)
+        notes = responses.notes(ranked, planned, first=not offset)
+        allowed = responses.BUDGET - responses.tokens(notes + start)
         total = len(ranked.paths)
         count, footer = responses.page(items, total - offset, allowed, more)
         span = responses.span(offset, count, built_at)
-        header = responses.found(ranked, len(planned.words), total, span)
+        header = responses.found(ranked, len(planned.words), total, span + notes)
         content = responses.as_of_days(entries[:count]) + person + "\n\n".join(items[:count])
         return responses.answer(header, content, footer), pairs[:count], ranked
 
