@@ -61,6 +61,7 @@ from tests.test_sources import keys_of
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
+    import httpx
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
     from numpy.typing import NDArray
@@ -1421,6 +1422,21 @@ def not_pulled(data: Path, _: MonkeyPatch, stack: ExitStack) -> list[str]:
     return indexed(data, stack, Scripted({"other:latest": DIGEST}))
 
 
+def pulled_meanwhile(data: Path, _: MonkeyPatch, stack: ExitStack) -> list[str]:
+    """Index the data directory, whose model's digest changes with each embedding asked."""
+    answers = Scripted()
+
+    def pulled(request: httpx.Request) -> httpx.Response:
+        answer = answers(request)
+        if request.url.path == "/v1/embeddings":
+            answers.models["tiny:latest"] = f"{len(answers.asked):064x}"
+        return answer
+
+    options = config(data, "tiny", stack.enter_context(serving(pulled)))
+    assert main(["index", "--yes", *options]) == 0
+    return options
+
+
 def elsewhere(data: Path, _: MonkeyPatch, __: ExitStack) -> list[str]:
     """Give an endpoint off this machine, without the flag that allows it."""
     return config(data, "tiny", "https://embeddings.example/v1")
@@ -1504,6 +1520,12 @@ REFUSALS = [
         FAILED,
         ("tiny: not in Ollama's list of models", "ollama pull tiny"),
         id="model not pulled",
+    ),
+    pytest.param(
+        pulled_meanwhile,
+        FAILED,
+        ("tiny: the model changed during this run", "run again"),
+        id="model changed meanwhile",
     ),
     pytest.param(
         elsewhere,
