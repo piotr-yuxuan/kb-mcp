@@ -23,7 +23,7 @@ import pytest
 from structlog.testing import capture_logs
 
 from kb_mcp.mirror.adapters import conversions
-from kb_mcp.mirror.adapters.pandoc import Pandoc, PandocFailedError, PandocMissingError
+from kb_mcp.mirror.adapters.pandoc import Pandoc, PandocError
 from tests.test_pruning import events_named
 
 if TYPE_CHECKING:
@@ -43,7 +43,7 @@ WAIT_S = 0.3
 class Scripted:
     """A converter named ``name``, which counts the times it is named and what it is given.
 
-    Its first ``unnamed`` names raise PandocFailedError, as a pandoc that gives no version
+    Its first ``unnamed`` names raise PandocError, as a pandoc that gives no version
     does; its conversion number ``fails_at``, counting from 1, raises ``failure``. Before
     each conversion, ``meanwhile``, when given, acts on the file as another run might.
     """
@@ -51,7 +51,7 @@ class Scripted:
     name: str = NAME
     unnamed: int = 0
     fails_at: int | None = None
-    failure: type[BaseException] = PandocFailedError
+    failure: type[BaseException] = PandocError
     meanwhile: Callable[[], object] | None = None
     named: int = 0
     inputs: list[str] = field(default_factory=list)
@@ -61,7 +61,7 @@ class Scripted:
         self.named += 1
         if self.named <= self.unnamed:
             message = "pandoc: exit status 2"
-            raise PandocFailedError(message)
+            raise PandocError(message)
         return self.name
 
     def convert(self, html: str) -> str:
@@ -169,7 +169,7 @@ def test_a_text_that_fails_to_convert_raises_and_keeps_no_row(path: Path) -> Non
     with conversions.opened(
         path, failing.converter, failing.convert, source=SOURCE, adopted=()
     ) as cache:
-        with pytest.raises(PandocFailedError, match="exit status 3"):
+        with pytest.raises(PandocError, match="exit status 3"):
             cache.markdown(TEXTS[0])
         assert (cache.converted, cache.reused) == (0, 0)
     assert stored(path) == set()
@@ -195,7 +195,7 @@ def test_a_converter_that_cannot_be_named_fails_each_conversion_and_is_asked_aga
         path, scripted.converter, scripted.convert, source=SOURCE, adopted=()
     ) as cache:
         for text in TEXTS[:2]:
-            with pytest.raises(PandocFailedError, match="exit status 2"):
+            with pytest.raises(PandocError, match="exit status 2"):
                 cache.markdown(text)
         assert stored(path) == set()
         markdown = [cache.markdown(text) for text in TEXTS[2:]]
@@ -527,7 +527,7 @@ def test_a_missing_pandoc_is_refused_naming_what_to_install(
 ) -> None:
     """With nothing on PATH, finding pandoc says that it was not found and what to install."""
     monkeypatch.setenv("PATH", str(tmp_path))
-    with pytest.raises(PandocMissingError) as caught:
+    with pytest.raises(PandocError) as caught:
         Pandoc.find()
     assert str(caught.value) == "pandoc: not found on PATH; install pandoc 3"
 
@@ -539,7 +539,7 @@ def test_a_conversion_that_cannot_run_or_ends_late_is_refused_saying_why(
     unrunnable = tmp_path / "pandoc"
     unrunnable.write_text("#!/bin/sh\ncat\n", "utf-8")
     unrunnable.chmod(0o644)
-    with pytest.raises(PandocFailedError) as caught:
+    with pytest.raises(PandocError) as caught:
         Pandoc(path=str(unrunnable)).markdown("<p>x</p>")
     assert str(caught.value) == "pandoc: not run (PermissionError)"
 
@@ -547,6 +547,6 @@ def test_a_conversion_that_cannot_run_or_ends_late_is_refused_saying_why(
         raise subprocess.TimeoutExpired(command, 120)
 
     monkeypatch.setattr(subprocess, "run", late)
-    with pytest.raises(PandocFailedError) as caught:
+    with pytest.raises(PandocError) as caught:
         Pandoc(path=str(unrunnable)).markdown("<p>x</p>")
     assert str(caught.value) == "pandoc: no result within 120 seconds"

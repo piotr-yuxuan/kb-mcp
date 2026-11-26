@@ -40,8 +40,7 @@ from kb_mcp.mirror.adapters import pandoc as pandoc_adapter
 from kb_mcp.mirror.adapters.mirror_files import Changes
 from kb_mcp.mirror.adapters.pandoc import (
     Pandoc,
-    PandocFailedError,
-    PandocMissingError,
+    PandocError,
 )
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
 from kb_mcp.sources.atlassian.fetch.adapters import http
@@ -1401,13 +1400,13 @@ def test_the_log_files_hold_no_document_s_text(
 def unconverted() -> str:
     """Fail as pandoc does when it gives no version."""
     message = "pandoc: exit status 9"
-    raise PandocFailedError(message)
+    raise PandocError(message)
 
 
 def missing() -> Pandoc:
     """Fail as when pandoc went from PATH once the run began."""
     message = "pandoc: not found on PATH"
-    raise PandocMissingError(message)
+    raise PandocError(message)
 
 
 def by_type_and_outcome(measured: dict[str, Metric]) -> dict[tuple[object, object], object]:

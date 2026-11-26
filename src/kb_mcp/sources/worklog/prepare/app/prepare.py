@@ -29,7 +29,7 @@ from kb_mcp.kernel.records import Outcome, Problem, Record
 from kb_mcp.mirror.adapters.instruments import CONVERSION_DURATION, DOCUMENTS
 from kb_mcp.mirror.adapters.markdown import dump
 from kb_mcp.mirror.adapters.mirror_files import Changes, write_changed
-from kb_mcp.mirror.adapters.pandoc import PandocFailedError
+from kb_mcp.mirror.adapters.pandoc import PandocError
 from kb_mcp.mirror.adapters.source_files import SOURCE_FILE, dumped
 from kb_mcp.mirror.domain.mirror import (
     PARTICIPANT,
@@ -132,7 +132,7 @@ def prepare_worklog(
             began = time.perf_counter()
             try:
                 body = conversions.markdown(each.text)
-            except PandocFailedError as error:
+            except PandocError as error:
                 where = f"{each.file}, {each.id}"
                 problems.append(Problem(where=where, reason=str(error)))
                 held[where] = each.id
