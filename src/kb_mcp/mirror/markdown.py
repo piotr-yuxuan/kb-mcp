@@ -241,7 +241,7 @@ class FrontMatter(Record):
         return next((each.name for each in self.people if each.role == "assignee"), None)
 
 
-KEYS = list(FrontMatter.model_fields)
+FRONT_MATTER_KEYS = list(FrontMatter.model_fields)
 # The keys that files prepared before scopes were named hold, which ``load`` reads until
 # every file has been prepared once since.
 FORMER_KEYS = [
@@ -280,10 +280,10 @@ def dump(front_matter: FrontMatter, body: str) -> str:
     return f"{OPENING}{text}{CLOSING.lstrip()}\n{body}"
 
 
-def in_order(entry: Fields, names: Sequence[str]) -> None:
-    """Refuse, by its place, an entry of a list whose fields are other than ``names`` in order."""
-    if list(entry.value) != [name for name in names if name in entry.value]:
-        message = f"{entry.path}: fields other than {', '.join(names)}, or out of order"
+def in_order(entry: Fields, expected: Sequence[str]) -> None:
+    """Refuse, by its place, a list's entry whose fields are other than ``expected`` in order."""
+    if list(entry.value) != [name for name in expected if name in entry.value]:
+        message = f"{entry.path}: fields other than {', '.join(expected)}, or out of order"
         raise RepresentationError(message)
 
 
@@ -301,9 +301,9 @@ def load(text: str, path: str) -> tuple[FrontMatter, str]:
         values = yaml.safe_load(text[len(OPENING) : end + 1])
     except yaml.YAMLError:
         values = None
-    if type(values) is not dict or list(values) not in (KEYS, FORMER_KEYS):
+    if type(values) is not dict or list(values) not in (FRONT_MATTER_KEYS, FORMER_KEYS):
         # The mirror's keys that it lacks, never the file's own: those could be content.
-        lacking = [key for key in KEYS if type(values) is dict and key not in values]
+        lacking = [key for key in FRONT_MATTER_KEYS if type(values) is dict and key not in values]
         message = f"{path}: front matter without exactly the mirror's keys, in order" + (
             f", without {', '.join(lacking)}" if lacking else ""
         )

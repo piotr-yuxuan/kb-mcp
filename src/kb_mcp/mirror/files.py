@@ -27,9 +27,9 @@ if TYPE_CHECKING:
 
 # Each source's file beside its documents, whose name no reader takes for a document's.
 SOURCE_FILE = "_source.json"
-KEYS = list(SourceFile.model_fields)
+SOURCE_FILE_KEYS = list(SourceFile.model_fields)
 # The keys of a file written before containers were declared.
-FORMER_KEYS = [key for key in KEYS if key != "containers"]
+FORMER_SOURCE_FILE_KEYS = [key for key in SOURCE_FILE_KEYS if key != "containers"]
 DOCUMENT_GLOBS = ("**/*.md",)
 METER = metrics.get_meter(__name__)
 # A span each would make a run's trace too large.
@@ -108,8 +108,8 @@ def source_file(docs: Path, source: str) -> SourceFile | None:
         return None
     try:
         fields = Fields(json.loads(data), path)
-        if list(fields.value) not in (KEYS, FORMER_KEYS):
-            message = f"{path}: keys other than {', '.join(KEYS)}"
+        if list(fields.value) not in (SOURCE_FILE_KEYS, FORMER_SOURCE_FILE_KEYS):
+            message = f"{path}: keys other than {', '.join(SOURCE_FILE_KEYS)}"
             raise RepresentationError(message)
         roles, as_of = fields.object("roles"), fields.object("as_of")
         with fields.refusals():
