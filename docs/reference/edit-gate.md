@@ -29,8 +29,8 @@ With the guard, only the script itself exits 2: `uv run` exits 2 on its own fail
 which Claude Code would hand the agent as a refusal.
 
 The gate reads the event's `tool_input.file_path` alone, so that the three tools' inputs
-read alike. The repository is the edited file's own: its absolute path up to the last
-`src/kb_mcp`, so that a session started in one checkout checks an edit of a worktree
+read alike. The repository is the edited file's own: its absolute path, a relative one
+taken from the directory that the hook runs in, up to the last `src/kb_mcp`, so that a session started in one checkout checks an edit of a worktree
 against that worktree. The gate checks a file whose path under that root starts with
 `src/kb_mcp/` and ends with `.py`, in a root that holds
 `docs/reference/names-to-avoid.toml`; any other edit exits 0 at once, silent. Rule A reads

@@ -224,7 +224,7 @@ def hook(event: bytes) -> int:
         raise NotCheckedError(message) from None
     match parsed:
         case {"tool_input": {"file_path": str() as given}}:
-            head, package, inner = Path(given).as_posix().rpartition("/src/kb_mcp/")
+            head, package, inner = Path(given).absolute().as_posix().rpartition("/src/kb_mcp/")
         case _:
             message = f"the event holds no string at tool_input.file_path; {BY_HAND}"
             raise NotCheckedError(message)

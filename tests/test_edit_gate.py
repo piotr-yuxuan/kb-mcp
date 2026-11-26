@@ -267,13 +267,18 @@ def edited(path: Path) -> str:
 
 
 def gated(
-    repo: Path, stdin: str, *arguments: str, script: Path = SCRIPT, **changed: str
+    repo: Path,
+    stdin: str,
+    *arguments: str,
+    script: Path = SCRIPT,
+    cwd: Path | None = None,
+    **changed: str,
 ) -> subprocess.CompletedProcess[str]:
-    """Run ``script`` on ``stdin`` as the hook does, from outside ``repo``, in its environment."""
+    """Run ``script`` on ``stdin`` as the hook does, from outside ``repo`` but for ``cwd``."""
     return subprocess.run(  # noqa: S603 this interpreter, on the script under test
         [sys.executable, "-I", str(script), *arguments],
         input=stdin,
-        cwd=repo.parent,
+        cwd=cwd or repo.parent,
         env=environment(repo, **changed),
         capture_output=True,
         text=True,
@@ -483,6 +488,15 @@ def test_each_edit_tool_is_read_by_its_file_path(
     (repo / TOOLS).write_text("excerpts = []\n", "utf-8")
     event = {"tool_name": tool, "tool_input": {"file_path": str(repo / TOOLS), **given}}
     gate = gated(repo, json.dumps(event))
+    assert gate.returncode == REFUSING
+    assert "Line 1: `excerpts` is a retired name." in gate.stderr
+
+
+def test_a_relative_file_path_is_read_from_the_working_directory(tmp_path: Path) -> None:
+    """A ``file_path`` that is not absolute is taken from the directory that the hook runs in."""
+    repo = repository(tmp_path, BASE)
+    (repo / TOOLS).write_text("excerpts = []\n", "utf-8")
+    gate = gated(repo, json.dumps({"tool_input": {"file_path": TOOLS}}), cwd=repo)
     assert gate.returncode == REFUSING
     assert "Line 1: `excerpts` is a retired name." in gate.stderr
 
