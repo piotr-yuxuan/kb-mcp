@@ -31,8 +31,6 @@ if TYPE_CHECKING:
     import re
     from collections.abc import Iterable
 
-    from pydantic import ValidationInfo
-
     from kb_mcp.kernel.names import Service
 
 DEFAULT_DATA_DIR = "~/kb-mcp"
@@ -103,10 +101,8 @@ def telemetry_address(value: str) -> str:
     return f"http://{urlsplit(local_address(value, names.TELEMETRY)).netloc}"
 
 
-def local_path(path: Path, info: ValidationInfo) -> Path:
-    """Accept an absolute path, or one under ``~``, the home that the validation's context gives."""
-    if path.parts[:1] == ("~",) and info.context is not None:
-        path = info.context.joinpath(*path.parts[1:])
+def local_path(path: Path) -> Path:
+    """Accept an absolute path, as ``settings_of`` makes one under ``~``; refuse another."""
     if "\0" in str(path) or not path.is_absolute():
         raise PydanticCustomError(RULE, "an absolute path, or one under ~")
     return path
@@ -547,11 +543,15 @@ def overlapping(path: tuple[str, ...], other: tuple[str, ...]) -> bool:
 def settings_of(values: Iterable[tuple], home: Path, model: type[Settings]) -> Loaded:
     """Merge the values, weakest first, each replacing any at, under or above its path, and build.
 
-    Each is (path, value, layer, implicit); ``~`` is ``home``. Raises SettingsError naming each
-    refusal's setting and layers, never values.
+    Each is (path, value, layer, implicit); ``~`` is ``home`` in a path's value or default.
+    Raises SettingsError naming each refusal's setting and layers, never values.
     """
     paths, kept, replaced = setting_paths(model), {}, []
-    for path, value, layer, implicit in values:
+    defaults = values_of(model.model_construct())
+    at_defaults = [
+        (each, defaults[".".join(each)], None, True) for each in paths if paths[each] == "path"
+    ]
+    for path, value, layer, implicit in [*at_defaults, *values]:
         if path not in paths:
             message = f"{'.'.join(path)} ({layer}): not a setting"
             raise SettingsError(message)
@@ -564,15 +564,19 @@ def settings_of(values: Iterable[tuple], home: Path, model: type[Settings]) -> L
         kept[path] = path, value, layer, implicit
     tree: dict[str, object] = {}
     for path, value, _, _ in kept.values():
-        reduce(lambda table, name: table.setdefault(name, {}), path[:-1], tree)[path[-1]] = value
-    layers = {".".join(path): layer for path, _, layer, _ in kept.values()}
+        tilde = isinstance(value, str | Path) and Path(value).parts[:1] == ("~",)
+        made = home.joinpath(*Path(value).parts[1:]) if tilde and paths[path] == "path" else value
+        reduce(lambda table, name: table.setdefault(name, {}), path[:-1], tree)[path[-1]] = made
+    layers = {".".join(path): layer for path, _, layer, _ in kept.values() if layer}
     try:
-        settings = model.model_validate(tree, context=home)
+        settings = model.model_validate(tree)
     except ValidationError as error:
         problems = []
         for problem in error.errors(include_input=False):
             where = tuple(map(str, problem["loc"]))
-            given = sorted({by for other, _, by, _ in kept.values() if overlapping(other, where)})
+            given = sorted(
+                {by for other, _, by, _ in kept.values() if by and overlapping(other, where)}
+            )
             named = ", ".join(given) or DEFAULT_LAYER
             problems.append(f"{'.'.join(where)} ({named}): {problem['msg']}")
         raise SettingsError("; ".join(problems)) from None
