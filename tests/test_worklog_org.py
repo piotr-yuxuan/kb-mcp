@@ -588,13 +588,36 @@ def test_without_bare_paths_only_a_link_in_org_s_file_forms_names_a_file(
         ("#+begin_quote\nb\n#+end_quote\n#+begin_quote\nc\n", [(0, 2)]),
         ("#+begin_quotes\nb\n#+end_quote\n", []),
         ("#+begin_quote\n#+begin_quote\nb\n#+end_quote\nc\n#+end_quote\n", [(0, 3)]),
+        ("#+begin_src\n#+begin_quote\nb\n#+end_quote\n#+end_src\n", [(1, 3)]),
     ],
 )
 def test_quote_blocks_are_the_lines_between_their_begin_and_end(
     text: str, expected: list[tuple[int, int]]
 ) -> None:
     """By their delimiters' lines; in any case, indented; one never closed, or inside, is text."""
-    assert org.quote_blocks(org.read(text).lines) == expected
+    assert org.speech(org.read(text).lines)[0] == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("#+begin_src python\nAlex: x\n#+END_SRC\n", [(0, 2, "src")]),
+        (":LOGBOOK:\n- Note\n:end:\n", [(0, 2, ":LOGBOOK:")]),
+        (":thumbsup:\nAlex: x\n", []),
+        ("#+begin_example\n#+end_src\n", []),
+        (
+            "#+begin_quote\n#+begin_src\nb\n#+end_src\n:NOTE:\nc\n:END:\n#+end_quote\n",
+            [(0, 7, "quote"), (1, 3, "src"), (4, 6, ":NOTE:")],
+        ),
+        (":A:\n:B:\nb\n:END:\n:END:\n", [(0, 3, ":A:")]),
+    ],
+    ids=["a-block", "a-drawer", "never-closed", "another-name", "within", "drawers-within"],
+)
+def test_blocks_and_drawers_are_read_to_their_closing_lines(
+    text: str, expected: list[tuple[int, int, str]]
+) -> None:
+    """A block to the next end of its name, a drawer to the next :END:, any case; nested too."""
+    assert org.blocks(org.read(text).lines) == expected
 
 
 # Blocks of one line, about 6 MB, as a file of 32 MiB may hold, and the seconds they
@@ -609,7 +632,8 @@ def test_many_quote_blocks_are_read_in_time_that_grows_with_them() -> None:
         line for number in range(BLOCKS) for line in ("#+begin_quote", f"{number}", "#+end_quote")
     ]
     began = time.perf_counter()
-    assert org.quote_blocks(lines) == [(3 * number, 3 * number + 2) for number in range(BLOCKS)]
+    expected = [(3 * number, 3 * number + 2) for number in range(BLOCKS)]
+    assert org.speech(lines)[0] == expected
     assert time.perf_counter() - began < BLOCKS_S
 
 

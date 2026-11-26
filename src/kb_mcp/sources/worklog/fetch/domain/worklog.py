@@ -603,11 +603,11 @@ def days_and_meetings(
 
 
 class Turn(Record):
-    """One unit of a transcript's speech: a turn, or a line of speech before any turn.
+    """A turn of a transcript's speech: a line of speech with those after it up to the next turn.
 
-    A turn is a line that ``TURN`` matches, its speaker none of ``NOT_SPEAKERS``, with the
-    lines after it up to the next turn; its ``time``, the ``H:MM`` or ``HH:MM`` that begins
-    its brackets, as written, or None. A line before any turn has neither.
+    Its ``speaker`` is the name that ``TURN`` reads on its first line, none of
+    ``NOT_SPEAKERS``, and its ``time``, the ``H:MM`` or ``HH:MM`` that begins its
+    brackets, as written, or None; a line before any turn is a turn that has neither.
     """
 
     speaker: str | None
@@ -616,9 +616,9 @@ class Turn(Record):
 
 
 def turns(lines: Iterable[str]) -> list[Turn]:
-    """Cut lines of speech into units, in order: each turn, and each line before the first alone.
+    """Cut lines of speech into turns, in order, each line before the first a turn alone.
 
-    The units' lines, in order, are the lines given.
+    The turns' lines, in order, are the lines given.
     """
     found: list[tuple[str | None, str | None, list[str]]] = []  # speaker, time, lines
     for line in lines:
@@ -634,16 +634,16 @@ def turns(lines: Iterable[str]) -> list[Turn]:
 def speakers(lines: Sequence[str]) -> tuple[str, ...]:
     """Return the speakers of a transcript's turns, in order of first speech, each once.
 
-    Turns are read inside the quote blocks when there is any, the notes outside them being
-    the user's, else on every line. A turn's line holds an optional ``[time]``, passed
-    over, and a blank, then a name of at most 64 characters that begins with a letter and
-    holds no colon or bracket, then ``: ``, blanks before the colon not being the name's.
-    The name is none of org's planning and clock keywords, such as ``DEADLINE``, and is
-    kept as written.
+    Turns are read in the stretches of ``org.speech``: inside the quote blocks when there
+    is any, the notes outside them being the user's, else on every line of text. A turn's
+    line holds an optional ``[time]``, passed over, and a blank, then a name of at most 64
+    characters that begins with a letter and holds no colon or bracket, then ``: ``,
+    blanks before the colon not being the name's. The name is none of org's planning and
+    clock keywords, such as ``DEADLINE``, and is kept as written.
     """
-    blocks = org.quote_blocks(lines)
-    runs = [lines[start + 1 : end] for start, end in blocks] if blocks else [lines]
-    return tuple(dict.fromkeys(each.speaker for run in runs for each in turns(run) if each.speaker))
+    _, stretches = org.speech(lines)
+    found = (each.speaker for stretch in stretches for each in turns(lines[i] for i in stretch))
+    return tuple(dict.fromkeys(each for each in found if each))
 
 
 def named_day(path: PurePosixPath) -> tuple[str, datetime] | None:
