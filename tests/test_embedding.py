@@ -35,12 +35,10 @@ from kb_mcp.search.adapters.embedding import (
     EmbeddingRefusedError,
     Prefixes,
     connect,
-    digest,
     embeddings,
 )
 from kb_mcp.search.adapters.model_api import (
     MAX_ANSWER_BYTES,
-    Bounds,
     Endpoint,
     ModelError,
     endpoint,
@@ -109,12 +107,6 @@ def over(handle: Callable[[httpx.Request], httpx.Response]) -> Endpoint:
 def data(*rows: object) -> httpx.Response:
     """Answer embeddings with these items, as Ollama shapes them."""
     return httpx.Response(200, json={"object": "list", "data": list(rows), "model": "tiny"})
-
-
-def recorded() -> tuple[Endpoint, list[float]]:
-    """Give a scripted endpoint whose waits are recorded, not slept."""
-    waits: list[float] = []
-    return replace(scripted(), sleep=waits.append), waits
 
 
 def test_known_prefixes_are_sent_and_none_for_an_unknown_model() -> None:
@@ -199,8 +191,9 @@ def test_an_answer_that_is_not_one_vector_per_text_is_refused(
 ) -> None:
     """Too few items, a repeated index, ragged or non-numeric rows, a zero or NaN vector."""
     opened = answering(lambda _: answer)
+    embedder = ApiEmbedder(opened, "tiny", DIGEST, 2, Prefixes(query="", document=""))
     with pytest.raises(ModelError, match=re.escape(named)):
-        embeddings(opened, "tiny", ["one", "two"], SINGLE)
+        embedder.documents(["one", "two"])
 
 
 def test_a_row_of_another_length_than_the_probe_s_is_refused() -> None:
@@ -228,8 +221,9 @@ def test_an_answer_past_its_size_is_refused() -> None:
             yield b" " * 2**20
 
     opened = answering(lambda _: httpx.Response(200, content=endless()))
+    embedder = ApiEmbedder(opened, "tiny", DIGEST, 2, Prefixes(query="", document=""))
     with pytest.raises(ModelError, match="too large or too slow"):
-        embeddings(opened, "tiny", ["one"], SINGLE)
+        embedder.query("one")
     assert len(reads) == MAX_ANSWER_BYTES // 2**20 + 1
 
 
@@ -245,8 +239,9 @@ def test_an_answer_trickled_past_its_deadline_is_given_up() -> None:
     opened = answering(lambda _: httpx.Response(200, content=trickle()))
     ticks = iter(range(0, 10**6, int(TICK_S)))
     opened = replace(opened, clock=lambda: float(next(ticks)))
+    embedder = ApiEmbedder(opened, "tiny", DIGEST, 2, Prefixes(query="", document=""))
     with pytest.raises(ModelError, match="too large or too slow"):
-        embeddings(opened, "tiny", ["one"], SINGLE)
+        embedder.query("one")
     assert len(reads) < READS
 
 
@@ -279,20 +274,27 @@ def test_a_limit_of_the_endpoint_is_never_the_text_s() -> None:
 def test_three_failures_give_up_and_a_refusal_is_not_retried() -> None:
     """Three 503s, a gateway's: the endpoint's failure after waiting 1 then 4 seconds.
 
-    Three 500s: a refusal, which may be the text's. A 400: refused at once.
+    Three 500s: a refusal, which may be the text's. A 400: refused at once. A refused
+    batch goes again text by text, then the probe judges: each refused, the refusal stands.
     """
-    answers = Scripted(statuses=[503, 503, 503, 500, 500, 500, 400])
-    opened, waits = recorded()
-    opened = replace(opened, http=scripted(answers).http)
+    answers = Scripted()
+    embedder = tiny(answers)
+    waits: list[float] = []
+    embedder = replace(embedder, endpoint=replace(embedder.endpoint, sleep=waits.append))
+    answers.asked.clear()  # the probe's, as connected
+    answers.statuses = [503, 503, 503]
     with pytest.raises(ModelError, match="answered 503") as failed:
-        embeddings(opened, "tiny", ["undo"], DOCUMENTS)
+        embedder.documents(["undo"])
     assert not isinstance(failed.value, EmbeddingRefusedError)
     assert (len(answers.asked), waits) == (DOCUMENTS.attempts, [1.0, 4.0])
+    answers.statuses = [500] * (DOCUMENTS.attempts + 2)
     with pytest.raises(EmbeddingRefusedError, match="answered 500"):
-        embeddings(opened, "tiny", ["undo"], DOCUMENTS)
+        embedder.documents(["undo"])
+    answers.statuses = [400, 400, 400]
     with pytest.raises(EmbeddingRefusedError, match="answered 400"):
-        embeddings(opened, "tiny", ["undo"], DOCUMENTS)
-    assert len(answers.asked) == 2 * DOCUMENTS.attempts + 1
+        embedder.documents(["undo"])
+    # The text alone and the probe, after each refusal: two requests more each.
+    assert len(answers.asked) == 2 * DOCUMENTS.attempts + 1 + 2 * 2
 
 
 def test_a_query_the_probe_and_the_list_of_models_make_one_attempt() -> None:
@@ -321,7 +323,7 @@ def test_a_redirect_is_not_followed() -> None:
         return httpx.Response(307, headers={"location": "https://elsewhere.example/v1/embeddings"})
 
     with pytest.raises(ModelError, match="answered 307"):
-        embeddings(answering(redirect), "tiny", ["undo"], SINGLE)
+        connect(answering(redirect), "tiny")
     assert asked == [f"{URL}/embeddings"]
 
 
@@ -337,8 +339,9 @@ def test_the_key_is_sent_only_when_set_and_never_said() -> None:
         opened = endpoint(
             URL, key, EMBEDDINGS, remote_allowed=False, transport=httpx.MockTransport(refuse)
         )
+        embedder = ApiEmbedder(opened, "tiny", DIGEST, 2, Prefixes(query="", document=""))
         with pytest.raises(ModelError, match="KB_MCP_EMBEDDING_API_KEY") as refused:
-            embeddings(opened, "tiny", ["undo"], SINGLE)
+            embedder.query("undo")
         assert "a-secret-key" not in str(refused.value)
     assert headers == ["Bearer a-secret-key", None]
 
@@ -370,7 +373,7 @@ def test_a_missing_model_and_no_answer_say_what_to_run() -> None:
         raise httpx.ConnectError(message, request=request)
 
     with pytest.raises(ModelError, match=r"no answer .*\(ConnectError\).*ollama serve"):
-        digest(over(down), "tiny")
+        connect(over(down), "tiny")
 
 
 OTHER = Service(
@@ -423,7 +426,7 @@ def test_the_embeddings_messages_read_as_plan_018_wrote_them() -> None:
         raise httpx.ConnectError(message, request=request)
 
     with pytest.raises(ModelError) as unanswered:
-        digest(over(down), "tiny")
+        connect(over(down), "tiny")
     assert str(unanswered.value) == (
         "no answer from the embedding endpoint (ConnectError); is it running?"
         " With Ollama: ollama serve"
@@ -434,7 +437,7 @@ def test_the_embeddings_messages_read_as_plan_018_wrote_them() -> None:
         return httpx.Response(200, json={"models": [row]})
 
     with pytest.raises(ModelError) as elsewhere_served:
-        digest(over(cloud), "tiny:cloud")
+        connect(over(cloud), "tiny:cloud")
     assert str(elsewhere_served.value) == (
         "tiny:cloud: Ollama serves it from elsewhere (a cloud model), where the mirror's"
         " text would go; pass --allow-remote-embeddings"
@@ -561,9 +564,9 @@ def test_a_model_of_another_namespace_is_another_model() -> None:
     assert tiny(answers, "tiny").digest == "aa"
     assert tiny(answers, "someone/tiny").digest == "bb"
     with pytest.raises(ModelError, match="not in Ollama's list"):
-        digest(scripted(Scripted({"someone/tiny:latest": "bb"})), "tiny")
+        tiny(Scripted({"someone/tiny:latest": "bb"}))
     with pytest.raises(ModelError, match=r"not in Ollama's list of models; .* ollama pull missing"):
-        digest(scripted(answers), "missing")
+        tiny(answers, "missing")
 
     def twice(_: httpx.Request) -> httpx.Response:
         row = {"name": "tiny:latest", "model": "tiny:latest", "details": {}}
@@ -588,7 +591,7 @@ def test_an_answer_not_shaped_as_ollama_s_reports_no_digest() -> None:
 def test_a_list_of_models_that_fails_is_no_empty_digest(status: int) -> None:
     """A passing failure must not change the fingerprint and throw every vector away."""
     with pytest.raises(ModelError, match=f"answered {status}"):
-        digest(scripted(Scripted(tags=status)), "tiny")
+        tiny(Scripted(tags=status))
 
 
 def test_a_model_that_ollama_serves_from_elsewhere_is_refused_unless_allowed() -> None:
@@ -600,7 +603,7 @@ def test_a_model_that_ollama_serves_from_elsewhere_is_refused_unless_allowed() -
 
     for spelt in ("tiny:cloud", "TINY:CLOUD", "registry.ollama.ai/library/tiny:cloud"):
         with pytest.raises(ModelError, match="from elsewhere"):
-            digest(over(cloud), spelt)
+            connect(over(cloud), spelt)
     allowed = listing(cloud, Scripted({"tiny:cloud": "ee"}), remote_allowed=True)
     assert connect(allowed, "tiny:cloud").digest == "ee"
 
@@ -688,7 +691,7 @@ def test_an_answer_nested_too_deep_is_no_crash() -> None:
     """A hostile answer is refused, or read as a server listing no digest; never a crash."""
     deep = b"[" * 100_000 + b"]" * 100_000
     with pytest.raises(ModelError, match="not embeddings"):
-        embeddings(answering(lambda _: httpx.Response(200, content=deep)), "tiny", ["one"], SINGLE)
+        connect(answering(lambda _: httpx.Response(200, content=deep)), "tiny")
     assert connect(listing(lambda _: httpx.Response(200, content=deep)), "tiny").digest == ""
 
 
@@ -769,7 +772,7 @@ def test_an_allowed_remote_endpoint_goes_through_the_environment_s_proxy(
                 ) as opened,
                 pytest.raises(ModelError),
             ):
-                embeddings(opened, "tiny", ["undo"], Bounds(deadline_s=LISTENED_S, attempts=1))
+                connect(opened, "tiny")
             thread.join(timeout=LISTENED_S)
         finally:
             REACHABLE.discard(port)
@@ -1017,4 +1020,4 @@ def test_the_embedding_s_span_and_measure_say_the_tokens_counted_if_any(
 def test_a_count_of_tokens_that_is_not_one_refuses_the_answer(value: object) -> None:
     """Negative, fractional, not a number, or a usage that is no object: the answer is refused."""
     with pytest.raises(ModelError, match="the endpoint's usage is not a count of tokens"):
-        embeddings(usage(value), "tiny", ["one"], SINGLE)
+        connect(usage(value), "tiny")
