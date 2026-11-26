@@ -11,7 +11,8 @@ environment, so run it through sops, which gives the token to this process alone
 
 A page that already exists, by title, is left as it is. The Jira issues table is not
 created here: insert it with /jira in the editor. ``--issue KEY`` gives that issue an
-image attachment and a description that shows it.
+image attachment and a description that shows it. ``--project KEY`` creates there the
+issue *Probe conversion*, unless one has that summary, and gives it one comment.
 """
 
 from __future__ import annotations
@@ -47,6 +48,9 @@ LONG_PAGE = "".join(
     f"<p>{' '.join((VOCABULARY * 7)[number : number + LONG_SECTION_WORDS])}.</p>"
     for number in range(1, LONG_SECTIONS + 1)
 )
+PROBE = "Probe conversion"
+# An address of another host, 80 characters long, as plan 088's conversion keeps it.
+OTHER_HOST = "https://www.example.org/guides/conversion/probe/an-address-of-another-host-80-ch"
 
 
 def png(caption: str, width: int, height: int) -> bytes:
@@ -65,6 +69,51 @@ def macro(name: str, body: str = "", **parameters: str) -> str:
     )
     inner = f"<ac:rich-text-body>{body}</ac:rich-text-body>" if body else ""
     return f'<ac:structured-macro ac:name="{name}">{rendered}{inner}</ac:structured-macro>'
+
+
+# Plan 088's probe page, in storage format: what its conversion meets on a site, each kind
+# once; format() gives the account to mention and the address of a page to link.
+PROBE_PAGE = (
+    "<h2>Mentions and icons</h2>"
+    + macro("anchor", **{"": "probe-anchor"})
+    + macro("toc")
+    + '<p>Owner: <ac:link><ri:user ri:account-id="{account_id}" /></ac:link>, approved '
+    + '<ac:emoticon ac:name="tick" /> and launched <ac:emoticon ac:name="blue-star" '
+    + 'ac:emoji-shortname=":rocket:" ac:emoji-id="1f680" ac:emoji-fallback="\\uD83D\\uDE80" />.</p>'
+    + "<h2>A table</h2><table><tbody>"
+    + "<tr><th>Item</th><th>Detail</th><th>State</th></tr>"
+    + "<tr><td><p>First paragraph.</p><p>Second paragraph.</p></td>"
+    + "<td><ul><li>One</li><li>Two</li></ul></td><td>Line one<br />Line two</td></tr>"
+    + '<tr><td colspan="2">Inline over two columns</td>'
+    + '<td rowspan="2">Inline over two rows</td></tr>'
+    + '<tr><td colspan="2"><p>Blocks over two columns,</p><p>in two paragraphs.</p></td></tr>'
+    + '<tr><td rowspan="2"><p>Blocks over two rows,</p><ul><li>with a list</li></ul></td>'
+    + "<td>Plain B</td><td>Plain C</td></tr><tr><td>Last B</td><td>Last C</td></tr>"
+    + "</tbody></table>"
+    + '<h2>Links and files</h2><p>See <a href="{page_url}" data-card-appearance="inline">'
+    + f'{{page_url}}</a>, and <a href="{OTHER_HOST}">{OTHER_HOST}</a>.</p>'
+    # Written out: macro() takes the macro's name as its own parameter "name".
+    + '<ac:structured-macro ac:name="view-file"><ac:parameter ac:name="name">'
+    + '<ri:attachment ri:filename="probe-notes.txt" /></ac:parameter></ac:structured-macro>'
+)
+
+
+def node(kind: str, *content: dict[str, object], **attrs: object) -> dict[str, object]:
+    """Write an ADF node of this kind, with its attributes and children, if any."""
+    written: dict[str, object] = {"type": kind}
+    if attrs:
+        written["attrs"] = attrs
+    if content:
+        written["content"] = list(content)
+    return written
+
+
+def text(value: str, *marks: str) -> dict[str, object]:
+    """Write an ADF text node with these marks, such as ``code``."""
+    written: dict[str, object] = {"type": "text", "text": value}
+    if marks:
+        written["marks"] = [{"type": mark} for mark in marks]
+    return written
 
 
 def page_link(title: str) -> str:
@@ -98,8 +147,10 @@ def ensure_page(client: httpx.Client, space_id: str, parent_id: str, title: str,
     return str(created.json()["id"])
 
 
-def attach(client: httpx.Client, page_id: str, filename: str, data: bytes) -> None:
-    """Attach a file to a page, unless one of that name is there already.
+def attach(
+    client: httpx.Client, page_id: str, filename: str, data: bytes, media_type: str = "image/png"
+) -> None:
+    """Attach a file of this media type to a page, unless one of that name is there already.
 
     Uploading again would make a new version, and leave a page edited since then with a
     reference to the old one.
@@ -110,7 +161,7 @@ def attach(client: httpx.Client, page_id: str, filename: str, data: bytes) -> No
         return
     response = client.put(
         f"/wiki/rest/api/content/{page_id}/child/attachment",
-        files={"file": (filename, data, "image/png")},
+        files={"file": (filename, data, media_type)},
         headers={"X-Atlassian-Token": "no-check"},
     )
     response.raise_for_status()
@@ -139,11 +190,101 @@ def seed_issue(client: httpx.Client, key: str) -> None:
     described.raise_for_status()
 
 
+def ensure_issue(client: httpx.Client, project: str, account_id: str, links: Sequence[str]) -> str:
+    """Return the key of the project's issue *Probe conversion*, created first if none is found.
+
+    Its ADF description holds each node that plan 088 reads Jira's HTML of, its inline cards
+    the addresses of ``links``; a comment mentioning the account is added if it has none.
+    """
+    found = client.get(
+        "/rest/api/3/search/jql",
+        params={"jql": f'project = {project} AND summary ~ "\\"{PROBE}\\""', "fields": "summary"},
+    )
+    found.raise_for_status()
+    keys = [each["key"] for each in found.json()["issues"] if each["fields"]["summary"] == PROBE]
+    mention = node("mention", id=account_id)
+    if keys:
+        key = keys[0]
+    else:
+        listed = client.get(f"/rest/api/3/project/{project}")
+        listed.raise_for_status()
+        kind = next(each["id"] for each in listed.json()["issueTypes"] if not each["subtask"])
+        panels = [
+            node("panel", node("paragraph", text(f"A panel of type {each}.")), panelType=each)
+            for each in ("info", "note", "tip", "warning", "error", "success")
+        ]
+        tasks = [
+            node("taskItem", text(task), localId=f"probe-task-{state}", state=state)
+            for state, task in (("TODO", "Write the probe."), ("DONE", "Seed the sandbox."))
+        ]
+        content = [
+            node("paragraph", text("Owner: "), mention, text(", pleased "),
+                 node("emoji", shortName=":grinning:", id="1f600", text="\U0001f600"),
+                 text(" and done "),
+                 node("emoji", shortName=":check_mark:", id="atlassian-check_mark",
+                      text=":check_mark:"),
+                 text(".")),
+            *panels,
+            node("codeBlock", text('print("probe")'), language="python"),
+            node("codeBlock", text("plain text in a code block"), language="text"),
+            node("table",
+                 node("tableRow", node("tableHeader", node("paragraph", text("Item"))),
+                      node("tableHeader", node("paragraph", text("Notes")))),
+                 node("tableRow", node("tableCell", node("paragraph", text("First"))),
+                      node("tableCell", node("bulletList",
+                           node("listItem", node("paragraph", text("one"))),
+                           node("listItem", node("paragraph", text("two"))))))),
+            node("bulletList",
+                 node("listItem", node("paragraph", text("Outer")),
+                      node("bulletList", node("listItem", node("paragraph", text("Inner")))))),
+            node("orderedList",
+                 node("listItem", node("paragraph", text("First"))),
+                 node("listItem", node("paragraph", text("Second")))),
+            node("paragraph", text("See "), node("inlineCard", url=links[0]), text(" and "),
+                 node("inlineCard", url=links[1]), text(".")),
+            node("paragraph", text("State: "),
+                 node("status", text="In progress", color="blue", localId="probe-status"),
+                 text(", due "), node("date", timestamp="1798675200000"), text(".")),
+            node("expand", node("paragraph", text("Text hidden inside the expand.")),
+                 title="More detail"),
+            node("taskList", *tasks, localId="probe-tasks"),
+            node("decisionList",
+                 node("decisionItem", text("Keep the rendered HTML."),
+                      localId="probe-decision", state="DECIDED"),
+                 localId="probe-decisions"),
+            node("paragraph", text("Run "), text("kb-mcp prepare", "code"), text(" again.")),
+        ]  # fmt: skip
+        created = client.post(
+            "/rest/api/3/issue",
+            json={
+                "fields": {
+                    "project": {"key": project},
+                    "issuetype": {"id": kind},
+                    "summary": PROBE,
+                    "description": {"type": "doc", "version": 1, "content": content},
+                }
+            },
+        )
+        created.raise_for_status()
+        key = str(created.json()["key"])
+    comments = client.get(f"/rest/api/3/issue/{key}/comment")
+    comments.raise_for_status()
+    if not comments.json()["total"]:
+        body = node("paragraph", text("Seen by "), mention, text("."))
+        commented = client.post(
+            f"/rest/api/3/issue/{key}/comment",
+            json={"body": {"type": "doc", "version": 1, "content": [body]}},
+        )
+        commented.raise_for_status()
+    return key
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Create the pages under the space's home page, then print their titles and ids."""
     parser = argparse.ArgumentParser(description="Create the probe's pages in the sandbox.")
     parser.add_argument("--space", required=True, help="the key of the space to create them in")
     parser.add_argument("--issue", help="a Jira issue key to give an image in its description")
+    parser.add_argument("--project", help=f"a Jira project key to create the issue {PROBE} in")
     arguments = parser.parse_args(argv)
     site = urlsplit(os.environ["ATLASSIAN_SITE"])
     if site.scheme != "https" or not site.netloc.endswith(".atlassian.net"):
@@ -207,10 +348,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             client, space_id, ids["Probe complex"], "Probe child", "<p>A child page.</p>"
         )
         ids["Probe long"] = ensure_page(client, space_id, home_id, "Probe long", LONG_PAGE)
+        account = client.get("/wiki/rest/api/user/current")
+        account.raise_for_status()
+        account_id = str(account.json()["accountId"])
+        page_url = (
+            f"https://{site.netloc}/wiki/spaces/{arguments.space}"
+            f"/pages/{ids['Probe long']}/Probe+long"
+        )
+        probe = PROBE_PAGE.format(account_id=account_id, page_url=page_url)
+        ids[PROBE] = ensure_page(client, space_id, home_id, PROBE, probe)
         attach(client, ids["Probe innermost"], "probe-innermost.png", png("innermost", 1200, 800))
         attach(client, ids["Probe complex"], "probe-complex.png", png("complex", 1600, 900))
+        attach(client, ids[PROBE], "probe-notes.txt", b"Notes for the file view.\n", "text/plain")
         if arguments.issue:
             seed_issue(client, arguments.issue)
+        if arguments.project:
+            links = (f"https://{site.netloc}/browse/{arguments.project}-1", page_url)
+            ids[f"{PROBE} (issue)"] = ensure_issue(client, arguments.project, account_id, links)
     for title, page_id in ids.items():
         sys.stdout.write(f"{page_id}  {title}\n")
     return 0
