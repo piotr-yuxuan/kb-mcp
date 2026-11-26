@@ -23,7 +23,16 @@ from kb_mcp.mirror.markdown import ROLES, Link, Mention
 from kb_mcp.search.adapters import sqlite_index
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.indexing import build_index
-from tests.answers import built, continuation, follow, header_of, hits_of, parts, person_of
+from tests.answers import (
+    NO_STRONG,
+    built,
+    continuation,
+    follow,
+    header_of,
+    hits_of,
+    parts,
+    person_of,
+)
 from tests.mirrors import (
     CREATED,
     DECLARED,
@@ -2087,6 +2096,49 @@ def test_a_document_the_query_names_is_found_named(tmp_path: Path) -> None:
         assert [(hit.ref, hit.found) for hit in hits_of(answer)] == [
             ("jira:PROJ-77", "named"),
             ("confluence:196845", "words #1 (1)"),
+        ]
+
+
+def test_no_strong_match_ends_the_first_page_s_header_when_the_first_document_is_weak(
+    tmp_path: Path,
+) -> None:
+    """By words, in search and ask: no document holds both words, so the first is weak.
+
+    Every searched word finds the first of a one-word query, a strong match: no line. A
+    page that a cursor continues says nothing. The fillers hold neither word.
+    """
+    documents = [
+        (page("196845", "Kafka"), None),
+        (page("196846", "Kafka design"), None),
+        (page("196847", "Retention"), None),
+    ]
+    library = built(tmp_path, documents)
+    for weak in (library.search("kafka retention"), library.ask("kafka retention")):
+        assert header_of(weak)[0] == "Found: 3 by words (2 searched)"
+        assert parts(weak)[0].endswith(f"\n{NO_STRONG}\n")
+        assert weak.count(NO_STRONG) == 1
+    for strong in (library.search("kafka"), library.ask("kafka")):
+        assert NO_STRONG not in strong
+    first = library.search("kafka retention", limit=1)
+    assert parts(first)[0].endswith(f"\n{NO_STRONG}\n")
+    assert NO_STRONG not in (follow(library, first) or "")
+
+
+def test_a_judged_ranking_with_no_document_says_no_strong_match(tmp_path: Path) -> None:
+    """No document holds the word: search's and ask's header, then the line, after the notes."""
+    library = built(tmp_path, [])
+    built_at = "Index built 2026-10-20 21:52 UTC."
+    for answer in (library.search("zebra"), library.ask("zebra")):
+        assert answer.splitlines() == [
+            f"Found: 0 by words (1 searched); none from 1. {built_at}",
+            NO_STRONG,
+        ]
+    eleven = " ".join(f"word{number}" for number in range(11))
+    cut = "Only the first 10 words of the query were searched."
+    for answer in (library.search(eleven), library.ask(eleven)):
+        assert answer.splitlines() == [
+            f"Found: 0 by words (10 searched); none from 1. {built_at} {cut}",
+            NO_STRONG,
         ]
 
 

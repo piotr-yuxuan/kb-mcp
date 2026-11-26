@@ -36,6 +36,10 @@ HIT = re.compile(
 )
 # A hit's second line: how the ranking found it, its update's day, then what else it says.
 ABOUT = re.compile(r"(?:([^|]*) \| )?updated (\d{4}-\d\d-\d\d)(?: \| (.*))?")
+# The line that ends the header of a first page whose ranking holds no strong match first.
+NO_STRONG = (
+    "No strong match: rephrase in the words the documents would use, or check the live site."
+)
 
 
 @dataclass(frozen=True)

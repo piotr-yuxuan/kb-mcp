@@ -24,7 +24,7 @@ from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
 from kb_mcp.search.app.indexing import Embedding, build_index
 from kb_mcp.search.app.meaning import Meaning, Nearest
 from kb_mcp.search.domain.search import Filters, Matched, Score, plan_query
-from tests.answers import header_of, hits_of, parts
+from tests.answers import NO_STRONG, header_of, hits_of, parts
 from tests.endpoint import DIGEST, URL, Scripted, connect_scripted, scripted, tiny
 from tests.mirrors import MOMENT, fillers, issue, location, page, write
 
@@ -117,6 +117,30 @@ def test_a_search_by_meaning_counts_the_nearest(data: Path) -> None:
     # No document holds either word: none by words, the nearest 100 by meaning.
     expected = f"Found: 0 by words (2 searched), the nearest {NEAREST} by meaning"
     assert header_of(hybrid)[0] == expected
+
+
+def test_by_meaning_alone_or_by_date_no_strength_is_judged(data: Path) -> None:
+    """No document holds "vacation": its nearest by meaning is weak in hybrid, unjudged alone.
+
+    "vacation revert" finds by words the documents holding revert, one word of two: weak
+    by relevance, unjudged by a date in every mode. Such a ranking judges no document.
+    """
+    assert NO_STRONG in library(data, "hybrid").search("vacation lunch")
+    semantic = library(data, "semantic")
+    assert NO_STRONG not in semantic.search("vacation lunch") + semantic.ask("vacation lunch")
+    assert NO_STRONG in library(data, "lexical").search("vacation revert")
+    modes: list[SearchMode] = ["lexical", "semantic", "hybrid"]
+    for mode in modes:
+        assert NO_STRONG not in library(data, mode).search("vacation revert", sort="updated")
+    planned = plan_query("vacation revert")
+    with reading(data / "index.sqlite") as reader:
+        for mode, sort in (("semantic", "relevance"), ("hybrid", "updated")):
+            asked = Asked(
+                query="vacation revert", planned=planned, filters=Filters(), sort=sort, mode=mode
+            )
+            ranked = ranking(reader, Meaning(connect_scripted()), asked)
+            assert ranked.paths
+            assert {ranked.strength(path) for path in ranked.paths} == {None}
 
 
 def test_a_filter_applies_before_the_nearest_are_cut(data: Path) -> None:
