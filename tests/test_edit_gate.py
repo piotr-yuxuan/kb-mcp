@@ -3,18 +3,32 @@
 The names to avoid, ``docs/reference/names-to-avoid.toml``, quote each word to avoid as the
 concepts page or ``AGENTS.md`` states it, retire no name that the page still names, and
 give each retired name a replacement that the package binds.
+
+The gate's behaviour is tested on scratch repositories, each holding the page's example of
+the names to avoid, blind to the user's home and git configuration: the script is run as
+the hook runs it, an event on stdin, from outside the repository.
 """
 
 from __future__ import annotations
 
 import ast
+import fnmatch
+import json
+import os
 import re
+import subprocess
+import sys
 import tomllib
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from tests.test_code_size import written
 from tests.test_concepts import PAGE, PARSER, SRC
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+    from pathlib import Path
 
 # The names to avoid, beside the concepts page.
 NAMES = PAGE.with_name("names-to-avoid.toml")
@@ -22,6 +36,40 @@ NAMES = PAGE.with_name("names-to-avoid.toml")
 INSTRUCTIONS = PAGE.parents[2] / "AGENTS.md"
 # An identifier within a code span, a module's file name being one.
 IDENTIFIER = re.compile(r"[A-Za-z_]\w*(?:\.py\b)?")
+# The script under test.
+SCRIPT = PAGE.parents[2] / "scripts" / "edit_gate.py"
+# The names to avoid of a scratch repository: the reference page's example.
+EXAMPLE_NAMES = """\
+[[word]]
+stated = '"Identity" is kept for persons.'
+words = [["identity", "identities"], ["document", "documents", "doc", "docs"]]
+repair = "say id for a document's (source, id), as in document_id; identity is kept for persons"
+
+[[word]]
+stated = 'a count of persons is never called "people"'
+words = [["people"], ["count", "counts", "n", "num", "number", "total", "many"]]
+repair = "say persons for a count of persons; people are a document's mentions"
+
+[[word]]
+stated = "Confluence's node or space tree"
+words = [["space", "spaces"], ["tree", "trees"]]
+allowed = ["sources/*/*"]
+repair = "use the concepts' words, such as scope and document; \
+an origin's own words stay in its connector's package"
+
+[retired]
+Document = "FrontMatter"
+excerpts = "passages"
+"summary.py" = "before"
+"""
+PEOPLE = tomllib.loads(EXAMPLE_NAMES)["word"][1]
+# The module that a scratch repository holds at HEAD, edited by most tests.
+TOOLS = "src/kb_mcp/mcp/app/tools.py"
+BASE = {"kb_mcp/mcp/app/tools.py": 'class Ranking:\n    """The ordered answer to a query."""\n'}
+# A module's text that each rule refuses.
+REFUSED = "people_count = 0\nexcerpts = []\nspace_tree = {}\n"
+# The exit codes, as the reference page gives them.
+CLEAN, UNCHECKED, REFUSING = 0, 1, 2
 
 
 @pytest.fixture(scope="module")
@@ -93,3 +141,364 @@ def test_each_replacement_is_bound_in_the_package(names: dict[str, Any]) -> None
         if replacement not in bound
     ]
     assert unbound == []
+
+
+def environment(repo: Path, **changed: str) -> dict[str, str]:
+    """Give a run in ``repo`` a scratch home, and no global or system git setting."""
+    return {
+        "PATH": os.environ["PATH"],
+        "HOME": str(repo.parent / "home"),
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CEILING_DIRECTORIES": str(repo.parent),
+        "GIT_AUTHOR_NAME": "Tests",
+        "GIT_AUTHOR_EMAIL": "tests@example.invalid",
+        "GIT_COMMITTER_NAME": "Tests",
+        "GIT_COMMITTER_EMAIL": "tests@example.invalid",
+        **changed,
+    }
+
+
+def git(repo: Path, *arguments: str) -> None:
+    """Run git in the scratch repository; a failure fails the test."""
+    subprocess.run(  # noqa: S603 git found on PATH by design, arguments built by this test
+        ["/usr/bin/env", "git", *arguments],
+        cwd=repo,
+        env=environment(repo),
+        capture_output=True,
+        check=True,
+        timeout=60,
+    )
+
+
+def repository(tmp_path: Path, files: Mapping[str, str], names: str | None = EXAMPLE_NAMES) -> Path:
+    """Make a repository whose HEAD holds ``files`` under ``src`` and the names, if any."""
+    repo = tmp_path / "repo"
+    (tmp_path / "home").mkdir()
+    written(repo, files)
+    if names is not None:
+        (repo / "docs/reference").mkdir(parents=True)
+        (repo / "docs/reference/names-to-avoid.toml").write_text(names, "utf-8")
+    git(repo, "init", "--quiet")
+    git(repo, "add", ".")
+    git(repo, "commit", "--quiet", "--message", "The base")
+    return repo
+
+
+def edited(path: Path) -> str:
+    """Claude Code's event after an Edit of ``path``, as JSON."""
+    edit = {"file_path": str(path), "old_string": "", "new_string": ""}
+    return json.dumps({"hook_event_name": "PostToolUse", "tool_name": "Edit", "tool_input": edit})
+
+
+def gated(repo: Path, stdin: str, **changed: str) -> subprocess.CompletedProcess[str]:
+    """Run the gate on ``stdin`` as the hook does, from outside ``repo``, in its environment."""
+    return subprocess.run(  # noqa: S603 this interpreter, on the script under test
+        [sys.executable, "-I", str(SCRIPT)],
+        input=stdin,
+        cwd=repo.parent,
+        env=environment(repo, **changed),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+
+
+def refusal(path: str, paragraph: str) -> str:
+    """Word the report of one refusal in the module at ``path`` as the reference page does."""
+    return f"edit gate: 1 refusal in {path}, compared with HEAD.\n\n{paragraph}\n"
+
+
+@pytest.mark.parametrize(
+    ("module", "source", "name", "line"),
+    [
+        pytest.param(
+            TOOLS, "def people_count() -> int:\n    return 0\n", "people_count", 1, id="def"
+        ),
+        pytest.param(TOOLS, "class PeopleCount:\n    pass\n", "PeopleCount", 1, id="class"),
+        pytest.param(
+            TOOLS,
+            "def shown(people_count: int) -> int:\n    return 0\n",
+            "people_count",
+            1,
+            id="arg",
+        ),
+        pytest.param(TOOLS, "x = 0\npeople_count = x\n", "people_count", 2, id="assignment"),
+        pytest.param(TOOLS, "people_count: int\n", "people_count", 1, id="annotation"),
+        pytest.param(TOOLS, "for people_count in []:\n    pass\n", "people_count", 1, id="loop"),
+        pytest.param(
+            TOOLS, "with open(__file__) as people_count:\n    pass\n", "people_count", 1, id="with"
+        ),
+        pytest.param(
+            TOOLS,
+            "class Ranking:\n    def __init__(self) -> None:\n        self.people_count = 0\n",
+            "people_count",
+            3,
+            id="attribute",
+        ),
+        pytest.param(TOOLS, "import json as people_count\n", "people_count", 1, id="alias"),
+        pytest.param(TOOLS, "from json import people_count\n", "people_count", 1, id="import"),
+        pytest.param(
+            TOOLS,
+            "try:\n    pass\nexcept OSError as people_count:\n    pass\n",
+            "people_count",
+            3,
+            id="exception",
+        ),
+        pytest.param(
+            TOOLS,
+            "match 0:\n    case people_count:\n        pass\n",
+            "people_count",
+            2,
+            id="capture",
+        ),
+        pytest.param(
+            TOOLS,
+            "match []:\n    case [*people_count]:\n        pass\n",
+            "people_count",
+            2,
+            id="star",
+        ),
+        pytest.param(
+            TOOLS,
+            "match {}:\n    case {**people_count}:\n        pass\n",
+            "people_count",
+            2,
+            id="rest",
+        ),
+        pytest.param(TOOLS, "type PeopleCount = int\n", "PeopleCount", 1, id="type"),
+        pytest.param(
+            "src/kb_mcp/mcp/app/people_count.py", '"""Who."""\n', "people_count", 1, id="stem"
+        ),
+        pytest.param(TOOLS, "peopleCount = 0\n", "peopleCount", 1, id="camel case"),
+        pytest.param(TOOLS, "PEOPLE_COUNT = 0\n", "PEOPLE_COUNT", 1, id="capitals"),
+        pytest.param(TOOLS, "NPeople = 0\n", "NPeople", 1, id="run of capitals"),
+    ],
+)
+def test_a_new_name_holding_a_word_to_avoid_is_refused(
+    tmp_path: Path, module: str, source: str, name: str, line: int
+) -> None:
+    """Each form of binding brings in a name; one whose words hold each group is refused.
+
+    The refusal gives its line, the rule's ``stated`` sentence as its reason and the rule's
+    ``repair``, under a header naming the module and HEAD.
+    """
+    repo = repository(tmp_path, BASE)
+    (repo / module).write_text(source, "utf-8")
+    gate = gated(repo, edited(repo / module))
+    paragraph = (
+        f"Line {line}: `{name}` holds a word to avoid.\n"
+        f"Why: {PEOPLE['stated']}\nRepair: {PEOPLE['repair']}."
+    )
+    assert (gate.returncode, gate.stderr) == (REFUSING, refusal(module, paragraph))
+
+
+@pytest.mark.parametrize(
+    ("module", "returncode"),
+    [
+        ("src/kb_mcp/sources/atlassian/fetch.py", CLEAN),
+        ("src/kb_mcp/sources/atlassian/pages/fetch.py", CLEAN),
+        ("src/kb_mcp/sources/fetch.py", REFUSING),
+        (TOOLS, REFUSING),
+    ],
+)
+def test_a_word_to_avoid_passes_where_its_rule_allows_it(
+    tmp_path: Path, module: str, returncode: int
+) -> None:
+    """``sources/*/*`` allows a connector's words in its package at any depth, nowhere else."""
+    repo = repository(tmp_path, BASE)
+    (repo / module).parent.mkdir(parents=True, exist_ok=True)
+    (repo / module).write_text("space_tree = {}\n", "utf-8")
+    gate = gated(repo, edited(repo / module))
+    assert gate.returncode == returncode
+    assert ("`space_tree` holds a word to avoid." in gate.stderr) == (returncode == REFUSING)
+
+
+@pytest.mark.parametrize(
+    ("source", "name", "line"),
+    [
+        pytest.param("excerpts = []\n", "excerpts", 1, id="top level"),
+        pytest.param("class Document:\n    pass\n", "Document", 1, id="class"),
+        pytest.param(
+            "class Ranking:\n    def excerpts(self) -> list[str]:\n        return []\n",
+            "excerpts",
+            2,
+            id="method",
+        ),
+        pytest.param(
+            "def shown() -> str:\n    excerpts = ['a']\n    return excerpts[0]\n",
+            "excerpts",
+            2,
+            id="local",
+        ),
+    ],
+)
+def test_a_retired_name_bound_again_is_refused_with_its_replacement(
+    tmp_path: Path, source: str, name: str, line: int
+) -> None:
+    """A retired name is refused wherever the module binds it, its replacement the repair."""
+    repo = repository(tmp_path, BASE)
+    (repo / TOOLS).write_text(source, "utf-8")
+    gate = gated(repo, edited(repo / TOOLS))
+    replacement = tomllib.loads(EXAMPLE_NAMES)["retired"][name]
+    paragraph = (
+        f"Line {line}: `{name}` is a retired name.\n"
+        f"Why: the concepts retired it.\nRepair: use `{replacement}`."
+    )
+    assert (gate.returncode, gate.stderr) == (REFUSING, refusal(TOOLS, paragraph))
+
+
+def test_a_new_module_of_a_retired_name_is_refused(tmp_path: Path) -> None:
+    """A new module whose file name is retired is refused at line 1, its code to go elsewhere."""
+    repo = repository(tmp_path, BASE)
+    module = "src/kb_mcp/search/summary.py"
+    written(repo, {"kb_mcp/search/summary.py": '"""What came before."""\n'})
+    gate = gated(repo, edited(repo / module))
+    paragraph = (
+        "Line 1: `summary.py` is a retired name.\nWhy: the concepts retired it.\n"
+        "Repair: put its code in the module that defines `before`."
+    )
+    assert (gate.returncode, gate.stderr) == (REFUSING, refusal(module, paragraph))
+
+
+def test_what_head_already_holds_is_never_refused(tmp_path: Path) -> None:
+    """Names that HEAD's version binds, bound again elsewhere, and a module at HEAD, pass."""
+    held = "people_count = 0\nexcerpts = []\n\n\nclass Document:\n    pass\n"
+    repo = repository(tmp_path, {"kb_mcp/search/summary.py": held})
+    written(
+        repo,
+        {
+            "kb_mcp/search/summary.py": held
+            + "\n\ndef shown() -> list[str]:\n    excerpts = ['a']\n"
+            "    people_count = len(excerpts)\n    return excerpts * people_count\n"
+        },
+    )
+    gate = gated(repo, edited(repo / "src/kb_mcp/search/summary.py"))
+    assert (gate.returncode, gate.stderr) == (CLEAN, "")
+
+
+@pytest.mark.parametrize(
+    ("tool", "given"),
+    [
+        ("Edit", {"old_string": "", "new_string": "clean = 1\n"}),
+        ("Write", {"content": "clean = 1\n"}),
+        ("MultiEdit", {"edits": [{"old_string": "", "new_string": "clean = 1\n"}]}),
+    ],
+)
+def test_each_edit_tool_is_read_by_its_file_path(
+    tmp_path: Path, tool: str, given: dict[str, object]
+) -> None:
+    """The gate reads the file that ``tool_input.file_path`` names, never the tool's text."""
+    repo = repository(tmp_path, BASE)
+    (repo / TOOLS).write_text("excerpts = []\n", "utf-8")
+    event = {"tool_name": tool, "tool_input": {"file_path": str(repo / TOOLS), **given}}
+    gate = gated(repo, json.dumps(event))
+    assert gate.returncode == REFUSING
+    assert "Line 1: `excerpts` is a retired name." in gate.stderr
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "tests/test_tools.py",
+        "docs/reference/tools.md",
+        "src/other/tools.py",
+        "src/kb_mcp_more/tools.py",
+        "src/kb_mcp/notes.txt",
+    ],
+)
+def test_edits_outside_the_package_are_never_checked(tmp_path: Path, path: str) -> None:
+    """An edit of a file other than a module of ``src/kb_mcp/`` exits 0 at once, silent."""
+    repo = repository(tmp_path, BASE)
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text(REFUSED, "utf-8")
+    gate = gated(repo, edited(repo / path))
+    assert (gate.returncode, gate.stderr) == (CLEAN, "")
+
+
+def test_a_repository_without_the_names_to_avoid_is_not_checked(tmp_path: Path) -> None:
+    """A root that holds no ``docs/reference/names-to-avoid.toml`` is not the gate's."""
+    repo = repository(tmp_path, BASE, names=None)
+    (repo / TOOLS).write_text(REFUSED, "utf-8")
+    gate = gated(repo, edited(repo / TOOLS))
+    assert (gate.returncode, gate.stderr) == (CLEAN, "")
+
+
+@pytest.mark.parametrize(
+    ("files", "stdin", "changed", "line"),
+    [
+        pytest.param(
+            {},
+            lambda _: "not JSON",
+            {},
+            "stdin is not JSON: Expecting value: line 1 column 1 (char 0); run the hook by hand"
+            " with an event, as docs/reference/edit-gate.md shows",
+            id="not JSON",
+        ),
+        pytest.param(
+            {},
+            lambda _: '{"tool_name": "Edit", "tool_input": {}}',
+            {},
+            "the event holds no string at tool_input.file_path; run the hook by hand with an"
+            " event, as docs/reference/edit-gate.md shows",
+            id="no file_path",
+        ),
+        pytest.param(
+            {},
+            lambda repo: edited(repo / "src/kb_mcp/mcp/app/gone.py"),
+            {},
+            "cannot read src/kb_mcp/mcp/app/gone.py: No such file or directory; the gate checks"
+            " it at its next edit",
+            id="unreadable",
+        ),
+        pytest.param(
+            {TOOLS: "class Broken\n    pass\n"},
+            lambda repo: edited(repo / TOOLS),
+            {},
+            f"{TOOLS} does not parse at line 1: *; the gate checks it once it parses",
+            id="no parse",
+        ),
+        pytest.param(
+            {"docs/reference/names-to-avoid.toml": "[retired]\nDocument\n"},
+            lambda repo: edited(repo / TOOLS),
+            {},
+            "docs/reference/names-to-avoid.toml does not parse: * (at line 2, column 9); mend it",
+            id="names no parse",
+        ),
+        pytest.param(
+            {},
+            lambda repo: edited(repo / TOOLS),
+            {"PATH": "/nonexistent"},
+            "git is not on PATH; install it",
+            id="no git",
+        ),
+        pytest.param(
+            {},
+            lambda repo: edited(repo / TOOLS),
+            {"GIT_DIR": "/nonexistent"},
+            f"git show HEAD:{TOOLS} failed: fatal: not a git repository*; run it in {{root}} to"
+            " see why",
+            id="git fails",
+        ),
+    ],
+)
+def test_an_internal_error_says_so_and_never_blocks(
+    tmp_path: Path,
+    files: dict[str, str],
+    stdin: Callable[[Path], str],
+    changed: dict[str, str],
+    line: str,
+) -> None:
+    """The gate that cannot check exits 1, never 2, with one line: what, the value, what next.
+
+    Each line is the reference page's, a ``*`` standing for the error that Python or git
+    words; ``{root}`` is the repository's root.
+    """
+    repo = repository(tmp_path, BASE)
+    for path, text in files.items():
+        (repo / path).write_text(text, "utf-8")
+    gate = gated(repo, stdin(repo), **changed)
+    expected = f"edit gate: not checked: {line}\n".replace("{root}", str(repo))
+    assert gate.returncode == UNCHECKED
+    assert fnmatch.fnmatchcase(gate.stderr, expected), gate.stderr
