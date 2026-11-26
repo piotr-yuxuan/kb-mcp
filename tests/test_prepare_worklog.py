@@ -38,7 +38,7 @@ from kb_mcp.kernel.records import Outcome, OutcomeWarning, Problem
 from kb_mcp.mirror.adapters import conversions
 from kb_mcp.mirror.adapters.markdown import dump, load
 from kb_mcp.mirror.adapters.mirror_files import write_changed
-from kb_mcp.mirror.adapters.pandoc import ORG, VERSION, Pandoc, PandocFailedError
+from kb_mcp.mirror.adapters.pandoc import ORG, VERSION, Pandoc, PandocError
 from kb_mcp.mirror.adapters.source_files import SOURCE_FILE, dumped, source_files
 from kb_mcp.mirror.domain.mirror import Link, SourceFile
 from kb_mcp.search.app.indexing import build_index
@@ -127,7 +127,7 @@ class Counting(Pandoc):
         self.runs.append(tuple(arguments))
         if self.failing is not None and self.failing in text:
             message = "pandoc: exit status 9"
-            raise PandocFailedError(message)
+            raise PandocError(message)
         return super().run(arguments, text)
 
 

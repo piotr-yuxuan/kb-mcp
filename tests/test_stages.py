@@ -32,7 +32,7 @@ from kb_mcp.cli.main import main
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.kernel.records import Problem
 from kb_mcp.mirror.adapters.markdown import load
-from kb_mcp.mirror.adapters.pandoc import Pandoc, PandocMissingError
+from kb_mcp.mirror.adapters.pandoc import Pandoc, PandocError
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
@@ -685,7 +685,7 @@ def test_pandoc_gone_fails_each_preparer_that_converts_and_writes_nothing(
     message = "pandoc: not found on PATH; install pandoc 3"
 
     def gone() -> Pandoc:
-        raise PandocMissingError(message)
+        raise PandocError(message)
 
     assert fetcher_of(WORKLOG).fetch(run_of(WORKLOG, stored)).ending == "done"
     monkeypatch.setattr(Pandoc, "find", gone)

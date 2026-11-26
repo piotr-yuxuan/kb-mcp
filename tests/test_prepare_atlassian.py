@@ -25,7 +25,7 @@ from kb_mcp.mcp.app.responses import facts
 from kb_mcp.mirror.adapters import conversions
 from kb_mcp.mirror.adapters.markdown import load
 from kb_mcp.mirror.adapters.mirror_files import write_changed
-from kb_mcp.mirror.adapters.pandoc import Pandoc, PandocFailedError
+from kb_mcp.mirror.adapters.pandoc import Pandoc, PandocError
 from kb_mcp.mirror.adapters.source_files import source_files
 from kb_mcp.mirror.domain.mirror import FrontMatter, Mention
 from kb_mcp.search.adapters.sqlite_index import reading
@@ -786,7 +786,7 @@ def failing_on(marker: str) -> Callable[[str], str]:
     def markdown(html: str) -> str:
         if marker in html:
             message = "pandoc: exit status 9"
-            raise PandocFailedError(message)
+            raise PandocError(message)
         return pandoc.markdown(html)
 
     return markdown

@@ -29,12 +29,8 @@ VERSION = ("--version",)
 TIMEOUT = 120  # seconds for one document
 
 
-class PandocMissingError(RuntimeError):
-    """Pandoc is not on PATH."""
-
-
-class PandocFailedError(RuntimeError):
-    """Pandoc did not convert a document; the message holds no content."""
+class PandocError(RuntimeError):
+    """Pandoc is not on PATH, or gave no Markdown; the message holds no content."""
 
 
 class Pandoc(Record):
@@ -44,11 +40,11 @@ class Pandoc(Record):
 
     @classmethod
     def find(cls) -> Pandoc:
-        """Find pandoc on PATH, or raise ``PandocMissingError`` naming it."""
+        """Find pandoc on PATH, or raise ``PandocError`` naming it."""
         path = shutil.which("pandoc")
         if path is None:
             message = "pandoc: not found on PATH; install pandoc 3"
-            raise PandocMissingError(message)
+            raise PandocError(message)
         return cls(path=path)
 
     def markdown(self, html: str) -> str:
@@ -74,7 +70,7 @@ class Pandoc(Record):
     def run(self, arguments: Sequence[str], text: str) -> str:
         """Run pandoc with fixed arguments on ``text``, and return its output.
 
-        Raises ``PandocFailedError`` with the exit status or the timeout; pandoc's own
+        Raises ``PandocError`` with the exit status or the timeout; pandoc's own
         messages may quote the document, so they are left out.
         """
         try:
@@ -89,11 +85,11 @@ class Pandoc(Record):
             )
         except subprocess.TimeoutExpired:
             message = f"pandoc: no result within {TIMEOUT} seconds"
-            raise PandocFailedError(message) from None
+            raise PandocError(message) from None
         except OSError as error:
             message = f"pandoc: not run ({type(error).__name__})"
-            raise PandocFailedError(message) from None
+            raise PandocError(message) from None
         if done.returncode != 0:
             message = f"pandoc: exit status {done.returncode}"
-            raise PandocFailedError(message)
+            raise PandocError(message)
         return done.stdout

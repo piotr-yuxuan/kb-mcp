@@ -32,7 +32,7 @@ from kb_mcp.kernel.records import Outcome, OutcomeWarning, Problem, Record
 from kb_mcp.mirror.adapters.instruments import CONVERSION_DURATION, DOCUMENTS
 from kb_mcp.mirror.adapters.markdown import TIME, dump
 from kb_mcp.mirror.adapters.mirror_files import Changes, write_changed
-from kb_mcp.mirror.adapters.pandoc import PandocFailedError
+from kb_mcp.mirror.adapters.pandoc import PandocError
 from kb_mcp.mirror.adapters.source_files import SOURCE_FILE, dumped
 from kb_mcp.mirror.domain.mirror import SourceFile, scope_name
 from kb_mcp.observability.progress import task
@@ -90,8 +90,8 @@ UNKNOWN_AUTHOR = "unknown author"
 # What building one document's file can meet: a value the front matter refuses, a text
 # no file can hold, markup the parser cannot read whole, pandoc failing. All but the
 # second name no content.
-DOCUMENT_ERRORS = (ValueError, PandocFailedError)
-NAMED_ERRORS = (RefusedError, MarkupError, PandocFailedError)
+DOCUMENT_ERRORS = (ValueError, PandocError)
+NAMED_ERRORS = (RefusedError, MarkupError, PandocError)
 TRACER = trace.get_tracer(__name__)
 
 
@@ -482,7 +482,7 @@ def prepare_atlassian(
             try:
                 if space.id not in damaged:
                     wanted[tree] = conversions.markdown(catalogue.tree(space, links)).encode()
-            except PandocFailedError as error:
+            except PandocError as error:
                 at = f"{source}/spaces/{space.id}"
                 problems.append(Problem(where=at, reason=str(error)))
     # A moved document's old file goes once its new one is built, never before.
