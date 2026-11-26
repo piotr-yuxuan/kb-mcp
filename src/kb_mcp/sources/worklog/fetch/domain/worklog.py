@@ -82,8 +82,6 @@ DAY_LEVEL = 2
 # The level of what joins a day's or a meeting's document, which begins at level 1: one
 # below it, whatever level its day's heading had.
 JOINED_LEVEL = 2
-# The heading of the section that ends a day and lists its meetings, each by its title.
-MEETINGS = "Meetings"
 # The properties of a meeting's drawer: the file of its transcript, and its people. A
 # child of a day with either is a meeting.
 LINKED = "MEETING"
@@ -461,11 +459,10 @@ def days_and_meetings(
     """Return each day of the journal's parts, then its meetings, by date of first part.
 
     ``parts`` are those kept, in reading order. One date makes one day, ``d-`` and the
-    date: its headings, without the meetings among their children, then what an archived
-    heading brings that ``:ARCHIVE_OLPATH:`` places below it, but a meeting archived
-    alone: anything that names none of its meetings next, or two alike, itself; it ends
-    with a heading ``Meetings`` listing each of its meetings by title, in their order,
-    when it has any. A meeting is its subtree, then each archived heading
+    date: its headings, each meeting among their children cut to its heading line, then
+    what an archived heading brings that ``:ARCHIVE_OLPATH:`` places below it: a meeting
+    archived alone, its heading line; anything else that names none of its meetings
+    next, or two alike, itself. A meeting is its subtree, then each archived heading
     whose path after its day begins with the meeting's title as org writes it there, the
     longest such title of the day, when no other meeting of the day has it. Each
     document begins at level 1, what joins it at level 2.
@@ -506,7 +503,11 @@ def days_and_meetings(
                 for child in children
                 if child.meeting and (archives or not child.archived)
             )
-            cut = [line for child in children if not child.meeting for line in child.subtree.lines]
+            cut = [
+                line
+                for child in children
+                for line in (child.subtree.lines[:1] if child.meeting else child.subtree.lines)
+            ]
             day.lines.extend(org.shifted([*part.subtree.own, *cut]))
         elif within is not None:
             place, date = within
@@ -520,6 +521,7 @@ def days_and_meetings(
             )
             if part.meeting:
                 day.meetings.append(Meeting.read(part, transcripts, known))
+                day.lines.extend(org.shifted(part.subtree.lines[:1], JOINED_LEVEL))
             else:
                 joining.append((day, "/".join(part.outline[place + 1 :]), part))
     for day, rest, part in joining:
@@ -546,17 +548,6 @@ def days_and_meetings(
             if each.link and each.transcript is None
         )
         headings = day.headings
-        listed = [
-            org.Heading(
-                level=JOINED_LEVEL,
-                keyword=None,
-                priority=None,
-                comment=False,
-                text=MEETINGS,
-                tags=(),
-            ).line,
-            *(f"{org.ITEM}{each.part.subtree.heading.title}" for each in day.meetings),
-        ]
         # Each heading's labels; a day of archived pieces alone is archived.
         labels = (
             [label for each in headings for label in each.labels]
@@ -575,7 +566,7 @@ def days_and_meetings(
                 links=(),
                 text=org.pandoc_input(
                     day.first.parsed.declarations,
-                    [*day.lines, *(listed if day.meetings else [])],
+                    day.lines,
                     day.first.parsed.keywords,
                     archives=archives,
                 ),
