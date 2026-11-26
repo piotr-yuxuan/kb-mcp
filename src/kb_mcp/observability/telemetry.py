@@ -37,9 +37,15 @@ from kb_mcp.observability import SDK
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
+# How long a run waits, at its start, to connect to the endpoint, in seconds.
+PROBE_S = 0.5
+# How long an export waits for the endpoint's answer, in seconds.
+TIMEOUT_S = 5.0
 # How long the providers have, in all, to shut down at a run's end, in seconds: a
 # refused export would retry until its own deadline, each signal's in turn.
 LIMIT_S = 5.0
+# How often metrics are exported while a run lasts, in milliseconds.
+METRICS_EVERY_MS = 15_000
 # The fields of an event that an exported record holds as fields of its own: its body,
 # its severity, its scope and its time.
 NATIVE = frozenset({"event", "level", "logger", "timestamp"})
@@ -51,7 +57,7 @@ def exporter[T](kind: Callable[..., T], endpoint: str, signal: str) -> T:
     """Make ``kind``'s exporter of ``signal`` to ``endpoint``, taking no proxy, netrc nor bundle."""
     session = requests.Session()
     session.trust_env = False
-    return kind(f"{endpoint}/v1/{signal}", timeout=5.0, session=session)
+    return kind(f"{endpoint}/v1/{signal}", timeout=TIMEOUT_S, session=session)
 
 
 class Exported(LoggingHandler):
@@ -106,14 +112,14 @@ def exporting(
     ``LIMIT_S`` at most, then one ``telemetry.undelivered`` and the SDK silenced.
     """
     parts = urlsplit(endpoint)
-    socket.create_connection((parts.hostname, parts.port), timeout=0.5).close()
+    socket.create_connection((parts.hostname, parts.port), timeout=PROBE_S).close()
     resource = Resource(
         {SERVICE_NAME: PROGRAM, SERVICE_VERSION: version(PROGRAM), SERVICE_INSTANCE_ID: run}
     )
     tracers = TracerProvider(resource=resource, shutdown_on_exit=False)
     tracers.add_span_processor(BatchSpanProcessor(exporter(OTLPSpanExporter, endpoint, "traces")))
     reader = PeriodicExportingMetricReader(
-        exporter(OTLPMetricExporter, endpoint, "metrics"), export_interval_millis=15_000
+        exporter(OTLPMetricExporter, endpoint, "metrics"), export_interval_millis=METRICS_EVERY_MS
     )
     meters = MeterProvider([reader], resource=resource, shutdown_on_exit=False)
     loggers = LoggerProvider(resource=resource, shutdown_on_exit=False)
