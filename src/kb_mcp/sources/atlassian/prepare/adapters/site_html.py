@@ -140,12 +140,13 @@ JIRA_CODE = " or ".join(
     HAS_CLASS.replace("$name", f"' {kind} '") for kind in ("code", "preformatted")
 )
 DEEPEST = 6
-# A table's own rows; what shows, text or an image; a merged cell's span, at most 999; and
-# what a cell holds that a pipe table cannot: two paragraphs, or one beside more, a line
-# break, another block, code holding a "|".
+# A table's own rows; what shows, text or an image; a merged cell's span, at most 999; the
+# wrapper of a cell's image or macro; and what a cell holds that a pipe table cannot: two
+# paragraphs, or one beside more, a line break, another block, code holding a "|".
 ROWS = "./tr|./*/tr"
 SHOWS = "normalize-space() or descendant-or-self::img"
 SPAN = re.compile(r"[1-9][0-9]{0,2}")
+CELL_WRAPPER = f"//*[self::td or self::th]/div[{HAS_CLASS.replace('$name', "' content-wrapper '")}]"
 CELL_BLOCKS = (
     BLOCKS
     | {"div", "blockquote", "ul", "ol", "dl", "pre", "table", "hr"}
@@ -724,6 +725,7 @@ PASSES: tuple[tuple[str, Construct], ...] = (
     ("//img", Image()),
     ("//a", HtmlLink()),
     (EMBEDDED, HtmlEmbed()),
+    (CELL_WRAPPER, AS_RENDERED),
     ("//table", TableHead()),
     ("//table", HtmlTable()),
     ("descendant::*", Plain()),

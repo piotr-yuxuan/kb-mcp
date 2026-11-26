@@ -624,17 +624,18 @@ what it gave as content stays, and the raw store is read, never written:
   attributes alike, but in code. An attachment's image stays an image, and any other
   image of the site or of another host a link to its address, its alt text, else
   `image`, as its text.
-- **Tables.** The empty paragraphs that Confluence's editor leaves in cells go. A merged
-  cell (`colspan`, `rowspan`) of inline content is copied into each position that it
-  covers, so that every row reads alone; one that holds blocks stays in its first
+- **Tables.** The empty paragraphs that Confluence's editor leaves in cells go, and so
+  does the wrapper that it puts around a cell's image or macro (`content-wrapper`). A
+  merged cell (`colspan`, `rowspan`) of inline content is copied into each position that
+  it covers, so that every row reads alone; one that holds blocks stays in its first
   position alone, the others empty. A table whose cells hold inline content alone is a
   pipe table. A table with a cell that holds what a pipe table cannot (more than one
   paragraph, at any depth, or one beside other content, a line break, any block other
   than a paragraph, or code that holds a `|`) is a list of its rows: one item per row,
   its blocks kept as blocks, and the table's caption, if any, a paragraph before the
   list; a row or a cell that shows nothing, neither text nor an image, is left out. When
-  the table's head is a row of inline cells and another row shows something, that row
-  is no item: each other row's cell follows its column's header in bold; else the head's
+  the table's head is a row of inline cells and another row shows something, that row is
+  no item: each other row's cell follows its column's header in bold; else the head's
   rows are items as the others are. No body holds an HTML table.
 - **Links.** A link to a document that the mirror holds names it by its ref, whichever
   source of the site holds it: `<source>:<key>`, else `<source>:<id>`, as
