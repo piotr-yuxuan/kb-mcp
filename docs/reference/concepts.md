@@ -427,11 +427,18 @@ which the ranking names. Else it is the document's best section by words, else i
 first. Documents that the query names by ref or by URL come first, pinned. A ranking
 records how it was made: its mode (words, meaning, or both fused by reciprocal rank);
 whether its first sections were reranked; a note of why meaning or reranking was not
-used; and whether its count is whole or a lower bound. It holds no score, since the
-modes' scores cannot be compared and only a reranker's judges relevance, and nothing of
-how it is shown.
+used; and how it found each document that the query does not name: its place in each
+search, by words and by meaning, and how many of the query's searched words found it. A
+ranking by relevance with words, by words alone or fused, judges each document a
+**strong match** or not: one that the query names, that every searched word found, or
+that both searches place within their first three. A ranking by meaning alone, whose
+nearest documents are always found, or by a date, judges none; reranking moves
+documents, not their strength. Its count is one per way of finding: the documents
+named, those found by words, whole or a lower bound, and the nearest by meaning. It
+holds no score, since the modes' scores cannot be compared and only a reranker's judges
+relevance, and nothing of how it is shown.
 
-**Composes.** Tools show rankings as passages (see [tool](#tool)). Embedding the query
+**Composes.** Tools show rankings as hits (see [tool](#tool)). Embedding the query
 and reranking are calls to services; a reranker reads each candidate's title, heading
 and the text about its best place. The evaluation scores rankings (MRR@10, Section@10).
 
@@ -458,14 +465,16 @@ some of its text, made as the answer is written and never stored. `search` shows
 snippet: the opening of the chunk that matched, else lines about the words matched, else
 the body's opening. `ask` shows a quote, verbatim: what the chunking quotes of the chunk
 that matched, else a bounded part of the section about its best place. A **hit** is one
-ranked document as `search` shows it, with its passage. The **surface** is what the
-server says of its tools: its instructions, their descriptions and its prompts.
+ranked document as `search` or `ask` shows it: its passage, and how the ranking found
+it. An answer on a ranking that judges, whose first document is not a strong match or
+that holds none, says so. `ask` quotes at most `max_passages` hits. The **surface** is
+what the server says of its tools: its instructions, their descriptions and its prompts.
 
 **Composes.** Tools read the index only. Beside them, the mirror is served as files: an
 agent that reads files, or another program, reads them read-only, one file per document,
 its front matter then its body, and knows a document by its source and id, never by its
 path, which changes when the document's title or key does. `status` names the mirror's
-folder, and `search` each document's path in it. `read` takes a ref, a document id, a
+folder, and `read`'s front matter each document's path in it. `read` takes a ref, a document id, a
 URL or a path in the mirror. Tools answer with rankings, with documents and their
 sections, with scopes and their trees, and with the state of the index: what it holds
 and when it was built.
