@@ -516,7 +516,8 @@ nothing in them depends on when they were prepared.
   (`sources.worklog.WORKLOG_TYPES`, by `named_by_id`). When a title changes, the file
   is renamed and the old name removed.
 - `<ext>`: the attachment file name's extension in lower case when it matches
-  `[a-z0-9]{1,8}`, otherwise none. Links from documents to assets are relative.
+  `[a-z0-9]{1,8}`, otherwise none. Links from documents to assets are relative; links
+  to documents name them by their refs ([below](#confluences-and-jiras-bodies)).
 - `_tree.md`: one nested list item per page and folder of the listings, linking the
   page's or the folder's file, or naming the page as "not yet mirrored" when its body
   was not downloaded. It stays beside the documents' parents, which `browse` follows,
@@ -582,7 +583,8 @@ tombstone. The files of
 documents gone, and the old file of a document that moved, are removed even by a run
 that reports problems; other files then stay.
 
-Then the body: a first-level heading with the title, the converted body, then an
+Then the body: a first-level heading with the title, the converted body
+([below](#confluences-and-jiras-bodies)), then an
 `## Attachments` section listing each attachment (a link to its asset, or "not
 downloaded"), then for an issue a `## Comments` section with one `### <author>, <time>`
 heading per comment. Headings inside the body are kept, so that 006 can cut a document
@@ -590,6 +592,75 @@ into sections.
 
 Everything in the mirror is content from the site or the work log: untrusted reference
 data, never instructions.
+
+### Confluence's and Jira's bodies
+
+A body is the HTML that the site renders, a page's view or an issue's rendered fields,
+made plain by the one module that knows the site's markup
+(`sources.atlassian.prepare.adapters.site_html.normalise`), then written by pandoc as
+GitHub's Markdown. What the site renders for its own pages and an agent cannot use goes;
+what it gave as content stays, and the raw store is read, never written:
+
+- **People @-mentioned.** A link that the markup marks as a person's, or whose address
+  is a profile on the site, reads `@Name`: the name as the site renders it, with `@`
+  before it unless it has one, and no link; one without text leaves nothing. No
+  connector gives that person the role `tagged`, so the front matter's `people` stay as
+  they are.
+- **Issue macros.** An issue macro, any element that carries `data-jira-key`, as
+  Confluence's Jira macro and Jira's inline issue macro do, reads its key as a link to
+  the issue, by the rule of links below, such as `[PRB-3](jira:PRB-3)`; its icon, its
+  summary and its status at the time of rendering go. One whose `data-jira-key` is no
+  issue key, as a table of issues by a query, reads an emphasised
+  `[not mirrored: Jira issues]`, counted among what the mirror does not show (`prepare`'s
+  `unsupported`).
+- **Emoticons and icons.** An emoticon, an image that the markup marks as one, whatever
+  its host, reads as its plain text, with no link: the emoji of its fallback, else its
+  alt text, else nothing; a fallback that is a short name between colons, such as
+  `:check_mark:`, counts as none. An image of the site that names no attachment, such
+  as an issue type's avatar or a priority's icon, reads as its alt text, with no link.
+  An emoji that the site leaves as an escaped surrogate pair, such as `🚀`,
+  reads as its character, in texts and attributes alike, but in code. An attachment's
+  image, and any other image of another host, stays an image.
+- **Tables.** The empty paragraphs that Confluence's editor leaves in cells go. A merged
+  cell (`colspan`, `rowspan`) of inline content is copied into each position that it
+  covers, so that every row reads alone; one that holds blocks stays in its first
+  position alone, the others empty. A table whose cells hold inline content alone is a
+  pipe table. A table with a cell that holds blocks (more than one paragraph, a line
+  break, or any block other than a paragraph) is a list of its rows: one item per body
+  row, each cell's content after its column's header in bold when the table has a head,
+  its blocks kept as blocks, and the table's caption, if any, a paragraph before the
+  list. No body holds an HTML table.
+- **Links.** A link to a document that the mirror holds names it by its ref, whichever
+  source of the site holds it: `<source>:<key>`, else `<source>:<id>`, as
+  [the concepts](concepts.md#document) define it, such as `[Its title](confluence:65664)`
+  or `[PRB-3](jira:PRB-3)`. The document is found by the link's data attributes or by its
+  address on the site, and a link whose text is a web address takes the document's title
+  as its text. A link to a page or an issue that the mirror does not hold keeps its
+  address on the site: no scope lists it, so it is no document of the program, and that
+  address is all that a reader can follow, as for an issue's former key after a move.
+  Links to assets and the links of a space's `_tree.md` stay relative; any other link
+  keeps its address, as a reader follows it. So a document that is renamed or moves
+  changes no other document's file, but the text of the links that took its title; one
+  stored for the first time, or no longer mirrored, changes the files that link it.
+- **How a ref names a file**, so that a reader of files follows a link as `read` does,
+  under `<data>/docs/`: a page's or a blog post's ref, `<source>:<id>`, names
+  `<source>/<SPACE>/<id>-<slug>.md`, or `<source>/<SPACE>/blog/<id>-<slug>.md`, in
+  whichever space holds it now (`<id>.md` when the slug is empty); an issue's,
+  `<source>:<KEY>`, names `<source>/<PROJECT>/<KEY>.md`, `<PROJECT>` being the key's part
+  before its `-`.
+- **Macro marks.** An anchor, a table of contents and a file view, the macros `anchor`,
+  `toc` and `view-file`, leave no mark: the first two carry nothing that the text lacks,
+  and a file view's file is in the document's `## Attachments` section, which links it.
+  Any other macro that no construct knows reads an emphasised
+  `[unsupported macro: <name>]`, counted by name in `prepare`'s `unsupported`.
+
+An upgrade that changes these rules changes no format, no layout and no argument of
+pandoc's, so the cache of [conversions](#pandocs-conversions) stays valid: the first
+prepare after it converts again each document whose HTML it changes, and reuses the
+others' conversions. The links by ref changed every document that links a mirrored one,
+about a full conversion, once; `index` then reads those files again, and `embed` embeds
+the chunks whose text changed, the vector cache keeping the others'. Nothing is fetched
+again, and every former format of the raw store is still read.
 
 ### People
 
