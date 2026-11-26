@@ -21,22 +21,17 @@ from structlog.testing import capture_logs
 
 from kb_mcp.cli.main import main
 from kb_mcp.config.settings import Settings
-from kb_mcp.evaluation.app import evaluation
-from kb_mcp.evaluation.app.evaluation import (
-    ASK_HEADER,
-    HEADER,
+from kb_mcp.evaluation import measures as rules
+from kb_mcp.evaluation import rankings
+from kb_mcp.evaluation.golden import GoldenError, Question, read_golden
+from kb_mcp.evaluation.measures import ASK_HEADER, HEADER, AgentAnswer, grade, table
+from kb_mcp.evaluation.rankings import (
     EvaluatedIndex,
     EvaluationError,
-    GoldenError,
     evaluate,
-    read_golden,
     record,
-    table,
     verdicts,
 )
-from kb_mcp.evaluation.domain import evaluation as rules
-from kb_mcp.evaluation.domain.evaluation import Question
-from kb_mcp.evaluation.domain.grading import AgentAnswer, grade
 from kb_mcp.kernel.names import CHARACTERS_PER_TOKEN, CHUNKINGS, ExitStatus
 from kb_mcp.mcp.app.tools import SEARCH_LIMIT, Library
 from kb_mcp.search.adapters import vector_cache
@@ -925,7 +920,7 @@ def test_a_mode_by_meaning_that_falls_back_is_refused(data: Path, monkeypatch: M
         message = f"{name}: no answer from the embedding endpoint (ConnectError)"
         raise ModelError(message)
 
-    monkeypatch.setattr(evaluation, "Meaning", lambda _connect: Meaning(broken))
+    monkeypatch.setattr(rankings, "Meaning", lambda _connect: Meaning(broken))
     settings = Settings(data_dir=data, model="tiny")
     with pytest.raises(EvaluationError, match="tiny, semantic: Ranked by words alone"):
         evaluate(settings, golden(data), evaluated_indexes(tiny()), ticking(), MOMENT)
@@ -956,7 +951,7 @@ def test_the_first_search_by_meaning_is_not_timed_as_a_query(
         now[0] += 1000.0
         return tiny(model=name)
 
-    monkeypatch.setattr(evaluation, "Meaning", lambda _connect: Meaning(slow))
+    monkeypatch.setattr(rankings, "Meaning", lambda _connect: Meaning(slow))
     settings = Settings(data_dir=data, model="tiny")
     [run] = evaluate(settings, golden(data), evaluated_indexes(tiny()), clock, MOMENT)
     assert all(tail < LOADING for _, tail in run.times.values())

@@ -1,27 +1,29 @@
-"""How well a ranking answers golden questions, and whether one ranking beats another.
+"""Measures, pure: how a ranking, ask's answer or an agent's answer serves golden questions.
 
-Pure: rankings come in as lists of document paths, best first, and questions name the
-paths that answer them; so do the passages that ask quotes, with their texts. Nothing
-here runs a search. ``RULES`` holds the default rules as data, and ``verdict`` applies one.
+The default rules, the rule on ``ask``, and the records and tables of what is measured.
 """
 
 from __future__ import annotations
 
 import math
-import re
 from collections.abc import Mapping
+from pathlib import Path
 from statistics import fmean
 from typing import TYPE_CHECKING, Literal, get_args
 
 import numpy as np
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from kb_mcp.config.settings import SearchMode
-from kb_mcp.kernel.names import BAR_DEPTHS, BOUND_S, CHUNKINGS
+from kb_mcp.evaluation.golden import holds
+from kb_mcp.kernel.names import BAR_DEPTHS, BOUND_S, CHARACTERS_PER_TOKEN, CHUNKINGS
 from kb_mcp.kernel.records import Record
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+
+    from kb_mcp.evaluation.golden import Question
+    from kb_mcp.kernel.names import Detail
 
 # Measures look at the first CUTOFF documents of a ranking.
 CUTOFF = 10
@@ -29,12 +31,6 @@ CUTOFF = 10
 EXPECTED, PARTIAL = 2, 1
 SAMPLES = 10_000
 SEED = 11
-# What evidence is compared without: Markdown's backslash escapes, a link's or an image's
-# address and an image's mark, emphasis and code marks, and the pipes of a table's cells,
-# which plain text renders as spaces.
-ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
-LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
-MARKS = re.compile(r"[*_`|]")
 # The level of an adjusted p-value; within how much of the best mean a default rule keeps
 # the cheapest challenger that qualifies.
 ALPHA = 0.05
@@ -43,21 +39,27 @@ MARGIN = 0.01
 NOT_RERANKED = "none"
 # The search modes, the cheapest first.
 MODES: tuple[SearchMode, ...] = get_args(SearchMode.__value__)
-
-
-class Question(Record):
-    """A golden question, with the documents that answer it and those that help."""
-
-    id: str
-    text: str
-    expected: tuple[str, ...]  # paths, relevance 2
-    partial: tuple[str, ...] = ()  # paths, relevance 1
-    groups: tuple[str, ...] = ()  # such as the kind of wording, or the language
-    evidence: Mapping[str, str] = Field(default_factory=dict)  # a phrase of an expected path
-
-    def evidenced(self, path: str, text: str) -> bool:
-        """Say whether a document's text holds its evidence; False for one without."""
-        return path in self.evidence and holds(text, self.evidence[path])
+# An agent's answer: its longest text and ref, and its most sources and quotes.
+LONGEST_ANSWER = 4_000
+LONGEST_REF = 300
+MOST = 10
+# Resamples of the bootstrap interval of a difference, and its coverage.
+RESAMPLES = 10_000
+COVERAGE = 0.95
+STRICT = ConfigDict(strict=True, extra="forbid", frozen=True, hide_input_in_errors=True)
+HEADER = (
+    "| Mode | Group | Recall@10 | MRR@10 | nDCG@10 | Success@1 | Section@10 | Tokens |"
+    " Query, median | Query, 95th |"
+)
+# The line under the header, one cell per column.
+DIVIDER = "|---|---|---|---|---|---|---|---|---|---|"
+ASK_HEADER = "| Mode | Group | Found@ask | Evidence@ask | Tokens | E/kT | Ask, median | Ask, 95th |"
+ASK_DIVIDER = "|---|---|---|---|---|---|---|---|"
+DEPTH_HEADER = (
+    "| Depth | Group | Recall@10 | MRR@10 | nDCG@10 | Success@1 | Section@10 | Found@ask"
+    " | Evidence@ask | Tokens | Search, median | Search, 95th |"
+)
+DEPTH_DIVIDER = "|---|---|---|---|---|---|---|---|---|---|---|---|"
 
 
 class Measures(Record):
@@ -98,11 +100,7 @@ class Quoted(Record):
 
     @classmethod
     def mean(cls, many: Sequence[Quoted]) -> Quoted:
-        """Average over questions; Evidence@ask over those that have evidence.
-
-        E/kT is a ratio of sums over the questions with evidence: the evidence held over
-        the thousands of tokens that their answers cost.
-        """
+        """Average over questions; Evidence@ask, and E/kT as a ratio of sums, over those it has."""
         held = [each for each in many if each.evidence is not None]
         spent = sum(each.tokens for each in held) / 1000
         return cls(
@@ -116,15 +114,9 @@ class Quoted(Record):
 class DefaultRule(Record):
     """The rule that keeps a setting's value unless a challenger qualifies on the same questions.
 
-    Of two kinds. With ``values``, its family is they but the control, and a challenger
-    qualifies when its mean on ``decides`` is higher than the control's, with a p-value
-    below ALPHA once multiplied by the family's size; when no group of ``guards`` loses more
-    of MRR@10 than it allows; and when it spends at most ``bound``: tokens embedded, as a
-    multiple of the control's, or a search's 95th percentile, in milliseconds. Without
-    values, its family is the arms run but the control; it asks no gain, has no bound and
-    spends ms: a challenger must search faster than the control. Of those qualifying, the
-    cheapest within MARGIN of the best mean is kept: the fewest tokens, or the first of
-    ``values``, or without values the least spent, then the higher mean, then the name.
+    With ``values``, a challenger must gain on ``decides``, below ALPHA once multiplied by
+    the family's size, and spend at most ``bound``; without, search faster than the
+    control. Of those qualifying, the cheapest within MARGIN of the best mean is kept.
     """
 
     name: str  # the decision, as a verdict says it
@@ -141,12 +133,7 @@ class DefaultRule(Record):
 
 
 class Verdict(Record):
-    """What a default rule gave on the arms run: the value kept, or why there is none.
-
-    Each arm is named by its value, or by its value and mode. Each challenger run has its
-    clauses, its gain, the groups' losses and what it spends; ``failed`` names those that it
-    fails, of ``gain``, ``guards`` and ``bound``.
-    """
+    """What a default rule gave on the arms run: the value kept, or why there is none."""
 
     rule: str  # its name
     fixed: Mapping[str, str]  # the settings that the arms share, such as the model
@@ -161,11 +148,7 @@ class Verdict(Record):
     failed: Mapping[str, tuple[str, ...]] = Field(default_factory=dict)
 
     def lines(self) -> list[str]:
-        """Say the verdict, then each challenger's clauses, then the values not run.
-
-        No p-value for a rule that asks no gain; without a bound, each cost against the
-        control's.
-        """
+        """Say the verdict, then each challenger's clauses, then the values not run."""
         rule = RULES[self.rule]
         if self.kept is None:
             said = f"no verdict, since {self.reason}"
@@ -256,29 +239,13 @@ RULES = {
 }
 
 
-def plain(text: str) -> str:
-    """Write text as evidence is compared: unescaped, links as their words, no marks, one case."""
-    return " ".join(MARKS.sub("", LINK.sub(r"\1", ESCAPE.sub(r"\1", text))).casefold().split())
-
-
-def holds(text: str, phrase: str) -> bool:
-    """Say whether a text holds a phrase: both ``plain``, the phrase as whole words."""
-    return re.search(rf"(?<!\w){re.escape(plain(phrase))}(?!\w)", plain(text)) is not None
-
-
 def measure(
     ranked: Sequence[str],
     question: Question,
     shown: Mapping[str, str] | None = None,
     tokens: int = 0,
 ) -> Measures:
-    """Measure one ranking against the documents of one question.
-
-    nDCG takes each document's relevance as its gain, discounted by the logarithm of
-    its rank, over the best ordering of the question's documents. ``shown`` gives the
-    text of the section shown for each ranked document, for Section@10; ``tokens``, those
-    of search's answer.
-    """
+    """Measure one ranking against one question: ``shown``, each document's section shown."""
     top = list(ranked[:CUTOFF])
     expected = set(question.expected)
     gains = dict.fromkeys(question.partial, PARTIAL) | dict.fromkeys(expected, EXPECTED)
@@ -303,10 +270,7 @@ def measure(
 
 
 def quoting(passages: Sequence[tuple[str, str]], question: Question, tokens: int = 0) -> Quoted:
-    """Measure the passages of ask's first answer, each a path and its text, for a question.
-
-    ``tokens`` are the answer's; one question's E/kT is reckoned as a group's.
-    """
+    """Measure the passages of ask's first answer, each a path and its text, for a question."""
     texts = dict(passages)
     held = [
         holds(texts.get(path, ""), phrase)
@@ -325,13 +289,8 @@ def verdict(
 ) -> Verdict:
     """Apply a default rule to the arms run, each named by its value, against the control.
 
-    Each arm gives the measure that the rule decides on, question by question, of the
-    questions that it measures, in the same order for all; its MRR@10 by group, "all" the
-    questions; and what it spends. An arm outside the rule's values, if it names any, is
-    left out. Without the control, a challenger, or a question measured, there is no
-    verdict, and the reason says why. Values compare as reported: means and losses to three
-    decimals, p-values to four, times in whole milliseconds. A group that the golden file
-    does not name has no loss, and holds.
+    Each arm gives its measure on ``decides`` by question, its MRR@10 by group, and what it
+    spends; values compare as reported, and a group that the golden file lacks holds.
     """
     family = [value for value in rule.values or arms if value != control]
     run = [value for value in family if value in arms]
@@ -426,13 +385,7 @@ def reciprocal_ranks(
 
 
 def paired_test(before: Sequence[float], after: Sequence[float], seed: int = SEED) -> float:
-    """Give the two-sided p-value that ``after`` differs from ``before``, question by question.
-
-    A paired randomisation test: under the hypothesis of no difference, each question's
-    difference is as likely to have either sign, so the observed mean difference is
-    compared with the means of SAMPLES random sign flips. The same seed gives the
-    same p-value; two equal runs give 1.
-    """
+    """Give the two-sided p-value of a paired randomisation test of SAMPLES seeded sign flips."""
     differences = [b - a for a, b in zip(before, after, strict=True)]
     observed = abs(fmean(differences)) if differences else 0.0
     if observed == 0.0:
@@ -450,11 +403,7 @@ def percentile(values: Sequence[float], share: float) -> float:
 
 
 def holm(pvalues: Sequence[float]) -> list[float]:
-    """Adjust p-values for testing several hypotheses at once, by Holm's step-down method.
-
-    The i-th smallest of m is multiplied by m - i + 1, kept no smaller than the one
-    before it, and capped at 1; the adjusted values come back in the given order.
-    """
+    """Adjust p-values for testing several hypotheses at once, by Holm's step-down method."""
     order = sorted(range(len(pvalues)), key=lambda index: pvalues[index])
     adjusted = [0.0] * len(pvalues)
     floor = 0.0
@@ -473,3 +422,294 @@ def averages[M](
         for group in question.groups:
             groups.setdefault(group, []).append(per[question.id])
     return {group: mean(each) for group, each in groups.items()}
+
+
+class Quote(BaseModel):
+    """A passage that the agent quotes, with the ref of the document it quotes."""
+
+    model_config = STRICT
+
+    ref: str = Field(min_length=1, max_length=LONGEST_REF)
+    text: str = Field(min_length=1, max_length=LONGEST_ANSWER)
+
+
+class AgentAnswer(BaseModel):
+    """An agent's answer: whether the base holds it, the answer, its sources and quotes."""
+
+    # Its schema's title, which the prompt gives agents, as before plan 052.
+    model_config = STRICT | ConfigDict(title="Answer")
+
+    found: bool
+    answer: str = Field(max_length=LONGEST_ANSWER)
+    sources: tuple[str, ...] = Field(default=(), max_length=MOST)
+    quotes: tuple[Quote, ...] = Field(default=(), max_length=MOST)
+
+
+class Harness(BaseModel):
+    """What the orchestrator says of a run, ``invalid`` if it did more than run the bridge."""
+
+    model_config = STRICT
+
+    status: Literal["returned", "failed", "invalid"]
+    model: str | None = Field(default=None, max_length=LONGEST_REF)
+    tokens: int | None = Field(default=None, ge=0)
+
+
+class Graded(Record):
+    """How an answer serves its question."""
+
+    found: bool  # the agent said that the base holds the answer
+    recall: float  # the share of the expected documents cited, as source or quote
+    precision: float | None  # of the documents cited, the share expected or helping
+    grounded: bool  # every quote is held by the document its ref names, as evidence is
+    evidence: bool  # each expected document's evidence is within a quote of it
+
+    @property
+    def success(self) -> bool:
+        """Found, every quote grounded, and every expected document's evidence quoted."""
+        return self.found and self.grounded and self.evidence
+
+
+def grade(
+    answer: AgentAnswer,
+    question: Question,
+    resolve: Callable[[str], str | None],
+    body: Callable[[str], str],
+) -> Graded:
+    """Grade an answer, a quote grounded when the ``body`` of the path its ref names holds it."""
+    quoted = [(resolve(quote.ref), quote.text) for quote in answer.quotes]
+    cited = {resolve(ref) for ref in answer.sources} | {path for path, _ in quoted}
+    cited.discard(None)
+    known = {*question.expected, *question.partial}
+    grounded = all(path is not None and holds(body(path), text) for path, text in quoted)
+    evidence = all(
+        any(path == expected and holds(text, phrase) for path, text in quoted)
+        for expected, phrase in question.evidence.items()
+    )
+    return Graded(
+        found=answer.found,
+        recall=len(cited & set(question.expected)) / len(question.expected),
+        precision=len(cited & known) / len(cited) if cited else None,
+        grounded=grounded,
+        evidence=evidence,
+    )
+
+
+class Difference(Record):
+    """B's mean less A's on one measure, its seeded bootstrap interval, and its tests."""
+
+    difference: float
+    interval: tuple[float, float]
+    pvalue: float
+    adjusted: float  # by Holm, over the measures compared
+
+
+class GradeVerdict(Record):
+    """Whether ``ask`` stays among the default tools, and each measure's difference."""
+
+    keeps_ask: bool | None  # None: no verdict, no pair of runs to test
+    differences: dict[str, Difference]
+
+
+def interval(differences: Sequence[float]) -> tuple[float, float]:
+    """Give the seeded bootstrap interval of a mean difference, at COVERAGE."""
+    if not differences:
+        return 0.0, 0.0
+    values = np.array(differences, dtype=float)
+    chosen = np.random.default_rng(SEED).integers(0, len(values), (RESAMPLES, len(values)))
+    means = values[chosen].mean(axis=1)
+    tail = (1 - COVERAGE) / 2
+    return float(np.quantile(means, tail)), float(np.quantile(means, 1 - tail))
+
+
+def ask_verdict(pairs: Mapping[str, Sequence[tuple[float, float]]]) -> GradeVerdict:
+    """Judge surface B, with ``ask``, against A, without, from A's and B's values by measure.
+
+    ``ask`` leaves the default tools only when B's success is lower, Holm-adjusted below ALPHA.
+    """
+    if not pairs["success"]:
+        return GradeVerdict(keeps_ask=None, differences={})
+    pvalues = {
+        name: paired_test([a for a, _ in each], [b for _, b in each])
+        for name, each in pairs.items()
+    }
+    adjusted = dict(zip(pvalues, holm(list(pvalues.values())), strict=True))
+    differences = {
+        name: Difference(
+            difference=fmean(b - a for a, b in each) if each else 0.0,
+            interval=interval([b - a for a, b in each]),
+            pvalue=pvalues[name],
+            adjusted=adjusted[name],
+        )
+        for name, each in pairs.items()
+    }
+    success = differences["success"]
+    return GradeVerdict(
+        keeps_ask=not (success.difference < 0 and success.adjusted < ALPHA), differences=differences
+    )
+
+
+# The records of what the commands measure, and their tables.
+class Costs(Record):
+    """What an evaluated index holds and cost, whatever the vector cache held before."""
+
+    chunks: int
+    characters: int  # of the texts that the chunks embed
+    tokens: int | None  # that the endpoint reported for the texts embedded for this index
+    bytes: int  # of the index file
+
+    @computed_field
+    @property
+    def estimated(self) -> int:
+        """The tokens of the texts that the chunks embed, at the characters of a token."""
+        return self.characters // CHARACTERS_PER_TOKEN
+
+
+class IndexMeasures(Record):
+    """How one evaluated index ranked the golden questions, and ask answered, mode by mode."""
+
+    model_config = ConfigDict(frozen=False)
+
+    model: str
+    fingerprint: str
+    embedded: int  # texts that the model embedded for this index
+    seconds: float  # how long the index took to build, embedding included
+    chunking: str
+    costs: Costs
+    documents: dict[str, dict[str, int]]  # indexed, by source and type
+    documents_sha256: str  # of each document indexed, its path with its digest, sorted
+    per: dict[str, dict[str, Measures]] = Field(default_factory=dict)  # mode, then question
+    # By mode, then group; Section@10 of the questions whose expected document every arm,
+    # each index and mode, found: ``aligned`` of them, so that the arms average alike.
+    groups: dict[str, dict[str, Measures]] = Field(default_factory=dict)
+    aligned: int = 0
+    ranks: dict[str, dict[str, list[int | None]]] = Field(default_factory=dict)  # mode, question
+    times: dict[str, tuple[float, float]] = Field(default_factory=dict)  # median, 95th, in s
+    asked: dict[str, dict[str, Quoted]] = Field(default_factory=dict)  # mode, then question
+    asked_groups: dict[str, dict[str, Quoted]] = Field(default_factory=dict)  # mode, group
+    ask_times: dict[str, tuple[float, float]] = Field(default_factory=dict)  # median, 95th
+    # By mode, then question, for the results alone: search's hits, with the tokens that
+    # reading each costs and whether it holds evidence; ask's passages; the ranking's refs.
+    raw: dict[str, dict[str, dict[str, list]]] = Field(default_factory=dict, exclude=True)
+
+
+class Arm(Record):
+    """How one depth served the golden questions; depth 0, the order not reranked."""
+
+    depth: int
+    per: dict[str, Measures]  # by question
+    groups: dict[str, Measures]
+    asked: dict[str, Quoted]  # by group
+    ranks: dict[str, list[int | None]]  # each expected document's rank to the tenth
+    times: tuple[float, float]  # a search's median and 95th percentile, in seconds
+    tokens: int | None  # that the server counted for this arm's requests
+    recall: dict[int, float]  # the share of expected documents in the first N, for each depth
+    failed: int  # questions whose reranking failed, measured in their order not reranked
+
+
+class IndexesEvaluated(Record):
+    """What each evaluated index measured, the default rules' verdicts, and the results file."""
+
+    indexes: list[IndexMeasures]
+    verdicts: list[Verdict]
+    skipped: list[dict[str, str]]  # the golden questions left out, each with its ref and why
+    results: Path
+
+
+class DepthsEvaluated(Record):
+    """Each arm measured, the default rule's verdict, the mode, and the results file."""
+
+    arms: list[Arm]
+    verdicts: list[Verdict]
+    mode: str
+    skipped: list[dict[str, str]]  # the golden questions left out, each with its ref and why
+    results: Path
+
+
+class AgentRunOutcome(Record):
+    """A run judged: success or failure, no result and why, or pending; and its costs."""
+
+    run: str
+    question: str
+    surface: str
+    result: str  # success, failure, no result, pending
+    reason: str  # why it failed, or gave no result
+    calls: dict[str, int]  # by tool
+    handed: int  # estimated tokens handed over
+    seconds: int | float  # the int 0 when no call was logged, as the sum of none is
+    model: str | None  # as the harness reports it
+    model_tokens: int | None
+    graded: Graded | None
+    prompt_sha256: str
+
+
+class Results(Record):
+    """The runs judged, B judged against A, and each outcome counted."""
+
+    model: str
+    outcomes: list[AgentRunOutcome]
+    verdict: GradeVerdict
+    counted: dict[str, int]  # runs by result
+    left_out: int  # questions out of the tests, a run of theirs never attempted
+    pairs: int  # questions in the tests, both their runs judged
+    no_result: dict[str, int]  # by surface, the runs attempted without a result: failures
+
+
+class RunsPrepared(Record):
+    """The runs that ``prepare`` wrote, or would write with --dry-run, and where."""
+
+    runs: int
+    directory: Path
+    written: bool
+    skipped: list[dict[str, str]]  # the golden questions left out, each with its ref and why
+
+
+def table(measured: Sequence[IndexMeasures], detail: Detail = "detailed") -> str:
+    """Write each evaluated index's measures as Markdown, lexical search's with the first alone."""
+    lines: list[str] = []
+    for of_index in measured:
+        costs = of_index.costs
+        reported = "none" if costs.tokens is None else f"{costs.tokens:,}"
+        modes = [mode for mode in of_index.groups if mode != "lexical" or of_index is measured[0]]
+        lines += [
+            f"## {of_index.model}, {of_index.chunking}",
+            "",
+            (
+                f"Index built in {of_index.seconds:.1f} s, {of_index.embedded} texts embedded for"
+                f" it; {costs.chunks:,} chunks of {costs.characters:,} characters, about"
+                f" {costs.estimated:,} tokens; tokens reported: {reported}; {costs.bytes:,} bytes."
+            ),
+            "",
+            HEADER,
+            DIVIDER,
+        ]
+        for mode in modes:
+            median_s, tail_s = of_index.times[mode]
+            for group in grouped(of_index.groups[mode], detail):
+                each = of_index.groups[mode][group]
+                section = "n/a" if each.section is None else f"{each.section:.3f}"
+                lines.append(
+                    f"| {mode} | {group} | {each.recall:.3f} | {each.reciprocal_rank:.3f} |"
+                    f" {each.ndcg:.3f} | {each.success:.3f} | {section} | {each.tokens:,.0f} |"
+                    f" {median_s * 1000:.0f} ms | {tail_s * 1000:.0f} ms |"
+                )
+        lines += ["", ASK_HEADER, ASK_DIVIDER]
+        for mode in modes:
+            median_s, tail_s = of_index.ask_times[mode]
+            for group in grouped(of_index.asked_groups[mode], detail):
+                each = of_index.asked_groups[mode][group]
+                evidence = "n/a" if each.evidence is None else f"{each.evidence:.3f}"
+                per_kilotoken = "n/a" if each.per_kilotoken is None else f"{each.per_kilotoken:.3f}"
+                lines.append(
+                    f"| {mode} | {group} | {each.found:.3f} | {evidence} | {each.tokens:,.0f} |"
+                    f" {per_kilotoken} | {median_s * 1000:.0f} ms | {tail_s * 1000:.0f} ms |"
+                )
+        lines.append("")
+    return "\n".join(lines)
+
+
+def grouped(groups: Mapping[str, object], detail: Detail) -> list[str]:
+    """Give the groups that a table shows: in detail every one, "all" first, else "all"."""
+    return (
+        sorted(groups, key=lambda name: (name != "all", name)) if detail == "detailed" else ["all"]
+    )

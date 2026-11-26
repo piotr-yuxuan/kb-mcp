@@ -23,11 +23,10 @@ import pytest
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
-from kb_mcp.cli.commands import evaluate_agents
 from kb_mcp.cli.main import main
-from kb_mcp.evaluation.adapters.mcp_client import Called
-from kb_mcp.evaluation.app import agents
-from kb_mcp.evaluation.domain.grading import ask_verdict
+from kb_mcp.evaluation import agents
+from kb_mcp.evaluation.agents import Called
+from kb_mcp.evaluation.measures import ask_verdict
 from kb_mcp.mcp.app.tools import Library
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.indexing import Embedding, build_index
@@ -588,7 +587,7 @@ def test_a_silent_surface_keeps_its_cause_and_says_what_to_check(
         monkeypatch.setattr(agents, "LISTING_S", 0.001)
     else:
         exits = (sys.executable, "-c", "raise SystemExit(3)")
-        monkeypatch.setattr(evaluate_agents, "MODULE_COMMAND", exits)
+        monkeypatch.setattr(agents, "MODULE_COMMAND", exits)
     out = world.root / "runs"
     assert prepared(world, out, "--sample", "1") == FAILED
     err = capsys.readouterr().err

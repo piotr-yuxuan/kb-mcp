@@ -45,12 +45,12 @@ GOLDEN = str(Path(__file__).parents[1] / "sandbox" / "golden.yaml")
 # Each command that writes, by plan 015: what it needs besides options to be parsed and
 # to pass its declaration's checks, and the module that runs it.
 WRITING = {
-    "fetch": (["--space", "MFS"], "sources"),
-    "eval": ([GOLDEN], "evaluate"),
-    "embed": ([], "index"),
-    "index": ([], "index"),
-    "login": (["confluence"], "login"),
-    "prepare": ([], "sources"),
+    "fetch": (["--space", "MFS"], "kb_mcp.cli.commands.sources"),
+    "eval": ([GOLDEN], "kb_mcp.evaluation.rankings"),
+    "embed": ([], "kb_mcp.cli.commands.index"),
+    "index": ([], "kb_mcp.cli.commands.index"),
+    "login": (["confluence"], "kb_mcp.cli.commands.login"),
+    "prepare": ([], "kb_mcp.cli.commands.sources"),
 }
 # The work log's folder, which every test's environment names, so that prepare has a source.
 WORKLOG_PATH = "KB_MCP_SOURCES__WORKLOG__PATH"
@@ -144,7 +144,7 @@ def runs(monkeypatch: MonkeyPatch) -> list[tuple[argparse.Namespace, Loaded]]:
         return 0, None
 
     for _, module in WRITING.values():
-        monkeypatch.setattr(importlib.import_module(f"kb_mcp.cli.commands.{module}"), "run", run)
+        monkeypatch.setattr(importlib.import_module(module), "run", run)
     return recorded
 
 

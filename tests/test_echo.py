@@ -50,7 +50,12 @@ SECRETS = {CREDENTIAL: "token-sentinel-4d1c", KEY: "key-sentinel-9a7e"}
 UNKNOWN = "KB_MCP_UNKNOWN"
 WAIT = 30  # seconds for the server to answer and stop
 # The modules that run the commands that write, by plan 015.
-WRITING = ("evaluate", "index", "login", "sources")
+WRITING = (
+    "kb_mcp.evaluation.rankings",
+    "kb_mcp.cli.commands.index",
+    "kb_mcp.cli.commands.login",
+    "kb_mcp.cli.commands.sources",
+)
 # Each command that writes, with options of its own, as given on its command line.
 OWN_OPTIONS = {
     "fetch": ["--space", "ENG", "--space", "OPS", "--since", "7d", "--max-file-mb", "5"],
@@ -83,7 +88,7 @@ def runs(monkeypatch: MonkeyPatch) -> list[tuple[argparse.Namespace, Loaded]]:
         return 0, None
 
     for module in WRITING:
-        monkeypatch.setattr(importlib.import_module(f"kb_mcp.cli.commands.{module}"), "run", run)
+        monkeypatch.setattr(importlib.import_module(module), "run", run)
     return recorded
 
 

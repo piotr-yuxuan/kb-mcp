@@ -196,7 +196,8 @@ def test_each_subcommand_s_command_carries_its_name_and_a_run_that_imports(name:
     package, _, module = command.run.rpartition(".")
     assert package in {commands.__name__, evaluation.__name__}
     assert callable(importlib.import_module(command.run).run)
-    declaration = name if module in {"sources", "index"} else module
+    declaration = "evaluate" if package == evaluation.__name__ else module
+    declaration = name if module in {"sources", "index"} else declaration
     assert callable(importlib.import_module(f"{options.__name__}.{declaration}").register)
 
 

@@ -13,11 +13,11 @@ import pytest
 
 from kb_mcp.cli.main import main
 from kb_mcp.config.settings import Settings
-from kb_mcp.evaluation.app import reranked as measuring
-from kb_mcp.evaluation.app.evaluation import EvaluatedIndex, evaluate, read_golden
-from kb_mcp.evaluation.app.reranked import Counted
-from kb_mcp.evaluation.domain import evaluation as rules
-from kb_mcp.evaluation.domain.evaluation import RULES, Measures, Question, Verdict, verdict
+from kb_mcp.evaluation import measures as rules
+from kb_mcp.evaluation import rankings as measuring
+from kb_mcp.evaluation.golden import Question, read_golden
+from kb_mcp.evaluation.measures import RULES, Measures, Verdict, verdict
+from kb_mcp.evaluation.rankings import Counted, EvaluatedIndex, evaluate
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.mcp.app.tools import Library
 from kb_mcp.observability.progress import drawn
@@ -59,7 +59,7 @@ if TYPE_CHECKING:
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
 
-    from kb_mcp.evaluation.domain.evaluation import Quoted
+    from kb_mcp.evaluation.measures import Quoted
     from tests.conftest import InMemory
 
 __all__ = ["data"]  # the fixture of test_evaluate, used here
