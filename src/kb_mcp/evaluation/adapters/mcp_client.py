@@ -27,13 +27,6 @@ class ServerError(Exception):
     """A server that did not start, or stopped before it answered; the message says how."""
 
 
-class ToolListing(Record):
-    """What a server lists: its instructions, and each tool's name, description and schema."""
-
-    instructions: str
-    tools: list[dict[str, object]]
-
-
 class Called(Record):
     """What a call through the bridge gave: how it went, and the text for the agent."""
 
@@ -70,13 +63,14 @@ def started(server: Sequence[str]) -> Client:
     return Client(command)
 
 
-def listed(server: Sequence[str], deadline_s: float) -> ToolListing:
+def listed(server: Sequence[str], deadline_s: float) -> tuple[str, list[dict[str, object]]]:
     """Start the server, and give its instructions and tools as it lists them.
 
-    Raises TimeoutError past ``deadline_s`` seconds, and ServerError.
+    Each tool is its name, description and schema. Raises TimeoutError past
+    ``deadline_s`` seconds, and ServerError.
     """
 
-    async def session() -> ToolListing:
+    async def session() -> tuple[str, list[dict[str, object]]]:
         with anyio.fail_after(deadline_s):
             async with started(server) as client:
                 tools = (await client.list_tools()).tools
@@ -85,7 +79,7 @@ def listed(server: Sequence[str], deadline_s: float) -> ToolListing:
                     tool.model_dump(mode="json", by_alias=True, exclude_none=True, include=fields)
                     for tool in tools
                 ]
-                return ToolListing(instructions=client.instructions or "", tools=dumped)
+                return client.instructions or "", dumped
 
     return finished(session)
 
