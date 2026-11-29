@@ -179,10 +179,14 @@ class Ranking(Record):
         """Judge a document a strong match, by ``strong``; None in a ranking that judges none."""
         if not self.searched:
             return None
-        place, count = self.by_words.get(path, (0, 0))
+        place, words_found = self.by_words.get(path, (0, 0))
         named, meant = path in self.paths[: self.pinned], self.by_meaning.get(path, 0)
         return strong(
-            named=named, words_found=count, searched=self.searched, by_words=place, by_meaning=meant
+            named=named,
+            words_found=words_found,
+            searched=self.searched,
+            by_words=place,
+            by_meaning=meant,
         )
 
 
@@ -253,12 +257,12 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
         structlog.get_logger().warning("search.fallback", mode=asked.mode, reason=near.reason)
         return replace(lexical, note=f" Ranked by words alone: {near.reason}.")
     scores = {path: score for path, (score, _) in near.found.items()}
-    nearest = rank([scores], first, sort="relevance")
+    ordered = rank([scores], first, sort="relevance")
     matched = {path: chunk for path, (_, chunk) in near.found.items()}
-    meant = {path: at for at, path in enumerate(nearest[len(first) :], 1)}
+    meant = {path: at for at, path in enumerate(ordered[len(first) :], 1)}
     if asked.mode == "semantic":
         return Ranking(
-            paths=nearest,
+            paths=ordered,
             whole=True,
             matched=matched,
             pinned=len(first),
@@ -268,7 +272,7 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
     updated = {path: s.updated for one, _ in found for path, s in one.items()}
     updated |= {path: score.updated for path, score in scores.items()}
     # Both lists begin with the documents named; the rest is fused.
-    fused = fuse([words[len(first) :], nearest[len(first) :]], updated)
+    fused = fuse([words[len(first) :], ordered[len(first) :]], updated)
     # A document that words do not find is ranked by meaning alone: shown by meaning.
     placed = lexical.by_words
     higher = {
