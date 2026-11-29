@@ -12,8 +12,8 @@ agents with its provenance. Three concepts say where knowledge comes from: a
 **connector** reads one kind of origin, a **source** is one configured instance of it,
 and a **scope** is the part of a source that the user selects. Three say what knowledge
 is: a **document**, cut into **sections**, and a **person**, joined from the mentions of
-every document. Two serve it: a **ranking** answers a query, and a **tool** is what an
-agent calls; the mirror's files are served besides. Three keep it current: a **stage**
+every document. Two serve it: a **ranking** answers a query, one place per text, and a
+**tool** is what an agent calls; the mirror's files are served besides. Three keep it current: a **stage**
 is one step of the pipeline, a **run** is what the program does for one command, and a
 **store** keeps durable data. One, **service**, is every server other than an origin
 that a run sends text to, each under a rule of where it may be.
@@ -419,7 +419,15 @@ identity under the word `identity`.
 ### ranking
 
 **Definition.** The ordered answer to a query: a sequence of sections, at most one per
-document, best first by relevance, or by a date (updated or created). A document's
+text, best first by relevance, or by a date (updated or created). Two documents are
+**twins** when they hold one text, the body past a first heading that is the title, of
+`TWIN_FLOOR` characters at least, 200: shorter texts are equal by chance, not by
+copying. A text takes the place of its best-ranked twin, and is shown by its first twin
+that is not archived, else by its first; the ranking names the others. A document that
+the query names is never folded into another's place. By relevance, a document whose
+status is archived, in any case, is placed `ARCHIVED_DROP` places lower, three, among
+those after the documents named, after the one it ties, but a strong match never past
+one that is not; by a date, none moves. A document's
 section is the one that placed it. Meaning places every document that a ranking by
 meaning alone finds, and, in a fused ranking, a document that it ranks higher than words
 do or that words did not find; the section is then that of the document's best chunk,
@@ -434,7 +442,8 @@ words found it. A ranking by relevance with words, by words alone or fused, judg
 document a **strong match** or not: one that the query names, that every searched word
 found, or that both searches place within their first three. A ranking by meaning
 alone, whose nearest documents are always found, or by a date, judges none; reranking
-moves documents, not their strength. Its count is one per way of finding: the documents
+moves documents, not their strength. Its count, taken before twins are folded, is one per
+way of finding: the documents
 named, those found by words, whole or a lower bound, and the nearest by meaning. It
 holds no score, since the modes' scores cannot be compared and only a reranker's judges
 relevance, and nothing of how it is shown.
@@ -458,7 +467,14 @@ ranking that judges none;
 by [`found`](../../src/kb_mcp/mcp/app/responses.py); a strong match, judged by
 [`Ranking.strength`](../../src/kb_mcp/mcp/app/tools.py) by the rule
 [`strong`](../../src/kb_mcp/search/domain/search.py) and its
-[`STRONG_PLACE`](../../src/kb_mcp/search/domain/search.py).
+[`STRONG_PLACE`](../../src/kb_mcp/search/domain/search.py); the fusion's constant,
+[`FUSION`](../../src/kb_mcp/search/domain/search.py); the order of twins and archived
+documents, given once by [`settle`](../../src/kb_mcp/search/domain/search.py) and its
+[`ARCHIVED_DROP`](../../src/kb_mcp/search/domain/search.py), from the facts that
+[`WordsReader.settling`](../../src/kb_mcp/search/domain/indexes.py) reads, each
+document's [`twin_key`](../../src/kb_mcp/search/domain/search.py) and
+[`TWIN_FLOOR`](../../src/kb_mcp/search/domain/search.py) among them; and each document
+shown for a text with its twins' refs, `Ranking.twins`.
 
 **Home.** `SearchMode`.
 
@@ -512,7 +528,7 @@ ranking that judges, whose first document is not a strong match or that holds no
 [`Surface`](../../src/kb_mcp/mcp/app/surface.py),
 [`ServedPrompt`](../../src/kb_mcp/mcp/app/surface.py) and
 [`prompts`](../../src/kb_mcp/mcp/app/surface.py); the command `serve`; the
-telemetry attributes `kb_mcp.hits`, which counts the documents that a ranking holds, for
+telemetry attributes `kb_mcp.hits`, which counts the places that a ranking holds, for
 `search` and `ask` alike, and `kb_mcp.passages`, the quotes of `ask`.
 
 **Home.** `Tool`.

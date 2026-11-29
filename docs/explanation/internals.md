@@ -390,6 +390,14 @@ weights per column, the title first
 a document's score is the sum of its scores
 ([`rank`](../../src/kb_mcp/search/domain/search.py)).
 
+In every mode, the ranking is then settled once
+([`settle`](../../src/kb_mcp/search/domain/search.py)): of twins, documents of one text,
+which the index keeps as a digest of each body past its title
+([`twin_key`](../../src/kb_mcp/search/domain/search.py)), the best-ranked's place is
+kept, shown by a twin not archived, and the others are named in its hit; by relevance,
+an archived document is placed three places lower, never a strong match past one that is
+not.
+
 ### By meaning
 
 The query is embedded, with the model's query prefix, and compared with every chunk of
