@@ -22,6 +22,7 @@ import re
 import socket
 import threading
 from contextlib import contextmanager, suppress
+from copy import replace
 from dataclasses import dataclass, field
 from pathlib import Path
 from socketserver import ThreadingMixIn
@@ -63,6 +64,10 @@ AXES = {word: axis for axis, concept in enumerate(CONCEPTS) for word in concept}
 OTHER_AXIS = 14
 DIGEST = "d1" * 32
 LISTENED_S = 10
+# Seconds that the injected clock moves at each look: three looks pass a deadline of 30.
+TICK_S = 11.0
+# Reads of a trickled answer before its deadline of 30 seconds is passed, at most.
+READS = 4
 
 
 def vector(text: str) -> list[float]:
@@ -312,3 +317,22 @@ def proxied(monkeypatch: MonkeyPatch) -> Iterator[list[bytes]]:
             thread.join(timeout=LISTENED_S)
         finally:
             REACHABLE.discard(port)
+
+
+def trickled(
+    answering: Callable[[Callable[[httpx.Request], httpx.Response]], Endpoint],
+) -> tuple[Endpoint, list[int]]:
+    """Open with ``answering`` an endpoint that trickles a space at each read, endlessly.
+
+    Its clock moves ``TICK_S`` at each look; the list grows by one at each read.
+    """
+    reads: list[int] = []
+
+    def trickle() -> Iterator[bytes]:
+        while True:
+            reads.append(1)
+            yield b" "
+
+    opened = answering(lambda _: httpx.Response(200, content=trickle()))
+    ticks = iter(range(0, 10**6, int(TICK_S)))
+    return replace(opened, clock=lambda: float(next(ticks))), reads
