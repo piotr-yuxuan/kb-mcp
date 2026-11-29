@@ -1068,9 +1068,25 @@ outside that list. A sort by a date scores every match.
 ## Hybrid ranking, measured by `eval`
 
 By default, `search` and `ask` rank by words and by meaning, each apart, then fuse the
-two rankings by reciprocal rank: each list gives a document 1 / (60 + its rank)
+two rankings by reciprocal rank: each list gives a document 1 / (20 + its rank)
 ([`fuse`](../../src/kb_mcp/search/domain/search.py)). `eval` measures every
 mode and chunking on golden questions, whose answers are known.
+
+- **Why 20.** With 60 the reciprocal ranks are nearly flat: a first place in one list,
+  1 / 61, loses to the 25th in both, 2 / 85, and on a real run documents beyond the 30th
+  of both lists held a third of a top-ten place per question. With 20, the first place
+  wins, 1 / 21 against 2 / 45. Replayed on that run, 20 gave MRR@10 0.623 against 0.615,
+  within the noise of 100 questions: chosen for the structure, the sandbox's questions a
+  guard (0.637 to 0.642). Plan 091. Cost: documents that both lists rank in their first
+  few lose a little of their lead over a first place in one.
+- **Twins and archived documents.** A page and its duplicate took two of the first places
+  for 8 or 9 questions of 100 on a real site; a ranking gives one place to a text, its
+  twins, documents of one body past their titles, named in its hit, and places an
+  archived document three places lower, never a strong match below one that is not
+  (plan 091). Cost: a column of 64 hex digits a document and a whole build at the
+  upgrade; a twin is found only through the hit that names it; texts that differ by one
+  character are not twins; and three places, like the floor of 200 characters, is a
+  judgement, as no golden set holds twins or archived documents yet.
 
 - **Why.** Words find identifiers and exact terms; meaning finds a question asked in
   other words than the page's. Fusing ranks, not scores, needs no common scale for bm25

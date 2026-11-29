@@ -7,6 +7,7 @@ which order a scope is browsed. Nothing here reads a file or the index:
 
 from __future__ import annotations
 
+import hashlib
 import re
 import string
 import unicodedata
@@ -193,11 +194,15 @@ NUMBER = re.compile(r"([0-9]+)")
 # with any of them, as an update copies the rows of the build before, ``embed`` numbers
 # its chunks by this code's cut, and a run with nothing changed keeps the old persons.
 # ``tests/test_index.py`` pins what it writes, and names it in its failure.
-WORDS = "1"
+WORDS = "2"
 # Reciprocal rank fusion's constant: a document's share of a list is 1 / (FUSION + rank).
-FUSION = 60
+FUSION = 20
 # The places, from the first, within which both searches make a document a strong match.
 STRONG_PLACE = 3
+# The characters of a text below which two documents share it by chance, not by copying.
+TWIN_FLOOR = 200
+# The places that an archived document moves down in a ranking by relevance.
+ARCHIVED_DROP = 3
 # How a search orders what it finds: by relevance, or by a date, newest first.
 Sort = Literal["relevance", "updated", "created"]
 # A document's place in its scope's tree: each node from the top down to the document,
@@ -513,6 +518,17 @@ def sections(body: str) -> list[Section]:
     ]
 
 
+def twin_key(title: str, cut: Sequence[Section]) -> str | None:
+    """Give a document's twin key: the SHA-256 of its text, None below TWIN_FLOOR characters.
+
+    Its text is its body past the first section's heading line where that heading is the
+    title, as the index leaves it uncounted.
+    """
+    text = "".join(section.text for section in cut)
+    text = text[len(cut[0].head) :] if cut and cut[0].heading == title else text
+    return hashlib.sha256(text.encode()).hexdigest() if len(text) >= TWIN_FLOOR else None
+
+
 def tree_key(path: tuple[str, ...]) -> tuple[tuple[str | int, ...], ...]:
     """Order tree paths depth first, names without regard to case, numbers as numbers."""
     return tuple(
@@ -647,3 +663,48 @@ def strong(*, named: bool, words_found: int, searched: int, by_words: int, by_me
         or words_found == searched
         or (0 < by_words <= STRONG_PLACE and 0 < by_meaning <= STRONG_PLACE)
     )
+
+
+def settle(
+    paths: Sequence[str],
+    pinned: int,
+    keys: Mapping[str, str],
+    archived: Collection[str],
+    strong_paths: Collection[str],
+) -> tuple[list[str], dict[str, tuple[str, ...]]]:
+    """Give a ranking's order, one place per text, and the twins that each place stands for.
+
+    A text takes the place of its best-ranked twin, those of one key in ``keys``, and is
+    shown by its first twin not ``archived``, else by its first; the others are its
+    twins, in rank order. None of the first ``pinned`` is folded: a later twin folds into
+    the first of them. Then each archived document after them is placed as if ARCHIVED_DROP
+    places lower, after the one it ties, but a strong text, whose best-ranked twin is in
+    ``strong_paths``, never past one that is not.
+    """
+    places: list[list[str]] = []
+    texts: dict[str, list[str]] = {}  # each text's place, by its key, else by its path
+    for at, path in enumerate(paths):
+        key = keys.get(path, path)
+        if key in texts and at >= pinned:
+            texts[key].append(path)
+        else:
+            places.append([path])
+            texts.setdefault(key, places[-1])
+    shown = [
+        group[0] if at < pinned else next((p for p in group if p not in archived), group[0])
+        for at, group in enumerate(places)
+    ]
+
+    def placed(at: int) -> tuple[int, bool]:
+        if at < pinned or shown[at] not in archived:
+            return at, False
+        weaker = (k for k in range(at + 1, len(shown)) if places[k][0] not in strong_paths)
+        stop = next(weaker, len(shown)) if places[at][0] in strong_paths else len(shown)
+        return min(at + ARCHIVED_DROP, stop - 1), True
+
+    twins = {
+        path: tuple(p for p in group if p != path)
+        for path, group in zip(shown, places, strict=True)
+        if len(group) > 1
+    }
+    return [shown[at] for at in sorted(range(len(shown)), key=placed)], twins
