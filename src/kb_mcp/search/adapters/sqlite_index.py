@@ -70,7 +70,7 @@ LINK = "a link, which is not followed"
 DUPLICATE = "another document has the same source and id"
 # Who holds the lock of an index that an update waits for.
 WRITER = "another kb-mcp index or kb-mcp embed"
-# The one schema written and read; what each one added, in the data layout's index.
+# The one schema written and read; what each one added, under The index of the data layout.
 SCHEMA = "10"
 COLUMNS = ("title", "labels", "breadcrumb", "heading", "body")
 # Weights of bm25 per full-text column, to score documents, then to find the best
@@ -574,7 +574,9 @@ class Writer:
         """Join the people of the documents added into persons, as ``people.joined`` rules.
 
         Call once the last document is added. ``aliases`` gives each alias's name and
-        value, as the alias file's reader checks them. Give back how many persons there
+        value, as the alias file's reader checks them. Documents go to the join by the
+        order of their paths, so that its ties go as in a whole build, whichever file was
+        edited last. Give back how many persons there
         are, and what the join left apart: the names that could be several persons, the
         aliases that changed nothing and, by path, the summaries that it drops; each row's
         person stays here.
@@ -624,7 +626,11 @@ class Writer:
     def update(self, change: Change, old: Path | None) -> Updated:
         """Write a change into this new index, copying from the index at ``old``, if any.
 
-        Persons are joined last, over every document.
+        Every document of ``old`` is copied but those that the change removes, puts or
+        skips, and one whose source and id a file put earlier by the parts of its path
+        holds, which is skipped. The documents put are added in that order, so that of two
+        of one source and id the first is held, and their sections are numbered after the
+        largest copied. Persons are joined last, over every document.
         """
         connection = self._connection
         puts = sorted(change.put, key=lambda put: PurePosixPath(put.path))
@@ -1247,7 +1253,9 @@ class SqliteIndex:
     ) -> str | None:
         """Fill the index's chunks as ``VectorIndex.fill`` says: in a copy, renamed into place.
 
-        Under its lock, as an update.
+        Under its lock, as an update: the copy removes and adds the chunks, each resolving
+        its section to a rowid, and names the model and a new build; the index's time stays
+        its update's.
         """
         lock = vector_cache.lock_of(self._path)
         with vector_cache.locked(lock, fcntl.LOCK_EX, "index.lock_wait", WRITER):
