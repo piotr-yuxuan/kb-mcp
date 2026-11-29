@@ -315,8 +315,8 @@ def test_the_query_the_question_and_the_filters_are_not_logged(
     """Their runs' starts read ``[not logged]`` in their places, a mirror's queries being private.
 
     A filter is left out whole, given spaced from its option or after an ``=``; a ref
-    is logged. A query that a later argument repeats, or ends after an ``=``, is left
-    out too, as is that argument.
+    too, which may be a page's address and title. A query that a later argument
+    repeats, or ends after an ``=``, is left out too, as is that argument.
     """
     settings = mirror.settings("lexical")
     filters = ["--filter", "scope=space:ENG", "--filter=source=confluence"]
@@ -337,7 +337,7 @@ def test_the_query_the_question_and_the_filters_are_not_logged(
         [
             ["search", hidden, "--filter", hidden, hidden, *settings],
             ["ask", hidden, *settings],
-            ["read", "PROJ-7", *settings],
+            ["read", hidden, *settings],
             ["search", hidden, "--filter", hidden, *settings],
             ["search", hidden, "--limit", hidden, *settings],
         ]

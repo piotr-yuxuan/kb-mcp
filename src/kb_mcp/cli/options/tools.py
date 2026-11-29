@@ -97,7 +97,7 @@ def register(subparsers: _SubParsersAction[ArgumentParser], _sources: Sequence[S
     for name, parser, unlogged in (
         ("search", search, ("query", "filters")),
         ("ask", ask, ("question", "filters")),
-        ("read", read, ()),
+        ("read", read, ("ref",)),
     ):
         actions, flags = add_settings_options(parser)
         add_output_options(parser, result=False)
