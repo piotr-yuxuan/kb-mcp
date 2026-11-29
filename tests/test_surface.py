@@ -41,6 +41,12 @@ ASK_SENTENCES = 240  # characters that name ask in the instructions and search's
 INVALID_PARAMS = -32602
 REFUSED = 2
 NAMES_ASK = re.compile(r"\bask\b")
+# Three scopes keyed PAY: a space, and a project that two sources hold.
+PAYMENTS = [
+    (page("100", "Payments home", scope="space:PAY"), None),
+    (issue("PAY-1", "Payments epic"), None),
+    (replace(issue("PAY-2", "Payments rollout"), source="tracker"), None),
+]
 
 
 @pytest.fixture
@@ -305,14 +311,7 @@ def test_an_overview_of_several_scopes_is_refused_as_browse_refuses_it(
 
     A key that two scopes hold, or a scope that two sources hold, as browse names them.
     """
-    library = built(
-        tmp_path,
-        [
-            (page("100", "Payments home", scope="space:PAY"), None),
-            (issue("PAY-1", "Payments epic"), None),
-            (replace(issue("PAY-2", "Payments rollout"), source="tracker"), None),
-        ],
-    )
+    library = built(tmp_path, PAYMENTS)
     (overview,) = [each for each in prompts(library) if each.name == "overview"]
     with pytest.raises(UnanswerableError) as refused:
         overview.render(scope)
@@ -324,14 +323,7 @@ def test_an_overview_of_a_scope_that_two_sources_hold_takes_its_source(tmp_path:
 
     A source that holds no such scope is refused, naming it.
     """
-    library = built(
-        tmp_path,
-        [
-            (page("100", "Payments home", scope="space:PAY"), None),
-            (issue("PAY-1", "Payments epic"), None),
-            (replace(issue("PAY-2", "Payments rollout"), source="tracker"), None),
-        ],
-    )
+    library = built(tmp_path, PAYMENTS)
     (overview,) = [each for each in prompts(library) if each.name == "overview"]
     with pytest.raises(UnanswerableError) as refused:
         overview.render("project:PAY")
