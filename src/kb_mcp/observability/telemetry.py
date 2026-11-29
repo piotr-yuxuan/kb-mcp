@@ -1,7 +1,4 @@
-"""Telemetry: the OpenTelemetry SDK, exporting a run's traces, metrics and logs over OTLP.
-
-This module alone knows the SDK, imported only for a run with an endpoint.
-"""
+"""The OpenTelemetry SDK, which this module alone knows: a run's telemetry exported over OTLP."""
 
 from __future__ import annotations
 
@@ -56,13 +53,11 @@ NATIVE = frozenset({"event", "level", "logger", "timestamp"})
 STRUCTLOG_EXTRA = frozenset({"_logger", "_name"})
 
 
-class Direct(requests.Session):
-    """A session that takes nothing from the environment: no proxy, netrc, nor bundle."""
-
-    def __init__(self) -> None:
-        """Make a session that trusts no variable of the environment."""
-        super().__init__()
-        self.trust_env = False
+def exporter[T](kind: Callable[..., T], endpoint: str, signal: str) -> T:
+    """Make ``kind``'s exporter of ``signal`` to ``endpoint``, taking no proxy, netrc nor bundle."""
+    session = requests.Session()
+    session.trust_env = False
+    return kind(f"{endpoint}/v1/{signal}", timeout=TIMEOUT_S, session=session)
 
 
 class Exported(LoggingHandler):
@@ -84,10 +79,9 @@ class Exported(LoggingHandler):
         """Export a copy of the record, its event as its message; the record stays as it is."""
         event = isinstance(record.msg, dict) and "event" in record.msg
         fields = record.msg if event else {"event": record.getMessage()}
-        standard = {key: value for key, value in vars(record).items() if key not in STRUCTLOG_EXTRA}
         copied = {
             **{key: value for key, value in fields.items() if key not in NATIVE},
-            **standard,
+            **{key: value for key, value in vars(record).items() if key not in STRUCTLOG_EXTRA},
             "msg": fields["event"],
             "args": (),
             "command": self.command,
@@ -95,27 +89,15 @@ class Exported(LoggingHandler):
         super().emit(logging.makeLogRecord(cast("dict[str, object]", self.redact(copied))))
 
 
-class Stopping(threading.Thread):
-    """A provider shutting down, in a thread that the interpreter does not wait for."""
-
-    def __init__(self, provider: TracerProvider | MeterProvider | LoggerProvider) -> None:
-        """Shut ``provider`` down once started."""
-        super().__init__(daemon=True)
-        self.provider = provider
-        self.stopped = False
-
-    @override
-    def run(self) -> None:
-        """Shut the provider down, noting in ``stopped`` that it did; what it raises, at DEBUG."""
-        log = structlog.get_logger()
-        try:
-            self.provider.shutdown()
-        except Exception:
-            log.debug(
-                "telemetry.shutdown_failed", provider=type(self.provider).__name__, exc_info=True
-            )
-        else:
-            self.stopped = True
+def stop(provider: TracerProvider | MeterProvider | LoggerProvider, stopped: list[object]) -> None:
+    """Shut ``provider`` down, then add it to ``stopped``; what it raises, at DEBUG."""
+    log = structlog.get_logger()
+    try:
+        provider.shutdown()
+    except Exception:
+        log.debug("telemetry.shutdown_failed", provider=type(provider).__name__, exc_info=True)
+    else:
+        stopped.append(provider)
 
 
 @contextmanager
@@ -130,31 +112,19 @@ def exporting(
     ``LIMIT_S`` at most, then one ``telemetry.undelivered`` and the SDK silenced.
     """
     parts = urlsplit(endpoint)
-    socket.create_connection((parts.hostname, parts.port), PROBE_S).close()
+    socket.create_connection((parts.hostname, parts.port), timeout=PROBE_S).close()
     resource = Resource(
         {SERVICE_NAME: PROGRAM, SERVICE_VERSION: version(PROGRAM), SERVICE_INSTANCE_ID: run}
     )
     tracers = TracerProvider(resource=resource, shutdown_on_exit=False)
-    tracers.add_span_processor(
-        BatchSpanProcessor(
-            OTLPSpanExporter(f"{endpoint}/v1/traces", timeout=TIMEOUT_S, session=Direct())
-        )
+    tracers.add_span_processor(BatchSpanProcessor(exporter(OTLPSpanExporter, endpoint, "traces")))
+    reader = PeriodicExportingMetricReader(
+        exporter(OTLPMetricExporter, endpoint, "metrics"), export_interval_millis=METRICS_EVERY_MS
     )
-    meters = MeterProvider(
-        [
-            PeriodicExportingMetricReader(
-                OTLPMetricExporter(f"{endpoint}/v1/metrics", timeout=TIMEOUT_S, session=Direct()),
-                export_interval_millis=METRICS_EVERY_MS,
-            )
-        ],
-        resource=resource,
-        shutdown_on_exit=False,
-    )
+    meters = MeterProvider([reader], resource=resource, shutdown_on_exit=False)
     loggers = LoggerProvider(resource=resource, shutdown_on_exit=False)
     loggers.add_log_record_processor(
-        BatchLogRecordProcessor(
-            OTLPLogExporter(f"{endpoint}/v1/logs", timeout=TIMEOUT_S, session=Direct())
-        )
+        BatchLogRecordProcessor(exporter(OTLPLogExporter, endpoint, "logs"))
     )
     trace.set_tracer_provider(tracers)
     metrics.set_meter_provider(meters)
@@ -164,18 +134,20 @@ def exporting(
         yield
     finally:
         root.removeHandler(sink)
-        stopping = [Stopping(provider) for provider in (tracers, meters, loggers)]
+        stopped: list[object] = []
+        stopping = [
+            threading.Thread(target=stop, args=(provider, stopped), daemon=True)
+            for provider in (tracers, meters, loggers)
+        ]
         deadline = time.monotonic() + LIMIT_S
-        reason = f"not all sent within {LIMIT_S:g} s"
+        why = f"not all sent within {LIMIT_S:g} s"
         for thread in stopping:
             thread.start()
         try:
             for thread in stopping:
                 thread.join(max(deadline - time.monotonic(), 0))
         except KeyboardInterrupt:
-            reason = "interrupted"
-        if not all(thread.stopped for thread in stopping):
+            why = "interrupted"
+        if len(stopped) < len(stopping):
             logging.getLogger(SDK).setLevel(logging.CRITICAL + 1)
-            structlog.get_logger().warning(
-                "telemetry.undelivered", endpoint=endpoint, reason=reason
-            )
+            structlog.get_logger().warning("telemetry.undelivered", endpoint=endpoint, reason=why)

@@ -8,7 +8,7 @@ from typing import override
 
 from structlog.testing import capture_logs
 
-from kb_mcp.observability.progress import Bar, Display, drawn, task
+from kb_mcp.observability.progress import Display, drawn, task
 
 
 @dataclass
@@ -23,22 +23,22 @@ class Clock:
 
 
 @dataclass
-class Recorded(Display, Bar):
-    """A display that records what it is asked to draw, in order."""
+class Recorded(Display):
+    """A display that records what it is asked to draw, in order, without the bars' ids."""
 
     calls: list[tuple[object, ...]] = field(default_factory=list)
 
     @override
-    def bar(self, what: str, total: int | None) -> Bar:
+    def bar(self, what: str, total: int | None) -> int:
         self.calls.append(("begin", what, total))
-        return self
+        return 0
 
     @override
-    def show(self, done: int, item: str) -> None:
+    def show(self, bar: int, done: int, item: str) -> None:
         self.calls.append(("show", done, item))
 
     @override
-    def close(self) -> None:
+    def close(self, bar: int) -> None:
         self.calls.append(("end",))
 
 

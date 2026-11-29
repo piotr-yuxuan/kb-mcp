@@ -13,7 +13,7 @@ Drive, `~/Desktop`, `~/Documents`) and never inside a git working tree. Settings
 from `config.load.load_settings`, which merges the settings file, the
 environment and the flags given, then resolves the data directory and each of the places
 below that the program writes (links followed, `..` removed), judges each resolved path
-with names compared regardless of case, and raises `UnsafeDataDirError` when one is
+with names compared regardless of case, and raises `SettingsError` when one is
 refused; `aliases.toml`, which the user alone writes, is not judged. Links deeper
 inside those places are not followed. Every command loads its settings that way, in its
 entry; `config.settings.settings_of`, which builds them from the layers, checks

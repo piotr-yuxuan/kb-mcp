@@ -9,7 +9,7 @@ import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol, override
+from typing import TYPE_CHECKING, Protocol
 
 import structlog
 
@@ -27,38 +27,17 @@ def remaining(done: float, total: float | None, elapsed: float) -> float | None:
     return max(total - done, 0) * elapsed / done
 
 
-class Bar(Protocol):
-    """A task's bar, as a display draws it from the task's start to its end."""
-
-    def show(self, done: int, item: str) -> None:
-        """Show how many items are done, and the item that the task is at."""
-
-    def close(self) -> None:
-        """Take the bar away, its task ended."""
-
-
 class Display(Protocol):
-    """What draws the tasks' bars."""
+    """What draws the tasks' bars, each known by the id that it gives as it begins one."""
 
-    def bar(self, what: str, total: int | None) -> Bar:
-        """Begin the bar of the task ``what``, of ``total`` items, None when not known."""
+    def bar(self, what: str, total: int | None) -> int:
+        """Begin the bar of the task ``what``, of ``total`` items, None if unknown; give its id."""
 
+    def show(self, bar: int, done: int, item: str) -> None:
+        """Show on the bar ``bar`` how many items are done, and the item that the task is at."""
 
-class Unseen(Display, Bar):
-    """No display: a task's bar is drawn nowhere, as when no run is observed."""
-
-    @override
-    def bar(self, what: str, total: int | None) -> Bar:
-        """Give this bar, which shows nothing."""
-        return self
-
-    @override
-    def show(self, done: int, item: str) -> None:
-        """Show nothing."""
-
-    @override
-    def close(self) -> None:
-        """Take nothing away."""
+    def close(self, bar: int) -> None:
+        """Take the bar ``bar`` away, its task ended."""
 
 
 # The display of the tasks begun now: None until ``drawn`` installs one.
@@ -71,7 +50,8 @@ class Task:
 
     what: str
     total: int | None
-    bar: Bar
+    display: Display | None
+    bar: int
     clock: Callable[[], float]
     began: float
     said: float
@@ -81,29 +61,30 @@ class Task:
     def advance(self, count: int = 1) -> None:
         """Count ``count`` more items done; log ``progress`` if 10 s passed since it last did."""
         self.done += count
-        self.bar.show(self.done, self.item)
-        now = self.clock()
-        if now - self.said >= HEARTBEAT:
+        self.show()
+        if (now := self.clock()) - self.said >= HEARTBEAT:
             self.say(now)
 
     def each[T](self, items: Iterable[T], name: Callable[[T], str]) -> Iterator[T]:
         """Give each item, shown by its ``name``, counted done once the next is asked for."""
         for item in items:
             self.item = name(item)
-            self.bar.show(self.done, self.item)
+            self.show()
             yield item
             self.advance()
+
+    def show(self) -> None:
+        """Show on the task's bar, if it has one, its items done and the item that it is at."""
+        if self.display is not None:
+            self.display.show(self.bar, self.done, self.item)
 
     def say(self, now: float) -> None:
         """Log ``progress``: the items done, of how many, and the whole seconds left."""
         self.said = now
         left = remaining(self.done, self.total, now - self.began)
+        seconds = None if left is None else round(left)
         structlog.get_logger(__name__).info(
-            "progress",
-            task=self.what,
-            done=self.done,
-            total=self.total,
-            remaining=None if left is None else round(left),
+            "progress", task=self.what, done=self.done, total=self.total, remaining=seconds
         )
 
 
@@ -115,21 +96,19 @@ def task(
 
     It logs ``progress`` every 10 s at most and at its end, however it ends.
     """
-    began = clock()
-    bar = (DISPLAY.get() or Unseen()).bar(what, total)
-    progress = Task(what, total, bar, clock, began, began)
+    began, display = clock(), DISPLAY.get()
+    bar = 0 if display is None else display.bar(what, total)
+    progress = Task(what, total, display, bar, clock, began, began)
     try:
         yield progress
     finally:
-        progress.bar.close()
+        if display is not None:
+            display.close(bar)
         progress.say(clock())
 
 
 @contextmanager
 def drawn(display: Display) -> Iterator[None]:
     """Draw on ``display`` the bars of the tasks begun within."""
-    installed = DISPLAY.set(display)
-    try:
+    with DISPLAY.set(display):
         yield
-    finally:
-        DISPLAY.reset(installed)

@@ -23,7 +23,7 @@ side, never use each other:
 | `sources` | Where documents come from: the registry and the stages' interfaces, beside a package per source, nested by stage: `atlassian/`, Confluence and Jira, whose `fetch/` holds the sign-in (the saved session or an API token) and the raw store, and whose `prepare/` writes their documents from that store; `worklog/`, the user's work log, whose `fetch/` reads its folder in place into a copy store, and whose `prepare/` writes its documents |
 | `mirror` | What every source writes through and search reads: `markdown`, the front matter, its rules and the rules of text, written and read, pure; `files`, which files are documents, each source's file, the writer of the files that changed, what a prepare counts, and the instruments of documents built; `conversions`, the cache of conversions and pandoc, whose conversions it keeps |
 | `config` | The settings: `settings`, their model, its tables and its layers merged, pure; `load`, which reads the file and the environment and guards where data lives; `file`, the settings file and the sources that it names, for the parser |
-| `observability` | What a run tells of itself: `observed`, an invocation's logs, on stderr and in its file, and its display; `progress`, tasks and their bars' protocols, without Rich; `http`, requests observed; `telemetry`, the SDK, traces, metrics and logs exported |
+| `observability` | What a run tells of itself: `observed`, an invocation's logs, on stderr and in its file, and its display; `progress`, tasks and their display's protocol, without Rich; `http`, requests observed; `telemetry`, the SDK, traces, metrics and logs exported |
 | `kernel` | What all share, pure: `names`, the program's and the mirror's names and rules, the busy store, the chunkings, the tools, the bounds of a reranking, the services and their rule, the endings and exit statuses, how a result is written, the slug of a title, for the parser too; `fields`, strict reading of JSON; `records`, the records, a unit's outcome and an invocation |
 
 The order follows what each needs: `eval` ranks through the `Library` of `mcp`, which
@@ -201,9 +201,8 @@ never print a value. Plan 028 made the program's dataclasses records. Their rule
 - A record has no order: a sort of records takes a `key=`. A frozen record hashes by its
   fields; one that accumulates has no hash, as a dataclass that was not frozen.
 - A protocol is never a record's base, as its metaclass and Pydantic's conflict: a
-  record that implements one, such as `site_html.HtmlPart` a `Construct` or
-  `observed.TaskBar` a `Bar`, has `Record` for its base and meets the protocol by its
-  methods.
+  record that implements one, such as `site_html.HtmlPart` a `Construct`, has `Record`
+  for its base and meets the protocol by its methods.
 - Pydantic reads a record's annotations, so the types they name are imported at run
   time, never under `TYPE_CHECKING`, and so is a `type` alias that they name. Ruff
   knows records by their base, `kb_mcp.kernel.records.Record`, which `ruff.toml` names
@@ -230,7 +229,7 @@ table is one:
 | `search.adapters.model_api.Endpoint` | It holds a live client, httpx's |
 | `sources.atlassian.fetch.app.fetching.Fetching` | It holds the raw store under its lock and the site's client |
 | `evaluation.app.evaluation.EvaluatedIndex` | Pydantic cannot build it: a field is typed by the protocol `Embedder` |
-| `observability.progress.Task` | Pydantic cannot build it: a field is typed by the protocol `Bar` |
+| `observability.progress.Task` | Pydantic cannot build it: a field is typed by the protocol `Display` |
 | `search.app.indexing.Embedding` | Pydantic cannot build it: a field is typed by the protocol `Embedder` |
 
 A new dataclass needs a row here with its reason, of these three kinds: a module that
