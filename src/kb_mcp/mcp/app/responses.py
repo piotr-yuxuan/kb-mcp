@@ -39,6 +39,7 @@ FIELD = 200  # characters of a one-line field or a heading, as shown
 LABEL = 60
 LABELS = 10
 NAMES = 10  # names of one role that a read shows, then how many more
+TWINS_NAMED = 3  # refs of a text's twins that a hit names, then how many more
 SHARED = 5  # names of several identities that status shows, then how many more
 SNIPPET = 300
 DEPTH = 10  # levels of indentation, at most
@@ -272,8 +273,9 @@ def hit(
     Its place, ref, section, heading and title; how ``ranked`` found it, its update's
     day, its facts (its subtype, its status unless current, its assignee, or
     ``unassigned`` for a type that takes one, its author, its creator when not its
-    author), its breadcrumb and ``held``, a person's roles there, unless None; then
-    ``passage.text`` as given, whose heading's line, if it opens it, says the heading alone.
+    author), its breadcrumb, its twins' refs, TWINS_NAMED at most, then how many more,
+    and ``held``, a person's roles there, unless None; then ``passage.text`` as given,
+    whose heading's line, if it opens it, says the heading alone.
     """
     front, path = entry.front, entry.path
     (place, words_found), meant = ranked.by_words.get(path, (0, 0)), ranked.by_meaning.get(path)
@@ -283,6 +285,8 @@ def hit(
     named = number <= ranked.pinned and (ranked.searched or ranked.mode == "semantic")
     unassigned = "unassigned" if "assignee" in entry.type_roles else ""
     creator = front.creator if front.creator != front.author else ""
+    twins = ranked.twins.get(path, ())
+    more = f" and {len(twins) - TWINS_NAMED} more" if len(twins) > TWINS_NAMED else ""
     said = (
         "named" if named else ", ".join(ways),
         f"updated {front.updated:%Y-%m-%d}",
@@ -292,6 +296,7 @@ def hit(
         f"author {short(front.author, LABEL)}" if front.author else "",
         f"creator {short(creator, LABEL)}" if creator else "",
         f"in {short(' / '.join(front.breadcrumb), LABEL)}" if front.breadcrumb else "",
+        f"same text: {', '.join(twins[:TWINS_NAMED])}{more}" if twins else "",
         held or "",
     )
     opening = passage.text.partition("\n")[0].lstrip("#").strip()

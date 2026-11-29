@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 
+from kb_mcp.search.domain import search as rules
 from kb_mcp.search.domain.chunking import CHUNKERS, chunks
 from kb_mcp.search.domain.search import (
     MAX_WORDS,
@@ -410,14 +412,19 @@ def both_at(rank: int) -> list[str]:
     return fuse([one, two], dict.fromkeys(["a", "b", "both", *others], MOMENT))
 
 
-def test_fusion_takes_k_at_60() -> None:
-    """2 / (60 + r) against 1 / 61: rank 61 in both lists beats first in one, 62 ties.
+def test_fusion_takes_k_at_20() -> None:
+    """2 / (20 + r) against 1 / 21: rank 21 in both lists beats first in one, 22 ties.
 
-    A tie goes to the path, "a" before "both". So k is 60: with k = 59 rank 61 would
-    tie and lose, with k = 61 rank 62 would win.
+    A tie goes to the path, "a" before "both". So k is 20: with k = 19 rank 21 would
+    tie and lose, with k = 21 rank 22 would win.
     """
-    assert both_at(61)[0] == "both"
-    assert both_at(62)[0] == "a"
+    assert both_at(21)[0] == "both"
+    assert both_at(22)[0] == "a"
+
+
+def test_a_first_place_beats_middling_places_in_both() -> None:
+    """Plan 091: first in one search outweighs 25th in both, 1 / 21 against 2 / 45."""
+    assert both_at(25)[0] == "a"
 
 
 def test_fusion_ties_go_to_the_newest_then_the_path() -> None:
@@ -474,3 +481,101 @@ def test_a_paragraph_is_kept_whole_rather_than_cut_at_a_line_break() -> None:
         "First paragraph.",
         "Second paragraph, line one\nline two continues",
     ]
+
+
+def test_twin_keys_skip_the_title_and_texts_below_the_floor() -> None:
+    """The SHA-256 of the body past a heading that is the title; none below 200 characters."""
+    text = "\n" + "Rotate the brokers' credentials every quarter. " * 5
+    body = f"# Kafka\n{text}"
+    expected = hashlib.sha256(text.encode()).hexdigest()
+    assert rules.twin_key("Kafka", sections(body)) == expected
+    assert rules.twin_key("Copy of Kafka", sections(f"# Copy of Kafka\n{text}")) == expected
+    # A first heading other than the title is the text's.
+    assert rules.twin_key("Brokers", sections(body)) == hashlib.sha256(body.encode()).hexdigest()
+    assert rules.twin_key("Kafka", sections(f"# Kafka\n{text[:199]}")) is None
+    assert rules.twin_key("Kafka", sections(f"# Kafka\n{text[:200]}")) is not None
+    assert rules.twin_key("Empty", sections("")) is None
+
+
+def settled(
+    paths: list[str],
+    keys: dict[str, str] | None = None,
+    *,
+    pinned: int = 0,
+    archived: frozenset[str] = frozenset(),
+    strong: frozenset[str] = frozenset(),
+) -> tuple[list[str], dict[str, tuple[str, ...]]]:
+    """Settle a ranking of ``paths`` by the plan's rule, ``keys`` the twin keys held twice."""
+    return rules.settle(paths, pinned, keys or {}, archived, strong)
+
+
+def test_twins_fold_into_their_best_place() -> None:
+    """A text takes the place of its best-ranked twin; the others are named, in rank order."""
+    keys = {"a": "k", "c": "k", "e": "k", "b": "j", "d": "j"}
+    assert settled(["a", "b", "c", "d", "e", "f"], keys) == (
+        ["a", "b", "f"],
+        {"a": ("c", "e"), "b": ("d",)},
+    )
+    assert settled(["x", "y"]) == (["x", "y"], {})
+
+
+def test_a_current_twin_shows_its_text() -> None:
+    """The first twin not archived shows the text, at the place of the best; else the first."""
+    keys = {"old": "k", "copy": "k", "other": "k"}
+    paths = ["x", "old", "copy", "other"]
+    assert settled(paths, keys, archived=frozenset({"old"})) == (
+        ["x", "copy"],
+        {"copy": ("old", "other")},
+    )
+    gone = frozenset({"old", "copy", "other"})
+    assert settled(["old", "copy"], keys, archived=gone)[1] == {"old": ("copy",)}
+
+
+def test_a_pinned_document_is_never_folded() -> None:
+    """A later twin folds into a pinned one; two pinned twins both stay, even if archived."""
+    keys = {"p": "k", "q": "k", "r": "k"}
+    shown, twins = settled(["p", "q", "x", "r"], keys, pinned=2, archived=frozenset({"p"}))
+    assert (shown, twins) == (["p", "q", "x"], {"p": ("r",)})
+
+
+def test_an_archived_document_moves_down_three_places() -> None:
+    """Placed as if three places lower, below those it ties; the pinned ones never move."""
+    paths = ["p", "a", "b", "c", "d", "e"]
+    assert settled(paths, pinned=1, archived=frozenset({"p", "a"}))[0] == [
+        "p",
+        "b",
+        "c",
+        "d",
+        "a",
+        "e",
+    ]
+    assert settled(["a", "b"], archived=frozenset({"a"}))[0] == ["b", "a"]
+    two = frozenset({"a", "b"})
+    assert settled(["a", "b", "c", "d", "e"], archived=two)[0] == ["c", "d", "a", "e", "b"]
+
+
+def test_an_archived_strong_match_never_passes_a_weaker_one() -> None:
+    """A strong match moves past strong ones alone; one that is not passes strong ones."""
+    paths = ["a", "b", "c", "d", "e"]
+    archived = frozenset({"a"})
+    assert settled(paths, archived=archived, strong=frozenset({"a", "b"}))[0] == [
+        "b",
+        "a",
+        "c",
+        "d",
+        "e",
+    ]
+    assert settled(paths, archived=archived, strong=frozenset({"a"}))[0] == paths
+    weak = settled(paths, archived=frozenset({"b"}), strong=frozenset({"a", "c", "d", "e"}))
+    assert weak[0] == ["a", "c", "d", "e", "b"]
+
+
+def test_a_text_is_as_strong_as_its_best_twin() -> None:
+    """A text shown by a weak current twin, at its strong archived twin's place, is strong.
+
+    So an archived strong match may pass it, and stops at the weak document after it.
+    """
+    keys = {"old": "k", "copy": "k"}
+    paths = ["x", "old", "copy", "y", "z"]
+    archived, strong = frozenset({"x", "old"}), frozenset({"x", "old"})
+    assert settled(paths, keys, archived=archived, strong=strong)[0] == ["copy", "x", "y", "z"]

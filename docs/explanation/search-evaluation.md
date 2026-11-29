@@ -701,7 +701,9 @@ the ranks.
   semantic search overall. Over `windows` (plan 019), meaning held identifiers itself
   (0.673 against 0.616), and so did hybrid search (0.674), but fusion still left hybrid
   below semantic search overall (MRR@10 0.639 against 0.674). Tuning the fusion on these
-  same questions would fit it to them; it waits for more questions.
+  same questions would fit it to them; plan 091 changed its constant from 60 to 20 on a
+  replay of a real run's 100 questions instead, the sandbox's a guard only
+  ([the trade-offs](trade-offs.md#hybrid-ranking-measured-by-eval)).
 - **The leaderboard's English lead did not show here.** On the 90 English questions,
   Qwen3's semantic MRR@10 (0.568) was no better than bge-small's (0.587). The sandbox's
   documents are invented, written by the same plan as the questions, and small; the

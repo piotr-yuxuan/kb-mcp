@@ -14,6 +14,7 @@ import sqlite3
 import tempfile
 import threading
 import uuid
+from collections import Counter
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -50,6 +51,7 @@ from kb_mcp.search.domain.search import (
     PersonCounts,
     Score,
     sections,
+    twin_key,
 )
 
 if TYPE_CHECKING:
@@ -91,7 +93,7 @@ CREATE TABLE documents (
   created TEXT NOT NULL, updated TEXT NOT NULL, version INTEGER, revision TEXT NOT NULL,
   url TEXT, breadcrumb TEXT NOT NULL,
   length INTEGER NOT NULL, first_section INTEGER NOT NULL, last_section INTEGER NOT NULL,
-  UNIQUE (source, id)
+  twin_key TEXT, UNIQUE (source, id)
 );
 CREATE INDEX documents_key ON documents (key);
 CREATE INDEX documents_id ON documents (id);
@@ -225,6 +227,9 @@ SELECT d.* FROM typed d
 WHERE :kept IS NULL OR d.rowid IN (SELECT value FROM json_each(:kept))
 ORDER BY d.path
 """
+# What settles a ranking of some paths: their twin keys, where the index holds them, and
+# their statuses.
+SETTLING = "SELECT * FROM documents WHERE path IN (SELECT value FROM json_each(:paths))"
 BOUNDS = """
 SELECT s.start, coalesce(lead(s.start) OVER (ORDER BY s.number), d.length) AS end
 FROM sections s JOIN documents d ON d.rowid = s.document
@@ -465,15 +470,17 @@ class Writer:
             "length": sum(len(section.text) for section in sections),
             "first_section": self._next_section,
             "last_section": self._next_section + len(sections) - 1,
+            "twin_key": twin_key(front.title, sections),
         }
         try:
             cursor = self._connection.execute(
                 "INSERT INTO documents (path, digest, source, type, id, key, title, scope,"
                 " status, subtype, labels, people, parent, links, created, updated, version,"
-                " revision, url, breadcrumb, length, first_section, last_section)"
+                " revision, url, breadcrumb, length, first_section, last_section, twin_key)"
                 " VALUES (:path, :digest, :source, :type, :id, :key, :title, :scope, :status,"
                 " :subtype, :labels, :people, :parent, :links, :created, :updated, :version,"
-                " :revision, :url, :breadcrumb, :length, :first_section, :last_section)",
+                " :revision, :url, :breadcrumb, :length, :first_section, :last_section,"
+                " :twin_key)",
                 values,
             )
         except sqlite3.IntegrityError:
@@ -909,6 +916,14 @@ class Reader:
         """List every document that passes the filters, such as those of one scope."""
         rows = self._connection.execute(LISTING, {"kept": self.kept(filters)})
         return [indexed_document(row) for row in rows]
+
+    def settling(self, paths: Iterable[str]) -> tuple[dict[str, str], set[str]]:
+        """Give the twin keys that two of these documents or more hold, and the archived ones."""
+        rows = self._connection.execute(SETTLING, {"paths": json.dumps(list(paths))}).fetchall()
+        keys = {row["path"]: dict(row).get("twin_key") for row in rows}
+        held = Counter(keys.values())
+        archived = {row["path"] for row in rows if row["status"].casefold() == "archived"}
+        return {path: key for path, key in keys.items() if key and held[key] > 1}, archived
 
     def bounds(self, path: str) -> list[tuple[int, int]]:
         """Give where each section of a document starts and ends, in order."""

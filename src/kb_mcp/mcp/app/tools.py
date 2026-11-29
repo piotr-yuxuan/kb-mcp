@@ -51,6 +51,7 @@ from kb_mcp.search.domain.search import (
     identifiers,
     plan_query,
     rank,
+    settle,
     strong,
     tree_order,
 )
@@ -174,6 +175,8 @@ class Ranking(Record):
     by_meaning: dict[str, int] = Field(default_factory=dict)
     searched: int = 0  # how many words were searched, in a ranking that judges; else 0
     mode: Mode = "lexical"  # by words (a date's ranking too), by meaning, or both fused
+    # Each document shown for a text that others hold too: their refs, in rank order.
+    twins: dict[str, tuple[str, ...]] = Field(default_factory=dict)
 
     def strength(self, path: str) -> bool | None:
         """Judge a document a strong match, by ``strong``; None in a ranking that judges none."""
@@ -210,7 +213,7 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
     ``kb_mcp.serve.fallbacks``. A document is shown by meaning when that ranks it higher.
     By relevance, each document not named keeps its place in each search, and how many
     searched words found it. The search by words is the span ``search.lexical``, by
-    meaning ``search.semantic``.
+    meaning ``search.semantic``. Then ``settle`` folds twins and, by relevance, lowers the archived.
     """
     planned, filters, by_date = asked.planned, asked.filters, asked.sort != "relevance"
     with TRACER.start_as_current_span("search.lexical"):
@@ -244,43 +247,62 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
             by_words={} if by_date else {path: (at, counts[path]) for at, path in after},
             searched=0 if by_date else len(planned.words),
         )
-    if asked.mode == "lexical" or by_date:
-        return lexical
-    with TRACER.start_as_current_span("search.semantic"):
-        near = (
-            meaning.nearest(reader, asked.query, filters)
-            if meaning
-            else Nearest(found={}, reason=NOT_SET_UP)
-        )
-    if near.reason:
-        FALLBACKS.add(1, {"kb_mcp.mode": asked.mode})
-        structlog.get_logger().warning("search.fallback", mode=asked.mode, reason=near.reason)
-        return replace(lexical, note=f" Ranked by words alone: {near.reason}.")
-    scores = {path: score for path, (score, _) in near.found.items()}
-    ordered = rank([scores], first, sort="relevance")
-    matched = {path: chunk for path, (_, chunk) in near.found.items()}
-    meant = {path: at for at, path in enumerate(ordered[len(first) :], 1)}
-    if asked.mode == "semantic":
-        return Ranking(
-            paths=ordered,
-            whole=True,
-            matched=matched,
-            pinned=len(first),
-            by_meaning=meant,
-            mode="semantic",
-        )
-    updated = {path: s.updated for one, _ in found for path, s in one.items()}
-    updated |= {path: score.updated for path, score in scores.items()}
-    # Both lists begin with the documents named; the rest is fused.
-    fused = fuse([words[len(first) :], ordered[len(first) :]], updated)
-    # A document that words do not find is ranked by meaning alone: shown by meaning.
-    placed = lexical.by_words
-    higher = {
-        path: matched[path]
-        for path, at in meant.items()
-        if path not in placed or at < placed[path][0]
-    }
-    return replace(lexical, paths=[*first, *fused], matched=higher, by_meaning=meant, mode="hybrid")
+    ranked = lexical
+    if asked.mode != "lexical" and not by_date:
+        with TRACER.start_as_current_span("search.semantic"):
+            near = (
+                meaning.nearest(reader, asked.query, filters)
+                if meaning
+                else Nearest(found={}, reason=NOT_SET_UP)
+            )
+        if near.reason:
+            FALLBACKS.add(1, {"kb_mcp.mode": asked.mode})
+            structlog.get_logger().warning("search.fallback", mode=asked.mode, reason=near.reason)
+            ranked = replace(lexical, note=f" Ranked by words alone: {near.reason}.")
+        else:
+            scores = {path: score for path, (score, _) in near.found.items()}
+            ordered = rank([scores], first, sort="relevance")
+            matched = {path: chunk for path, (_, chunk) in near.found.items()}
+            meant = {path: at for at, path in enumerate(ordered[len(first) :], 1)}
+            if asked.mode == "semantic":
+                ranked = Ranking(
+                    paths=ordered,
+                    whole=True,
+                    matched=matched,
+                    pinned=len(first),
+                    by_meaning=meant,
+                    mode="semantic",
+                )
+            else:
+                updated = {path: s.updated for one, _ in found for path, s in one.items()}
+                updated |= {path: score.updated for path, score in scores.items()}
+                # Both lists begin with the documents named; the rest is fused.
+                fused = [*first, *fuse([words[len(first) :], ordered[len(first) :]], updated)]
+                # A document that words do not find is ranked by meaning alone: shown by meaning.
+                higher = {
+                    path: matched[path]
+                    for path, at in meant.items()
+                    if path not in lexical.by_words or at < lexical.by_words[path][0]
+                }
+                ranked = replace(
+                    lexical, paths=fused, matched=higher, by_meaning=meant, mode="hybrid"
+                )
+    # One place per text; an archived document lower, by relevance alone.
+    keys, archived = reader.settling(ranked.paths)
+    strong_paths = {path for path in ranked.paths if ranked.strength(path)}
+    drop = () if by_date else archived
+    paths, folds = settle(ranked.paths, ranked.pinned, keys, drop, strong_paths)
+    folded = [twin for each in folds.values() for twin in each]
+    entries = reader.indexed_documents(paths=folded) if folded else []
+    refs = {entry.path: entry.front.ref for entry in entries}
+    # The document shown for a text trades places with its best-ranked twin, each way: it
+    # shows that twin's places or none, and each way keeps its count from before folding.
+    best = {path: min((path, *each), key=ranked.paths.index) for path, each in folds.items()}
+    trade = best | {twin: path for path, twin in best.items()}
+    by_words = {trade.get(path, path): at for path, at in ranked.by_words.items()}
+    by_meaning = {trade.get(path, path): at for path, at in ranked.by_meaning.items()}
+    twins = {path: tuple(refs[twin] for twin in each) for path, each in folds.items()}
+    return replace(ranked, paths=paths, twins=twins, by_words=by_words, by_meaning=by_meaning)
 
 
 def snippet_of(

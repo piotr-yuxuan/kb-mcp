@@ -575,8 +575,15 @@ says why: the search ranks by words alone, its answer says so, and the warning
 `search.fallback` is logged; it never fails. Otherwise, in the hybrid mode,
 [`fuse`](../../src/kb_mcp/search/domain/search.py) merges the two lists by
 reciprocal rank: each list gives a document 1 / (k + its rank), where k is
-[`FUSION`](../../src/kb_mcp/search/domain/search.py), 60. [The
+[`FUSION`](../../src/kb_mcp/search/domain/search.py), 20. [The
 internals](internals.md#fused) say why ranks, not scores.
+
+Last, in every mode, [`WordsReader.settling`](../../src/kb_mcp/search/domain/indexes.py)
+reads the twin keys and the archived documents among those ranked, in one query, and
+[`settle`](../../src/kb_mcp/search/domain/search.py) gives one place per text and moves
+an archived document down; the ranking names each place's twins by ref,
+`Ranking.twins`, and [`reranked`](../../src/kb_mcp/mcp/app/tools.py) works on that
+order.
 
 ### 14. Budgets and markers
 
