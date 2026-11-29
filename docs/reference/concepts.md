@@ -556,11 +556,12 @@ ranking that judges, whose first document is not a strong match or that holds no
 [`ServedPrompt`](../../src/kb_mcp/mcp/app/surface.py) and
 [`prompts`](../../src/kb_mcp/mcp/app/surface.py); the command `serve`, which drops the
 titles of the tools' schemas by [`untitled`](../../src/kb_mcp/mcp/app/tools.py), and the
-commands `search`, `ask` and `read`, which
-[`library_of`](../../src/kb_mcp/cli/commands/_embedding.py) gives the library that `serve`
-has; the telemetry attributes `kb_mcp.hits`, which counts the places that a ranking holds,
-for `search` and `ask` alike, and `kb_mcp.passages`, the passages of `ask`, one per hit
-quoted.
+commands `search`, `ask` and `read`, whose [`run`](../../src/kb_mcp/cli/commands/tools.py)
+calls the tool itself, over the library that
+[`library_of`](../../src/kb_mcp/cli/commands/_embedding.py) gives `serve` too, but for
+`read`, which opens no server; the telemetry attributes `kb_mcp.hits`, which counts the
+places that a ranking holds, for `search` and `ask` alike, and `kb_mcp.passages`, the
+passages of `ask`, one per hit quoted.
 
 **Home.** `Tool`.
 
