@@ -437,6 +437,15 @@ def test_a_sample_measures_that_many_questions_the_same_at_each_depth(
     assert record["sample"] == {"questions": 2, "seed": 5}
 
 
+def test_a_sample_without_a_seed_keeps_the_fixed_seed(data: Path) -> None:
+    """--sample alone: the results keep the fixed seed that chose it, 11, not null."""
+    with serving(Scripted()) as url, serving(Reranks()) as rerank_url:
+        assert evaluated(data, url, rerank_url, "--sample", str(SAMPLE)) == 0
+    [results] = (data / "eval" / "results").glob("*-rerank.json")
+    record = json.loads(results.read_text(encoding="utf-8"))
+    assert record["sample"] == {"questions": SAMPLE, "seed": 11}
+
+
 def test_a_sample_larger_than_the_golden_file_is_refused_before_any_request(data: Path) -> None:
     """Three questions: a sample of four exits 2, and nothing is reranked."""
     answers = Reranks()

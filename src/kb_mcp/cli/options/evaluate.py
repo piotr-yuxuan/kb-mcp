@@ -65,7 +65,7 @@ def refused(arguments: argparse.Namespace, settings: Mapping[str, object]) -> st
             f"{flag}: not with --depth, which measures on the setting's model and chunking; drop"
             f" {flag}, or set {flag[2:]} in the settings file, or KB_MCP_{flag[2:].upper()}"
         )
-    if not arguments.depth and (arguments.sample or arguments.seed != evaluation.SAMPLE_SEED):
+    if not arguments.depth and (arguments.sample or arguments.seed is not None):
         flag = "--sample" if arguments.sample else "--seed"
         return f"{flag}: read only with --depth; add --depth, or drop {flag}"
     return endpoint_elsewhere(arguments, settings)
@@ -91,9 +91,7 @@ def sampling(parser: argparse.ArgumentParser) -> tuple[argparse.Action, argparse
         parser.add_argument(
             "--sample", type=positive, help="this many questions, chosen by the seed; else all"
         ),
-        parser.add_argument(
-            "--seed", type=int, default=evaluation.SAMPLE_SEED, help="the sample's seed"
-        ),
+        parser.add_argument("--seed", type=int, help="the sample's seed"),
     )
 
 

@@ -159,14 +159,14 @@ def golden_of(
     settings: Settings,
     refused: str,
     sample: int | None = None,
-    seed: int = SAMPLE_SEED,
+    seed: int | None = None,
 ) -> tuple[str, list[Question], list[dict[str, str]]] | None:
     """Read a golden file, its refs resolved as ``read`` does; None if refused, said so."""
     try:
         resolve = Library(SqliteIndex(settings.index), settings.docs).resolve
         text = path.read_text(encoding="utf-8")
         questions, skipped = read_golden(text, resolve)
-        return text, chosen(questions, sample, seed), skipped
+        return text, chosen(questions, sample, SAMPLE_SEED if seed is None else seed), skipped
     except UnicodeDecodeError as error:
         reason = f"{path}: not UTF-8, at byte {error.start}; save it as UTF-8"
     except UnanswerableError as error:
@@ -634,7 +634,8 @@ def of_depths(
 ) -> tuple[ExitStatus, DepthsEvaluated | None]:
     """Measure each depth of the setting's reranker, on the setting's model, chunking and mode."""
     settings, reranker = loaded.settings, loaded.settings.rerank
-    read = golden_of(arguments.golden, settings, "eval.refused", arguments.sample, arguments.seed)
+    seed = SAMPLE_SEED if arguments.seed is None else arguments.seed
+    read = golden_of(arguments.golden, settings, "eval.refused", arguments.sample, seed)
     if read is None:
         return ExitStatus.REFUSED, None
     golden, questions, skipped = read
@@ -668,7 +669,7 @@ def of_depths(
         "served": listed,
         "sample": None
         if arguments.sample is None
-        else {"questions": arguments.sample, "seed": arguments.seed},
+        else {"questions": arguments.sample, "seed": seed},
         "arms": [arm.model_dump(exclude={"per"}) for arm in found],
         "verdicts": [each.model_dump() for each in ruled],
     }
