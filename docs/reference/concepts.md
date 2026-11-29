@@ -12,9 +12,10 @@ agents with its provenance. Three concepts say where knowledge comes from: a
 **connector** reads one kind of origin, a **source** is one configured instance of it,
 and a **scope** is the part of a source that the user selects. Three say what knowledge
 is: a **document**, cut into **sections**, and a **person**, joined from the mentions of
-every document. Two serve it: a **ranking** answers a query, one place per document, twins sharing one, and a
-**tool** is what an agent calls; the mirror's files are served besides. Three keep it current: a **stage**
-is one step of the pipeline, a **run** is what the program does for one command, and a
+every document. Two serve it: a **ranking** answers a query, one place per text, its twins
+named there, and a **tool** is what an agent calls; the mirror's files are served besides.
+Three keep it current: a **stage** is one step of the pipeline, a **run** is what the
+program does for one command, and a
 **store** keeps durable data. One, **service**, is every server other than an origin
 that a run sends text to, each under a rule of where it may be.
 

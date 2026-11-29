@@ -2338,6 +2338,7 @@ def test_a_hit_names_its_twins_in_rank_order_three_at_most(tmp_path: Path) -> No
     """Twins of one score rank by their update, newest first, and are named in that order.
 
     Four documents of one text name three twins and no more; six, three, then "and 2 more".
+    The one shown is its own best twin, so its hit gives its own place (mcp-tools.md).
     """
     for count, more in ((4, ""), (6, " and 2 more")):
         pages = [
@@ -2348,7 +2349,7 @@ def test_a_hit_names_its_twins_in_rank_order_three_at_most(tmp_path: Path) -> No
             for n in range(count)
         ]
         (hit,) = hits_of(built(tmp_path / str(count), pages).search("kafka"))
-        assert hit.ref == "confluence:500"
+        assert (hit.ref, hit.found) == ("confluence:500", "words #1 (1)")
         assert hit.about == f"same text: confluence:501, confluence:502, confluence:503{more}"
 
 
