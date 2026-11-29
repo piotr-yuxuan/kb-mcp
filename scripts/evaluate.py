@@ -49,7 +49,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from contextlib import AbstractContextManager
 
-OLDEST = (0, 1, 18)  # the first release of kb-mcp with eval --depth, whose results this reads
+OLDEST = (0, 1, 14)  # the release of kb-mcp whose results this script reads
 # The reranker that llama-server serves when none answers, pinned, and the server's flags,
 # as docs/how-to/reranking.md gives them.
 MODEL_FILE = ".local/share/llama.cpp/qwen3-reranker-0.6b-q8_0.gguf"  # in the home
@@ -189,8 +189,8 @@ def answers(url: str, seconds: float = 0) -> bool:
 def ready(console: Console) -> tuple[Settings, str]:
     """Check the system, kb-mcp's version and the golden file; give the settings and version.
 
-    Raises NotReadyError, saying what to do, off macOS, for a kb-mcp older than OLDEST,
-    when ``kb-mcp check`` gives no settings, or without a golden file.
+    Raises NotReadyError, saying what to do, off macOS, for a kb-mcp older than OLDEST or
+    without ``eval --depth``, when ``kb-mcp check`` gives no settings, or without a golden file.
     """
     system = run_command(["uname"], 10).stdout.strip()
     if system != "Darwin":
@@ -207,6 +207,13 @@ def ready(console: Console) -> tuple[Settings, str]:
             f"{version or 'kb-mcp is not on PATH'}: this script needs kb-mcp"
             f" {'.'.join(map(str, OLDEST))} or later. In kb-mcp's checkout, run git pull,"
             " then uv tool install --force ., then this script again."
+        )
+        raise NotReadyError(message)
+    if "--depth" not in run_command(["kb-mcp", "eval", "--help"], 60).stdout:
+        message = (
+            f"{version}: this kb-mcp has no eval --depth, which the reranking step runs. In"
+            " kb-mcp's checkout, run git pull, then uv tool install --force ., then this"
+            " script again."
         )
         raise NotReadyError(message)
     console.print(version, style="green")

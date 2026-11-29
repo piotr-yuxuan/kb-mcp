@@ -70,6 +70,9 @@ def kb_mcp(call: Call) -> int:
     """Print the version or the settings, or evaluate: write the results that the plan gives."""
     words = call.arguments[:2] if call.arguments[0] in {"model", "reranker"} else call.arguments[:1]
     command = " ".join(words)
+    if "--help" in call.arguments:
+        sys.stdout.write(call.plan.get("help", f"usage: kb-mcp {command} [--depth DEPTH]\n"))
+        return 0
     if command == "--version":
         sys.stdout.write(f"{call.plan['version']}\n")
     elif command == "check":
@@ -84,6 +87,7 @@ def kb_mcp(call: Call) -> int:
     done = sum(
         each["arguments"][:1] == [command] and ("--depth" in each["arguments"]) == depths
         for each in call.earlier
+        if each["event"] != "help"
     )
     runs = call.plan["runs"][f"{command}{' --depth' * depths}"]
     run = runs[done] if done < len(runs) else {}
@@ -174,7 +178,7 @@ def called(plan: dict, calls: Path, program: str, arguments: list[str]) -> int:
     lines = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
     earlier = [each for each in map(json.loads, lines) if each["program"] == program]
     call = Call(plan, program, arguments, calls, earlier)
-    call.note("run")
+    call.note("help" if "--help" in arguments else "run")  # a look at the options, not a run
     return PROGRAMS[program](call)
 
 
