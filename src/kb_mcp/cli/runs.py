@@ -63,7 +63,10 @@ class Configuration(Record):
 
     @model_validator(mode="after")
     def check_configuration(self) -> Self:
-        """Refuse another run id, stages out of order, sources or options of no stage."""
+        """Refuse another run id, stages out of order, sources or options of no stage.
+
+        Fetch and index, when enabled, have their options, and only they: ``--rebuild``, a bool.
+        """
         if not RUN_ID.fullmatch(self.run):
             message = f"run: not a run id, {RUN_ID.pattern}"
             raise RefusedError(message)
@@ -191,7 +194,12 @@ class Progress(Record):
             self.write(Outcomes(units=last))
 
     def stopped(self, ending: Ending, reason: str | None) -> None:
-        """End the invocation so: the unit at work, by ``reason`` if any; the others, not run."""
+        """End the invocation so: the unit at work, by ``reason`` if any; the others, not run.
+
+        Once: Ctrl-C, or an error, stops an invocation once, however many units it reaches.
+        """
+        if self.own:
+            return
         self.own = (ending,)
         unrun = self.taken.difference(self.outcomes)
         ended = {unit: Outcome(ending="not run") for unit in self.units if unit in unrun}
@@ -226,7 +234,10 @@ def followed(unit: Unit, units: Sequence[Unit]) -> tuple[Unit, ...]:
 
 
 def attempted(units: Sequence[Unit], last: Mapping[Unit, Ending]) -> frozenset[Unit]:
-    """Give the units that an invocation runs: each not last ended done, and each after one."""
+    """Give the units that an invocation runs: each not last ended done, and each after one.
+
+    So a unit done runs again when one that it follows does: an index done, after a fetch.
+    """
     chosen: set[Unit] = set()
     for unit in units:
         if last.get(unit) != "done" or any(each in chosen for each in followed(unit, units)):

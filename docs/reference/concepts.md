@@ -732,8 +732,11 @@ absolute by [`Option.absolute`](../../src/kb_mcp/sources/declaration.py). The un
 [`followed`](../../src/kb_mcp/cli/runs.py) and, for a resume,
 [`attempted`](../../src/kb_mcp/cli/runs.py); each made as its stage does it by
 [`planned`](../../src/kb_mcp/cli/planned.py), a [`Planned`](../../src/kb_mcp/cli/runs.py),
-and run by [`run_units`](../../src/kb_mcp/cli/recorded.py), its last entry a
-[`Recorded`](../../src/kb_mcp/cli/runs.py). What an invocation gives: a
+or refused by a [`SourcesRefusedError`](../../src/kb_mcp/cli/recorded.py) when its code
+does not load, and run by [`run_units`](../../src/kb_mcp/cli/recorded.py) through a
+[`Progress`](../../src/kb_mcp/cli/runs.py), its last entry a
+[`Recorded`](../../src/kb_mcp/cli/runs.py), each unit's kept in the record's
+[`Outcomes`](../../src/kb_mcp/cli/runs.py). What an invocation gives: a
 [`Done`](../../src/kb_mcp/cli/runs.py), a [`Ran`](../../src/kb_mcp/cli/runs.py) of a
 [`Row`](../../src/kb_mcp/cli/runs.py) per source, or an
 [`Ended`](../../src/kb_mcp/cli/runs.py); `refresh`, and its `--resume`,
