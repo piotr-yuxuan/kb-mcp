@@ -1,17 +1,7 @@
 """The newest snapshot of every document of one Atlassian source, as Markdown.
 
-The Atlassian sources of one site, Confluence's and Jira's, are prepared apart, each by
-its document types. Each reads the whole store, every source's view of it, and places
-every document, so that a link or an image of any reaches its file, then builds the
-source's own files of ``docs/reference/data-layout.md``'s Markdown mirror and their
-bytes, and hands them to ``files``, which writes those that changed. Pandoc's
-conversions come through the source's rows of the cache of ``conversions``, which
-converts only what it has not converted before. What cannot be read or converted is
-reported by the source it belongs to, and a source that reports anything removes none of
-its files and none of its conversions, so that the last good copy of each stays; an
-attached file stays while any document's file links it. Reading, building and writing
-are each a span; each document built is counted and timed, never a span, as
-``docs/reference/telemetry/prepare.md`` lists it.
+Its files are those of ``docs/reference/data-layout.md``'s Markdown mirror, and what it
+records is in ``docs/reference/telemetry/prepare.md``.
 """
 
 from __future__ import annotations
@@ -100,10 +90,7 @@ TRACER = trace.get_tracer(__name__)
 
 
 class AtlassianCounts(PrepareCounts):
-    """A prepare's counts, then the placeholders by what the mirror does not show.
-
-    A document's file and a space's tree are one conversion each.
-    """
+    """A prepare's counts, then the placeholders by what the mirror does not show."""
 
     unsupported: Counter[str]
 
@@ -216,14 +203,10 @@ def place(
 
     ``sources`` gives each source's document classes by its name, each read from its view
     of the store that ``store`` views. A page or a blog post goes to the space whose
-    freshest listing names it, before the one its snapshot names, everywhere the mirror
-    uses its space; one whose space is not listed has no folder, and is reported. A
-    document confirmed gone is left out: a page or a blog post unless a listing taken
-    after it answered gone names it again; an issue that a whole read names again has no
-    tombstone. Each problem goes to the list of the source it belongs to, by its name, in
-    ``problems``. Also return the files that must go even when the source reports
-    problems: those of documents gone (to None), and the old file of a document that
-    moved (to its new file).
+    freshest listing names it; one whose space is not listed has no folder, and is a problem
+    of its source. Each problem goes to its source's list in ``problems``, by its name. Also
+    return the files that must go even when the source reports problems: those of
+    documents gone (to None), and the old file of a document that moved (to its new file).
     """
     placed: list[Placed] = []
     retired: dict[PurePosixPath, PurePosixPath | None] = {}
@@ -274,9 +257,8 @@ def folder_files(
 ) -> dict[str, tuple[PurePosixPath, bytes]]:
     """Give the file of each folder of the source's spaces by its id: its path and its bytes.
 
-    A folder is a container, its file a front matter without a body. It goes in the space
-    whose freshest listing names it, by ``times``, as a page does. One whose front matter
-    is refused is a problem, by its space's listing of folders.
+    Each goes in the space whose freshest listing names it, by ``times``. A folder whose
+    front matter is refused is a problem, by its space's listing of folders.
     """
     homes = {
         folder.id: (space_id, folder)
@@ -356,28 +338,13 @@ def prepare_atlassian(
 
     ``sources`` gives the document classes of each Atlassian source, by its name, and
     ``sites`` the site of each, ``store``'s among them, which raises KeyError, a caller's
-    error, before anything is read when it is not. The sources of its site, those
-    below, are placed; every source's files are read for the attached files that they
-    link, as every source writes into one folder of them. Of the site's, the one whose
-    classes are pages lists the spaces, which the others read too.
-    ``conversions`` writes HTML as Markdown, through the source's rows of the cache.
-    Every document of every source is placed, so that links and images reach the other
-    sources' files, but only those of ``store``'s source are built and written, with
-    the files they attach, and each space's tree when pages are among them. The source then
-    removes its files that are no longer wanted, and prunes its conversions that this
-    run did not use, unless it reports a problem, those that it found reading the other
-    source's coming back as warnings, which fail nothing of its own, though a link or an
-    image of its files may then not reach that source's document. An attached file that no placed
-    document wants goes next, while no file left of either source links it and no
-    problem was found, of either source: a document that cannot be read or placed wants
-    none of its files, and a last good copy links what its document wanted. The task
-    named after the source, as ``confluence documents``, reports the documents' files
-    built, each by its path. The spans ``prepare.read``, ``prepare.build`` and
-    ``prepare.write`` hold reading the raw store, building the files and writing them, the
-    prune included; ``prepare.placed``
-    and ``prepare.written`` say at INFO, with the source, how many of its documents were
-    placed, and files written and conversions run, reused and pruned, ``prepare.document``
-    at DEBUG each document built, by its path, id and title.
+    error, before anything is read when it is not. The sources of its site are placed,
+    the one whose classes are pages listing the spaces, which the others read too; every
+    source's files are read for the attached files that they link. ``conversions`` writes
+    HTML as Markdown, through the source's rows of the cache. A problem of another source
+    found reading the store comes back as a warning, which fails nothing of ``store``'s
+    source. The task named after the source, as ``confluence documents``, reports each
+    document's file by its path.
     """
     log = structlog.get_logger()
     source, site = store.source, sites[store.source]

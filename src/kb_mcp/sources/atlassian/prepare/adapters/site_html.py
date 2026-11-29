@@ -1,15 +1,9 @@
 """The site's rendered HTML, made plain for pandoc: the one module that knows its markup.
 
-Confluence's ``view`` bodies and Jira's rendered fields are HTML that the site renders
-for its own pages. Every class name, data attribute, macro name and address pattern the
-mirror relies on is a constant of this module, and each kind of markup is one small
-construct: when the site changes its HTML, the fix is here. Markup that no construct
-knows stays visible as a placeholder that names it, with its content kept.
-
+Its address patterns are here too, and each kind of markup is one small construct.
 ``normalise`` returns HTML that pandoc writes as Markdown without raw HTML, apart from
-``sub`` and ``sup``: a few tags and attributes, visible text only, a table whose cells
-hold blocks as a list of its rows, a mirrored document linked by its ref and an asset by
-its relative path, and nothing that runs or fetches.
+``sub`` and ``sup``: a few tags and attributes, visible text only, and nothing that runs
+or fetches.
 """
 
 from __future__ import annotations
@@ -207,9 +201,8 @@ class RenderContext(Record):
     def absolute(self, address: str) -> str | None:
         """Return an address readers can follow, or None for one they cannot.
 
-        A site path takes the site's address when it is set; http, https and mailto
-        addresses elsewhere stay; anything else, such as an in-page anchor or a
-        ``javascript:`` address, is None.
+        A site path takes the site's address when it is set; an address elsewhere stays
+        when its scheme is one of ``KEPT_SCHEMES``; anything else is None.
         """
         path = self.on_site(address)
         if path is not None:
@@ -343,11 +336,7 @@ class HtmlPart(Record):
 
 
 class Panel(Record):
-    """A panel: a blockquote whose first line is its label in bold.
-
-    The label is the panel's kind and its title, such as "Note: Heads up"; a custom
-    panel is named by its title alone, or "Panel".
-    """
+    """A panel: a blockquote labelled in bold by its kind and its title, else "Panel"."""
 
     kind: str  # empty for a custom panel
     body: str  # the class of the part that holds its content
@@ -372,10 +361,7 @@ class Code(Construct):
 
     @override
     def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
-        """Make it a ``pre`` holding its code alone, its language as a class.
-
-        The language is the brush's, else the ``pre``'s class's, else the renderer's message's.
-        """
+        """Make it a ``pre`` holding its code alone, its language as a class."""
         source = next(element.iter("pre"), None)
         if source is None:
             UNSUPPORTED.rewrite(element, context)
@@ -507,11 +493,8 @@ class Image(Construct):
     def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
         """Show the image's asset, or its plain text, or link it with its alt text.
 
-        An attachment is named by its data attributes (its page and id, else its page
-        and file name) or by its address (an id, or a page and a file name); one without
-        a file says so. An emoticon, whatever its host, is its fallback's emoji, else its
-        alt text; an icon or an avatar of the site, its alt text. Any other image is a link
-        alone.
+        An attachment is named by its data attributes before its address, which names a
+        Jira image by its id; one without its file is a link that says so.
         """
         source = element.get("src", "")
         path = (context.on_site(source) or "").partition("?")[0]
@@ -564,12 +547,7 @@ class HtmlLink(Construct):
 
     @override
     def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
-        """Point the link at a document's ref, at the site, or nowhere, keeping its text.
-
-        A document is named by its data attributes, or by its address on the site; a link
-        whose text is a web address takes the document's title. A person's link, by its
-        data attribute, its address or its class, is ``@`` and its text, unlinked.
-        """
+        """Point the link at a document's ref, at the site, or nowhere, keeping its text."""
         href = element.get("href", "")
         path = context.on_site(href) or ""
         page, _, query = path.partition("?")
@@ -635,12 +613,7 @@ class HtmlTable(Construct):
 
     @override
     def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
-        """Spread its merged cells, then leave it to pandoc or make it a list of its rows.
-
-        A merged cell of inline content is copied into each position that it covers, one that
-        holds blocks kept in its first; the list leaves out a row or a cell that shows nothing.
-        A head row of inline cells labels the other rows' cells when one shows, else is a row.
-        """
+        """Spread its merged cells, then leave it to pandoc or make it a list of its rows."""
         for empty in element.xpath(f".//p[not({SHOWS})]"):
             empty.drop_tree()
         below: dict[int, tuple[int, HtmlElement]] = {}  # by column: rows covered, and by what
@@ -742,11 +715,10 @@ class MarkupError(ValueError):
 def normalise(html: str, context: RenderContext) -> str:
     """Return the site's HTML of one body as plain HTML for pandoc.
 
-    Characters that no file could hold, such as lone surrogates, go before parsing; the
-    rest of the invisible ones go once parsed, entities included. The body is parsed as a
-    document's, so that lxml never sets a text it has not cleaned. Raises
-    ``MarkupError`` for a body the parser cannot read whole, such as one nested deeper
-    than its limit, rather than writing part of it.
+    Characters that no file could hold go before parsing, the other invisible ones once
+    parsed, entities included; the body is parsed as a document's, so that lxml never sets
+    a text it has not cleaned. Raises ``MarkupError`` for a body the parser cannot read
+    whole, rather than writing part of it.
     """
     parser = HTMLParser(huge_tree=True)
     try:

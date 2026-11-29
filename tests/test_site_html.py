@@ -56,11 +56,21 @@ LINK_TARGETS = LinkTargets(
 )
 
 
-def markdown(html: str, owner: str = "196845", here: PurePosixPath = HERE) -> str:
+def markdown(
+    html: str,
+    owner: str = "196845",
+    here: PurePosixPath = HERE,
+    link_targets: LinkTargets = LINK_TARGETS,
+) -> str:
     """Normalise a body of the document ``owner`` at ``here``, and write it with pandoc."""
     return Pandoc.find().markdown(
-        normalise(html, RenderContext(owner=owner, here=here, link_targets=LINK_TARGETS))
+        normalise(html, RenderContext(owner=owner, here=here, link_targets=link_targets))
     )
+
+
+def assets(files: dict | None = None, names: dict | None = None) -> LinkTargets:
+    """Link targets of the site that know only these files, by id and by name."""
+    return LinkTargets(site=SITE, documents={}, titles={}, files=files or {}, names=names or {})
 
 
 def fixture(name: str) -> str:
@@ -166,16 +176,9 @@ def test_an_image_from_a_blog_post_links_one_folder_further_up() -> None:
 
 def test_two_pages_files_of_one_name_are_never_confused() -> None:
     """An image's address names its page, and the file of that page is shown."""
-    link_targets = LinkTargets(
-        site=SITE,
-        documents={},
-        titles={},
-        files={},
-        names={("1", "image.png"): OWN, ("2", "image.png"): INCLUDED},
-    )
+    link_targets = assets(names={("1", "image.png"): OWN, ("2", "image.png"): INCLUDED})
     html = '<p><img src="/wiki/download/attachments/2/image.png?version=1" alt="shot"></p>'
-    context = RenderContext(owner="1", here=HERE, link_targets=link_targets)
-    page = Pandoc.find().markdown(normalise(html, context))
+    page = markdown(html, "1", link_targets=link_targets)
     assert page.strip() == f"![shot](../../{INCLUDED})"
 
 
@@ -380,33 +383,21 @@ def test_odd_markup_is_converted_without_error(html: str, kept: str) -> None:
 @pytest.mark.parametrize("name", ["my image.png", "été.png"])
 def test_a_file_name_in_an_address_is_read_decoded(name: str) -> None:
     """An address carries the file name percent-encoded; the attachment's is plain."""
-    link_targets = LinkTargets(
-        site=SITE, documents={}, titles={}, files={}, names={("1", name): OWN}
-    )
+    link_targets = assets(names={("1", name): OWN})
     encoded = quote(name)
     html = f'<p><img src="/wiki/download/attachments/1/{encoded}?version=1" alt="shot"></p>'
-    page = Pandoc.find().markdown(
-        normalise(html, RenderContext(owner="1", here=HERE, link_targets=link_targets))
-    )
+    page = markdown(html, "1", link_targets=link_targets)
     assert page.strip() == f"![shot](../../{OWN})"
 
 
 def test_an_image_names_its_page_by_its_data_attributes() -> None:
     """The container attribute names the page whose file of that id is shown."""
-    link_targets = LinkTargets(
-        site=SITE,
-        documents={},
-        titles={},
-        files={("1", "att5"): OWN, ("2", "att5"): INCLUDED},
-        names={},
-    )
+    link_targets = assets(files={("1", "att5"): OWN, ("2", "att5"): INCLUDED})
     html = (
         '<img data-linked-resource-id="5" data-linked-resource-type="attachment"'
         ' data-linked-resource-container-id="2" src="/x.png" alt="shot">'
     )
-    page = Pandoc.find().markdown(
-        normalise(html, RenderContext(owner="1", here=HERE, link_targets=link_targets))
-    )
+    page = markdown(html, "1", link_targets=link_targets)
     assert page.strip() == f"![shot](../../{INCLUDED})"
 
 
@@ -489,12 +480,8 @@ def test_a_title_within_a_panels_content_is_not_its_title() -> None:
 
 def test_an_attachments_page_comes_from_its_data_attributes_before_its_address() -> None:
     """The container names the page of an attachment; without the type, the address does."""
-    link_targets = LinkTargets(
-        site=SITE,
-        documents={},
-        titles={},
-        files={("2", "att5"): INCLUDED},
-        names={("3", "a.png"): OWN, ("2", "a.png"): INCLUDED},
+    link_targets = assets(
+        files={("2", "att5"): INCLUDED}, names={("3", "a.png"): OWN, ("2", "a.png"): INCLUDED}
     )
     context = RenderContext(owner="1", here=HERE, link_targets=link_targets)
     attributes = 'data-linked-resource-container-id="2" src="/wiki/download/attachments/3/a.png"'
@@ -513,20 +500,12 @@ def test_an_image_elsewhere_keeps_its_link_whatever_the_schemes_case() -> None:
 
 def test_an_attachment_without_its_page_attribute_takes_the_page_of_its_address() -> None:
     """An included page's image that names no container is that page's, not the includer's."""
-    link_targets = LinkTargets(
-        site=SITE,
-        documents={},
-        titles={},
-        files={},
-        names={("1", "a.png"): OWN, ("2", "a.png"): INCLUDED},
-    )
+    link_targets = assets(names={("1", "a.png"): OWN, ("2", "a.png"): INCLUDED})
     html = (
         '<img data-linked-resource-id="5" data-linked-resource-type="attachment"'
         ' src="/wiki/download/attachments/2/a.png">'
     )
-    page = Pandoc.find().markdown(
-        normalise(html, RenderContext(owner="1", here=HERE, link_targets=link_targets))
-    )
+    page = markdown(html, "1", link_targets=link_targets)
     assert page.strip() == f"![a.png](../../{INCLUDED})"
 
 
