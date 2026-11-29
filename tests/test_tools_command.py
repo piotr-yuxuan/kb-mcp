@@ -313,7 +313,8 @@ def test_no_index_exits_1_saying_to_index(
 ) -> None:
     """No index in the data directory: exit 1, saying to run ``kb-mcp index``, nothing printed.
 
-    A file there that is no index: exit 1 too, its reason saying what is wrong.
+    A file there that is no index, or that cannot be read: exit 1 too, its reason saying
+    which, and for the second to check its permissions.
     """
     data = tmp_path / "data"
     settings = ["--config", str(tmp_path / "none.toml"), "--data-dir", str(data)]
@@ -321,6 +322,7 @@ def test_no_index_exits_1_saying_to_index(
     said = capsys.readouterr()
     assert said.out == ""
     assert f"{tool}.index_unavailable" in said.err
+    assert "no index at" in said.err
     assert "kb-mcp index" in said.err
     data.mkdir()
     (data / "index.sqlite").write_text("not a database", encoding="utf-8")
@@ -329,6 +331,16 @@ def test_no_index_exits_1_saying_to_index(
     assert said.out == ""
     assert f"{tool}.index_unavailable" in said.err
     assert "is not an index that this version reads" in said.err
+    (data / "index.sqlite").chmod(0)
+    try:
+        assert main([tool, "kafka", *settings]) == ExitStatus.FAILED
+    finally:
+        (data / "index.sqlite").chmod(0o600)
+    said = capsys.readouterr()
+    assert said.out == ""
+    assert "cannot be read" in said.err
+    assert "check its permissions" in said.err
+    assert "no index at" not in said.err
 
 
 @pytest.mark.parametrize("tool", ["search", "ask"])

@@ -29,19 +29,32 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, dict
     The library is the one that ``serve`` makes of the settings, its method called
     itself, so that nothing of the server is recorded; a command declared without the
     endpoint's options, as ``cli.options.tools`` says which, opens none. The index is
-    opened first: none, or one that cannot be read, exits 1, with the error's reason,
-    which says what is wrong and what to do. What the tool cannot answer as asked exits
-    2, its message on stderr alone, never in the log file, as it may quote a query, a
-    filter's value or a ref. The result: the tool, and its answer.
+    opened first: none, a file that cannot be read, or one that is no index that this
+    version reads, exits 1, its reason saying which and what to do. What the tool cannot
+    answer as asked exits 2, its message on stderr alone, never in the log file, as it
+    may quote a query, a filter's value or a ref. The result: the tool, and its answer.
     """
     settings = loaded.settings
     tool = arguments.command.name
     index = SqliteIndex(settings.index)
+    # Whether the file exists says which advice holds, as the index's own error does not.
     try:
+        settings.index.open("rb").close()
         with index.reading():
             pass
+    except FileNotFoundError:
+        reason = f"no index at {settings.index}: build it with `kb-mcp index`"
+    except OSError as error:
+        reason = (
+            f"{settings.index} cannot be read, {error.strerror}: check its permissions,"
+            " or rebuild it with `kb-mcp index`"
+        )
     except UnavailableIndexError as error:
-        structlog.get_logger().error(f"{tool}.index_unavailable", reason=str(error))
+        reason = str(error)
+    else:
+        reason = None
+    if reason is not None:
+        structlog.get_logger().error(f"{tool}.index_unavailable", reason=reason)
         return ExitStatus.FAILED, None
     parameters = inspect.signature(getattr(Library, tool)).parameters
     given = {name: value for name, value in vars(arguments).items() if name in parameters}
