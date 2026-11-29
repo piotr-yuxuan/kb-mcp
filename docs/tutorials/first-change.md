@@ -211,16 +211,13 @@ from kb_mcp.cli.domain.command import Command
 from kb_mcp.cli.options._common import add_output_options, add_settings_options
 
 if TYPE_CHECKING:
-    import argparse
+    from argparse import ArgumentParser, _SubParsersAction
     from collections.abc import Sequence
 
     from kb_mcp.sources.declaration import Source
 
 
-def register(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-    _sources: Sequence[Source],
-) -> None:
+def register(subparsers: _SubParsersAction[ArgumentParser], _sources: Sequence[Source]) -> None:
     """Add ``count`` to the command."""
     parser = subparsers.add_parser(
         "count",
