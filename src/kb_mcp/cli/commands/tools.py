@@ -57,7 +57,8 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, dict
             answer = getattr(library, tool)(**given)
         except UnanswerableError as error:
             structlog.get_logger().error(f"{tool}.refused")
-            sys.stderr.write(f"{printable(str(error), width=sys.maxsize)}\n")
+            lines = str(error).splitlines()
+            sys.stderr.writelines(f"{printable(line, width=sys.maxsize)}\n" for line in lines)
             return ExitStatus.REFUSED, None
     return ExitStatus.OK, {"tool": tool, "text": answer}
 

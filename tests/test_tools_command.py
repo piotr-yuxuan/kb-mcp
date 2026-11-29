@@ -257,7 +257,7 @@ def test_filters_are_the_tools_and_refused_in_its_words(
         assert main([*line, *settings]) == ExitStatus.REFUSED
         said = capsys.readouterr()
         assert said.out == ""
-        assert str(refused.value).splitlines()[0] in said.err
+        assert str(refused.value) in said.err
     twice = ["search", "kafka", "--filter", "scope=space:ENG", "--filter", "scope=project:PROJ"]
     assert main([*twice, *settings]) == ExitStatus.REFUSED
     assert "--filter: scope given twice" in capsys.readouterr().err
