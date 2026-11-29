@@ -1,8 +1,8 @@
 """What the server says to agents: its instructions, each tool's description, its prompts.
 
 Each is composed from the tools served; a description is its method's docstring. A prompt
-checks its arguments first, and only their canonical values, as the index holds them, enter
-its text.
+is offered only when its tools are served; it checks its arguments first, and only their
+canonical values, as the index holds them, enter its text.
 """
 
 from __future__ import annotations
@@ -66,8 +66,8 @@ UNTRUSTED = (
 class ServedPrompt(Record):
     """A prompt: its name, what it asks, its arguments, the tools it needs, its text.
 
-    One argument is required unless ``render`` gives it a default; ``render`` raises
-    UnanswerableError for one it refuses.
+    ``arguments`` gives each argument's name and description; one is required unless
+    ``render`` gives it a default; ``render`` raises UnanswerableError for one it refuses.
     """
 
     name: str
