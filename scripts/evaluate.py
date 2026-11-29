@@ -189,8 +189,9 @@ def answers(url: str, seconds: float = 0) -> bool:
 def ready(console: Console) -> tuple[Settings, str]:
     """Check the system, kb-mcp's version and the golden file; give the settings and version.
 
-    Raises NotReadyError, saying what to do, off macOS, for a kb-mcp older than OLDEST or
-    without ``eval --depth``, when ``kb-mcp check`` gives no settings, or without a golden file.
+    Raises NotReadyError, saying what to do, off macOS, for a kb-mcp older than OLDEST,
+    whose ``eval --help`` fails or lacks ``--depth``, when ``kb-mcp check`` gives no settings,
+    or without a golden file.
     """
     system = run_command(["uname"], 10).stdout.strip()
     if system != "Darwin":
@@ -209,7 +210,14 @@ def ready(console: Console) -> tuple[Settings, str]:
             " then uv tool install --force ., then this script again."
         )
         raise NotReadyError(message)
-    if "--depth" not in run_command(["kb-mcp", "eval", "--help"], 60).stdout:
+    helped = run_command(["kb-mcp", "eval", "--help"], 60)
+    if helped.returncode:
+        message = (
+            f"kb-mcp eval --help failed ({helped.stderr.strip() or helped.returncode}): run it"
+            " yourself to see why, fix that, then run this script again."
+        )
+        raise NotReadyError(message)
+    if "--depth" not in helped.stdout:
         message = (
             f"{version}: this kb-mcp has no eval --depth, which the reranking step runs. In"
             " kb-mcp's checkout, run git pull, then uv tool install --force ., then this"

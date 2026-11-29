@@ -71,8 +71,12 @@ def kb_mcp(call: Call) -> int:
     words = call.arguments[:2] if call.arguments[0] in {"model", "reranker"} else call.arguments[:1]
     command = " ".join(words)
     if "--help" in call.arguments:
-        sys.stdout.write(call.plan.get("help", f"usage: kb-mcp {command} [--depth DEPTH]\n"))
-        return 0
+        failed = call.plan["statuses"].get(f"{command} --help", 0)
+        if failed:
+            sys.stderr.write(f"kb-mcp {command} --help: crashed\n")
+        else:
+            sys.stdout.write(call.plan.get("help", f"usage: kb-mcp {command} [--depth DEPTH]\n"))
+        return failed
     if command == "--version":
         sys.stdout.write(f"{call.plan['version']}\n")
     elif command == "check":
