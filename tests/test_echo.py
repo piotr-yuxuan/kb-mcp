@@ -252,7 +252,8 @@ def test_eval_of_two_models_applies_the_setting_as_the_control(
     err = capsys.readouterr().err
     assert "ignored: model" not in err
     assert "\n  model: tiny [config.toml]\n" in err
-    assert "not applied: replaced by --model" not in err
+    marked = [line.split(":")[0].strip() for line in err.splitlines() if "not applied" in line]
+    assert set(marked) <= {"rerank.url", "rerank.model"}
     assert main([*given, "--model", "other:1b", "--model", "other:1b"]) == 0
     assert "ignored: model (config.toml): replaced by --model\n" in capsys.readouterr().err
 
