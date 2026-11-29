@@ -320,12 +320,7 @@ def prepare(
                 )
             )
     written = Runs(
-        model=asking.model,
-        golden_sha256=asking.golden_sha256,
-        server=asking.server,
-        remote_embeddings=asking.remote_embeddings,
-        calls=asking.calls,
-        call_s=asking.call_s,
+        **asking.model_dump(exclude={"program", "home"}),
         runs=tuple(runs),
         questions=tuple(
             Expected(**question.model_dump(include={"id", "expected", "partial", "evidence"}))
