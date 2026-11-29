@@ -155,17 +155,16 @@ then the call that continues.
 - `cursor`: the one that the previous answer ended with.
 
 A [passage](concepts.md#tool) quotes its document verbatim, and its hit's first line
-names the section quoted. When meaning found the document, whichever search placed it,
-the quote is the unit that the index's chunking gives for the document's best chunk (see
-[chunking](../explanation/chunking.md)), which may lie in another section than the one
-that placed it; else, by words, the section that holds the question's words best, whole
+names the section quoted. When meaning placed the document, the quote is the unit that
+the index's chunking gives for the chunk that placed it (see
+[chunking](../explanation/chunking.md)); else, by words, the section that holds the question's words best, whole
 up to 2,400 characters, else 2,400 of it centred on the place of the question's rarest
 word that has the most of its other words near it, cut to whole lines.
 
 On an answer's first page, the one asked without a cursor, the first hit's passage also
 quotes its other candidate: its best place by words, quoted as above, when it is quoted
-by its best chunk and words found it; its best chunk, when it is quoted by words and
-meaning found it. The passage is then the first quote, a blank line, a line
+by its chunk and words found it; the chunking's unit for its best chunk, when it is
+quoted by words and meaning found it. The passage is then the first quote, a blank line, a line
 `Also section <s>[: <heading>]:`, the heading left out when the second quote lies in the
 first's section, then the second quote. The second quote is left out when the two quotes
 share a character of the body. It lengthens the first hit and nothing else: the first
