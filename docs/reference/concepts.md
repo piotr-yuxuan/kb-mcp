@@ -461,7 +461,8 @@ ranking, whenever meaning found it. The evaluation scores rankings (MRR@10, Sect
 **In the code.** [`Ranking`](../../src/kb_mcp/mcp/app/tools.py), which holds the
 documents' paths and its mode, `mode`, a
 [`SearchMode`](../../src/kb_mcp/config/settings.py); for those that meaning placed, the
-chunk that matched ([`Matched`](../../src/kb_mcp/search/domain/search.py)); and, by
+chunk that matched ([`Matched`](../../src/kb_mcp/search/domain/search.py)), `matched`;
+for every document that meaning found, its best chunk, `nearest`; and, by
 relevance, each place by words with its count of searched words, `by_words`, a word
 counting for a document only where its scores keep it among that word's best
 ([`PER_EXPRESSION`](../../src/kb_mcp/search/adapters/sqlite_index.py), 5,000); each

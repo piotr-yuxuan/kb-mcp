@@ -134,7 +134,7 @@ class Chunk(Record):
 
 
 class Matched(Record):
-    """The chunk that placed a document by meaning: its section and its range in the body."""
+    """A document's best chunk by meaning: its section and its range in the body."""
 
     number: int  # the section holding its middle, numbered from 1
     start: int

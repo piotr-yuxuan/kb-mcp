@@ -160,6 +160,8 @@ class Ranking(Record):
     whole: bool  # every document matching the words is counted
     # Each document that meaning placed, and the chunk that matched.
     matched: dict[str, Matched] = Field(default_factory=dict)
+    # Each document that meaning found, those named too, and its best chunk.
+    nearest: dict[str, Matched] = Field(default_factory=dict)
     note: str = ""  # the sentences saying why meaning, or reranking, was not used
     pinned: int = 0  # the documents that the query names, first, by identifier
     order: tuple[int, ...] = ()  # how the documents after those were reranked, by place
@@ -263,6 +265,7 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
                     paths=ordered,
                     whole=True,
                     matched=matched,
+                    nearest=matched,
                     pinned=len(first),
                     by_meaning=meant,
                     mode="semantic",
@@ -279,7 +282,12 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
                     if path not in lexical.by_words or at < lexical.by_words[path][0]
                 }
                 ranked = replace(
-                    lexical, paths=fused, matched=higher, by_meaning=meant, mode="hybrid"
+                    lexical,
+                    paths=fused,
+                    matched=higher,
+                    nearest=matched,
+                    by_meaning=meant,
+                    mode="hybrid",
                 )
     # One place per text; an archived document lower, by relevance alone.
     keys, archived = reader.settling(ranked.paths)
@@ -329,18 +337,18 @@ def folded(text: str) -> str:
 
 
 def place_of(
-    reader: SearchReader, ranked: Ranking, planned: Plan, path: str
+    reader: SearchReader, chunks: dict[str, Matched], planned: Plan, path: str
 ) -> tuple[int, tuple[int, int]]:
     """Give a document's section, by its number, and its best place there, as a range of the body.
 
-    A document ranked by meaning gives its best chunk. One ranked by words gives the
+    A document that ``chunks`` holds gives its chunk there. Any other gives the
     occurrence of the question's rarest word with the most other words within UNIT / 2
     of it, in its best section for the question's words, or the start of its first.
     Words are found as the index finds them: without regard to case or accents, between
     characters that are no letter nor digit. Candidates being the rarest word's
     occurrences, a section of many hits costs as many bisections.
     """
-    if chunk := ranked.matched.get(path):
+    if chunk := chunks.get(path):
         return chunk.number, (chunk.start, chunk.end)
     alone = (rf"(?<![^\W_]){re.escape(folded(word))}(?![^\W_])" for word in planned.words)
     words = re.compile("|".join(alone), re.IGNORECASE)
@@ -371,13 +379,14 @@ def passages(
     else UNIT of it about the place, by ``around``, then cut to whole lines where a line
     break falls in the half that the cut shortens.
     """
+    chunks = ranked.matched
     embedded = reader.embedded()
     quoted = CHUNKERS[embedded.chunking].quoted if embedded else None
     found = []
     for path in paths:
-        number, place = place_of(reader, ranked, planned, path)
+        number, place = place_of(reader, chunks, planned, path)
         first, last = reader.bounds(path)[number - 1]
-        if quoted and path in ranked.matched:
+        if quoted and path in chunks:
             start, end = quoted(place, (first, last))
             text = reader.text(path, start, end)
         else:
@@ -416,7 +425,7 @@ def reranked(
         indexed = {entry.path: entry for entry in reader.indexed_documents(paths=candidates)}
         texts = []
         for path in candidates:
-            number, place = place_of(reader, ranked, asked.planned, path)
+            number, place = place_of(reader, ranked.matched, asked.planned, path)
             first, last = around(place, reader.bounds(path)[number - 1], BODY_CHARS)
             title, heading = indexed[path].front.title, reader.heading(path, number)
             texts.append(
