@@ -9,7 +9,7 @@ prints its answer: a ref that names no document is an answer, `Not mirrored`, ex
 
 | Event | Level | Fields | When |
 |---|---|---|---|
-| `read.refused` | error | | The tool cannot answer as asked, as `serve` would refuse the call, such as a filter that is not one, a source or a scope that no document has, a cursor not given by an answer, a value too long; exit 2. Its message, which says what was wrong and what would do, follows on stderr alone, never in the log file, as it may quote what the run keeps out of it |
+| `read.refused` | error | | The tool cannot answer as asked, as `serve` would refuse the call: a ref too long, or one that names several documents, a section that the document lacks or a container's, which has no body, an offset outside the section; exit 2. Its message, which says what was wrong and what would do, follows on stderr alone, never in the log file, as it may quote what the run keeps out of it |
 | `read.no_index` | error | `reason` | No index in the data directory, or one that this version cannot read, opened before the call: what to run, `kb-mcp index` first; exit 1 |
 
 ## Spans
