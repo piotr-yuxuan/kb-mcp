@@ -69,10 +69,7 @@ def described(arguments: argparse.Namespace, settings: Mapping[str, object]) -> 
 
 
 def register(subparsers: _SubParsersAction[ArgumentParser], sources: Sequence[Source]) -> None:
-    """Add ``refresh`` to the command, for the sources that have a fetcher.
-
-    A source named has the ``dest`` ``source``, as ``sources`` holds the sources.
-    """
+    """Add ``refresh`` to the command, for the sources that have a fetcher."""
     fetched = [each for each in sources if each.connector.fetcher is not None]
     parser = subparsers.add_parser(
         "refresh",
