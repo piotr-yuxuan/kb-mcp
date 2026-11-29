@@ -9,16 +9,13 @@ from kb_mcp.cli.options._common import add_run_options
 from kb_mcp.kernel.names import CONNECTOR
 
 if TYPE_CHECKING:
-    import argparse
+    from argparse import ArgumentParser, _SubParsersAction
     from collections.abc import Sequence
 
     from kb_mcp.sources.declaration import Source
 
 
-def register(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-    sources: Sequence[Source],
-) -> None:
+def register(subparsers: _SubParsersAction[ArgumentParser], sources: Sequence[Source]) -> None:
     """Add ``check`` to the command, which reads every setting of the registry's model."""
     parser = subparsers.add_parser(
         "check",

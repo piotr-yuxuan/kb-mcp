@@ -20,6 +20,7 @@ from kb_mcp.cli.options._sources import add_source_options
 from kb_mcp.kernel.names import RUN_ID
 
 if TYPE_CHECKING:
+    from argparse import ArgumentParser, _SubParsersAction
     from collections.abc import Mapping, Sequence
 
     from kb_mcp.sources.declaration import Source
@@ -67,10 +68,7 @@ def described(arguments: argparse.Namespace, settings: Mapping[str, object]) -> 
     )
 
 
-def register(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-    sources: Sequence[Source],
-) -> None:
+def register(subparsers: _SubParsersAction[ArgumentParser], sources: Sequence[Source]) -> None:
     """Add ``refresh`` to the command, for the sources that have a fetcher.
 
     A source named has the ``dest`` ``source``, as ``sources`` holds the sources.

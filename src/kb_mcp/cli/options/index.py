@@ -9,6 +9,7 @@ from kb_mcp.cli.options._common import add_run_options
 
 if TYPE_CHECKING:
     import argparse
+    from argparse import ArgumentParser, _SubParsersAction
     from collections.abc import Mapping, Sequence
 
     from kb_mcp.sources.declaration import Source
@@ -21,10 +22,7 @@ def meaning_waits(
     return ("then: documents added or changed have no vectors until kb-mcp embed",)
 
 
-def register(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-    _sources: Sequence[Source],
-) -> None:
+def register(subparsers: _SubParsersAction[ArgumentParser], _sources: Sequence[Source]) -> None:
     """Add ``index`` to the command."""
     parser = subparsers.add_parser(
         "index",
