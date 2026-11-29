@@ -12,8 +12,16 @@ from typing import TYPE_CHECKING
 from kb_mcp.cli.domain.command import FETCH, PREPARE
 from kb_mcp.cli.domain.sources import fetch_flags, refusals
 from kb_mcp.cli.recorded import RunRecord, SourcesRefusedError, whole_planned
-from kb_mcp.cli.runs import Planned, keyed, resume_refused, resume_said, units_of
-from kb_mcp.config.settings import Loaded, Settings, values_of, without_secrets
+from kb_mcp.cli.runs import (
+    Configuration,
+    Outcomes,
+    Planned,
+    keyed,
+    resume_refused,
+    resume_said,
+    units_of,
+)
+from kb_mcp.config.settings import Loaded, Settings, values_of, with_secrets, without_secrets
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import RefusedError
 from kb_mcp.sources.stages import Fetcher, Preparer, SourceRun
@@ -22,7 +30,7 @@ if TYPE_CHECKING:
     import argparse
     from collections.abc import Mapping, Sequence
 
-    from kb_mcp.cli.runs import Configuration, Unit
+    from kb_mcp.cli.runs import Unit
     from kb_mcp.sources.declaration import Source
 
 
@@ -41,7 +49,11 @@ def loaded[R: (Fetcher, Preparer)](source: Source, path: str, interface: type[R]
 
 
 def source_planned(unit: Unit, run: SourceRun) -> Planned:
-    """Give a source's unit; a fetch is ``refused`` what its light check refuses without secrets."""
+    """Give a source's unit; a fetch is ``refused`` what its light check refuses without secrets.
+
+    What it refuses only with this invocation's secrets begins its preflight instead, as a
+    resume takes its secrets from its own environment.
+    """
     if unit.stage == FETCH:
         fetcher = loaded(run.source, str(run.source.connector.fetcher), Fetcher)
         secretless = type(run.settings).model_validate(without_secrets(run.settings))
@@ -106,12 +118,17 @@ def planned(
 def resumption(
     run: str, loaded: Loaded, sources: Sequence[Source], *, remote_allowed: bool
 ) -> tuple[str | None, str]:
-    """Say why a run may not be resumed, by its record, None if it may; then what a resume does."""
+    """Say why a run may not be resumed, by its record, None if it may; then what a resume does.
+
+    Refused, naming the run: no record, a record or its settings that do not read, sources
+    that no longer run it, each checked in that order, or what ``resume_refused`` says.
+    """
     configured = {each.name: each for each in sources}
+    record = RunRecord(loaded.settings.runs / run)
     try:
-        configuration, settings, units, entries = RunRecord(loaded.settings.runs / run).read_back(
-            loaded.settings, lambda fixed, _: require_configured(fixed, configured)
-        )
+        configuration, entries = record.read(Configuration), record.read(Outcomes).units
+        units = record.checked(partial(require_configured, configuration, configured))
+        settings = record.checked(partial(with_secrets, configuration.settings, loaded.settings))
     except FileNotFoundError:
         return f"run {run}: no record under {loaded.settings.runs}", ""
     except RepresentationError as error:

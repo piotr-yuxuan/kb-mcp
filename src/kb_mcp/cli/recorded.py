@@ -107,11 +107,14 @@ class RunRecord:
             Path(hidden).unlink(missing_ok=True)
 
     def read[R: (Configuration, Outcomes)](self, kind: type[R]) -> R:
-        """Read its configuration, or its entries; refuse a file by its field, never its value."""
+        """Read its configuration, or its entries; refuse a file by its field, never its value.
+
+        Its entries are none before the first unit ends; a configuration that names another
+        run than its folder does, as a folder copied or renamed would, is refused.
+        """
         name = CONFIGURATION if kind is Configuration else OUTCOMES
         try:
             data = self._kept[name] if self.folder is None else (self.folder / name).read_bytes()
-            read = kind.model_validate_json(data, strict=True)
         except KeyError, FileNotFoundError:
             if kind is Outcomes:
                 return kind()
@@ -119,6 +122,8 @@ class RunRecord:
         except OSError as error:
             message = f"{self.shown}{name}: not read: {type(error).__name__}"
             raise RepresentationError(message) from None
+        try:
+            read = kind.model_validate_json(data, strict=True)
         except ValidationError as error:
             message = f"{self.shown}{name}: {refused_fields(error)}"
             raise RepresentationError(message) from None
@@ -132,14 +137,18 @@ class RunRecord:
     ) -> tuple[Configuration, Settings, R, tuple[Recorded, ...]]:
         """Read the configuration, its settings and secrets, ``check``'s result and the entries."""
         configuration = self.read(Configuration)
+        settings = self.checked(partial(with_secrets, configuration.settings, secrets))
+        checked = self.checked(partial(check, configuration, settings))
+        return configuration, settings, checked, self.read(Outcomes).units
+
+    def checked[R](self, make: Callable[[], R]) -> R:
+        """Give ``make``'s result; refuse what it refuses of the configuration, naming its file."""
         try:
-            settings = with_secrets(configuration.settings, secrets)
-            checked = check(configuration, settings)
+            return make()
         except (SettingsError, RefusedError) as error:
             field = "settings: " if isinstance(error, SettingsError) else ""
             message = f"{self.shown}{CONFIGURATION}: {field}{error}"
             raise RepresentationError(message) from None
-        return configuration, settings, checked, self.read(Outcomes).units
 
 
 def whole_planned(
@@ -209,7 +218,13 @@ def run_units(
     invocation: datetime,
     write: Callable[[Outcomes], None] | None,
 ) -> Done:
-    """Run each unit not last done, and each after one; ``write`` is None for a run not recorded."""
+    """Run each unit not last done, and each after one; ``write`` is None for a run not recorded.
+
+    Ctrl-C ends the unit at work interrupted, each later one taken not run; an error that no
+    unit caught fails the unit at work by its type alone, never its message, which may hold
+    a value, and passes. A run recorded whose units did not all end done says
+    ``run.resumable``, even as an error passes, unless a resume could do no more.
+    """
     units = tuple(each.unit for each in planned)
     entries = {unit: entry for unit, entry in keyed(last).items() if unit in units}
     taken = attempted(units, {unit: entry.ending for unit, entry in entries.items()})
@@ -221,6 +236,8 @@ def run_units(
             group = [each for each in planned if each.unit.stage == stage and each.unit in taken]
             if group and not run_stage(stage, group, progress, dry_run=configuration.dry_run):
                 break
+    except KeyboardInterrupt:
+        progress.stopped("interrupted", None)
     finally:
         ended = {unit: progress.entries[unit] for unit in units if unit in progress.entries}
         settled = {each.unit for each in planned if each.refused is not None}
@@ -245,7 +262,10 @@ def recorded(
 ) -> tuple[ExitStatus, Done | None]:
     """Record ``configuration``, or resume the run when None, then run it as read back once held.
 
-    A dry run, or index or embed on no data directory, is recorded in memory alone.
+    A dry run, or index or embed on no data directory, is recorded in memory alone. Another
+    invocation holding the run refuses this one, ``run.busy``; a record gone, unread, or that
+    ``planned`` refuses once held, ``run.refused``, naming it; a fetcher or a preparer that
+    does not load, before a new run's record is written, as ``SourcesRefusedError`` says.
     """
     unrecorded = configuration is not None and (
         configuration.dry_run
