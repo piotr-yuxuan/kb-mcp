@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-import base64
 import io
 import json
 import logging
 import re
 from contextlib import contextmanager
-from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -24,6 +21,8 @@ from kb_mcp.observability.observed import (
     Remaining,
     log_file,
 )
+from tests.test_logs import BASIC, NOW, RUN, SENTINEL
+from tests.test_progress import Clock
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -31,10 +30,6 @@ if TYPE_CHECKING:
 
     from _pytest.monkeypatch import MonkeyPatch
 
-NOW = datetime(2026, 10, 22, 21, 5, 9, tzinfo=UTC)
-RUN = "0123456789abcdef"
-SENTINEL = "sentinel-token-3f8a"
-BASIC = base64.b64encode(f"tests@example.invalid:{SENTINEL}".encode()).decode()
 pytestmark = pytest.mark.usefixtures("through_logging")
 # Criterion 6's title: an escape sequence, a bell, a right-to-left override and markup,
 # on two lines.
@@ -214,17 +209,6 @@ def test_the_sdk_s_own_records_stay_off_the_console(tmp_path: Path) -> None:
     assert events == ["export failed", "export failed again", "not the SDK"]
     (shown,) = written(console).splitlines()
     assert "not the SDK" in shown
-
-
-@dataclass
-class Clock:
-    """A clock that says the time it is set to, in seconds."""
-
-    now: float = 0.0
-
-    def __call__(self) -> float:
-        """Say the time."""
-        return self.now
 
 
 def drawn_now(bars: Bars) -> str:
