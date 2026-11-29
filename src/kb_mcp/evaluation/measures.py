@@ -446,7 +446,7 @@ class AgentAnswer(BaseModel):
 
 
 class Harness(BaseModel):
-    """What the orchestrator says of a run, ``invalid`` if it did more than run the bridge."""
+    """What the orchestrator says of an agent run, ``invalid`` if it did more than bridge."""
 
     model_config = STRICT
 

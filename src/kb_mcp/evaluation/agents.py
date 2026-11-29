@@ -217,7 +217,7 @@ class Expected(BaseModel):
 
 
 class Runs(BaseModel):
-    """What ``prepare`` wrote: the runs in their order, their bound, what grades them, no text."""
+    """What ``prepare`` wrote: the agent runs in order, their bound, what grades them, no text."""
 
     model_config = OWN
 
@@ -237,7 +237,7 @@ class Runs(BaseModel):
         return Question(id=name, text="", **given.model_dump(exclude={"id"}))
 
     def run(self, name: str) -> AgentRun:
-        """Give a run by its id, or refuse one that is not there."""
+        """Give an agent run by its id, or refuse one that is not there."""
         found = next((run for run in self.runs if run.id == name), None)
         if found is None:
             message = f"run: no such run in runs.json, {name}; name one that prompts/ names"
@@ -276,7 +276,7 @@ def check_out(directory: Path, home: Path) -> None:
 def prepare(
     questions: Sequence[Question], directory: Path, asking: Asking, tools: Sequence[Tool]
 ) -> Runs:
-    """Write a run per question and surface, its prompt, and ``runs.json``; give the runs.
+    """Write an agent run per question and surface, its prompt, and ``runs.json``; give them.
 
     Raises TimeoutError or ServerError when a surface's server lists nothing.
     """
@@ -366,7 +366,7 @@ class Logged(BaseModel):
 
 
 def logged(directory: Path, run: AgentRun) -> list[Logged]:
-    """Read a run's calls as the bridge logged them; refuse a line not as it writes them."""
+    """Read an agent run's calls as the bridge logged them; refuse a line not as it wrote one."""
     log = directory / "calls" / f"{run.id}.jsonl"
     lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
     try:
@@ -378,7 +378,7 @@ def logged(directory: Path, run: AgentRun) -> list[Logged]:
 
 @contextmanager
 def locked(directory: Path, run: AgentRun) -> Iterator[None]:
-    """Hold a run's lock, so that its calls and its answer go one at a time."""
+    """Hold an agent run's lock, so that its calls and its answer go one at a time."""
     (directory / "calls").mkdir(exist_ok=True)
     with (directory / "calls" / f"{run.id}.lock").open("w") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
@@ -386,7 +386,7 @@ def locked(directory: Path, run: AgentRun) -> Iterator[None]:
 
 
 def call(directory: Path, name: str, tool: str, given: str, *, consented: bool) -> Called:
-    """Make one call of a run: start its server, call the tool, log the call, give its answer.
+    """Make one call of an agent run: start its server, call the tool, log it, give its answer.
 
     ``consented``, this call's consent to remote embeddings, reaches its server alone.
     Refused before any server starts, and logged as ``outdated`` or ``unconsented`` when
@@ -467,7 +467,7 @@ def call(directory: Path, name: str, tool: str, given: str, *, consented: bool) 
 
 
 def answer(directory: Path, name: str, given: str) -> AgentAnswer:
-    """Keep a run's answer, read strictly, once; a second refusal is the agent's failure."""
+    """Keep an agent run's answer, read strictly, once; a second refusal is the agent's failure."""
     run = readied(directory).run(name)
     (directory / "answers").mkdir(exist_ok=True)
     kept = directory / "answers" / f"{run.id}.json"
@@ -509,7 +509,7 @@ def judged(
     resolve: Callable[[str], str | None],
     body: Callable[[str], str],
 ) -> AgentRunOutcome:
-    """Judge a run from its harness file, its call log and its answer.
+    """Judge an agent run from its harness file, its call log and its answer.
 
     Pending without a harness file; no result when it did not return or a call broke;
     returned without an answer accepted, the agent's failure; else graded.
@@ -579,7 +579,7 @@ def judged(
 
 
 def concluded(directory: Path, runs: Runs, outcomes: Sequence[AgentRunOutcome]) -> Results:
-    """Judge B against A on the questions whose runs were both attempted; keep ``results.json``."""
+    """Judge B against A where a question's two agent runs were attempted; keep ``results.json``."""
     by_question: dict[str, dict[str, AgentRunOutcome]] = {}
     for outcome in outcomes:
         by_question.setdefault(outcome.question, {})[outcome.surface] = outcome
@@ -634,7 +634,7 @@ def concluded(directory: Path, runs: Runs, outcomes: Sequence[AgentRunOutcome]) 
 def prepared(
     arguments: argparse.Namespace, loaded: Loaded
 ) -> tuple[ExitStatus, RunsPrepared | None]:
-    """Write the runs' directory, its servers reading the settings as this run did; exit 1."""
+    """Write the agent runs' directory, its servers reading the settings as this run did; exit 1."""
     settings, home = loaded.settings, Path.home().resolve()
     read = golden_of(arguments, settings, "eval.agent.refused")
     if read is None:
@@ -677,7 +677,7 @@ def prepared(
 
 
 def bridged(arguments: argparse.Namespace, _loaded: Loaded) -> tuple[ExitStatus, Called]:
-    """Make one call of a run; exit 1 when the server did not answer."""
+    """Make one call of an agent run; exit 1 when the server did not answer."""
     done = call(
         arguments.directory,
         arguments.run,
@@ -689,7 +689,7 @@ def bridged(arguments: argparse.Namespace, _loaded: Loaded) -> tuple[ExitStatus,
 
 
 def graded(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, Results | None]:
-    """Grade the runs, refs resolved as ``read`` does, and judge ask; exit 1 past estimates."""
+    """Grade agent runs, refs resolved as ``read`` does, and judge ask; exit 1 past estimates."""
     settings = loaded.settings
     library = Library(SqliteIndex(settings.index), settings.docs)
 
