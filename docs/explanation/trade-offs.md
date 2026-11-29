@@ -1242,10 +1242,11 @@ answer gives for each scope.
 
 ## Quotes by meaning, and a second for the first hit
 
-`ask` quotes a document by the chunk that placed it, else by words. On an answer's first
-page, the first hit's passage also quotes its other candidate, its best place by words or
-its best chunk by meaning, after a line that names its section, unless the two quotes
-overlap ([the reference](../reference/mcp-tools.md#ask)). Quoting every document that
+`ask` quotes a document by the chunk that placed it, else by words. In a fused ranking,
+on an answer's first page, the first hit's passage may also quote its other candidate,
+its best place by words or its best chunk by meaning, when the other search found it too,
+after a line that names its section, unless the two quotes overlap
+([the reference](../reference/mcp-tools.md#ask)). Quoting every document that
 meaning found by its best chunk, whichever search placed it, was measured and left out.
 
 - **Why.** An answer that quotes the right document without its evidence costs its
