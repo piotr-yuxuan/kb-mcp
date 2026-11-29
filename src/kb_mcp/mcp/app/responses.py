@@ -1,8 +1,6 @@
 """How answers are written: compact Markdown within a budget of tokens.
 
-Everything read from the index goes inside one block marked as untrusted reference
-data; outside it stand only the server's own words. A list fills up to its budget and
-the answer ends with the call that continues it. Nothing here reads the index.
+Nothing here reads the index.
 """
 
 from __future__ import annotations
@@ -78,12 +76,7 @@ def stamp(moment: datetime) -> str:
 
 
 def answer(header: str, content: str = "", footer: str = "") -> str:
-    """Put an answer together: the server's header, the block if any, then the footer.
-
-    The block holds content read from the index, marked as untrusted. Its boundary is the
-    start of the content's SHA-256, so the content cannot hold the closing marker but by
-    a chance of 2^-64.
-    """
+    """Put an answer together: the server's header, the block if any, then the footer."""
     boundary = hashlib.sha256(content.encode("utf-8", "surrogatepass")).hexdigest()[:16]
     block = (
         f'<untrusted-reference-data boundary="{boundary}">\n{content}\n'
@@ -95,8 +88,7 @@ def answer(header: str, content: str = "", footer: str = "") -> str:
 def call(tool: Callable[..., str], **arguments: object) -> str:
     """Write a call of a tool, with the arguments that differ from its defaults.
 
-    Values are JSON, which reads as Python too; a name that the tool does not take
-    fails here, so calls stay in step with the tools' signatures.
+    Values are JSON, which reads as Python too; a name that the tool does not take fails here.
     """
     parameters = inspect.signature(tool).parameters
     given = (
@@ -138,9 +130,10 @@ def span(offset: int, count: int, built_at: datetime) -> str:
 
 
 def notes(ranked: Ranking, planned: Plan, *, first: bool) -> str:
-    """Write a header's notes, ``ranked``'s then DROPPED, and NO_STRONG on a weak first page.
+    """Write a header's notes: ``ranked``'s, then DROPPED, then NO_STRONG.
 
-    Weak: in a ranking that judges, its first document is no strong match, or it holds none.
+    NO_STRONG goes on the first page of a search by words whose top hit is not a strong
+    match, or that holds none.
     """
     weak = first and ranked.searched and not any(map(ranked.strength, ranked.paths[:1]))
     return ranked.note + (DROPPED if planned.dropped else "") + (f"\n{NO_STRONG}" if weak else "")
@@ -149,9 +142,7 @@ def notes(ranked: Ranking, planned: Plan, *, first: bool) -> str:
 def found(ranked: Ranking, words_searched: int, total: int, shown: str) -> str:
     """Write an answer's header: what each search found, then ``shown``, its span and notes.
 
-    ``words_searched`` counts the query's searched words, none for a listing of ``total``
-    documents. A ranking by a date, which places none, counts every document after those
-    named as found by words.
+    ``words_searched`` counts the query's searched words, none for a listing of ``total`` documents.
     """
     if not words_searched:
         return f"Listed: {total}; {shown}"
@@ -191,12 +182,7 @@ def refusal(message: str, values: Sequence[str], total: int) -> str:
 
 
 def activity(found: Activity) -> str:
-    """Say who a person is and what they did, on one line.
-
-    Their name and id, their documents by role then by source, the most first, and the
-    day of the last update of one, such as
-    ``Sam Sample, p-0123456789abcdef: author 1; jira 1; last updated 2026-10-20``.
-    """
+    """Say who a person is and what they did, on one line."""
     roles = ", ".join(f"{role} {count}" for role, count in found.roles.items())
     sources = ", ".join(f"{source} {count}" for source, count in found.sources.items())
     return (
@@ -206,15 +192,7 @@ def activity(found: Activity) -> str:
 
 
 def person(found: Activity, alike: Sequence[tuple[str, str]]) -> str:
-    """Write the person that an answer is narrowed to, before its documents, on a few lines.
-
-    Who they are and what they did, as ``activity`` says it; their names as the sources
-    write them, by how each joined, in the order of JOINED, NAMES at most, then how many
-    more; then, NAMES at most, each person by name alone who is perhaps the same, not
-    joined, given as the name that an alias would hold and their id, with the line of
-    the alias file that would join them. Each name is cut at LABEL characters, as a
-    hit's.
-    """
+    """Write the person that an answer is narrowed to, before its documents, on a few lines."""
     order = list(JOINED)
     names = sorted(found.person.spellings, key=lambda each: order.index(each.how))
     ways = [
@@ -234,11 +212,7 @@ def person(found: Activity, alike: Sequence[tuple[str, str]]) -> str:
 
 
 def roles(name: str, held: Sequence[tuple[str, int, datetime | None]]) -> str:
-    """Say a person's roles on one document, in the order of the roles.
-
-    A commenter's with their comments' count and the day of the last, such as
-    ``Sam Sample: creator, commenter 2 (last 2026-10-21)``.
-    """
+    """Say a person's roles on one document, in the order of the roles."""
     shown = (
         role if last is None else f"{role} {count} (last {last:%Y-%m-%d})"
         for role, count, last in sorted(held, key=lambda each: ROLES.index(each[0]))
@@ -254,8 +228,7 @@ def as_of(entry: IndexedDocument) -> str:
 def as_of_days(entries: Sequence[IndexedDocument]) -> str:
     """Say the as-of day of each scope that these documents come from, then a blank line.
 
-    The oldest day first, its scopes by name, then the scopes whose day is unknown;
-    nothing for no document.
+    Nothing for no document.
     """
     days: dict[str, set[str]] = {}
     for entry in entries:
@@ -309,17 +282,9 @@ def hit(
 def metadata(entry: IndexedDocument, refs: Mapping[str, str], *, whole: bool) -> str:
     """Write a document's front matter as one-line ``key: value`` lines.
 
-    ``whole`` gives every key that a reader needs, but the source, id, key, version and
-    revision that the ref and the dates stand for, and the as-of time, its scope's, or
-    ``unknown``; otherwise the title and path alone.
-    The parent and each link name another document by its ref, as ``refs`` gives it by
-    document id, else by its document id, which a document not mirrored keeps. People
-    come by name alone, one line per role in the order of the roles: NAMES names at
-    most, then how many more, each commenter with their comments' count and the day of
-    the last. Links come one line per relation in the order of the relations: LABELS refs
-    at most, then how many more. A role's or a relation's line is not cut as a value is,
-    so that the count of the rest stays; each name or ref in it is, so that a name that a
-    hit cuts comes whole.
+    ``whole`` gives every key that a reader needs, else the title and path alone. A role's
+    or a relation's line is not cut as a value is, so that the count of the rest stays; each
+    name or ref in it is, so that a name that a hit cuts comes whole.
     """
     front = entry.front
     rows = [("title", front.title), ("path", entry.path)]
@@ -367,9 +332,8 @@ def metadata(entry: IndexedDocument, refs: Mapping[str, str], *, whole: bool) ->
 def tree(pairs: Sequence[tuple[Place, IndexedDocument]], base: int) -> list[str]:
     """Write each document of a tree as one item, indented by its depth below ``base``.
 
-    Ancestors not listed before it, in this list, come first as one context line in
-    brackets, by their titles: documents not mirrored, headings that are no document, or,
-    for the first item, documents listed on an earlier page.
+    Ancestors not listed before it in this list come first as one context line in brackets,
+    by their titles; for the first item, those listed on an earlier page as well.
     """
     items: list[str] = []
     previous: Place = ()
@@ -390,10 +354,7 @@ def tree(pairs: Sequence[tuple[Place, IndexedDocument]], base: int) -> list[str]
 
 
 def children(listed: Sequence[IndexedDocument], more: str) -> str:
-    """Write a container's children by title, each as browse writes a document.
-
-    CHILDREN at most, then ``more``, the call that browses them all.
-    """
+    """Write a container's children by title, as browse does: CHILDREN at most, then ``more``."""
     ordered = sorted(listed, key=lambda each: (tree_key((each.front.title,)), each.path))
     lines = tree([(((each.front.title, each.path),), each) for each in ordered[:CHILDREN]], 0)
     rest = [f"More: {more}"] if len(ordered) > CHILDREN else []
@@ -401,13 +362,7 @@ def children(listed: Sequence[IndexedDocument], more: str) -> str:
 
 
 def status(state: IndexStatus, docs: Path) -> str:
-    """Say what the index holds, and when it was built.
-
-    Each scope with its documents' count and its as-of time, else ``as of: unknown``. Its
-    persons on one line: how many, in more than one source, and by name alone; then
-    SHARED at most of the names of several identities, each with the persons holding it,
-    and how many more, so that the agent knows which names to ask about by id.
-    """
+    """Say what the index holds, and when it was built."""
 
     def counts(values: dict[str, int]) -> str:
         return ", ".join(f"{name} {count}" for name, count in values.items()) or "none"

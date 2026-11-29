@@ -1,11 +1,6 @@
 """The tools of the MCP server, as the methods of one library over the index.
 
-A method's name, parameters and defaults are its tool's schema, and continuation calls
-are written from them, so the two never drift apart. Each call opens the index for
-itself, so a rebuilt index is read from the next call on. A call that cannot be
-answered as asked raises ``UnanswerableError``, whose message says what would do. A
-ranking's search by words and by meaning are each a span, within the call's own, as
-``docs/reference/telemetry/serve.md`` lists them.
+A call that cannot be answered as asked raises ``UnanswerableError``.
 """
 
 from __future__ import annotations
@@ -138,8 +133,7 @@ SearchFilters.__pydantic_config__ = {"extra": "forbid", "json_schema_extra": unt
 def search_filters(sources: Sequence[str]) -> type[SearchFilters]:
     """Give ``SearchFilters`` as a server of these sources offers them: ``source`` one of them.
 
-    Each other filter, its description and its configuration are ``SearchFilters``' own;
-    without a source, ``source`` takes any text, as ``SearchFilters`` has it.
+    Without a source, ``source`` takes any text, as ``SearchFilters`` has it.
     """
     if not sources:
         return SearchFilters
@@ -479,17 +473,9 @@ PERSON_FILTERS: dict[str, str | None] = {"person": None, **{role: role for role 
 def who(reader: SearchReader, name: str, value: str | None) -> str | None:
     """Find the person whom a filter names, by their id or any name that a source writes.
 
-    Of the persons with a document in the filter's role, in PERSON_FILTERS, the one of
-    that id, else those holding a name of the value's key (``people.name_key``): one is
-    taken, as is, of several, for a value with an annotation, the one alone holding a
-    name written as the value is, annotation included (``people.written_key``), such as
-    an identity named "Robin (Ops)" beside one named "Robin (Sales)"; a bare "Robin"
-    beside them could be either, though a person by name alone writes it so. Refuse a
-    value that none holds there, listing the role's names: those whose key holds the
-    value's first, the most used first; and one that several hold, listing
-    ``responses.NAMES`` of them at most, those of the most documents first, then by id,
-    each by name, id, documents by role and by source and the last update, so that the
-    agent gives one's id, then how many more.
+    Only the persons with a document in the filter's role, by PERSON_FILTERS, count.
+    Refuse a value that none holds there, listing the role's names, and one that several
+    hold, listing them.
     """
     if value is None:
         return None
@@ -527,12 +513,8 @@ def about(
     """Write the person that ``person`` narrows to, and their roles on each document shown.
 
     The person as ``responses.person`` writes them, then a blank line, with those perhaps
-    the same: of each ``people.first_word`` of their names, the one other person whose
-    names of that key joined by name, whom an alias of the word, written as their name
-    of that key, would join to them; none where an identity's mention writes the word, from
-    which the alias would take the name, or where those names are several persons, which
-    annotations keep apart and the alias would join too. Then their roles by path, as
-    ``responses.roles`` says them. Nothing without that filter.
+    the same, found by each ``people.first_word`` of their names; then their roles by path,
+    as ``responses.roles`` says them. Nothing without that filter.
     """
     if filters.person is None:
         return "", {}
@@ -576,10 +558,8 @@ def canonical(reader: SearchReader, name: str, value: str | None) -> str | None:
     then decomposed without the combining diacritical marks of U+0300 to U+036F and
     casefolded again: a Hangul syllable keeps its letters, a kana its voicing mark; its
     brackets stay as written, where a name's key writes an annotation alike
-    (``people.written_key``). One value alone matching is taken; else the value given,
-    then one that a hit shows alike, the most used first. Refuse a value that no
-    document has, or that several have but for accents alone, listing the valid ones:
-    those holding it first, the most used first.
+    (``people.written_key``). Refuse a value that no document has, or that several have
+    but for accents alone, listing the valid ones.
     """
     if value is None:
         return None
@@ -605,11 +585,7 @@ def canonical(reader: SearchReader, name: str, value: str | None) -> str | None:
 
 
 def scope_of(reader: SearchReader, value: str | None) -> str | None:
-    """Find a scope as the index holds it, as ``canonical`` finds a value: whole, or its key.
-
-    A scope is given whole, its scope type then its key, as ``space:ENG``, or by its key
-    alone, which matches it in every scope type and source.
-    """
+    """Find a scope as the index holds it, as ``canonical`` finds a value: whole, or its key."""
     return canonical(reader, "scope" if value is None or ":" in value else "scope key", value)
 
 
@@ -698,11 +674,7 @@ class Library:
         mode: Mode = "lexical",
         reranking: Reranking | None = None,
     ) -> None:
-        """Answer from ``index``, built from the mirror at ``docs``.
-
-        Search ranks in ``mode``; by meaning, through ``meaning``, when it is given; its
-        first documents are reranked through ``reranking``, when it is given.
-        """
+        """Answer from ``index``, built from the mirror at ``docs``."""
         self._index = index
         self._docs = docs
         self._meaning = meaning
@@ -728,10 +700,6 @@ class Library:
     def _find(self, reader: SearchReader, ref: str) -> IndexedDocument | None:
         """Find a document by path, else by ref, else by address; None for none.
 
-        A ref is its key or id, alone or after its source, as ``jira:PRB-12``, which is
-        never looked for in another source, whatever surrounds it and in whatever case a
-        source of the index is written; an address gives an issue's key or a page's id,
-        each naming a document that it cites, so that a page's id names no issue.
         Raises UnanswerableError, listing their refs, for a ref or an address that names
         several documents, as a key or id alone may.
         """
@@ -951,10 +919,7 @@ class Library:
         return None if found is None else found.path
 
     def cited(self, ref: str) -> str | None:
-        """Find the path of the document that a citation names, as ``resolve`` does.
-
-        None for a ref that names none, or several: a citation unresolved, for an evaluation.
-        """
+        """Find the path of a cited document as ``resolve`` does; None for none or several."""
         with self._reading() as reader:
             try:
                 found = self._find(reader, ref)
@@ -965,9 +930,7 @@ class Library:
     def ranked(self, query: str, mode: Mode, limit: int = SEARCH_LIMIT) -> tuple[list[Shown], str]:
         """Rank documents for a query as search does, in a mode, for an evaluation.
 
-        Give the first ``limit``, each with its ref, the section that search shows for it
-        and its snippet, and the note saying why meaning was not used, if it was asked for
-        and was not.
+        Give the first ``limit``, and the note saying why meaning, or reranking, was not used.
         """
         planned = plan_query(query)
         with self._reading() as reader:
