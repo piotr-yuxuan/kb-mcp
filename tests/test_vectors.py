@@ -1470,10 +1470,8 @@ def of_sections_the_index_lacks(
     """Index the data directory; have embed cut each body into one section more."""
     monkeypatch.setenv("KB_MCP_CHUNKING", "sections")
     options = indexed(data, stack, Scripted())
-    cut = indexing_module.sections
-    monkeypatch.setattr(
-        indexing_module, "sections", lambda body: cut(f"{body}\n## More\n\nMore.\n")
-    )
+    cut = sqlite_index.sections
+    monkeypatch.setattr(sqlite_index, "sections", lambda body: cut(f"{body}\n## More\n\nMore.\n"))
     return options
 
 

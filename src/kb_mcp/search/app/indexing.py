@@ -55,7 +55,7 @@ if TYPE_CHECKING:
     from kb_mcp.kernel.names import Detail
     from kb_mcp.mirror.markdown import SourceFile
     from kb_mcp.search.adapters.embedding import Embedder
-    from kb_mcp.search.domain.indexes import Held, IndexedBody, SearchIndex, WordsIndex
+    from kb_mcp.search.domain.indexes import Held, SearchIndex, WordsIndex
 
 TRACER = trace.get_tracer(__name__)
 METER = metrics.get_meter(__name__)
@@ -547,7 +547,7 @@ def filled_outcome(
     return Outcome.of(filled, problems, warned)
 
 
-def to_fill(index: SearchIndex) -> tuple[Held, Embedded | None, list[IndexedBody], set[Chunk]]:
+def to_fill(index: SearchIndex) -> tuple[Held, Embedded | None, list[Put], set[Chunk]]:
     """Read in one use what ``embed`` fills: what is held, the model, documents and chunks.
 
     Raises UnavailableIndexError, naming ``kb-mcp index``, for an index that this code's
@@ -616,7 +616,7 @@ def filling(index: SearchIndex, indexing: Indexing) -> Outcome[Filled]:
                 ): text
                 for each in stored
                 for number, start, end, text in CHUNKERS[model.chunking].cut(
-                    each.front, sections(each.body)
+                    each.front, each.sections
                 )
             }
             add = {chunk: text for chunk, text in wanted.items() if chunk not in chunks}
