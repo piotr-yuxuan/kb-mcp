@@ -420,20 +420,22 @@
 <line x1="920" y1="580" x2="1240" y2="580" stroke="rgba(77,77,76,0.22)" stroke-width="1"/>
 <text x="936" y="556" fill="#5e605c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">ENTITY · ANSWER TO A QUERY</text>
 <text x="936" y="572" fill="#4d4d4c" font-size="14" font-weight="600" font-family="'Geist', system-ui, sans-serif">Ranking</text>
-<text x="936" y="600" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">mode</text>
-<text x="1224" y="600" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">words · meaning · both fused</text>
-<text x="936" y="620" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">order</text>
-<text x="1224" y="620" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">relevance · date</text>
-<text x="936" y="640" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">pins</text>
-<text x="1224" y="640" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">named documents first</text>
-<text x="936" y="660" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">found</text>
-<text x="1224" y="660" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">place per search · words that found it</text>
-<text x="936" y="680" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">strong match</text>
-<text x="1224" y="680" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">named · all words · top 3 of both</text>
-<text x="936" y="700" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">reranked</text>
-<text x="1224" y="700" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">its first sections, or not</text>
-<text x="936" y="720" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">notes</text>
-<text x="1224" y="720" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">why not · a count per way</text>
+<text x="936" y="596" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">mode</text>
+<text x="1224" y="596" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">words · meaning · both fused</text>
+<text x="936" y="614" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">order</text>
+<text x="1224" y="614" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">relevance · date</text>
+<text x="936" y="632" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">pins</text>
+<text x="1224" y="632" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">named documents first</text>
+<text x="936" y="650" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">how found</text>
+<text x="1224" y="650" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">by relevance: places · words</text>
+<text x="936" y="668" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">strong match</text>
+<text x="1224" y="668" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">named · all words · top 3 of both</text>
+<text x="936" y="686" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">reranked</text>
+<text x="1224" y="686" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">its first sections, or not</text>
+<text x="936" y="704" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">count</text>
+<text x="1224" y="704" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">one per way of finding</text>
+<text x="936" y="722" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">notes</text>
+<text x="1224" y="722" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">why meaning or reranking was not used</text>
 <text x="936" y="740" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">holds</text>
 <text x="1224" y="740" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">no score, no display</text>
 <!-- Entity: Chunk -->
@@ -558,8 +560,8 @@
         <div class="card-header"><span class="card-dot muted"></span><h3>Retrieval returns a ranking</h3></div>
         <p>A ranking is a sequence of sections, at most one per document, best first or by date; one found by
         meaning names the chunk that matched. Embedding the query and reranking are calls to services. A ranking
-        records its mode, whether it was reranked, and how it found each document that the query does not name:
-        its place by words and by meaning, and how many of the searched words found it. By relevance with words,
+        records its mode, whether it was reranked, and, by relevance, how it found each document that the query
+        does not name: its place by words and by meaning, and how many of the searched words found it. By relevance with words,
         it judges each document a strong match or not: named by the query, found by every searched word, or within
         the first three of both searches. It holds no score and nothing of its display. A tool shows each ranked
         document as a hit, its passage a snippet in <code>search</code>, a quote in <code>ask</code>.</p>
