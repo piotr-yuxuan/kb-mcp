@@ -50,7 +50,7 @@ from kb_mcp.sources.worklog.prepare.app.prepare import WorklogCounts, WorklogPla
 from tests.composed import MODEL, sourced
 from tests.recorded import unrun
 from tests.samples import v2_space
-from tests.test_fetching import SITE, FakeSite
+from tests.test_fetching import SITE, FakeSite, signed_in
 from tests.test_incremental_fetch import FIRST, WEEK
 from tests.test_prepare_atlassian import (
     FETCHED,
@@ -126,14 +126,6 @@ def site(monkeypatch: MonkeyPatch) -> FakeSite:
     fake = FakeSite()
     monkeypatch.setattr(http, "client", lambda *_: fake.client())
     return fake
-
-
-def signed_in(settings: Settings) -> Settings:
-    """Save a session in the settings' data folder, and give the settings."""
-    write_cookies(
-        folder_of(settings.session, SITE) / COOKIES, [{"name": "s", "value": "v", "domain": "x"}]
-    )
-    return settings
 
 
 @pytest.fixture
