@@ -94,10 +94,7 @@ class Identifiers(Record):
 class Plan(Record):
     """What the index is asked for one query.
 
-    Each expression is scored on its own, and a document's score is the sum of its best
-    section's scores: one per word, then one for the whole phrase. ``match`` joins the
-    words with OR, to find a document's best section. Every word is a quoted string, so
-    nothing in a query is read as an operator.
+    ``match`` joins the words with OR, to find a document's best section.
     """
 
     words: tuple[str, ...]
@@ -306,11 +303,9 @@ def identifiers(text: str, sources: Collection[str] = ()) -> Identifiers:
     """Find the refs, the issue keys, in any case, and the page ids that a text names.
 
     A ref is one of ``sources``, in any case, then a key or id, as answers cite a
-    document, given with its source in lower case; its key or id is not named apart.
-    After another word and a colon, a key stays bare and an id names nothing. A page id
-    is a number standing alone between spaces, punctuation aside, or the id in a page's
-    address; those of addresses come first. ``named`` gives refs, keys and ids alike in
-    the order of their first mention.
+    document, given with its source in lower case; its key or id is not named apart. A
+    page id is a number standing alone between spaces, punctuation aside, or the id in a
+    page's address; those of addresses come first.
     """
     refs = [
         (found.start(), f"{found[1].lower()}:{found[2]}")
@@ -414,17 +409,13 @@ def tree_order(
 ) -> list[tuple[Place, IndexedDocument]]:
     """Place each document of one scope in its tree; give them in tree order, with places.
 
-    A document sits under its parent where ``entries`` list it. Else under the titles of
-    its breadcrumb, as ancestors not listed: where its parent is one of ``elsewhere``,
-    documents mirrored outside ``entries`` by their document ids, each with its own
-    parent's, below the first listed document that their parents reach, else at the top,
-    as titles another's would only repeat; otherwise, as under a page that its space lists
-    and that is not mirrored, or under a work log's headings, below the listed document
-    whose breadcrumb and title are the longest run of them from the top, where one alone
-    has them; the title of a parent not listed, the breadcrumb's last, is never that
-    document's. A loop of parents is cut where it closes, climbing from its
-    first document in the order given, so that one listing gives one tree. Depth first
-    by ``tree_key``, ties at each level by path.
+    ``elsewhere`` maps the documents mirrored outside ``entries`` to their parents, by
+    document id. Under a parent neither listed nor in ``elsewhere``, or under a work log's
+    headings, a document sits below the listed document whose breadcrumb and title are the
+    longest run of its breadcrumb from the top, where one alone has them, but for the
+    breadcrumb's last, its parent's title. A loop of parents is cut where it closes,
+    climbing from its first document in the order given, so that one listing gives one
+    tree. Depth first by ``tree_key``, ties at each level by path.
     """
     by_id = {document_id(each.front.source, each.front.id): each for each in entries}
     titled: dict[tuple[str, ...], list[IndexedDocument]] = {}
@@ -485,9 +476,8 @@ def tree_order(
 def rank(scores: Iterable[dict[str, Score]], pinned: Sequence[str], *, sort: Sort) -> list[str]:
     """Order the documents found: those pinned first, in their order, then the others.
 
-    The others go by their relevance summed over the expressions, or by the date asked,
-    newest first; ties go to the newest update, then the path. Only scores by words hold
-    the created date: sorting by it a score without one raises ValueError.
+    Ties go to the newest update, then the path. Only scores by words hold the created
+    date: sorting by it a score without one raises ValueError.
     """
     total: dict[str, float] = {}
     dated: dict[str, Score] = {}  # a score of each document, for its dates
