@@ -155,19 +155,21 @@ class Arms:
     built_at: datetime
 
 
+def seed_of(arguments: argparse.Namespace) -> int:
+    """Give the seed that chooses the sample: --seed, else SAMPLE_SEED."""
+    return SAMPLE_SEED if arguments.seed is None else arguments.seed
+
+
 def golden_of(
-    path: Path,
-    settings: Settings,
-    refused: str,
-    sample: int | None = None,
-    seed: int | None = None,
+    arguments: argparse.Namespace, settings: Settings, refused: str
 ) -> tuple[str, list[Question], list[dict[str, str]]] | None:
-    """Read a golden file, its refs resolved as ``read`` does; None if refused, said so."""
+    """Read the golden file, its refs resolved as ``read`` does, and its sample; None if refused."""
+    path = arguments.golden
     try:
         resolve = Library(SqliteIndex(settings.index), settings.docs).resolve
         text = path.read_text(encoding="utf-8")
         questions, skipped = read_golden(text, resolve)
-        return text, chosen(questions, sample, SAMPLE_SEED if seed is None else seed), skipped
+        return text, chosen(questions, arguments.sample, seed_of(arguments)), skipped
     except UnicodeDecodeError as error:
         reason = f"{path}: not UTF-8, at byte {error.start}; save it as UTF-8"
     except UnanswerableError as error:
@@ -601,7 +603,7 @@ def of_indexes(
 ) -> tuple[ExitStatus, IndexesEvaluated | None]:
     """Evaluate each model and chunking, each connected anew so that its tokens are its own."""
     settings = loaded.settings
-    read = golden_of(arguments.golden, settings, "eval.refused")
+    read = golden_of(arguments, settings, "eval.refused")
     if read is None:
         return ExitStatus.REFUSED, None
     golden, questions, skipped = read
@@ -635,8 +637,8 @@ def of_depths(
 ) -> tuple[ExitStatus, DepthsEvaluated | None]:
     """Measure each depth of the setting's reranker, on the setting's model, chunking and mode."""
     settings, reranker = loaded.settings, loaded.settings.rerank
-    seed = SAMPLE_SEED if arguments.seed is None else arguments.seed
-    read = golden_of(arguments.golden, settings, "eval.refused", arguments.sample, seed)
+    seed = seed_of(arguments)
+    read = golden_of(arguments, settings, "eval.refused")
     if read is None:
         return ExitStatus.REFUSED, None
     golden, questions, skipped = read
