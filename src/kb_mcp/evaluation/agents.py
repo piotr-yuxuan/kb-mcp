@@ -1,7 +1,7 @@
 """``eval-agents``, an effect: agents' runs prepared, their calls bridged, their answers graded.
 
-A run is a golden question on a surface, A without ``ask`` or B with; its calls reach the
-server through the MCP SDK's client over stdio, the evaluation's only use of the SDK.
+An agent run is a golden question on a surface, A without ``ask`` or B with; its calls reach
+the server through the MCP SDK's client over stdio, the evaluation's only use of the SDK.
 """
 
 from __future__ import annotations
@@ -193,7 +193,7 @@ def called(
 
 
 class AgentRun(BaseModel):
-    """One run: a question on a surface, its prompt, and the tools of its server."""
+    """One agent run: a question on a surface, its prompt, and the tools of its server."""
 
     model_config = OWN
 

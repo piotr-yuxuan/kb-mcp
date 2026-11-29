@@ -627,7 +627,7 @@ class DepthsEvaluated(Record):
 
 
 class AgentRunOutcome(Record):
-    """A run judged: success or failure, no result and why, or pending; and its costs."""
+    """An agent run judged: success or failure, no result and why, or pending; its costs."""
 
     run: str
     question: str
@@ -644,7 +644,7 @@ class AgentRunOutcome(Record):
 
 
 class Results(Record):
-    """The runs judged, B judged against A, and each outcome counted."""
+    """The agent runs judged, B judged against A, and each outcome counted."""
 
     model: str
     outcomes: list[AgentRunOutcome]

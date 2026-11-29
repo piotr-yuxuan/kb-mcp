@@ -692,8 +692,8 @@ reads no settings, and is no run.
 
 An outcome is not the field `outcome` of an event, nor the telemetry attribute
 `kb_mcp.outcome`, which say what became of one item or one step, such as a document
-fetched or a vector pruned. A run is not an agent run of `eval-agents`, one question put
-to an agent on one surface, known by an id such as `r001`.
+fetched or a vector pruned. A run is not an [agent run](#evaluation) of `eval-agents`,
+which is known by an id such as `r001`.
 
 **Composes.** A run applies stages over its scopes. Its configuration, secrets excepted,
 and its outcomes are kept under `runs/`, by run id, and read back only to resume it. The
