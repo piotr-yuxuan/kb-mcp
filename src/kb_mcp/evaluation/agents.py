@@ -576,17 +576,12 @@ def concluded(directory: Path, runs: Runs, outcomes: Sequence[AgentRunOutcome]) 
         for each in settled
         if {"A", "B"} <= set(each) and not {o.reason for o in each.values()} & UNATTEMPTED
     ]
-    verdict = ask_verdict(
-        {
-            "success": [
-                (float(a.result == "success"), float(b.result == "success")) for a, b in pairs
-            ],
-            "calls": [
-                (float(sum(a.calls.values())), float(sum(b.calls.values()))) for a, b in pairs
-            ],
-            "tokens": [(float(a.handed), float(b.handed)) for a, b in pairs],
-        }
-    )
+    values = {
+        "success": lambda each: float(each.result == "success"),
+        "calls": lambda each: float(sum(each.calls.values())),
+        "tokens": lambda each: float(each.handed),
+    }
+    verdict = ask_verdict({name: [(of(a), of(b)) for a, b in pairs] for name, of in values.items()})
     results = Results(
         model=runs.model,
         outcomes=list(outcomes),
