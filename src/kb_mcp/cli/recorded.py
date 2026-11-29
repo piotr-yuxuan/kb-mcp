@@ -156,6 +156,17 @@ def whole_planned(
     return Planned(unit=unit, act=lambda: fill_and_prune(indexing(opening)))
 
 
+def source_outcome(stage: Stage, each: Planned, progress: Progress) -> Outcome:
+    """Run a source's unit: not run after a unit not done, failed by a refusal, else acted."""
+    done = {unit for unit, entry in progress.entries.items() if entry.ending == "done"}
+    if not set(followed(each.unit, progress.units)) <= done:
+        return Outcome(ending="not run")
+    if said := each.refused or (each.preflight and each.preflight()):
+        structlog.get_logger().error(REFUSED[stage], source=each.unit.source, reason=said)
+        return Outcome.of(problems=(Problem(where=str(each.unit.source), reason=said),))
+    return each.act()
+
+
 def run_stage(stage: Stage, taken: Sequence[Planned], progress: Progress, *, dry_run: bool) -> bool:
     """Run a stage's units that an invocation takes; give False once Ctrl-C ends it, interrupted."""
     log = structlog.get_logger()
@@ -171,14 +182,7 @@ def run_stage(stage: Stage, taken: Sequence[Planned], progress: Progress, *, dry
             source = each.unit.source
             attributes = {"kb_mcp.source": source}
             with TRACER.start_as_current_span(events[1], attributes=attributes) as span:
-                done = {unit for unit, entry in progress.entries.items() if entry.ending == "done"}
-                if not set(followed(each.unit, progress.units)) <= done:
-                    outcome = Outcome(ending="not run")
-                elif said := each.refused or (each.preflight and each.preflight()):
-                    log.error(REFUSED[stage], source=source, reason=said)
-                    outcome = Outcome.of(problems=(Problem(where=str(source), reason=said),))
-                else:
-                    outcome = each.act()
+                outcome = source_outcome(stage, each, progress)
                 span.set_attribute("kb_mcp.ending", outcome.ending)
                 log.info(events[1], source=source, ending=outcome.ending)
                 progress.end({each.unit: outcome})

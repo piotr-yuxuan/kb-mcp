@@ -29,6 +29,8 @@ from kb_mcp.kernel.names import (
 from kb_mcp.kernel.records import Outcome, OutcomeWarning, Problem, Record
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pydantic import SerializerFunctionWrapHandler
 
     from kb_mcp.config.settings import Settings
@@ -134,7 +136,11 @@ class Ended(Outcome):
 
 
 class Done(Record):
-    """What an invocation did: every unit's last entry, earlier ones' too, and its own outcomes."""
+    """What an invocation did: every unit's last entry, earlier ones' too, and its own outcomes.
+
+    ``recorded`` says whether the run is recorded under ``runs/``, which a dry run is not, nor
+    an index or an embed whose data directory does not exist; JSON leaves it out, and ``outcomes``.
+    """
 
     run: str
     exit_status: ExitStatus
@@ -170,9 +176,14 @@ class Progress(Record):
         """Keep how each unit ended, as this invocation's entry, then write every unit's last."""
         for unit, outcome in ended.items():
             self.outcomes[unit] = outcome
-            fields = {**dict(outcome), "counts": to_jsonable_python(outcome.counts)}
             self.entries[unit] = Recorded(
-                **fields, stage=unit.stage, source=unit.source, invocation=self.invocation
+                stage=unit.stage,
+                source=unit.source,
+                ending=outcome.ending,
+                counts=to_jsonable_python(outcome.counts),
+                problems=outcome.problems,
+                warnings=outcome.warnings,
+                invocation=self.invocation,
             )
         self.acting = None
         if self.write is not None:
@@ -202,7 +213,10 @@ def units_of(configuration: Configuration, parts: Mapping[str, int]) -> tuple[Un
 
 
 def followed(unit: Unit, units: Sequence[Unit]) -> tuple[Unit, ...]:
-    """Give the units of the stage before ``unit``'s: its own source's, or every one."""
+    """Give the units that ``unit`` runs after: those of the stage enabled before its own.
+
+    A unit per source follows its own source's alone; a unit over the whole, every one.
+    """
     stages = list(dict.fromkeys(each.stage for each in units))
     at = stages.index(unit.stage)
     before = stages[at - 1] if at else None
@@ -221,7 +235,11 @@ def attempted(units: Sequence[Unit], last: Mapping[Unit, Ending]) -> frozenset[U
 
 
 def resumable(entries: Mapping[Unit, Recorded], settled: Collection[Unit]) -> bool:
-    """Say whether a resume could do more: a unit not done, neither ``settled`` nor after one."""
+    """Say whether a resume could do more: a unit not done, neither ``settled`` nor after one.
+
+    ``settled`` are the units that the settings recorded refuse whatever the secrets, which a
+    resume, run by them with the secrets of its own environment, refuses again.
+    """
     return any(
         entry.ending != "done"
         and unit not in settled
@@ -243,14 +261,19 @@ def keyed(entries: Iterable[Recorded]) -> dict[Unit, Recorded]:
 
 def resume_refused(
     settings: Settings,
-    current: Settings,
     units: Sequence[Unit],
     last: Mapping[Unit, Ending],
     *,
+    data_dir: Path,
     remote_allowed: bool,
 ) -> str | None:
-    """Say why an invocation of ``current`` may not resume: another data directory, an endpoint."""
-    if settings.data_dir != current.data_dir:
+    """Say why this invocation may not resume a run of these settings, or None when it may.
+
+    ``settings`` are the run's, as recorded; ``data_dir``, where its record was found,
+    which must be its own. An embedding endpoint off this machine needs this invocation's
+    consent, ``remote_allowed``, when embed runs again.
+    """
+    if settings.data_dir != data_dir:
         return f"recorded for the data directory {settings.data_dir}"
     embeds = any(unit.stage == EMBED for unit in attempted(units, last))
     refusal = refused_endpoint(settings.embedding_url, EMBEDDINGS, remote_allowed=remote_allowed)
