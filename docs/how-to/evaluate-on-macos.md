@@ -14,8 +14,9 @@ runs on macOS alone; elsewhere, run `eval` and `eval --depth` as
 
 - **uv**, which runs the script and gives it its one dependency, Rich, for the colours
   and the tables.
-- **kb-mcp 0.1.14 or later, whose `kb-mcp eval --help` lists `--depth`**, on the `PATH` of a login shell, installed from your
-  checkout with `uv tool install`. An older one is refused, saying how to upgrade.
+- **kb-mcp 0.1.14 or later, whose `kb-mcp eval --help` lists `--depth`**, on the `PATH`
+  of a login shell, installed from your checkout with `uv tool install`. An older one is
+  refused, saying how to upgrade.
 - **The golden file** at `<data>/eval/golden.yaml`, `<data>` being the setting
   `data_dir`, written as [golden questions](golden-questions.md) says.
 - **Ollama**, the app and its `ollama` command: kb-mcp asks any OpenAI-compatible API for
