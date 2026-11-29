@@ -172,16 +172,17 @@ class Ranking(Record):
     # words, with how many searched words found it, and its place by meaning.
     by_words: dict[str, tuple[int, int]] = Field(default_factory=dict)
     by_meaning: dict[str, int] = Field(default_factory=dict)
-    searched: int = 0  # the searched words of a ranking that judges, by words or fused
+    searched: int = 0  # how many words were searched, in a ranking that judges; else 0
+    mode: Mode = "lexical"  # by words (a date's ranking too), by meaning, or both fused
 
     def strength(self, path: str) -> bool | None:
         """Judge a document a strong match, by ``strong``; None in a ranking that judges none."""
         if not self.searched:
             return None
-        place, found = self.by_words.get(path, (0, 0))
+        place, count = self.by_words.get(path, (0, 0))
         named, meant = path in self.paths[: self.pinned], self.by_meaning.get(path, 0)
         return strong(
-            named=named, found=found, searched=self.searched, by_words=place, by_meaning=meant
+            named=named, words_found=count, searched=self.searched, by_words=place, by_meaning=meant
         )
 
 
@@ -229,7 +230,7 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
         first = sorted((path for path, at in cited.items() if at), key=lambda p: min(cited[p]))
         words = rank((one for one, _ in found), first, sort=asked.sort)
         whole = all(every for _, every in found)
-        # A searched word found the documents whose best its scores kept; a date judges none.
+        # A word counts only where its scores kept the document among its best; a date judges none.
         counts = Counter(path for one, _ in found[: len(planned.words)] for path in one)
         after = enumerate(words[len(first) :], 1)
         lexical = Ranking(
@@ -252,17 +253,22 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
         structlog.get_logger().warning("search.fallback", mode=asked.mode, reason=near.reason)
         return replace(lexical, note=f" Ranked by words alone: {near.reason}.")
     scores = {path: score for path, (score, _) in near.found.items()}
-    by_meaning = rank([scores], first, sort="relevance")
+    nearest = rank([scores], first, sort="relevance")
     matched = {path: chunk for path, (_, chunk) in near.found.items()}
-    meant = {path: at for at, path in enumerate(by_meaning[len(first) :], 1)}
+    meant = {path: at for at, path in enumerate(nearest[len(first) :], 1)}
     if asked.mode == "semantic":
         return Ranking(
-            paths=by_meaning, whole=True, matched=matched, pinned=len(first), by_meaning=meant
+            paths=nearest,
+            whole=True,
+            matched=matched,
+            pinned=len(first),
+            by_meaning=meant,
+            mode="semantic",
         )
     updated = {path: s.updated for one, _ in found for path, s in one.items()}
     updated |= {path: score.updated for path, score in scores.items()}
     # Both lists begin with the documents named; the rest is fused.
-    fused = fuse([words[len(first) :], by_meaning[len(first) :]], updated)
+    fused = fuse([words[len(first) :], nearest[len(first) :]], updated)
     # A document that words do not find is ranked by meaning alone: shown by meaning.
     placed = lexical.by_words
     higher = {
@@ -270,7 +276,7 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
         for path, at in meant.items()
         if path not in placed or at < placed[path][0]
     }
-    return replace(lexical, paths=[*first, *fused], matched=higher, by_meaning=meant)
+    return replace(lexical, paths=[*first, *fused], matched=higher, by_meaning=meant, mode="hybrid")
 
 
 def snippet_of(

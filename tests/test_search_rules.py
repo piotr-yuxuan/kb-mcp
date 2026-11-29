@@ -442,7 +442,9 @@ def test_strong_is_named_every_word_or_first_three_of_both(
     found: int, by_words: int, by_meaning: int, *, named: bool, expected: bool
 ) -> None:
     """The concepts' strong match, for three searched words; a place counts from 1, 0 for none."""
-    judged = strong(named=named, found=found, searched=3, by_words=by_words, by_meaning=by_meaning)
+    judged = strong(
+        named=named, words_found=found, searched=3, by_words=by_words, by_meaning=by_meaning
+    )
     assert judged is expected
 
 

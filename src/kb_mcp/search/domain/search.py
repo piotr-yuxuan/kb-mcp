@@ -636,14 +636,14 @@ def fuse(rankings: Iterable[Sequence[str]], updated: Mapping[str, datetime]) -> 
     return sorted(score, key=lambda path: (-score[path], -updated[path].timestamp(), path))
 
 
-def strong(*, named: bool, found: int, searched: int, by_words: int, by_meaning: int) -> bool:
+def strong(*, named: bool, words_found: int, searched: int, by_words: int, by_meaning: int) -> bool:
     """Judge a document a strong match: named, found by every word, or high in both searches.
 
-    ``found`` counts the searched words that found it; ``by_words`` and ``by_meaning`` are
-    its places from 1, 0 where that search left it out, high within STRONG_PLACE.
+    ``words_found`` counts the searched words that found it; ``by_words`` and ``by_meaning``
+    are its places from 1, 0 where that search left it out, high within STRONG_PLACE.
     """
     return (
         named
-        or found == searched
+        or words_found == searched
         or (0 < by_words <= STRONG_PLACE and 0 < by_meaning <= STRONG_PLACE)
     )
