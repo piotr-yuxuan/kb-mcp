@@ -15,14 +15,13 @@ from kb_mcp.mcp.app import responses
 from kb_mcp.mcp.app.tools import LONGEST, Library, UnanswerableError
 from kb_mcp.search.adapters.reranking import Reranked, RerankError
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
-from kb_mcp.search.app.indexing import build_index
 from kb_mcp.search.app.reranking import Reranking
 from kb_mcp.search.domain.reranking import PLACES, split_order, written
 from tests.answers import NO_STRONG, built, continuation, follow, header_of, hits_of, parts
 from tests.endpoint import Reranks, nothing_listening, relevance, serving
-from tests.mirrors import MOMENT, fillers, issue, location, page, write
+from tests.mirrors import issue, location, page
 from tests.test_meaning import Ordered
-from tests.test_serve import guarded, served_over_stdio, talk
+from tests.test_serve import guarded, served_home, served_over_stdio, talk
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -412,15 +411,11 @@ STDIO = (
 
 def stdio_root(tmp_path: Path, rerank: str) -> tuple[Path, Path]:
     """Index four pages by words; give a scratch home, whose settings hold ``rerank``."""
-    home, data = tmp_path / "home", tmp_path / "data"
-    (home / ".config" / "kb-mcp").mkdir(parents=True)
-    fillers(data / "docs")
-    for number, text in enumerate(STDIO):
-        write(data / "docs", page(str(920000 + number), f"Stdio {number}"), text)
-    build_index(data / "docs", data / "index.sqlite", MOMENT)
-    settings = f'data_dir = {json.dumps(str(data))}\nsearch_mode = "lexical"\n[rerank]\n{rerank}'
-    (home / ".config" / "kb-mcp" / "config.toml").write_text(settings, "utf-8")
-    return home, data
+    documents = [
+        (page(str(920000 + number), f"Stdio {number}"), text) for number, text in enumerate(STDIO)
+    ]
+    home = served_home(tmp_path, f'search_mode = "lexical"\n[rerank]\n{rerank}', documents)
+    return home, tmp_path / "data"
 
 
 def test_serve_reranks_its_searches_through_the_server_of_the_settings(tmp_path: Path) -> None:
