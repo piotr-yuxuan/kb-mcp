@@ -9,6 +9,7 @@ from kb_mcp.cli.options._common import add_run_options, endpoint_elsewhere
 
 if TYPE_CHECKING:
     import argparse
+    from argparse import ArgumentParser, _SubParsersAction
     from collections.abc import Mapping, Sequence
 
     from kb_mcp.sources.declaration import Source
@@ -24,10 +25,7 @@ def pruning_said(
     )
 
 
-def register(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-    _sources: Sequence[Source],
-) -> None:
+def register(subparsers: _SubParsersAction[ArgumentParser], _sources: Sequence[Source]) -> None:
     """Add ``embed`` to the command."""
     parser = subparsers.add_parser(
         "embed",

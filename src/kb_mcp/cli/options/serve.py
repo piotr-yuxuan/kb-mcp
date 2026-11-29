@@ -10,6 +10,7 @@ from kb_mcp.cli.options._common import add_run_options, endpoint_by_meaning
 from kb_mcp.kernel.names import TOOLS, Tool
 
 if TYPE_CHECKING:
+    from argparse import ArgumentParser, _SubParsersAction
     from collections.abc import Mapping, Sequence
 
     from kb_mcp.sources.declaration import Source
@@ -31,10 +32,7 @@ def reranking_off(_arguments: argparse.Namespace, settings: Mapping[str, object]
     return dict.fromkeys(("rerank.url", "rerank.model", "rerank.depth"), "reranking off")
 
 
-def register(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-    _sources: Sequence[Source],
-) -> None:
+def register(subparsers: _SubParsersAction[ArgumentParser], _sources: Sequence[Source]) -> None:
     """Add ``serve`` to the command."""
     parser = subparsers.add_parser("serve", help="serve the mirror over MCP on stdio")
     actions, flags = add_run_options(parser, remote=True, result=False)
