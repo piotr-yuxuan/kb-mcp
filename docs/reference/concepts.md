@@ -436,12 +436,13 @@ section is the one that placed it. Meaning places every document that a ranking 
 meaning alone finds, and, in a fused ranking, a document that it ranks higher than words
 do or that words did not find; the section is then that of the document's best chunk,
 which the ranking names. Else it is the document's best section by words, else its
-first. Documents that the query names by ref or by URL come first, pinned. A ranking
-records how it was made: its mode (words, meaning, or both fused by reciprocal rank, each
-list giving a document 1 / (20 + its rank));
-whether its first sections were reranked; a note of why meaning or reranking was not
-used; and, by relevance, how it found each document that the query does not name: its
-place in each search, by words and by meaning, and how many of the query's searched
+first. Beside the chunk that placed a document, a ranking keeps the best chunk of every
+document that meaning found, whichever search placed it. Documents that the query names
+by ref or by URL come first, pinned. A ranking records how it was made: its mode (words,
+meaning, or both fused by reciprocal rank, each list giving a document 1 / (20 + its
+rank)); whether its first sections were reranked; a note of why meaning or reranking was
+not used; and, by relevance, how it found each document that the query does not name:
+its place in each search, by words and by meaning, and how many of the query's searched
 words found it. A ranking by relevance with words, by words alone or fused, judges each
 document a **strong match** or not: one that the query names, that every searched word
 found, or that both searches place within their first three. A ranking by meaning
@@ -454,7 +455,8 @@ relevance, and nothing of how it is shown.
 
 **Composes.** Tools show rankings as hits (see [tool](#tool)). Embedding the query
 and reranking are calls to services; a reranker reads each candidate's title, heading
-and the text about its best place. The evaluation scores rankings (MRR@10, Section@10).
+and the text about its best place. `ask` quotes a document's best chunk, kept by the
+ranking, whenever meaning found it. The evaluation scores rankings (MRR@10, Section@10).
 
 **In the code.** [`Ranking`](../../src/kb_mcp/mcp/app/tools.py), which holds the
 documents' paths and its mode, `mode`, a
@@ -493,11 +495,14 @@ and is not a stage. Each answer fits a token budget, which sets the length of a 
 cursor continues a list answer: it holds a position, the build of the index that it is
 valid under, and the reranked order of a ranking's first sections, so that the next page
 asks no reranker; `read` pages through a whole body, or one section, by offset instead.
-A **passage** is what a tool shows of one ranked section: its number, its heading and
-some of its text, made as the answer is written and never stored. `search` shows a
-snippet: the opening of the chunk that matched, else lines about the words matched, else
-the body's opening. `ask` shows a quote, verbatim: what the chunking quotes of the chunk
-that matched, else a bounded part of the section about its best place. A **hit** is one
+A **passage** is what a tool shows of one ranked document: a section's number, its
+heading and some of its text, made as the answer is written and never stored. `search`
+shows a snippet of the section that placed the document: the opening of the chunk that
+matched, else lines about the words matched, else the body's opening. `ask` shows a
+quote, verbatim: what the chunking quotes of the document's best chunk by meaning, which
+may lie in another section than the one that placed it, else a bounded part of its best
+section by words about its best place; and the first hit of an answer's first page may
+add a second quote, of its best place by words. A **hit** is one
 ranked document as `search` or `ask` shows it: its passage, and, by relevance, how the
 ranking found it; a hit whose place stands for twins names them, a bounded number, then
 how many more. An answer on a ranking that judges, whose first document is not a
