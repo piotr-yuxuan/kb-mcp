@@ -1,18 +1,7 @@
 """The work log's prepare: what its fetch kept in its copy store, as Markdown files of the mirror.
 
-It converts each document's text as the store keeps it, a copy of a transcript's once
-``headed`` has put a heading before each of its turn groups and its notes, through the
-source's rows of the cache of conversions, and hands every file to ``files``, which
-writes those that changed and removes, under the source's folder alone, those of
-documents gone. It reads nothing of the work log's folder, and nothing of the mirror but
-what ``files`` compares: deleting the source's folder of the mirror and preparing again
-gives it back, converting nothing. A run that meets a problem, a conversion that failed,
-removes no file, nor does one while a document carried over from the mirror waits for
-its first read, so that its file stays, but the old file of a document written again
-under another path, which no other document of the store could own; each problem says
-what it held back. Building and writing are each a span; each document is counted, and
-each conversion timed, by its document type, as ``docs/reference/telemetry/prepare.md``
-lists them.
+Building and writing are each a span; each document is counted, and each conversion
+timed, by its document type, as ``docs/reference/telemetry/prepare.md`` lists them.
 """
 
 from __future__ import annotations
@@ -70,26 +59,7 @@ class WorklogPlanned(Record):
 def prepare_worklog(
     copies: Copies, docs: Path, conversions: Conversions, *, source: str
 ) -> Outcome[WorklogCounts]:
-    """Mirror what a work log's copy store holds into the folder of ``docs`` of its ``source``.
-
-    Each document's text, a copy of a transcript's ``headed``, is converted through
-    ``conversions``, the source's rows of the cache; a conversion that fails is a
-    problem by the document's org file and id, never its content, which holds back that
-    id. A link is written only when its other end has a file at its place once the run
-    is done, as ``places`` gives it: one written in it, or one that stays, of a document
-    whose conversion failed, or carried over from the mirror until a read takes it;
-    never a file by its name alone. The source's file beside its documents says the
-    roles that each of its types takes and the store's as-of time, written whenever the
-    store holds a document. A run that found a problem, or whose store holds a carried
-    date, removes no file but the old ones of documents written, as ``retired`` tells
-    them; one that found none deletes the source's conversions that it did not use.
-
-    The task ``work-log documents`` reports each document, by its title; the spans
-    ``worklog.convert`` and ``worklog.write`` hold building the files and writing them.
-    ``worklog.document`` says at DEBUG each document, by its path, id, title and type;
-    ``worklog.end`` at INFO the files written and the conversions. Each document is
-    counted by its outcome and document type, and each conversion timed.
-    """
+    """Mirror what a work log's copy store holds into the folder of ``docs`` of its ``source``."""
     log = structlog.get_logger()
     scope = markdown.scope_name(WORKLOG_SCOPE_TYPE, source)
     problems: list[Problem] = []
@@ -151,9 +121,6 @@ def prepare_worklog(
     found = worklog_owned(docs, source)
     placed = places(copies, source)
     remove = not problems and not copies.migrated
-    # Unless the run removes what it does not write, the files that go are the old ones of
-    # documents written; any other stays. A link's other end is a document whose place
-    # holds a file once the run is done.
     old = retired(found - placed.keys(), known, written)
     left = ready.keys() | (set() if remove else found - old)
     ends = {markdown.document_id(source, each) for path, each in placed.items() if path in left}
@@ -167,8 +134,6 @@ def prepare_worklog(
         for path, (matter, body) in ready.items()
     }
     if copies.documents:
-        # The source's file beside its documents: the roles that each of its types takes,
-        # and its one scope's as-of time, the moment of the last read without a problem.
         as_of = {} if copies.as_of is None else {scope: copies.as_of.astimezone(UTC)}
         wanted[PurePosixPath(source, files.SOURCE_FILE)] = files.dumped(
             markdown.SourceFile(roles=TYPE_ROLES, as_of=as_of)
@@ -200,14 +165,7 @@ def prepare_worklog(
 
 
 def plan_worklog(copies: Copies, docs: Path, *, source: str) -> Outcome[WorklogPlanned]:
-    """Say what preparing what a work log's copy store holds would do, writing nothing.
-
-    It ends not run. A file is to remove when no document of the store has its path,
-    unless the store holds a carried date, as a run would then keep it, but the old file
-    of a document of the store, as ``retired`` tells it; what pandoc would convert is not
-    counted, nor so what a conversion that fails would keep. ``worklog.end`` says at INFO
-    what a run would do.
-    """
+    """Say what preparing what a work log's copy store holds would do, writing nothing."""
     wanted = {
         worklog_path(source, each.type, each.id, each.title) for each in copies.documents.values()
     }
