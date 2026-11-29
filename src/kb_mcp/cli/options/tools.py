@@ -94,26 +94,28 @@ def register(subparsers: _SubParsersAction[ArgumentParser], _sources: Sequence[S
     read.add_argument(
         "--max-chars", type=int, default=unset, help=f"at most this many characters{DEFAULT}"
     )
-    for name, parser, unlogged in (
-        ("search", search, ("query", "filters")),
-        ("ask", ask, ("question", "filters")),
-        ("read", read, ("ref",)),
+    # read asks no server, as reading a document neither embeds nor reranks: it reads
+    # the data directory alone, and neither takes nor refuses the endpoint.
+    for name, parser, unlogged, served in (
+        ("search", search, ("query", "filters"), True),
+        ("ask", ask, ("question", "filters"), True),
+        ("read", read, ("ref",), False),
     ):
         actions, flags = add_settings_options(parser)
         add_output_options(parser, result=False)
         parser.add_argument(
             "--format", choices=FORMATS, help="write the answer as text, or as one JSON document"
         )
-        remote = add_embedding_options(parser)
+        remote = (add_embedding_options(parser),) if served else ()
         parser.set_defaults(
             command=Command(
                 name,
                 "kb_mcp.cli.commands.tools",
-                reads=READS,
+                reads=READS if served else ("data_dir",),
                 flags=flags,
-                actions=(*actions, remote),
-                unapplied=reranking_off,
-                refused=refused,
+                actions=(*actions, *remote),
+                unapplied=reranking_off if served else None,
+                refused=refused if served else None,
                 unlogged=unlogged,
             )
         )

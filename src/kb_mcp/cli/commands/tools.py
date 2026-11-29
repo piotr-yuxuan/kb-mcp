@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import inspect
 import sys
 from typing import TYPE_CHECKING
@@ -26,7 +27,8 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, dict
     """Call the tool of the command's name with the arguments given, the rest its defaults.
 
     The library is the one that ``serve`` makes of the settings, its method called
-    itself, so that nothing of the server is recorded. The index is opened first: none,
+    itself, so that nothing of the server is recorded; ``read``'s opens no server, as
+    reading a document neither embeds nor reranks. The index is opened first: none,
     or one that cannot be read, exits 1, saying how to build it. What the tool cannot
     answer as asked exits 2, its message on stderr alone, never in the log file, as it
     may quote a query, a filter's value or a ref. The result: the tool, and its answer.
@@ -44,7 +46,12 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, dict
     given = {name: value for name, value in vars(arguments).items() if name in parameters}
     if "filters" in given:
         given["filters"] = dict(each.partition("=")[::2] for each in given["filters"])
-    with library_of(arguments, settings, index) as library:
+    opened = (
+        contextlib.nullcontext(Library(index, settings.docs))
+        if tool == "read"
+        else library_of(arguments, settings, index)
+    )
+    with opened as library:
         try:
             answer = getattr(library, tool)(**given)
         except UnanswerableError as error:

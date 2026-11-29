@@ -176,6 +176,23 @@ def test_each_command_prints_what_its_tool_returns(
     assert capsys.readouterr().out == f"{expected}\n"
 
 
+def test_read_opens_no_server(mirror: Mirror, capsys: CaptureFixture[str]) -> None:
+    """Reading neither embeds nor reranks: a remote endpoint, never allowed, refuses it not.
+
+    Nor does a reranker that does not answer; nor is the consent to a remote endpoint
+    taken.
+    """
+    with nothing_listening() as reranking:
+        settings = mirror.settings("hybrid", "https://example.invalid/v1", reranking)
+        expected = mirror.library("lexical").read("PROJ-7")
+        capsys.readouterr()
+        assert main(["read", "PROJ-7", *settings]) == ExitStatus.OK
+    assert capsys.readouterr().out == f"{expected}\n"
+    with pytest.raises(SystemExit):
+        main(["read", "PROJ-7", "--allow-remote-embeddings", *settings])
+    capsys.readouterr()
+
+
 def test_the_commands_take_their_tools_parameters(capsys: CaptureFixture[str]) -> None:
     """Each parameter of a tool is an option of its command, by default the tool's default.
 

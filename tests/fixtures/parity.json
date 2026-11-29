@@ -325,7 +325,6 @@
   "prepare <source> confluence",
   "prepare <source> jira",
   "prepare <source> worklog",
-  "read --allow-remote-embeddings",
   "read --config",
   "read --data-dir",
   "read --format",
