@@ -607,26 +607,44 @@ def test_a_document_meaning_did_not_find_is_quoted_by_words(tmp_path: Path) -> N
     assert (found.section, found.passage) == (2, crossings.removeprefix("# Crossings\n\n"))
 
 
+# The first hit: the guide, ranked first fused, else the notes, which the query names.
+GUIDE_FIRST = ("Rollout guide", "words #2 (1), meaning #1")
+NOTES_FIRST = ("Mixed notes", "named")
+
+
 @pytest.mark.parametrize(
-    ("guide", "section", "heading", "line"),
+    ("question", "guide", "shown", "passage"),
     [
-        (GUIDE, 3, "Steps", "Also section 2: Release:"),
-        (SAME, 2, "Release", "Also section 2:"),
+        (
+            QUESTION,
+            GUIDE,
+            (*GUIDE_FIRST, 3, "Steps"),
+            f"{STEPS}\nAlso section 2: Release:\n{BY_WORDS}",
+        ),
+        (QUESTION, SAME, (*GUIDE_FIRST, 2, "Release"), f"{STEPS}\nAlso section 2:\n{BY_WORDS}"),
+        (
+            f"4202 {QUESTION}",
+            GUIDE,
+            (*NOTES_FIRST, 2, None),
+            f"{NOTES}Also section 3: Plan:\n{PLAN}",
+        ),
     ],
-    ids=["another-section", "same-section"],
+    ids=["another-section", "same-section", "words-then-chunk"],
 )
 def test_the_first_hit_also_quotes_its_other_candidate(
-    tmp_path: Path, guide: str, section: int, heading: str, line: str
+    tmp_path: Path, question: str, guide: str, shown: tuple[str, str, int, str | None], passage: str
 ) -> None:
-    """The guide, placed by meaning, quoted by its steps, then by its best place by words.
+    """The first quote, a blank line, the line that names the second's section, then it.
 
-    A blank line, then the line that names the second quote's section, its heading left
-    out when it lies in the first's.
+    The guide, placed by meaning, quoted by its steps, then by its best place by words,
+    the line's heading left out when that lies in the first quote's section. The notes,
+    named, which meaning does not place but finds, quoted by words, then by what the
+    chunking quotes of their best chunk, their plan. Each hit's title, how it was found,
+    and the section and heading of its first quote, as its first lines show them.
     """
-    (first, *_) = hits_of(fused(tmp_path, guide).ask(QUESTION))
-    assert (first.title, first.found) == ("Rollout guide", "words #2 (1), meaning #1")
-    assert (first.section, first.heading) == (section, heading)
-    assert first.passage == f"{STEPS}\n{line}\n{BY_WORDS}"
+    (first, *_) = hits_of(fused(tmp_path, guide).ask(question))
+    assert (first.title, first.found, first.section, first.heading) == shown
+    assert first.passage == passage
 
 
 def test_the_second_quote_is_left_out_when_it_overlaps_the_first(tmp_path: Path) -> None:
