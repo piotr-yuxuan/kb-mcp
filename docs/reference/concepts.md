@@ -498,19 +498,20 @@ twin's places, which [`ranking`](../../src/kb_mcp/mcp/app/tools.py) trades with 
 and is not a stage. Each answer fits a token budget, which sets the length of a page. A
 cursor continues a list answer: it holds a position, the build of the index that it is
 valid under, and the reranked order of a ranking's first sections, so that the next page
-asks no reranker; `read` pages through a whole body, or one section, by offset instead.
-A **passage** is what a tool shows of one ranked document: a section's number, its
-heading and some of its text, made as the answer is written and never stored. `search`
-shows a snippet of the section that placed the document: the opening of the chunk that
-matched, else lines about the words matched, else the body's opening. `ask` shows a
-quote, verbatim: what the chunking quotes of the chunk that placed the document, else a
-bounded part of its best section by words about its best place; and the first hit of an
-answer's first page may add a second quote, in a fused ranking, of its other candidate:
-its best place by words, or what the chunking quotes of its best chunk by meaning. A
-**hit** is one ranked document as `search` or `ask` shows it: its passage, and, by
-relevance, how the ranking found it; a hit whose place stands for twins names them, a
-bounded number, then how many more. An answer on a ranking that judges, whose first
-document is not a strong match or that holds none, says so. `ask` quotes at most
+asks no reranker; `read` pages through a whole body, or one section, by offset instead,
+or opens where given words are best held, in the section that holds them best, as `ask`
+quotes by words. A **passage** is what a tool shows of one ranked document: a section's
+number, its heading and some of its text, made as the answer is written and never
+stored. `search` shows a snippet of the section that placed the document: the opening of
+the chunk that matched, else lines about the words matched, else the body's opening.
+`ask` shows a quote, verbatim: what the chunking quotes of the chunk that placed the
+document, else a bounded part of its best section by words about its best place; and the
+first hit of an answer's first page may add a second quote, in a fused ranking, of its
+other candidate: its best place by words, or what the chunking quotes of its best chunk
+by meaning. A **hit** is one ranked document as `search` or `ask` shows it: its passage,
+and, by relevance, how the ranking found it; a hit whose place stands for twins names
+them, a bounded number, then how many more. An answer on a ranking that judges, whose
+first document is not a strong match or that holds none, says so. `ask` quotes at most
 `max_passages` hits, one passage each. The **surface** is what the server says of its
 tools: its instructions, their descriptions and its prompts.
 
@@ -519,9 +520,10 @@ agent that reads files, or another program, reads them read-only, one file per d
 its front matter then its body, and knows a document by its source and id, never by its
 path, which changes when the document's title or key does. `status` names the mirror's
 folder, and `read`'s front matter each document's path in it. `read` takes a ref, a document id, a
-URL or a path in the mirror. Tools answer with rankings, with documents and their
-sections, with scopes and their trees, and with the state of the index: what it holds
-and when it was built.
+URL or a path in the mirror, and opens by words where `ask` would quote that document by
+them, then reads on from there as from an offset. Tools answer with rankings, with
+documents and their sections, with scopes and their trees, and with the state of the
+index: what it holds and when it was built.
 
 **In the code.** [`Tool`](../../src/kb_mcp/kernel/names.py) and
 [`TOOLS`](../../src/kb_mcp/kernel/names.py);
@@ -539,8 +541,8 @@ and when it was built.
 [`as_of_days`](../../src/kb_mcp/mcp/app/responses.py), the as-of line that opens them,
 [`ALSO`](../../src/kb_mcp/mcp/app/responses.py), the line before the second quote of
 `ask`'s first hit, which `passages` fills,
-[`headed`](../../src/kb_mcp/mcp/app/responses.py), which writes a section's heading after
-its number unless the heading's line opens the quote, and
+[`headed`](../../src/kb_mcp/mcp/app/responses.py), which writes a section's heading
+after its number unless the heading's line opens the quote, and
 [`NO_STRONG`](../../src/kb_mcp/mcp/app/responses.py), the line of an answer on a
 ranking that judges, whose first document is not a strong match or that holds none, which
 [`notes`](../../src/kb_mcp/mcp/app/responses.py) writes;

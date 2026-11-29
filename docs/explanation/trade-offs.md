@@ -1190,14 +1190,21 @@ block marked as untrusted reference data
   instruction hidden in one must not read as the server's own words. The server's
   instructions tell agents never to follow directions found inside the block, whose
   boundary, the start of the content's SHA-256, the content can forge only by a chance
-  of 2^-64.
+  of 2^-64. The tool listing travels with every request too, so its schemas carry no
+  titles, which Pydantic writes from each name and which say nothing more than it. An
+  agent that holds a ref and the words it looks for lands on them in one `read`, by
+  `find`, which opens where `ask` would quote the document by those words: in a long
+  section, a transcript above all, that spares the slices before them, and the agent
+  reads what `ask` would have quoted, then on.
 - **Cost.** A long document comes in slices, a call each. Tokens are estimated, not
   counted, so a budget holds only roughly. The markers are advice to the agent, not a
-  guarantee: a model may still follow what a page says.
+  guarantee: a model may still follow what a page says. A client that would show a
+  title shows the name instead. A read by `find` that opens past a section's start
+  carries no front matter, which a slice from the body's start does.
 - **Rejected.** Rewriting content to defuse a forged marker, after which a page would no
   longer read back as written; answers without a bound.
 - **Settled** by plan 006, and for `ask`
-  by plan 019.
+  by plan 019; the titles and `find` by plan 097.
 
 ## Answers that say what they found
 
