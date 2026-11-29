@@ -416,8 +416,9 @@ def passages(
     if first_page and paths:
         (passage, start, end), path = found[0], paths[0]
         by_chunk = bool(quoted) and path in chunks
-        other = {} if by_chunk else ranked.nearest
-        if path in (ranked.by_words if by_chunk else other):
+        # Quoted by its chunk: its place by words, if words found it; else its best chunk.
+        found_too, other = (ranked.by_words, {}) if by_chunk else (ranked.nearest, ranked.nearest)
+        if path in found_too:
             also, after, before = quote(path, other)
             apart = max(start, after) >= min(end, before)
             # Words found by the title alone leave the place by words at the body's start.
