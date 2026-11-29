@@ -64,16 +64,21 @@ kb-mcp search kafka --cursor 8@3f2a9c0d1e4b5a6c
 
 Standard output holds the answer alone. Standard error holds what every command says
 there: the values of the settings that are ignored, warnings, and why a call was
-refused. A subagent reads the answer cleanest with standard error dropped, and the exit
-status to tell an answer from a refusal:
+refused. Keep standard error: `--log-level error` drops the warnings and the ignored
+settings, so that it is empty after an answer and holds, after a refusal, what was
+wrong and the valid values, what an MCP client would receive. The exit status tells an
+answer from a refusal:
 
 ```bash
-kb-mcp search "kafka retention" 2>/dev/null
+kb-mcp search "kafka retention" --log-level error
 ```
 
-A sentence in the subagent's instructions is enough, such as: search the knowledge base
-with `kb-mcp search "<words>" 2>/dev/null`, read a hit with `kb-mcp read <ref> --section
-<n> 2>/dev/null`, and follow an answer's `More:` line by giving its arguments as options.
+Dropping standard error, as `2>/dev/null` does, leaves an agent refused with exit 2 and
+nothing to read. A sentence in the subagent's instructions is enough, such as: search
+the knowledge base with `kb-mcp search "<words>" --log-level error`, read a hit with
+`kb-mcp read <ref> --section <n> --log-level error`, follow an answer's `More:` line by
+giving its arguments as options, and on exit 2 read standard error, which says what to
+change.
 
 | Exit status | Means |
 |---|---|

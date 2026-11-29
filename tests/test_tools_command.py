@@ -296,10 +296,15 @@ def test_a_refusal_of_the_tool_exits_2_with_its_message(
 def test_a_refusal_s_message_is_on_stderr_alone(
     mirror: Mirror, capsys: CaptureFixture[str]
 ) -> None:
-    """The message, which quotes a filter's value, is said on stderr, never in the log file."""
+    """The message, which quotes a filter's value, is said on stderr, never in the log file.
+
+    It is said at ``--log-level error`` too, which the how-to gives a subagent.
+    """
     scope = "space:PRIVATESCOPE"
     line = ["search", "kafka", "--filter", f"scope={scope}", *mirror.settings("lexical")]
     assert main(line) == ExitStatus.REFUSED
+    assert scope in capsys.readouterr().err
+    assert main([*line, "--log-level", "error"]) == ExitStatus.REFUSED
     assert scope in capsys.readouterr().err
     logs = default_log_folder()
     written = [path.read_text("utf-8") for path in logs.glob("search-*.jsonl")]
