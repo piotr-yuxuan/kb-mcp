@@ -240,17 +240,22 @@ def test_hybrid_shows_by_words_a_document_both_rank_first(tmp_path: Path) -> Non
     assert (first.section, first.heading) == (2, "First")
 
 
-def test_without_vectors_meaning_falls_back_to_words_and_says_why(tmp_path: Path) -> None:
-    """An index built without a model: words alone, and the commands that add meaning."""
+@pytest.mark.parametrize("mode", ["semantic", "hybrid"])
+def test_without_vectors_meaning_falls_back_to_words_and_says_why(
+    tmp_path: Path, mode: SearchMode
+) -> None:
+    """An index built without a model: words alone, and the commands that add meaning.
+
+    The header says what words found, and nothing of meaning, in either mode.
+    """
     docs = tmp_path / "docs"
     fillers(docs)
     write(docs, page("4002", TARGET), "Leave for a meal.\n")
     build_index(docs, tmp_path / "index.sqlite", MOMENT)
-    tools = Library(
-        SqliteIndex(tmp_path / "index.sqlite"), docs, Meaning(connect_scripted()), "hybrid"
-    )
+    tools = Library(SqliteIndex(tmp_path / "index.sqlite"), docs, Meaning(connect_scripted()), mode)
     answer = tools.search("meal")
     assert titles(answer) == [TARGET]
+    assert parts(answer)[0].startswith("Found: 1 by words (1 searched); 1 to 1 below. ")
     assert (
         "Ranked by words alone: the index holds no vectors; check the embedding model"
         in (parts(answer)[0])
@@ -594,13 +599,14 @@ def test_a_fused_hit_gives_its_place_in_each_search(data: Path) -> None:
 def test_a_fused_first_document_high_in_both_searches_is_a_strong_match(data: Path) -> None:
     """The notes: one word of "revert release", second by words, first by meaning, as scripted.
 
-    Fused, they come first: within the first three of both searches, a strong match. Their
-    twin, fourth by meaning behind three decoys, which no word finds, still comes first,
-    but weak: the header ends with the line.
+    Fused, they come first: within the first three of both searches, a strong match, at
+    the third by meaning too, behind two decoys, which no word finds. Fourth, behind three,
+    they still come first, but weak: the header ends with the line.
     """
     path, start, end = plan_of(data)
     decoys = [(location(page(str(5000 + n), f"Decoy {n}")), 1, 0, 24) for n in range(3)]
-    for order, weak in (([(path, 3, start, end)], False), ([*decoys, (path, 3, start, end)], True)):
+    for ahead, weak in ((0, False), (2, False), (3, True)):
+        order = [*decoys[:ahead], (path, 3, start, end)]
         tools = Library(SqliteIndex(data / "index.sqlite"), data / "docs", Ordered(order), "hybrid")
         answer = tools.search("revert release")
         first = hits_of(answer)[0]

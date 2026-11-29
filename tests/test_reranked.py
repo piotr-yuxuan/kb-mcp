@@ -20,9 +20,10 @@ from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.indexing import build_index
 from kb_mcp.search.app.reranking import Reranking
 from kb_mcp.search.domain.reranking import PLACES, split_order, written
-from tests.answers import NO_STRONG, built, continuation, follow, hits_of, parts
+from tests.answers import NO_STRONG, built, continuation, follow, header_of, hits_of, parts
 from tests.endpoint import Reranks, nothing_listening, relevance, serving
-from tests.mirrors import MOMENT, fillers, issue, page, write
+from tests.mirrors import MOMENT, fillers, issue, location, page, write
+from tests.test_meaning import Ordered
 from tests.test_serve import GUARDED, ROOT, talk
 
 if TYPE_CHECKING:
@@ -150,6 +151,29 @@ def test_the_first_document_alone_says_whether_a_match_is_strong(tmp_path: Path)
     for answer in (reranked.search(QUERY), reranked.ask(QUERY)):
         assert titles(answer) == ["Beta", "Alpha"]
         assert parts(answer)[0].endswith(f"\n{NO_STRONG}\n")
+
+
+def test_a_fused_ranking_reranked_still_says_what_each_search_found(tmp_path: Path) -> None:
+    """Fused, then reranked: the header and each hit keep what words and meaning found.
+
+    Meaning places Beta first, as scripted; fused, it comes first. The reranker, by its
+    zetas, puts Alpha first, in search and ask.
+    """
+    alpha, beta = page("920000", "Alpha"), page("920001", "Beta")
+    documents = [(alpha, "# Alpha\n\nrelease rollback zeta zeta\n"), (beta, "# Beta\n\nrelease\n")]
+    built(tmp_path, documents)
+    meaning = Ordered([(location(beta), 1, 0, 8)])
+    index, docs = SqliteIndex(tmp_path / "index.sqlite"), tmp_path / "docs"
+    served = Library(index, docs, meaning, "hybrid")
+    reranked = Library(index, docs, meaning, "hybrid", Reranking(Scripted(), DEPTH))
+    for answer in (reranked.search(QUERY), reranked.ask(QUERY)):
+        assert {hit.title: hit.found for hit in hits_of(answer)} == {
+            "Alpha": "words #1 (2)",
+            "Beta": "words #2 (1), meaning #1",
+        }
+        assert titles(answer) == ["Alpha", "Beta"]
+        assert header_of(answer)[0] == "Found: 2 by words (2 searched), the nearest 1 by meaning"
+    assert titles(served.search(QUERY)) == ["Beta", "Alpha"]
 
 
 def test_a_document_named_stays_first_and_is_not_scored(root: Path) -> None:
