@@ -490,7 +490,7 @@ EVAL_REFUSALS = [
             events=REFUSED_OPTIONS,
             given=given,
         )
-        for given in [("--sample", "2"), ("--seed", "5")]
+        for given in [("--sample", "2"), ("--seed", "5"), ("--seed", "11")]
     ),
 ]
 
