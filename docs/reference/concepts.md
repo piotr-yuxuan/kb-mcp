@@ -310,7 +310,9 @@ placed the document.
 [`CHUNKERS`](../../src/kb_mcp/search/domain/chunking.py),
 [`Cut`](../../src/kb_mcp/search/domain/chunking.py) and
 [`windows`](../../src/kb_mcp/search/domain/chunking.py), one chunking;
-[`place_of`](../../src/kb_mcp/mcp/app/tools.py),
+[`place_of`](../../src/kb_mcp/mcp/app/tools.py), with
+[`question_words`](../../src/kb_mcp/mcp/app/tools.py), which matches the question's words
+as the index finds them,
 [`snippet_of`](../../src/kb_mcp/mcp/app/tools.py) and
 [`around`](../../src/kb_mcp/search/domain/chunking.py), which place the other ranges at
 a section. The index's table `chunks` holds the chunks, and its table `section_words`
@@ -536,7 +538,9 @@ and when it was built.
 [`TWINS_NAMED`](../../src/kb_mcp/mcp/app/responses.py), the twins' refs that a hit names,
 [`as_of_days`](../../src/kb_mcp/mcp/app/responses.py), the as-of line that opens them,
 [`ALSO`](../../src/kb_mcp/mcp/app/responses.py), the line before the second quote of
-`ask`'s first hit, which `passages` fills, and
+`ask`'s first hit, which `passages` fills,
+[`headed`](../../src/kb_mcp/mcp/app/responses.py), which writes a section's heading after
+its number unless the heading's line opens the quote, and
 [`NO_STRONG`](../../src/kb_mcp/mcp/app/responses.py), the line of an answer on a
 ranking that judges, whose first document is not a strong match or that holds none, which
 [`notes`](../../src/kb_mcp/mcp/app/responses.py) writes;
@@ -547,7 +551,7 @@ ranking that judges, whose first document is not a strong match or that holds no
 [`ServedPrompt`](../../src/kb_mcp/mcp/app/surface.py) and
 [`prompts`](../../src/kb_mcp/mcp/app/surface.py); the command `serve`; the
 telemetry attributes `kb_mcp.hits`, which counts the places that a ranking holds, for
-`search` and `ask` alike, and `kb_mcp.passages`, the quotes of `ask`.
+`search` and `ask` alike, and `kb_mcp.passages`, the passages of `ask`, one per hit quoted.
 
 **Home.** `Tool`.
 
