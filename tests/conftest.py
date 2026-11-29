@@ -1,4 +1,8 @@
-"""Every test runs without the network, the settings' own environment or the user's home."""
+"""Every test runs without the network, the settings' own environment or the user's home.
+
+An audit hook refuses any connection, and any name looked up, other than a loopback
+address and a port in ``tests.endpoint.REACHABLE``.
+"""
 
 from __future__ import annotations
 
