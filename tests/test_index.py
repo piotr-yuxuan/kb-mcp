@@ -1311,7 +1311,7 @@ def test_an_index_built_before_digests_is_read_as_any_other(data: Path) -> None:
 
 
 # A text of 200 characters and more, past its title's heading: twins share it.
-TWIN_TEXT = "\n" + "Rotate the brokers' credentials every quarter. " * 5
+TWIN_TEXT = "Rotate the brokers' credentials every quarter. " * 5
 
 
 def test_the_index_keeps_each_twin_key(data: Path) -> None:
@@ -1322,14 +1322,16 @@ def test_the_index_keeps_each_twin_key(data: Path) -> None:
     or more hold, and those whose status is archived, without regard to case.
     """
     docs = data / "docs"
-    original = write(docs, page("1", "Kafka"), f"# Kafka{TWIN_TEXT}")
-    copy = write(docs, page("2", "Copy of Kafka", status="Archived"), f"# Copy of Kafka{TWIN_TEXT}")
-    other = write(docs, page("3", "Brokers"), f"# Kafka{TWIN_TEXT}")
+    original = write(docs, page("1", "Kafka"), f"# Kafka\n{TWIN_TEXT}")
+    copy = write(
+        docs, page("2", "Copy of Kafka", status="Archived"), f"# Copy of Kafka\n{TWIN_TEXT}"
+    )
+    other = write(docs, page("3", "Brokers"), f"# Kafka\n{TWIN_TEXT}")
     short = write(docs, page("4", "Short"), "# Short\n\nLead.\n")
     build_index(docs, data / "index.sqlite", MOMENT)
     keys = dict(rows_of(data / "index.sqlite", "SELECT path, twin_key FROM documents"))
     twin = hashlib.sha256(TWIN_TEXT.encode()).hexdigest()
-    whole = hashlib.sha256(f"# Kafka{TWIN_TEXT}".encode()).hexdigest()
+    whole = hashlib.sha256(f"# Kafka\n{TWIN_TEXT}".encode()).hexdigest()
     assert keys == {original: twin, copy: twin, other: whole, short: None}
     with reading(data / "index.sqlite") as reader:
         assert reader.settling([original, copy, other, short]) == (
@@ -1342,8 +1344,8 @@ def test_the_index_keeps_each_twin_key(data: Path) -> None:
 def test_an_index_built_before_twin_keys_is_served_without_twins(data: Path) -> None:
     """``SCHEMA`` stays: an index without the column is read as one without twins."""
     docs = data / "docs"
-    original = write(docs, page("1", "Kafka"), f"# Kafka{TWIN_TEXT}")
-    copy = write(docs, page("2", "Copy of Kafka"), f"# Copy of Kafka{TWIN_TEXT}")
+    original = write(docs, page("1", "Kafka"), f"# Kafka\n{TWIN_TEXT}")
+    copy = write(docs, page("2", "Copy of Kafka"), f"# Copy of Kafka\n{TWIN_TEXT}")
     build_index(docs, data / "index.sqlite", MOMENT)
     with closing(sqlite3.connect(data / "index.sqlite")) as connection:
         connection.execute("ALTER TABLE documents DROP COLUMN twin_key")
@@ -2469,7 +2471,7 @@ def test_index_meta_rows_are_the_data_layout_s(data: Path) -> None:
         for name in ("confluence", "jira")
     }
     assert built.keys() == META_ROWS
-    assert (built["schema"], built["skipped"], built["words"]) == ("10", "1", "1")
+    assert (built["schema"], built["skipped"], built["words"]) == ("10", "1", "2")
     assert re.fullmatch(
         r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+00:00", built["built_at"]
     )

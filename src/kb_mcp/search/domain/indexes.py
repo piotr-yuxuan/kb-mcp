@@ -195,6 +195,14 @@ class WordsReader(Protocol):
     def listing(self, filters: Filters) -> list[IndexedDocument]:
         """List every document that passes the filters, by path."""
 
+    def settling(self, paths: Iterable[str]) -> tuple[dict[str, str], set[str]]:
+        """Give, of these documents, what settles their ranking: their twins and the archived.
+
+        Each path whose twin key (``search.twin_key``) another of them holds, with that
+        key; then the paths whose status is archived, without regard to case. An index
+        built before twin keys gives no key.
+        """
+
     def bounds(self, path: str) -> list[tuple[int, int]]:
         """Give where each section of a document starts and ends in its body, in order."""
 

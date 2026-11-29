@@ -1203,7 +1203,10 @@ container has none, whatever its file holds (`search.app.indexing.read_document`
 that its row's `length` is 0 and its `last_section` one less than its `first_section`;
 its words are none, it has no chunk, and neither a search nor `ask` ever gives it,
 while `browse` and `read` do. A document of any other type has one section at least,
-an empty body one empty section (`search.domain.search.sections`). An index of
+an empty body one empty section (`search.domain.search.sections`). Plan 091 adds, at
+the same schema, as 035 did, the column `twin_key` of `documents`, with `words` `2`: an
+index built before it is served as one without twins, rebuilt whole by the next
+`index`, and refused by `embed` until then. An index of
 9 is refused as any other; the `prepare` that it names first writes the folders' files.
 An index of another schema is
 refused, naming `prepare`, then
@@ -1244,6 +1247,7 @@ as they are.
 | `created`, `updated` | the front matter's times |
 | `length` | the characters of its body, below its front matter, which its sections hold end to end; 0 for a container |
 | `first_section`, `last_section` | the rowids of its first and its last section in `sections`, which run consecutively between them; for a container, which has no section, `last_section` is one less than `first_section` |
+| `twin_key` | its [twin](concepts.md#ranking) key, `search.domain.search.twin_key`: the SHA-256, in hex, of its body past the first section's heading line where that heading is its title; null for a text below `TWIN_FLOOR`, 200 characters |
 
 `types`, one row a document type of a source, as its source's file of the mirror says
 ([a source's file](#a-sources-file)): `source` and `type`, the primary key together, and
@@ -1336,7 +1340,7 @@ document's front matter goes through it.
 | `schema` | `10`, the one schema that this version writes and reads; an index of another is refused, [above](#the-index) |
 | `built_at` | when `index` last wrote the index, the moment its unit began, a time; `embed` keeps it |
 | `skipped` | how many files the index skipped, its rows of `skipped`, in decimal |
-| `words` | the `search.domain.search.WORDS` of the code that cut the sections, `1` |
+| `words` | the `search.domain.search.WORDS` of the code that cut the sections, `2` |
 | `aliases` | the SHA-256, in hex, of what the alias file means, its lines as a JSON list of pairs, each a name then its value, in the file's order; with no file, of an empty list |
 | `sources` | the SHA-256, in hex, of the JSON of what the sources' files of the mirror say, by source, the names in order |
 | `build` | 32 hex digits, random, which each write of `index` or `embed` makes anew |

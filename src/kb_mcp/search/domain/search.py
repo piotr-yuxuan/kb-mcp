@@ -7,6 +7,7 @@ which order a scope is browsed. Nothing here reads a file or the index:
 
 from __future__ import annotations
 
+import hashlib
 import re
 import string
 import unicodedata
@@ -193,11 +194,13 @@ NUMBER = re.compile(r"([0-9]+)")
 # with any of them, as an update copies the rows of the build before, ``embed`` numbers
 # its chunks by this code's cut, and a run with nothing changed keeps the old persons.
 # ``tests/test_index.py`` pins what it writes, and names it in its failure.
-WORDS = "1"
+WORDS = "2"
 # Reciprocal rank fusion's constant: a document's share of a list is 1 / (FUSION + rank).
 FUSION = 20
 # The places, from the first, within which both searches make a document a strong match.
 STRONG_PLACE = 3
+# The characters of a text below which two documents share it by chance, not by copying.
+TWIN_FLOOR = 200
 # How a search orders what it finds: by relevance, or by a date, newest first.
 Sort = Literal["relevance", "updated", "created"]
 # A document's place in its scope's tree: each node from the top down to the document,
@@ -511,6 +514,17 @@ def sections(body: str) -> list[Section]:
         )
         for number, ((start, heading, head), end) in enumerate(zip(cuts, ends, strict=True), 1)
     ]
+
+
+def twin_key(title: str, cut: Sequence[Section]) -> str | None:
+    """Give a document's twin key: the SHA-256 of its text, None below TWIN_FLOOR characters.
+
+    Its text is its body past the first section's heading line where that heading is the
+    title, as the index leaves it uncounted.
+    """
+    text = "".join(section.text for section in cut)
+    text = text[len(cut[0].head) :] if cut and cut[0].heading == title else text
+    return hashlib.sha256(text.encode()).hexdigest() if len(text) >= TWIN_FLOOR else None
 
 
 def tree_key(path: tuple[str, ...]) -> tuple[tuple[str | int, ...], ...]:
