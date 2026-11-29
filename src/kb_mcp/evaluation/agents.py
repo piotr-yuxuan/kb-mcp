@@ -636,9 +636,7 @@ def prepared(
 ) -> tuple[ExitStatus, RunsPrepared | None]:
     """Write the runs' directory, its servers reading the settings as this run did; exit 1."""
     settings, home = loaded.settings, Path.home().resolve()
-    read = golden_of(
-        arguments.golden, settings, "eval.agent.refused", arguments.sample, arguments.seed
-    )
+    read = golden_of(arguments, settings, "eval.agent.refused")
     if read is None:
         return ExitStatus.REFUSED, None
     golden, asked, skipped = read
