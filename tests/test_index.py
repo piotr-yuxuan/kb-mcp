@@ -14,7 +14,7 @@ import subprocess
 import sys
 from contextlib import closing
 from copy import replace
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -26,15 +26,14 @@ from kb_mcp.search.adapters import sqlite_index, vector_cache
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
 from kb_mcp.search.app import indexing as indexing_module
 from kb_mcp.search.app.indexing import (
-    CHANGED_MEANWHILE,
     Embedding,
     Indexing,
     build_index,
+    fill_and_prune,
     update_index,
 )
 from kb_mcp.search.domain.indexes import Put, UnavailableIndexError
 from kb_mcp.search.domain.people import (
-    UNHELD,
     Ambiguity,
     JoinOutcome,
     Person,
@@ -42,7 +41,7 @@ from kb_mcp.search.domain.people import (
 )
 from kb_mcp.search.domain.search import WORDS, Filters, PersonCounts, sections
 from kb_mcp.sources.worklog import WORKLOG_TYPES
-from tests.endpoint import nothing_listening, tiny
+from tests.endpoint import DIGEST, Scripted, nothing_listening, scripted, tiny
 from tests.mirrors import (
     CREATED,
     FILLERS,
@@ -803,10 +802,13 @@ def test_aliases_join_names_alone_and_one_that_changes_nothing_is_reported(data:
     assert report.counts.persons.count == len(JOINED) - 1
     assert [ambiguity.name for ambiguity in report.counts.persons.ambiguous] == ["Sam Sample"]
     unused = [(alias.name, alias.reason) for alias in report.counts.persons.unused]
-    assert unused == [("Jo Placeholder", UNHELD)]
+    assert unused == [("Jo Placeholder", "no name without an identity has its key")]
     assert report.warnings == (
         OutcomeWarning(where="Sam Sample", reason="could be 2 persons"),
-        OutcomeWarning(where="Jo Placeholder", reason=f"alias that changed nothing: {UNHELD}"),
+        OutcomeWarning(
+            where="Jo Placeholder",
+            reason="alias that changed nothing: no name without an identity has its key",
+        ),
     )
     held, names, person_of = joined_rows(data / "index.sqlite")
     assert ROBIN_ALONE not in {person for person, _ in held}
@@ -1974,7 +1976,7 @@ def test_an_index_written_meanwhile_starts_the_update_again_once(
     status, _, err = index(data, capsys)
     assert status == 1
     assert ("error", "index.not_built") in said(err)
-    assert CHANGED_MEANWHILE in err
+    assert "another kb-mcp index or kb-mcp embed wrote the index during this run, twice" in err
     assert len(builds) == len(set(builds)) == len(meanwhile_at)
 
 
@@ -2069,11 +2071,26 @@ def test_an_update_killed_leaves_the_index_as_it_was_and_its_lock_free(
         child.kill()
         child.wait(30)
     assert (data / "index.sqlite").read_bytes() == before
-    assert list(data.glob(f"{sqlite_index.BUILDING}*.sqlite"))
-    assert sqlite_index.indexes_in(data) == [data / "index.sqlite"]
+    assert list(data.glob(".index-*.sqlite"))
     assert not (data / "index.sqlite-wal").exists()
     with reading(data / "index.sqlite") as reader:
         assert len(reader.listing(Filters())) == PAGES
+    # A prune that lists the data directory, as it lists the evaluation's indexes, reads
+    # the index alone: the build file would hold it back.
+    over_data = Indexing(
+        docs=data / "docs",
+        index=data / "index.sqlite",
+        vectors=data.parent / "vectors.sqlite",
+        evaluation_indexes=data,
+        aliases=data / "aliases.toml",
+        model="tiny",
+        chunking="sections",
+        endpoint=lambda: scripted(Scripted()),
+    )
+    filled = fill_and_prune(over_data).counts
+    assert filled is not None
+    assert filled.pruned is not None
+    assert filled.pruned.outcome == "pruned"
     status, out, _ = index(data, capsys)
     assert (status, "added: 1\n" in out) == (0, True)
 
@@ -2139,6 +2156,395 @@ def test_the_index_s_sql_names_roles_types_and_relations_as_the_mirror_does() ->
     assert said["relations"] <= set(RELATIONS)
 
 
-def test_the_index_lists_the_values_of_each_role_s_filter() -> None:
-    """Plan 052: each role of ``ROLES`` has its values, as ``browse`` and ``status`` list them."""
-    assert [role for role in ROLES if role not in sqlite_index.VALUES] == []
+def test_the_index_lists_the_values_of_each_role_s_filter(data: Path) -> None:
+    """Plan 052: each role of ``ROLES`` has its values, as ``browse`` and ``status`` list them.
+
+    Of PEOPLE and PERSONS, which hold every role between them.
+    """
+    for front in (*PEOPLE, *PERSONS):
+        write(data / "docs", front)
+    build_index(data / "docs", data / "index.sqlite", MOMENT)
+    with reading(data / "index.sqlite") as reader:
+        assert [role for role in ROLES if not reader.values(role)] == []
+
+
+# The keys of each object of ``index --format json``, as the data layout lists them under
+# "What ``index`` and ``embed`` print".
+INDEX_JSON = {"run", "ending", "counts", "problems", "warnings"}
+INDEX_COUNTS = {
+    "index",
+    "types",
+    "sections",
+    "chunks",
+    "embedded",
+    "characters",
+    "persons",
+    "copied",
+    "added",
+    "replaced",
+    "removed",
+    "awaiting",
+    "unchanged",
+    "rebuilt",
+}
+INDEX_PERSONS = {"count", "ambiguous", "unused", "chained"}
+INDEX_AMBIGUITY = {"name", "persons"}
+INDEX_ALIAS = {"name", "key", "target", "means", "held"}
+INDEX_PROBLEM = {"where", "reason"}
+INDEX_WARNING = {"where", "reason"}
+
+
+def test_index_json_keys(data: Path, capsys: CaptureFixture[str]) -> None:
+    """Every key of ``index --format json``, at every depth, with what the data layout says.
+
+    A mirror whose people leave names that could be several persons, two aliases that
+    change nothing, one naming one person and one naming several, two transcripts whose
+    summaries link each other, and a file skipped, so that each list holds an object; the
+    same mirror again, which writes nothing; then no mirror, so that nothing is built. The
+    file skipped is a problem, which ends the unit failed. The mirror's types, transcripts
+    7, meetings 3, issues 2 and a page, the most first, which their names would sort the
+    other way, on both runs.
+    """
+    for front in PERSONS:
+        write(data / "docs", front)
+    loop = [
+        write(data / "docs", worklog_document("transcript", one, "Loop", (), other))
+        for one, other in (("t-20261022-1", "t-20261022-2"), ("t-20261022-2", "t-20261022-1"))
+    ]
+    (data / "docs" / "x.md").write_text("", encoding="utf-8")
+    aliases = '"Jo Placeholder" = "Robin Example"\n"Alex" = "Sam Sample"\n'
+    (data / "aliases.toml").write_text(aliases, encoding="utf-8")
+    status, out, _ = index(data, capsys, LEXICAL, "--format", "json")
+    document = json.loads(out)
+    counts = document["counts"]
+    persons = counts["persons"]
+    assert (status, set(document)) == (1, INDEX_JSON)
+    assert re.fullmatch("[0-9a-f]{16}", document["run"])
+    assert document["ending"] == "failed"
+    assert set(counts) == INDEX_COUNTS
+    assert list(counts["types"]) == ["transcript", "meeting", "issue", "page"]
+    assert (counts["chunks"], counts["embedded"], counts["characters"]) == (0, 0, 0)
+    assert (counts["awaiting"], counts["unchanged"], counts["rebuilt"]) == (
+        None,
+        False,
+        "unavailable",
+    )
+    assert set(persons) == INDEX_PERSONS
+    assert persons["ambiguous"]
+    assert all(set(each) == INDEX_AMBIGUITY for each in persons["ambiguous"])
+    unused = {each["name"]: each for each in persons["unused"]}
+    assert [set(each) for each in persons["unused"]] == [INDEX_ALIAS] * 2
+    assert unused.keys() == {"Jo Placeholder", "Alex"}
+    assert unused["Jo Placeholder"]["means"] == ROBIN
+    several = unused["Alex"]["means"]
+    assert set(several) == INDEX_AMBIGUITY
+    assert (several["name"], set(several["persons"])) == ("Sam Sample", {SAM_2, SAM_3})
+    assert persons["chained"] == sorted(loop)
+    assert document["problems"]
+    assert all(set(each) == INDEX_PROBLEM for each in document["problems"])
+    assert document["warnings"]
+    assert all(set(each) == INDEX_WARNING for each in document["warnings"])
+    _, out, _ = index(data, capsys, LEXICAL, "--format", "json")
+    again = json.loads(out)
+    assert again["ending"] == "failed"
+    assert again["counts"]["unchanged"] is True
+    assert list(again["counts"]["types"]) == ["transcript", "meeting", "issue", "page"]
+    alone = {"count": persons["count"], "ambiguous": [], "unused": [], "chained": []}
+    assert again["counts"]["persons"] == alone
+    assert (again["problems"], again["warnings"]) == (document["problems"], [])
+    shutil.rmtree(data / "docs")
+    status, out, _ = index(data, capsys, LEXICAL, "--format", "json")
+    nothing = json.loads(out)
+    assert (status, nothing["ending"], nothing["counts"]) == (1, "failed", None)
+
+
+# The tables of ``index.sqlite`` with their columns, as the data layout lists them under
+# "The index's tables"; FTS5's own, named after ``section_words``; SQLite's indexes, by
+# name, with their tables and columns in order; and those that SQLite makes for each
+# primary key other than a rowid and each UNIQUE constraint, by their tables and columns.
+INDEX_TABLES = {
+    "meta": {"name", "value"},
+    "documents": {
+        "rowid",
+        "path",
+        "digest",
+        "source",
+        "type",
+        "id",
+        "key",
+        "title",
+        "scope",
+        "status",
+        "subtype",
+        "parent",
+        "version",
+        "revision",
+        "url",
+        "labels",
+        "breadcrumb",
+        "people",
+        "links",
+        "created",
+        "updated",
+        "length",
+        "first_section",
+        "last_section",
+    },
+    "types": {"source", "type", "roles"},
+    "scopes": {"source", "scope", "as_of"},
+    "skipped": {"path", "digest", "reason"},
+    "labels": {"document", "label"},
+    "people": {"document", "role", "name", "identity", "at", "person"},
+    "persons": {"id", "name"},
+    "person_names": {"person", "name", "key", "joined"},
+    "sections": {
+        "rowid",
+        "document",
+        "number",
+        "start",
+        "head",
+        "title",
+        "labels",
+        "breadcrumb",
+        "heading",
+        "body",
+    },
+    "section_words": {"title", "labels", "breadcrumb", "heading", "body"},
+    "chunks": {"rowid", "section", "start", "end", "key", "vector"},
+}
+FTS5_TABLES = {f"section_words_{each}" for each in ("config", "data", "docsize", "idx")}
+SQL_INDEXES = {
+    "documents_key": ("documents", ("key",)),
+    "documents_id": ("documents", ("id",)),
+    "people_role_name": ("people", ("role", "name")),
+    "people_person_role": ("people", ("person", "role")),
+    "person_names_key": ("person_names", ("key",)),
+    "sections_document": ("sections", ("document", "number")),
+}
+UNIQUE_CONSTRAINTS = {
+    ("meta", ("name",)),
+    ("persons", ("id",)),
+    ("skipped", ("path",)),
+    ("types", ("source", "type")),
+    ("scopes", ("source", "scope")),
+    ("documents", ("path",)),
+    ("documents", ("source", "id")),
+}
+TABLE_INFO = "SELECT * FROM pragma_table_info(?)"
+INDEX_INFO = "SELECT * FROM pragma_index_info(?)"
+
+
+def test_index_sqlite_is_the_data_layout_s(data: Path, capsys: CaptureFixture[str]) -> None:
+    """Its tables, columns, indexes, view and FTS5's tokenizer, as ``sqlite_master`` has them.
+
+    As the data layout gives them: ``typed`` each column of ``documents``, then the roles
+    of its type and the as-of time of its scope; ``section_words`` the words of the
+    columns of ``sections`` of its names, by ``unicode61 remove_diacritics 2``; and the
+    one column whose type the page gives, ``meta``'s ``value``, text, never null.
+    """
+    write(data / "docs", page("196845", "Kafka"), BODY)
+    assert index(data, capsys)[0] == 0
+    with closing(sqlite3.connect(data / "index.sqlite")) as connection:
+        master = connection.execute("SELECT type, name, tbl_name, sql FROM sqlite_master")
+        listed = master.fetchall()
+        columns = {
+            name: [row[1] for row in connection.execute(TABLE_INFO, (name,))]
+            for kind, name, *_ in listed
+            if kind in {"table", "view"}
+        }
+        meta = connection.execute(TABLE_INFO, ("meta",)).fetchall()
+        indexed = {
+            name: (table, tuple(row[2] for row in connection.execute(INDEX_INFO, (name,))))
+            for kind, name, table, _ in listed
+            if kind == "index"
+        }
+    assert {
+        name for kind, name, *_ in listed if kind == "table"
+    } == INDEX_TABLES.keys() | FTS5_TABLES
+    assert {table: set(columns[table]) for table in INDEX_TABLES} == INDEX_TABLES
+    assert [row[2:4] for row in meta if row[1] == "value"] == [("TEXT", 1)]
+    assert {name for kind, name, *_ in listed if kind == "view"} == {"typed"}
+    assert columns["typed"] == [*columns["documents"], "type_roles", "as_of"]
+    automatic = "sqlite_autoindex_"
+    assert {name: of for name, of in indexed.items() if not name.startswith(automatic)} == (
+        SQL_INDEXES
+    )
+    assert {of for name, of in indexed.items() if name.startswith(automatic)} == (
+        UNIQUE_CONSTRAINTS
+    )
+    (words,) = [sql for kind, name, _, sql in listed if name == "section_words"]
+    assert columns["section_words"] == ["title", "labels", "breadcrumb", "heading", "body"]
+    assert re.search(r"USING fts5\(", words, re.IGNORECASE)
+    assert re.search(r"content\s*=\s*'sections'", words)
+    assert re.search(r"content_rowid\s*=\s*'rowid'", words)
+    tokenizer = re.search(r"tokenize\s*=\s*'([^']*)'", words)
+    assert tokenizer is not None
+    assert tokenizer[1] == "unicode61 remove_diacritics 2"
+
+
+# The meta rows of ``index.sqlite``, as the data layout lists them under "The index's meta
+# rows", and the embedding's four of them, those of ``Embedded``.
+META_ROWS = {
+    "schema",
+    "built_at",
+    "skipped",
+    "words",
+    "aliases",
+    "sources",
+    "build",
+    "model",
+    "fingerprint",
+    "dimensions",
+    "chunking",
+}
+EMBEDDED_ROWS = ("model", "fingerprint", "dimensions", "chunking")
+META = "SELECT name, value FROM meta"
+
+
+def test_index_meta_rows_are_the_data_layout_s(data: Path) -> None:
+    """Their names and forms as the data layout gives them, built by words, then filled.
+
+    A digest is of JSON as ``json.dumps`` writes it by default, as the page writes the
+    fingerprint's; that of the sources' files of two sources, by their names in order.
+    Built by words alone, the embedding's four are empty; embed sets them, with a new
+    build, and keeps ``built_at``: the tiny model's name, the embedding's fingerprint, as
+    the vector cache's section writes it, of the scripted digest, 16 dimensions and no
+    prefix known, and the chunking.
+    """
+    write(data / "docs", page("196845", "Kafka"), BODY)
+    write(data / "docs", issue("PAY-1", "Ledger export"), BODY)
+    (data / "docs" / "confluence" / "ENG" / "1-broken.md").write_text(REFUSED, encoding="utf-8")
+    pairs = [["Sam", "Sam Sample"], ["Kim", "Kim Example"]]
+    build_index(data / "docs", data / "index.sqlite", MOMENT, aliases=dict(pairs))
+    built = {str(name): str(value) for name, value in rows_of(data / "index.sqlite", META)}
+    said = {
+        name: json.loads((data / "docs" / name / "_source.json").read_text(encoding="utf-8"))
+        for name in ("confluence", "jira")
+    }
+    assert built.keys() == META_ROWS
+    assert (built["schema"], built["skipped"], built["words"]) == ("10", "1", "1")
+    assert re.fullmatch(
+        r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+00:00", built["built_at"]
+    )
+    assert datetime.fromisoformat(built["built_at"]) == MOMENT
+    assert built["aliases"] == hashlib.sha256(json.dumps(pairs).encode()).hexdigest()
+    assert built["sources"] == hashlib.sha256(json.dumps(said).encode()).hexdigest()
+    assert re.fullmatch("[0-9a-f]{32}", built["build"])
+    assert [built[name] for name in EMBEDDED_ROWS] == [""] * len(EMBEDDED_ROWS)
+    filling = Indexing(
+        docs=data / "docs",
+        index=data / "index.sqlite",
+        vectors=data / "vectors.sqlite",
+        evaluation_indexes=data / "eval" / "indexes",
+        aliases=data / "aliases.toml",
+        model="tiny",
+        chunking="sections",
+        endpoint=lambda: scripted(Scripted()),
+    )
+    assert fill_and_prune(filling).counts is not None
+    filled = {str(name): str(value) for name, value in rows_of(data / "index.sqlite", META)}
+    described = (
+        f'{{"model": "tiny", "digest": "{DIGEST}", "dimensions": 16,'
+        ' "query": "", "document": "", "format": 1}'
+    )
+    fingerprint = hashlib.sha256(described.encode()).hexdigest()
+    assert [filled[name] for name in EMBEDDED_ROWS] == ["tiny", fingerprint, "16", "sections"]
+    assert re.fullmatch("[0-9a-f]{32}", filled["build"])
+    assert filled["build"] != built["build"]
+    assert filled["built_at"] == built["built_at"]
+
+
+def test_no_alias_file_nor_one_of_a_comment_alone_means_an_empty_list(
+    data: Path, capsys: CaptureFixture[str]
+) -> None:
+    """The meta row ``aliases`` as the data layout gives it with no file: of ``[]``.
+
+    A file of a comment alone holds no alias, so that it means the same.
+    """
+    write(data / "docs", page("196845", "Kafka"), BODY)
+    aliases = f"{META} WHERE name = 'aliases'"
+    empty = [("aliases", hashlib.sha256(b"[]").hexdigest())]
+    assert index(data, capsys)[0] == 0
+    assert rows_of(data / "index.sqlite", aliases) == empty
+    (data / "aliases.toml").write_text("# Nobody yet.\n", encoding="utf-8")
+    assert index(data, capsys)[0] == 0
+    assert rows_of(data / "index.sqlite", aliases) == empty
+
+
+# Each refusal of the alias file, as the data layout lists them, and what its reason says
+# beside the file: the alias at fault, but for a file that is not TOML, and why.
+ALIAS_REFUSALS = (
+    (b"\xff\xfe", ("not UTF-8 TOML",)),
+    (b"not = [toml\n", ("not UTF-8 TOML",)),
+    (b'"Sam" = {name = "Sam Sample"}\n', ("Sam", "table", "a name, an identity or a person's id")),
+    (b'"Sam" = 3\n', ("Sam", "a name, an identity or a person's id")),
+    (b'"  " = "Sam Sample"\n', ("empty",)),
+    (b'"Sam" = "  "\n', ("Sam", "empty")),
+    (b'"Sam" = "Sam\\nSample"\n', ("Sam", "line break")),
+    (b'"Sam" = "' + b"S" * 201 + b'"\n', ("Sam", "200 characters")),
+    (b'"Sam" = "Sam Sample"\n"SAM" = "Sam Sample"\n', ("Sam", "SAM", "keep one alias")),
+)
+
+
+def test_index_refusals_say_what_to_do(
+    data: Path, capsys: CaptureFixture[str], monkeypatch: MonkeyPatch
+) -> None:
+    """Each refusal of ``index``: what was wrong, the value or the valid ones, what to do.
+
+    As the data layout and the telemetry of ``index`` give them, one problem by the input
+    that stopped the build: no mirror, which ``kb-mcp prepare`` writes; each refusal of
+    the alias file, by its path and the alias at fault; a source's file of the mirror that
+    is not JSON, by its path and ``kb-mcp prepare``, which writes it again; the index's
+    lock held past its wait, by its path; the index written by another run, twice.
+    """
+    docs, aliases, built = data / "docs", data / "aliases.toml", data / "index.sqlite"
+
+    def refused() -> tuple[str, str]:
+        status, out, _ = index(data, capsys, LEXICAL, "--format", "json")
+        (problem,) = json.loads(out)["problems"]
+        assert status == 1
+        return problem["where"], problem["reason"]
+
+    docs.rmdir()
+    where, reason = refused()
+    assert where == str(docs.resolve())
+    assert reason.startswith(f"no mirror at {docs.resolve()}")
+    assert "`kb-mcp prepare`" in reason
+    write(docs, page("196845", "Kafka"), BODY)
+    for text, fragments in ALIAS_REFUSALS:
+        aliases.write_bytes(text)
+        where, reason = refused()
+        assert where == str(aliases.resolve()), text
+        assert reason.startswith(f"{aliases.resolve()}: "), text
+        assert all(each in reason for each in fragments), (text, reason)
+    aliases.unlink()
+    source = docs / "confluence" / "_source.json"
+    declared = source.read_bytes()
+    source.write_text("{", encoding="utf-8")
+    _, reason = refused()
+    assert "confluence/_source.json" in reason
+    assert "`kb-mcp prepare`" in reason
+    source.write_bytes(declared)
+    assert not built.exists()
+    assert index(data, capsys)[0] == 0
+    before = data.parent / "before"
+    shutil.copytree(docs, before)
+    write(docs, page("196846", "Another"), BODY)
+    monkeypatch.setattr(vector_cache, "WAIT_S", 0.3)
+    lock = data / "index.sqlite.lock"
+    with lock.open("a") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        where, reason = refused()
+    assert where == str(built.resolve())
+    assert reason.startswith(f"{lock.resolve()}: ")
+    assert "held" in reason
+    update = SqliteIndex.update
+
+    def meanwhile(self: SqliteIndex, change: object, expected: str | None) -> object:
+        build_index(before, built, MOMENT)
+        return update(self, change, expected)
+
+    monkeypatch.setattr(SqliteIndex, "update", meanwhile)
+    where, reason = refused()
+    assert where == str(built.resolve())
+    assert "twice" in reason

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -10,12 +11,14 @@ import subprocess
 import sys
 import threading
 import time
-from contextlib import closing
+from contextlib import closing, contextmanager
 from copy import replace
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, override
 
+import numpy as np
 import pytest
 from pydantic_core import to_json
 from structlog.testing import capture_logs
@@ -25,7 +28,7 @@ from kb_mcp.config.settings import Settings
 from kb_mcp.evaluation.app.evaluation import EvaluatedIndex, evaluate
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.search.adapters import vector_cache
-from kb_mcp.search.adapters.sqlite_index import indexes_in, reading
+from kb_mcp.search.adapters.sqlite_index import reading
 from kb_mcp.search.app import pruning
 from kb_mcp.search.app.indexing import (
     Embedding,
@@ -35,25 +38,16 @@ from kb_mcp.search.app.indexing import (
     fill_and_prune,
     update_index,
 )
-from kb_mcp.search.app.pruning import (
-    DEFERRED,
-    NO_DOCUMENT,
-    SKIPPED,
-    UNLISTED,
-    UNREADABLE,
-    Pruned,
-    prune,
-)
-from tests.endpoint import Scripted, scripted, serving, tiny
+from kb_mcp.search.app.pruning import Pruned, prune
+from tests.endpoint import DIGEST, DIMENSIONS, Scripted, scripted, serving, tiny, vector
 from tests.mirrors import MOMENT, fillers, issue, page, write
 from tests.test_evaluate import GOLDEN, golden, ticking
 from tests.test_observed import said
-from tests.test_vectors import BODY, Counting, as_schema_6
+from tests.test_vectors import BODY, Counting, as_schema_6, read_by
 
 if TYPE_CHECKING:
-    from collections.abc import MutableMapping, Sequence
+    from collections.abc import Iterable, Iterator, MutableMapping, Sequence
 
-    import numpy as np
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
     from numpy.typing import NDArray
@@ -68,56 +62,116 @@ FILLER_PAGES = 5
 INCREMENTAL = 2
 # How long a test waits for another thread or process to reach a point, in seconds.
 PATIENCE_S = 10.0
+# Why a prune deletes nothing, or what it says of the space, written out.
+DEFERRED = "a build, or another prune, is using the vector cache; the next embed prunes it"
+SKIPPED = "the index skipped a file, so it lacks documents of the mirror"
+NO_DOCUMENT = "the index holds no document"
+UNREADABLE = (
+    "it cannot say which vectors it reads, built by words alone or by an earlier version, or"
+    " damaged: rebuild the index with index --rebuild, then embed, an evaluation's with"
+    " eval and its model and chunking, or delete it"
+)
+UNLISTED = (
+    "it cannot be reached or listed, or it is a link below the evaluation's folder, which"
+    " is not followed: make it readable, or put what it points to in its place; deleting it"
+    " would let the next prune delete the vectors of the indexes it holds"
+)
+CONVERTED = "; converted, as made by an earlier version, so that it gives freed space back"
+SHRINKS_NOT = (
+    "; made by an earlier version, it is not yet converted to give freed space back ({}):"
+    " the next prune tries again, given about the vector cache's size free on disk"
+)
 
 
-def test_the_indexes_under_a_folder_leave_builds_out(tmp_path: Path) -> None:
-    """Indexes at any depth, in order; a build's empty file, a WAL and others are not."""
-    folder = tmp_path / "indexes"
+def test_the_indexes_under_a_folder_leave_builds_out(data: Path) -> None:
+    """Indexes at any depth, in order; a build's empty file, a WAL and others are not.
+
+    Through the prune, which reads the indexes listed in order and is held back by the
+    first that is no index, naming it: each empty file listed in turn, then none.
+    """
+    done = filled(data)
+    store, index = data / "vectors.sqlite", data / "index.sqlite"
+    folder = data / "eval" / "indexes"
     wanted = [folder / "sections" / "tiny.sqlite", folder / "tiny.sqlite"]
     others = [folder / "windows" / ".index-1234.sqlite", folder / "windows" / "tiny.sqlite-wal"]
     for path in [*wanted, *others, folder / "notes.txt"]:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"")
-    assert indexes_in(folder) == sorted(wanted)
-    assert indexes_in(tmp_path / "missing") == []
+    named = []
+    for path in sorted(wanted):
+        named.append(prune(store, index, folder, done).file)
+        path.unlink()
+    assert named == [str(path) for path in sorted(wanted)]
+    assert prune(store, index, folder, done).outcome == "pruned"
+    assert prune(store, index, data / "missing", done).outcome == "pruned"
 
 
 @pytest.mark.parametrize("target", ["sections", "sections/tiny.sqlite", "gone"])
-def test_a_link_below_the_folder_is_named_and_not_followed(tmp_path: Path, target: str) -> None:
-    """To a folder, to an index, dangling: each raises, naming the link, lest a cycle not end."""
-    folder = tmp_path / "indexes"
+def test_a_link_below_the_folder_is_named_and_not_followed(data: Path, target: str) -> None:
+    """To a folder, to an index, dangling: each raises, naming the link, lest a cycle not end.
+
+    Through the prune, held back by the link, before the empty file that it lists.
+    """
+    done = filled(data)
+    folder = data / "eval" / "indexes"
     (folder / "sections").mkdir(parents=True)
     (folder / "sections" / "tiny.sqlite").write_bytes(b"")
     (folder / "linked").symlink_to(folder / target)
-    with pytest.raises(OSError, match="a link, which is not followed") as raised:
-        indexes_in(folder)
-    assert raised.value.filename == str(folder / "linked")
+    linked = prune(data / "vectors.sqlite", data / "index.sqlite", folder, done)
+    assert (linked.outcome, linked.file, linked.reason) == (
+        "held back",
+        str(folder / "linked"),
+        UNLISTED,
+    )
 
 
-def test_the_folder_and_its_parent_may_be_links_but_not_dangling_ones(tmp_path: Path) -> None:
-    """Reached through links, the indexes are listed; a parent whose target is gone raises."""
-    disk = tmp_path / "disk"
+def test_the_folder_and_its_parent_may_be_links_but_not_dangling_ones(data: Path) -> None:
+    """Reached through links, the indexes are listed; a parent whose target is gone raises.
+
+    Through the prune, held back by the empty file that it lists, named by the links; then
+    by the folder, which it cannot list.
+    """
+    done = filled(data)
+    store, index = data / "vectors.sqlite", data / "index.sqlite"
+    disk = data.parent / "disk"
     (disk / "indexes" / "sections").mkdir(parents=True)
     (disk / "indexes" / "sections" / "tiny.sqlite").write_bytes(b"")
-    (tmp_path / "eval").symlink_to(disk)
-    listed = [tmp_path / "eval" / "indexes" / "sections" / "tiny.sqlite"]
-    assert indexes_in(tmp_path / "eval" / "indexes") == listed
-    (tmp_path / "top").symlink_to(disk / "indexes")
-    assert indexes_in(tmp_path / "top") == [tmp_path / "top" / "sections" / "tiny.sqlite"]
+    (data / "eval").symlink_to(disk)
+    listed = data / "eval" / "indexes" / "sections" / "tiny.sqlite"
+    assert prune(store, index, data / "eval" / "indexes", done).file == str(listed)
+    (data / "top").symlink_to(disk / "indexes")
+    top = prune(store, index, data / "top", done)
+    assert top.file == str(data / "top" / "sections" / "tiny.sqlite")
     (disk / "indexes").rename(disk / "elsewhere")
-    assert indexes_in(tmp_path / "eval" / "indexes") == []
-    disk.rename(tmp_path / "away")
-    with pytest.raises(FileNotFoundError):
-        indexes_in(tmp_path / "eval" / "indexes")
+    assert prune(store, index, data / "eval" / "indexes", done).outcome == "pruned"
+    disk.rename(data.parent / "away")
+    away = prune(store, index, data / "eval" / "indexes", done)
+    assert (away.outcome, away.file, away.reason) == (
+        "held back",
+        str(data / "eval" / "indexes"),
+        UNLISTED,
+    )
 
 
-def test_only_regular_files_are_indexes(tmp_path: Path) -> None:
-    """A FIFO named as an index is none: reading it would block the prune, and the lock."""
-    folder = tmp_path / "indexes"
-    folder.mkdir()
-    os.mkfifo(folder / "x.sqlite")
+def test_only_regular_files_are_indexes(data: Path) -> None:
+    """A FIFO named as an index is none: reading it would block the prune, and the lock.
+
+    Listed, it would be read first of its folder: the prune, in a thread lest it block the
+    test, is held back by the empty file after it alone.
+    """
+    done = filled(data)
+    folder = data / "eval" / "indexes"
+    folder.mkdir(parents=True)
+    os.mkfifo(folder / "a.sqlite")
     (folder / "tiny.sqlite").write_bytes(b"")
-    assert indexes_in(folder) == [folder / "tiny.sqlite"]
+    found: list[Pruned] = []
+    store, index = data / "vectors.sqlite", data / "index.sqlite"
+    thread = threading.Thread(
+        target=lambda: found.append(prune(store, index, folder, done)), daemon=True
+    )
+    thread.start()
+    thread.join(PATIENCE_S)
+    assert [each.file for each in found] == [str(folder / "tiny.sqlite")]
 
 
 @pytest.fixture
@@ -133,6 +187,16 @@ def built(data: Path, embedder: Embedder | None = None) -> None:
     build_index(data / "docs", data / "index.sqlite", MOMENT, embedding)
 
 
+def prune_now(store: Path) -> str:
+    """Prune the store at once, as embed does after the index beside it; say what became of it.
+
+    "deferred" while a build, or another prune, holds the store's lock.
+    """
+    index = store.with_name("index.sqlite")
+    done = Filled(index=index, model="tiny", chunks=0, documents=1)
+    return prune(store, index, store.with_name("eval") / "indexes", done).outcome
+
+
 def events_named(events: list[MutableMapping[str, Any]], name: str) -> list[dict[str, Any]]:
     """Give the captured events of this name, each without its event."""
     named = (each for each in events if each["event"] == name)
@@ -144,18 +208,16 @@ def test_a_build_holds_the_lock_until_its_index_is_in_place(
 ) -> None:
     """While the build renames its index in, no prune takes the lock; once it is in, one can."""
     rename = Path.replace
-    held_at_rename: list[bool] = []
+    at_rename: list[str] = []
 
     def watched(self: Path, target: Path) -> Path:
-        with vector_cache.exclusive(data / "v.db") as held:
-            held_at_rename.append(held)
+        at_rename.append(prune_now(data / "v.db"))
         return rename(self, target)
 
     monkeypatch.setattr(Path, "replace", watched)
     built(data)
-    assert held_at_rename == [False]
-    with vector_cache.exclusive(data / "v.db") as held:
-        assert held
+    assert at_rename == ["deferred"]
+    assert prune_now(data / "v.db") == "pruned"
 
 
 def test_a_build_started_during_a_prune_waits_then_embeds_nothing_kept(data: Path) -> None:
@@ -163,8 +225,8 @@ def test_a_build_started_during_a_prune_waits_then_embeds_nothing_kept(data: Pat
     built(data)
     embedder = Counting(tiny())
     with capture_logs() as events:
-        with vector_cache.exclusive(data / "v.db") as held:
-            assert held
+        with vector_cache.exclusive(data / "v.db"):
+            assert prune_now(data / "v.db") == "deferred"
             build = threading.Thread(target=built, args=(data, embedder))
             build.start()
             deadline = time.monotonic() + PATIENCE_S
@@ -184,15 +246,19 @@ def test_a_build_waits_for_a_prune_at_most_wait_s_then_names_the_lock(
     """Past the wait, the build gives up, its index not built, naming the lock it waited on."""
     monkeypatch.setattr(vector_cache, "WAIT_S", 0.3)
     lock = re.escape(str(data / "v.db.lock"))
-    with vector_cache.exclusive(data / "v.db") as held:
-        assert held
+    with vector_cache.exclusive(data / "v.db"):
+        assert prune_now(data / "v.db") == "deferred"
         with pytest.raises(TimeoutError, match=lock):
             built(data)
     assert not (data / "index.sqlite").exists()
 
 
 def test_a_build_killed_while_it_holds_the_lock_leaves_it_free(data: Path) -> None:
-    """The kernel releases a killed process's lock: no stale holder defers a prune."""
+    """The kernel releases a killed process's lock: no stale holder defers a prune.
+
+    Beside an index built by meaning, so that a prune that takes the lock prunes.
+    """
+    built(data)
     # A build's process, in the data directory, holding the lock of the store v.db shared.
     with subprocess.Popen(
         [
@@ -210,12 +276,10 @@ def test_a_build_killed_while_it_holds_the_lock_leaves_it_free(data: Path) -> No
     ) as child:
         assert child.stdout is not None
         assert child.stdout.readline() == "held\n"
-        with vector_cache.exclusive(data / "v.db") as held:
-            assert not held
+        assert prune_now(data / "v.db") == "deferred"
         child.kill()
         child.wait(PATIENCE_S)
-    with vector_cache.exclusive(data / "v.db") as held:
-        assert held
+    assert prune_now(data / "v.db") == "pruned"
 
 
 def modes(path: Path) -> tuple[int, str]:
@@ -256,39 +320,53 @@ def seeded(path: Path, count: int) -> list[str]:
     return keys
 
 
+def keeping(done: Filled, store: Path, keys: Iterable[str]) -> Pruned:
+    """Prune ``store`` as embed does after the fill ``done``, which says that it keeps ``keys``."""
+    evaluation = done.index.parent / "eval" / "indexes"
+    return prune(store, done.index, evaluation, replace(done, kept=frozenset(keys)))
+
+
+@contextmanager
+def opened_by(factory: type[sqlite3.Connection], path: Path) -> Iterator[vector_cache.VectorCache]:
+    """Open a store whose table exists by a connection of ``factory``, for a prune to use."""
+    with closing(sqlite3.connect(path, factory=factory)) as connection:
+        yield vector_cache.VectorCache(connection)
+
+
 def freelist(path: Path) -> int:
     """Give how many pages of a store are free, in its file and not given back."""
     with closing(sqlite3.connect(path)) as connection:
         return connection.execute("PRAGMA freelist_count").fetchone()[0]
 
 
-def test_a_prune_deletes_what_is_not_kept_and_gives_its_pages_back(tmp_path: Path) -> None:
+def test_a_prune_deletes_what_is_not_kept_and_gives_its_pages_back(data: Path) -> None:
     """Half the vectors deleted give back about half the store; none of the kept is lost."""
-    keys = seeded(tmp_path / "v.db", 2000)
-    with vector_cache.opened(tmp_path / "v.db") as store:
-        swept = store.prune(keys[::2])
+    fill = filled(data)
+    keys = seeded(data / "v.db", 2000)
+    done = keeping(fill, data / "v.db", keys[::2])
+    with vector_cache.opened(data / "v.db") as store:
         assert store.get(keys) == store.get(keys[::2])
         assert len(store.get(keys)) == len(keys[::2])
-    assert (swept.deleted, swept.kept) == (len(keys[1::2]), len(keys[::2]))
-    assert swept.shrinks
-    assert swept.unreclaimed == ""
-    assert swept.bytes_after < 0.6 * swept.bytes_before
-    assert freelist(tmp_path / "v.db") == 0
-    assert not (tmp_path / "v.db-wal").exists()
+    assert (done.deleted, done.kept) == (len(keys[1::2]), len(keys[::2]))
+    assert done.shrinks
+    assert (done.reclaimed, done.reason) == (True, "")
+    assert done.bytes_after < 0.6 * done.bytes_before
+    assert freelist(data / "v.db") == 0
+    assert not (data / "v.db-wal").exists()
 
 
-def test_a_store_made_before_023_is_converted_at_its_first_prune(tmp_path: Path) -> None:
+def test_a_store_made_before_023_is_converted_at_its_first_prune(data: Path) -> None:
     """Its rows deleted, it is rewritten once to give space back; the next prune does not."""
-    made_before_023(tmp_path / "v.db")
-    keys = seeded(tmp_path / "v.db", 2000)
-    with vector_cache.opened(tmp_path / "v.db") as store:
-        swept = store.prune(keys[::2])
-        again = store.prune(keys[::2])
-    assert (swept.deleted, swept.converted, swept.shrinks) == (len(keys[1::2]), True, True)
-    assert swept.bytes_after < 0.6 * swept.bytes_before
+    fill = filled(data)
+    made_before_023(data / "v.db")
+    keys = seeded(data / "v.db", 2000)
+    done = keeping(fill, data / "v.db", keys[::2])
+    again = keeping(fill, data / "v.db", keys[::2])
+    assert (done.deleted, done.converted, done.shrinks) == (len(keys[1::2]), True, True)
+    assert done.bytes_after < 0.6 * done.bytes_before
     assert (again.converted, again.deleted) == (False, 0)
-    assert modes(tmp_path / "v.db") == (INCREMENTAL, "wal")
-    assert freelist(tmp_path / "v.db") == 0
+    assert modes(data / "v.db") == (INCREMENTAL, "wal")
+    assert freelist(data / "v.db") == 0
 
 
 class FailingAtConversion(sqlite3.Connection):
@@ -303,18 +381,20 @@ class FailingAtConversion(sqlite3.Connection):
 
 
 def test_a_conversion_that_fails_keeps_the_deletions_and_is_tried_again(
-    tmp_path: Path,
+    data: Path, monkeypatch: MonkeyPatch
 ) -> None:
     """Not converted, the store says why; its deletions stand; the next prune converts it."""
-    made_before_023(tmp_path / "v.db")
-    keys = seeded(tmp_path / "v.db", 2000)
-    with closing(sqlite3.connect(tmp_path / "v.db", factory=FailingAtConversion)) as connection:
-        swept = vector_cache.VectorCache(connection).prune(keys[::2])
-    assert (swept.deleted, swept.converted, swept.shrinks) == (len(keys[1::2]), False, False)
-    assert swept.unreclaimed == "database or disk is full"
-    with vector_cache.opened(tmp_path / "v.db") as store:
+    fill = filled(data)
+    made_before_023(data / "v.db")
+    keys = seeded(data / "v.db", 2000)
+    with monkeypatch.context() as patch:
+        patch.setattr(vector_cache, "opened", partial(opened_by, FailingAtConversion))
+        done = keeping(fill, data / "v.db", keys[::2])
+    assert (done.deleted, done.converted, done.shrinks) == (len(keys[1::2]), False, False)
+    assert done.reason == "database or disk is full"
+    with vector_cache.opened(data / "v.db") as store:
         assert len(store.get(keys)) == len(keys[::2])
-        again = store.prune(keys[::2])
+    again = keeping(fill, data / "v.db", keys[::2])
     assert (again.deleted, again.converted, again.shrinks) == (0, True, True)
 
 
@@ -359,31 +439,35 @@ def test_a_prune_interrupted_before_its_commit_deletes_nothing(tmp_path: Path) -
         assert len(store.get(keys)) == len(keys)
 
 
-def test_a_prune_interrupted_before_its_vacuum_is_finished_by_the_next(tmp_path: Path) -> None:
+def test_a_prune_interrupted_before_its_vacuum_is_finished_by_the_next(data: Path) -> None:
     """Its deletions stand, their pages free; the next prune, deleting nothing, frees them."""
-    keys = seeded(tmp_path / "v.db", 2000)
+    fill = filled(data)
+    keys = seeded(data / "v.db", 2000)
     with (
-        closing(sqlite3.connect(tmp_path / "v.db", factory=InterruptedAtVacuum)) as connection,
+        closing(sqlite3.connect(data / "v.db", factory=InterruptedAtVacuum)) as connection,
         pytest.raises(KeyboardInterrupt),
     ):
         vector_cache.VectorCache(connection).prune(keys[::2])
-    assert freelist(tmp_path / "v.db") > 0
-    with vector_cache.opened(tmp_path / "v.db") as store:
+    assert freelist(data / "v.db") > 0
+    with vector_cache.opened(data / "v.db") as store:
         assert len(store.get(keys)) == len(keys[::2])
-        swept = store.prune(keys[::2])
-    assert swept.deleted == 0
-    assert freelist(tmp_path / "v.db") == 0
+    assert keeping(fill, data / "v.db", keys[::2]).deleted == 0
+    assert freelist(data / "v.db") == 0
 
 
-def test_a_vacuum_that_fails_leaves_the_deletions_and_says_why(tmp_path: Path) -> None:
+def test_a_vacuum_that_fails_leaves_the_deletions_and_says_why(
+    data: Path, monkeypatch: MonkeyPatch
+) -> None:
     """The space stays in the file; the vectors not kept are gone all the same."""
-    keys = seeded(tmp_path / "v.db", 2000)
-    with closing(sqlite3.connect(tmp_path / "v.db", factory=FailingAtVacuum)) as connection:
-        swept = vector_cache.VectorCache(connection).prune(keys[::2])
-    assert swept.deleted == len(keys[1::2])
-    assert swept.unreclaimed == "database or disk is full"
-    assert freelist(tmp_path / "v.db") > 0
-    with vector_cache.opened(tmp_path / "v.db") as store:
+    fill = filled(data)
+    keys = seeded(data / "v.db", 2000)
+    with monkeypatch.context() as patch:
+        patch.setattr(vector_cache, "opened", partial(opened_by, FailingAtVacuum))
+        done = keeping(fill, data / "v.db", keys[::2])
+    assert done.deleted == len(keys[1::2])
+    assert done.reason == "database or disk is full"
+    assert freelist(data / "v.db") > 0
+    with vector_cache.opened(data / "v.db") as store:
         assert len(store.get(keys)) == len(keys[::2])
 
 
@@ -433,6 +517,13 @@ def index_then_embed(indexing: Indexing) -> Outcome[Filled]:
     return fill_and_prune(indexing)
 
 
+def filled(data: Path) -> Filled:
+    """Index the data directory by meaning, then fill it; give the fill, as a prune reads it."""
+    indexed = index_then_embed(indexing(data))
+    assert indexed.counts is not None
+    return indexed.counts
+
+
 def evaluated(data: Path, store: Path, chunking: Chunking) -> Path:
     """Build an evaluation's index of the mirror as eval lays it out, with ``store``."""
     index = data / "eval" / "indexes" / chunking / "tiny.sqlite"
@@ -445,12 +536,6 @@ def stored(store: Path) -> set[str]:
     """Give the keys of the vectors that a store holds."""
     with closing(sqlite3.connect(store)) as connection:
         return {row[0] for row in connection.execute("SELECT key FROM vectors")}
-
-
-def read_by(index: Path) -> set[str]:
-    """Give the keys of the vectors that an index reads."""
-    with reading(index) as reader:
-        return reader.keys()
 
 
 def pruned(indexed: Outcome[Filled]) -> Pruned:
@@ -605,8 +690,7 @@ def test_an_evaluation_index_of_schema_6_holds_the_prune_back(
     Its vectors are not deleted, though this version cannot read which they are.
     """
     windows = evaluated(data, data / "vectors.sqlite", "windows")
-    with closing(sqlite3.connect(windows)) as connection:
-        keys = {row[0] for row in connection.execute("SELECT key FROM chunks")}
+    keys = read_by(windows)
     as_schema_6(windows)
     status, result, err = held_back(data, capsys)
     assert (status, result["outcome"], result["file"]) == (0, "held back", str(windows))
@@ -908,7 +992,7 @@ def test_a_store_made_before_023_is_converted_and_said_so_once(data: Path) -> No
         True,
     )
     assert indexed is not None
-    assert indexed.text("detailed").endswith(f"{pruning.CONVERTED}\n")
+    assert indexed.text("detailed").endswith(f"{CONVERTED}\n")
     assert not pruned(index_then_embed(indexing(data))).converted
 
 
@@ -929,7 +1013,7 @@ def test_a_store_not_yet_converted_is_said_so_with_the_reason(
     indexed = index_then_embed(indexing(data))
     assert indexed is not None
     said_fully = indexed.text("detailed")
-    assert said_fully.endswith(f"{pruning.SHRINKS_NOT.format('disk is full')}\n")
+    assert said_fully.endswith(f"{SHRINKS_NOT.format('disk is full')}\n")
 
 
 def test_a_vacuum_that_fails_is_said_with_its_reason(data: Path, monkeypatch: MonkeyPatch) -> None:
@@ -991,8 +1075,8 @@ def test_an_evaluation_that_waits_too_long_for_a_prune_is_not_evaluated(
     golden_file.write_text(GOLDEN, encoding="utf-8")
     monkeypatch.setattr(vector_cache, "WAIT_S", 0.3)
     config = tmp_path / "config.toml"
-    with serving(Scripted()) as url, vector_cache.exclusive(data / "vectors.sqlite") as held:
-        assert held
+    with serving(Scripted()) as url, vector_cache.exclusive(data / "vectors.sqlite"):
+        assert prune_now(data / "vectors.sqlite") == "deferred"
         config.write_text(f'model = "tiny"\nembedding_url = {json.dumps(url)}\n', encoding="utf-8")
         arguments = ["eval", str(golden_file), "--yes", "--chunking", "sections"]
         status = main([*arguments, "--config", str(config), "--data-dir", str(data)])
@@ -1013,8 +1097,79 @@ def test_a_file_named_in_bytes_that_are_not_utf_8_is_said_all_the_same(
     assert result["file"] == f"{folder}/w\ufffd\ufffd.sqlite"
 
 
+# A model without a prefix, and one whose card asks for one before a query and before each
+# text embedded: EmbeddingGemma's, as its card writes them.
+PREFIXED = [
+    pytest.param("tiny", "", "", id="no prefix"),
+    pytest.param(
+        "embeddinggemma:300m",
+        "task: search result | query: ",
+        "title: none | text: ",
+        id="prefixed",
+    ),
+]
+
+
+@pytest.mark.parametrize(("model", "query_prefix", "text_prefix"), PREFIXED)
+def test_vectors_sqlite_is_the_data_layout_s(
+    data: Path, capsys: CaptureFixture[str], model: str, query_prefix: str, text_prefix: str
+) -> None:
+    """The vector cache as embed writes it, as the data layout's "The vector cache" says.
+
+    One table, ``vectors``: ``key``, the primary key, and ``vector``, never null; in WAL
+    mode, giving freed pages back (``auto_vacuum = INCREMENTAL``). Each key the SHA-256,
+    in hex, of the fingerprint, a NUL and a text embedded, without the prefix that the
+    endpoint was asked it with; each vector that of the prefixed text, of unit length, as
+    little-endian float32, four bytes a dimension. The fingerprint is the index's meta
+    row, and the texts those the endpoint was asked to embed, its probe aside. The
+    index's ``chunks`` hold those keys, each with the same bytes, as the prune leaves
+    the vectors that the index reads.
+    """
+    answers = Scripted({"tiny:latest": DIGEST, "embeddinggemma:300m": DIGEST})
+    config = data.parent / "config.toml"
+    with serving(answers) as url:
+        settings = f"model = {json.dumps(model)}\nembedding_url = {json.dumps(url)}\n"
+        config.write_text(settings, encoding="utf-8")
+        options = ["--yes", "--config", str(config), "--data-dir", str(data)]
+        assert main(["index", *options]) == 0
+        assert main(["embed", *options]) == 0
+    capsys.readouterr()
+    with closing(sqlite3.connect(data / "index.sqlite")) as connection:
+        meta = "SELECT value FROM meta WHERE name = 'fingerprint'"
+        (fingerprint,) = connection.execute(meta).fetchone()
+        chunks = connection.execute("SELECT key, vector FROM chunks").fetchall()
+    with closing(sqlite3.connect(data / "vectors.sqlite")) as connection:
+        tables = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+        assert [name for (name,) in tables] == ["vectors"]
+        columns = connection.execute("PRAGMA table_info(vectors)").fetchall()
+        assert [(name, primary) for _, name, _, _, _, primary in columns] == [
+            ("key", 1),
+            ("vector", 0),
+        ]
+        assert [name for _, name, _, never_null, _, _ in columns if never_null] == ["vector"]
+        assert connection.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+        assert connection.execute("PRAGMA auto_vacuum").fetchone() == (INCREMENTAL,)
+        stored = dict(connection.execute("SELECT key, vector FROM vectors").fetchall())
+    asked = [text for each in answers.asked if each != [f"{query_prefix}probe"] for text in each]
+    assert asked
+    assert all(text.startswith(text_prefix) for text in asked)
+    unit = {
+        hashlib.sha256(f"{fingerprint}\0{text.removeprefix(text_prefix)}".encode()).hexdigest(): (
+            np.array(vector(text)) / np.linalg.norm(vector(text))
+        )
+        for text in asked
+    }
+    assert set(stored) == set(unit)
+    for key, written in stored.items():
+        assert len(written) == 4 * DIMENSIONS
+        assert np.allclose(np.frombuffer(written, dtype="<f4"), unit[key])
+    assert chunks
+    assert {key for key, _ in chunks} == set(stored)
+    assert [key for key, held in chunks if held != stored[key]] == []
+
+
 def test_what_a_prune_says_to_run_is_what_prunes_and_what_has_vectors() -> None:
     """Plans 031 and 035: ``embed`` prunes; ``index --rebuild`` rebuilds, then ``embed`` fills."""
-    assert "the next embed prunes it" in DEFERRED
-    assert "rebuild the index with index --rebuild, then embed," in UNREADABLE
-    assert "index prunes" not in DEFERRED
+    assert "the next embed prunes it" in pruning.DEFERRED
+    assert "rebuild the index with index --rebuild, then embed," in pruning.UNREADABLE
+    assert "index prunes" not in pruning.DEFERRED

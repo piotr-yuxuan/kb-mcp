@@ -23,20 +23,11 @@ import pytest
 from kb_mcp.cli.main import main
 from kb_mcp.search.adapters.aliases import AliasFileError, read_aliases
 from kb_mcp.search.domain.people import (
-    ITSELF,
-    NOBODY,
-    SEVERAL,
-    UNHELD,
-    UNOWNED,
     Ambiguity,
     Joined,
-    Joining,
     Person,
     PersonRow,
     Spelling,
-    by_alias,
-    by_attendance,
-    by_name,
     joined,
     name_key,
     written_key,
@@ -52,6 +43,13 @@ if TYPE_CHECKING:
 
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
+
+# Why an alias changes nothing, as the build says it of each unused, written out.
+UNHELD = "no name without an identity has its key"
+UNOWNED = "no mention holds this identity"
+ITSELF = "its value names the identity's own person"
+NOBODY = "its value names nobody"
+SEVERAL = "its value names several persons"
 
 
 def anchored(text: str) -> str:
@@ -268,32 +266,42 @@ def test_a_key_keeps_what_makes_another_name(one: str, other: str) -> None:
 
 
 def test_by_alias_gives_a_name_the_person_its_alias_means() -> None:
-    """Rule 2 alone: by the name's key; a value that names nobody or several gives none."""
-    rows = (*ACCOUNTS, named(UNLINKED, "Robin"), named(UNLINKED, "Alex"), named(UNLINKED, "Kim"))
+    """Rule 2: by the name's key; a value that names nobody or several gives none.
+
+    No name here joins an identity or a meeting: one that its alias gives no person is
+    a person by name alone.
+    """
+    rows = (
+        *ACCOUNTS,
+        *(named(UNLINKED, name) for name in ("ROBIN", "Alex", "Kim", "Robin Other")),
+    )
     aliases = {"Robin": "Robin Example", "Alex": "Nobody", "Kim": "Sam Sample"}
-    joining = Joining(rows, {}, aliases)
-    assert by_alias(named(UNLINKED, "ROBIN"), joining) == ROBIN
-    assert by_alias(named(UNLINKED, "Alex"), joining) is None
-    assert by_alias(named(UNLINKED, "Kim"), joining) is None
-    assert by_alias(named(UNLINKED, "Robin Other"), joining) is None
+    result = joined(rows, {}, aliases)
+    assert result.of[named(UNLINKED, "ROBIN")] == ROBIN
+    assert result.of[named(UNLINKED, "Alex")] == ALEX
+    assert result.of[named(UNLINKED, "Kim")] == anchored("name\nkim")
+    assert result.of[named(UNLINKED, "Robin Other")] == ROBIN_OTHER
 
 
 def test_by_name_joins_a_name_to_the_one_identity_of_its_key() -> None:
-    """Rule 3 alone: any name of one identity joins it; the name of two is ambiguous."""
-    joining = Joining(ACCOUNTS, {}, {})
-    assert by_name(named(STAND_UP, "robin  EXAMPLE"), joining) == ROBIN
-    assert by_name(named(STAND_UP, "Robin Sample"), joining) == ROBIN
-    assert by_name(named(STAND_UP, "Sam Sample"), joining) == Ambiguity(
-        name="Sam Sample", persons=frozenset({SAM_2, SAM_3})
-    )
-    assert by_name(named(STAND_UP, "Alex Example"), joining) is None
+    """Rule 3: any name of one identity joins it; the name of two is ambiguous.
+
+    A name of no identity, with no alias nor meeting, is a person by name alone.
+    """
+    names = ("robin  EXAMPLE", "Robin Sample", "Sam Sample", "Alex Example")
+    result = joined((*ACCOUNTS, *(named(STAND_UP, name) for name in names)), {}, {})
+    assert result.of[named(STAND_UP, "robin  EXAMPLE")] == ROBIN
+    assert result.of[named(STAND_UP, "Robin Sample")] == ROBIN
+    assert result.ambiguous == (Ambiguity(name="Sam Sample", persons=frozenset({SAM_2, SAM_3})),)
+    assert result.of[named(STAND_UP, "Alex Example")] == ALEX_EXAMPLE
 
 
 def test_by_attendance_joins_a_speaker_to_the_one_person_whose_first_word_it_is() -> None:
-    """Rule 4 alone: a one-word speaker, the whole first word of its meetings' participants.
+    """Rule 4: a one-word speaker, the whole first word of its meetings' participants.
 
-    The participants' persons are given, as the other rules would have joined them: two
-    participants of one person are one; two persons make the speaker ambiguous.
+    The participants join their persons by the other rules: two participants of one
+    person are one; two persons make the speaker ambiguous. A speaker that rule 4 does
+    not join is a person by name alone, its spelling joined by name.
     """
     offsite, linked_to_offsite = 14, 26
     meetings = (
@@ -305,18 +313,26 @@ def test_by_attendance_joins_a_speaker_to_the_one_person_whose_first_word_it_is(
         named(offsite, "Robin Example (late)"),
     )
     links = {LINKED: {REVIEW}, PLANNED: {PLANNING}, linked_to_offsite: {offsite}}
-    joining = Joining(meetings, links, {})
-    persons = (ROBIN, ALEX_EXAMPLE, ROBIN, ROBIN_OTHER, ROBIN, ROBIN)
-    joining.persons |= dict(zip(meetings, persons, strict=True))
-    assert by_attendance(named(LINKED, "robin"), joining) == ROBIN
-    assert by_attendance(named(linked_to_offsite, "Robin"), joining) == ROBIN
-    assert by_attendance(named(PLANNED, "Robin"), joining) == Ambiguity(
-        name="Robin", persons=frozenset({ROBIN, ROBIN_OTHER})
+    speakers = (
+        named(LINKED, "robin"),
+        named(linked_to_offsite, "Robin"),
+        named(PLANNED, "Robin"),
+        named(UNLINKED, "Robin"),
+        named(LINKED, "Example"),
+        named(LINKED, "Rob"),
+        named(LINKED, "Alex Example"),
     )
-    assert by_attendance(named(UNLINKED, "Robin"), joining) is None
-    assert by_attendance(named(LINKED, "Example"), joining) is None  # not a first word
-    assert by_attendance(named(LINKED, "Rob"), joining) is None  # a first word's start alone
-    assert by_attendance(named(LINKED, "Alex Example"), joining) is None  # not one word
+    result = joined((*ACCOUNTS, *meetings, *speakers), links, {})
+    persons = (ROBIN, ALEX_EXAMPLE, ROBIN, ROBIN_OTHER, ROBIN, ROBIN)
+    assert tuple(result.of[row] for row in meetings) == persons
+    assert result.of[named(LINKED, "robin")] == ROBIN
+    assert result.of[named(linked_to_offsite, "Robin")] == ROBIN
+    assert result.ambiguous == (Ambiguity(name="Robin", persons=frozenset({ROBIN, ROBIN_OTHER})),)
+    assert result.of[named(UNLINKED, "Robin")] == ROBIN_ALONE
+    assert result.of[named(LINKED, "Example")] == anchored("name\nexample")  # not a first word
+    assert result.of[named(LINKED, "Rob")] == anchored("name\nrob")  # a first word's start alone
+    (alex,) = (person for person in result.persons if person.id == ALEX_EXAMPLE)
+    assert [each.how for each in alex.spellings] == ["name"]  # not one word, as its meeting's
 
 
 def test_attendance_joins_participants_to_participants_alone() -> None:
@@ -333,11 +349,11 @@ def test_attendance_joins_participants_to_participants_alone() -> None:
         replace(named(authored, "Robin Example"), role="author"),
         named(by_author, "Robin"),
     )
-    joining = Joining(rows, {summarised: {summary}, by_author: {authored}}, {})
+    result = joined(rows, {summarised: {summary}, by_author: {authored}}, {})
     robin_example = anchored("name\nrobin example")
-    joining.persons |= {rows[0]: robin_example, rows[2]: robin_example}
-    assert by_attendance(rows[1], joining) is None
-    assert by_attendance(rows[3], joining) is None
+    assert (result.of[rows[0]], result.of[rows[2]]) == (robin_example, robin_example)
+    assert result.of[rows[1]] == ROBIN_ALONE
+    assert result.of[rows[3]] == ROBIN_ALONE
 
 
 def test_a_speaker_whose_word_only_begins_a_participant_s_is_a_name_alone() -> None:
@@ -459,7 +475,11 @@ def test_names_that_two_annotations_tell_apart_stay_apart() -> None:
     assert result.of[named(UNLINKED, "Alex")] == ALEX
     assert result.of[named(UNLINKED, "A. Ops")] == ops
     assert result.of[named(STAND_UP, "Alex Example (not in the header)")] == ALEX_EXAMPLE
-    assert Ambiguity(name="Alex (Ops)", persons=frozenset({ops, sales})) in result.ambiguous
+    assert result.ambiguous == (  # of ROWS, Robin and Sam Sample too, in the keys' order
+        Ambiguity(name="Alex (Ops)", persons=frozenset({ops, sales})),
+        Ambiguity(name="Robin", persons=frozenset({ROBIN, ROBIN_OTHER})),
+        Ambiguity(name="Sam Sample", persons=frozenset({SAM_2, SAM_3})),
+    )
     assert next(person for person in result.persons if person.id == ops) == Person(
         id=ops,
         name="alex  (OPS)",
