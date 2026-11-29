@@ -45,6 +45,7 @@ from tests.mirrors import (
     issue,
     location,
     page,
+    unique,
     write,
 )
 from tests.test_people import (
@@ -1893,10 +1894,14 @@ def test_the_as_of_line_names_the_scopes_of_the_hits_shown_alone(tmp_path: Path)
     title, heading, long = "Gamma notes " + "é" * 200, "Notes " + "é" * 200, "é" * 60
     text = f"# {title}\n\n## {heading}\n\n" + "gamma notes " * 150 + "\n"
     said = {"author": long, "breadcrumb": (long,)}
-    documents = [(page(str(196900 + number), title, **said), text) for number in range(18)]
+    # Each text its own, so that none is another's twin.
+    documents = [
+        (page(str(196900 + number), title, **said), f"{text}{unique(str(number))}\n")
+        for number in range(18)
+    ]
     older = MOMENT - timedelta(days=1)
     ops = page("196999", title, scope="space:OPS", updated=older, **said)
-    library = built(tmp_path, [*documents, (ops, text)])
+    library = built(tmp_path, [*documents, (ops, f"{text}{unique('ops')}\n")])
     for answer in (
         library.ask("gamma notes", max_passages=20),
         library.search("gamma notes", limit=50),

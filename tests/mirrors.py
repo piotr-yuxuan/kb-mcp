@@ -8,6 +8,7 @@ of a test's own in pandoc's place.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import unicodedata
 from copy import replace
@@ -157,6 +158,11 @@ def location(front: FrontMatter) -> str:
     return f"confluence/{key}/{folder}{name}"
 
 
+def unique(text: str) -> str:
+    """Give a word for a text, x and eight hex digits: one that no query of the tests holds."""
+    return "x" + hashlib.sha256(text.encode()).hexdigest()[:8]
+
+
 def write(docs: Path, front: FrontMatter, body: str | None = None) -> str:
     """Write a document into the mirror at ``docs``; return its path relative to it.
 
@@ -164,7 +170,9 @@ def write(docs: Path, front: FrontMatter, body: str | None = None) -> str:
     writes it.
     """
     path = location(front)
-    text = f"# {front.title}\n\n{LOREM}\n" if body is None else body
+    # Ending with a word of its path, which no query holds, so that no two documents
+    # written so are twins (plan 091).
+    text = f"# {front.title}\n\n{LOREM}\n\n{unique(path)}\n" if body is None else body
     (docs / path).parent.mkdir(parents=True, exist_ok=True)
     (docs / path).write_text(dump(front, text), encoding="utf-8")
     if front.source in DECLARED:
@@ -200,7 +208,8 @@ def fillers(docs: Path, count: int = FILLERS) -> None:
     for number in range(count):
         older = MOMENT - timedelta(days=number + 1)
         front = page(str(900000 + number), f"Lorem {number}", updated=older)
-        write(docs, front, f"# Lorem {number}\n\n{LOREM}\n\n## Ipsum\n\n{LOREM}\n")
+        text = f"# Lorem {number}\n\n{LOREM}\n\n## Ipsum\n\n{LOREM}\n\n{unique(location(front))}\n"
+        write(docs, front, text)
 
 
 # Midnight UTC: where a created range given as the date 2026-10-25 starts or ends.
