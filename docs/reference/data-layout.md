@@ -659,8 +659,8 @@ what it gave as content stays, and the raw store is read, never written:
   `toc` and `view-file`, leave no mark: the first two carry nothing that the text lacks,
   and a file view's file is in the document's `## Attachments` section, which links it.
   Any other macro that no construct knows reads an emphasised
-  `[unsupported macro: <name>]`, counted by name in `prepare`'s `unsupported`; a panel
-  of Jira's, which has no name, by its class.
+  `[unsupported macro: <name>]`, counted by name in `prepare`'s `unsupported`. A panel
+  of Jira's that no construct reads, having no name, reads `[unsupported panel]`.
 
 An upgrade that changes these rules changes no format, no layout and no argument of
 pandoc's, so the cache of [conversions](#pandocs-conversions) stays valid: the first
