@@ -2,7 +2,9 @@
 
 Its model is the tiny model of the tests: words of one concept share an axis, so that a
 query without a word of its target still finds it; every other word, and every mark,
-shares one axis apart.
+shares one axis apart. ``Scripted``'s answers take their shape from Ollama's, captured in
+``fixtures/ollama``; ``Reranks``' from ``llama-server --reranking``'s, in
+``fixtures/reranking``.
 
 ``REACHABLE`` holds the ports of this machine that tests have opened: the only places
 that the guard of ``conftest`` lets a test connect to.
