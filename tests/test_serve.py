@@ -69,10 +69,10 @@ KAFKA = (
 )
 
 
-def started(home: Path, *arguments: str) -> StdioServerParameters:
-    """Start the command as agents start it, given ``arguments``, in the scratch ``home``."""
+def started(home: Path) -> StdioServerParameters:
+    """Start the command as agents start it, in the scratch ``home``."""
     return StdioServerParameters(
-        command=sys.executable, args=["-m", "kb_mcp", *arguments], env={"HOME": str(home)}
+        command=sys.executable, args=["-m", "kb_mcp"], env={"HOME": str(home)}
     )
 
 
@@ -99,9 +99,9 @@ def guarded(
 def served_home(
     root: Path, settings: str, documents: Sequence[tuple[FrontMatter, str | None]]
 ) -> Path:
-    """Index fillers and ``documents`` in ``root``; give a home whose settings name them.
+    """Index fillers and ``documents`` under ``root``; give a home over that data directory.
 
-    The settings file holds ``data_dir``, then ``settings``.
+    Its settings name the data directory, then hold ``settings``.
     """
     home, data = root / "home", root / "data"
     (home / ".config" / "kb-mcp").mkdir(parents=True)
