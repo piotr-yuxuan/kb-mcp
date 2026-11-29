@@ -370,9 +370,13 @@ def place_of(
 
 
 def passages(
-    reader: SearchReader, ranked: Ranking, planned: Plan, paths: list[str]
+    reader: SearchReader, ranked: Ranking, planned: Plan, paths: list[str], *, first_page: bool
 ) -> list[Passage]:
     """Give the passage that ask quotes of each document, verbatim, in the order given.
+
+    On an answer's first page, the first document's passage adds its other candidate, by
+    words or by its best chunk, after a blank line and ``responses.ALSO``, unless the two
+    quotes share a character of the body.
 
     About each document's best place (``place_of``): by meaning, the unit of its best
     chunk, by the index's chunking; by words, its section whole up to UNIT characters,
@@ -383,10 +387,11 @@ def passages(
     embedded = reader.embedded()
     quoted = CHUNKERS[embedded.chunking].quoted if embedded else None
     found = []
-    for path in paths:
-        number, place = place_of(reader, chunks, planned, path)
+
+    def quote(path: str, by: dict[str, Matched]) -> tuple[Passage, int, int]:
+        number, place = place_of(reader, by, planned, path)
         first, last = reader.bounds(path)[number - 1]
-        if quoted and path in chunks:
+        if quoted and path in by:
             start, end = quoted(place, (first, last))
             text = reader.text(path, start, end)
         else:
@@ -397,9 +402,25 @@ def passages(
                 if end == last
                 else text[: text.rfind("\n", PASSAGE_CHARS // 2) + 1 or PASSAGE_CHARS]
             )
+            end = start + len(text)
             text = text if start == first else text[text.find("\n", 0, PASSAGE_CHARS // 2) + 1 :]
-        found.append(Passage(number=number, heading=reader.heading(path, number), text=text))
-    return found
+            start = end - len(text)
+        return Passage(number=number, heading=reader.heading(path, number), text=text), start, end
+
+    found.extend(quote(path, chunks) for path in paths)
+    if first_page and paths:
+        (passage, start, end), path = found[0], paths[0]
+        by_chunk = bool(quoted) and path in chunks
+        other = {} if by_chunk else ranked.nearest
+        if path in (ranked.by_words if by_chunk else other):
+            also, after, before = quote(path, other)
+            if max(start, after) >= min(end, before):
+                named = f": {also.heading}" if also.heading else ""
+                named = "" if also.number == passage.number else named
+                line = responses.ALSO.format(number=also.number, heading=named)
+                text = f"{passage.text.rstrip('\n')}\n\n{line}\n{also.text}"
+                found[0] = (replace(passage, text=text), start, end)
+    return [passage for passage, _, _ in found]
 
 
 def reranked(
@@ -864,7 +885,7 @@ class Library:
             ranked = reranked(reader, asked, ranking(reader, self._meaning, asked), self._reranking)
             paths = ranked.paths[offset : offset + clamp(max_passages, ASK_PASSAGES_LIMITS)]
             indexed = {entry.path: entry for entry in reader.indexed_documents(paths=paths)}
-            chosen = passages(reader, ranked, planned, paths)
+            chosen = passages(reader, ranked, planned, paths, first_page=not offset)
             person, held = about(reader, kept, paths)
         pairs = [(indexed[path], passage) for path, passage in zip(paths, chosen, strict=True)]
         items = [

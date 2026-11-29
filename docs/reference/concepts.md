@@ -534,7 +534,8 @@ and when it was built.
 [`hit`](../../src/kb_mcp/mcp/app/responses.py), which writes the hits of both, and
 [`TWINS_NAMED`](../../src/kb_mcp/mcp/app/responses.py), the twins' refs that a hit names,
 [`as_of_days`](../../src/kb_mcp/mcp/app/responses.py), the as-of line that opens them,
-and [`NO_STRONG`](../../src/kb_mcp/mcp/app/responses.py), the line of an answer on a
+[`ALSO`](../../src/kb_mcp/mcp/app/responses.py), the line before the second quote of
+`ask`'s first hit, which `passages` fills, and [`NO_STRONG`](../../src/kb_mcp/mcp/app/responses.py), the line of an answer on a
 ranking that judges, whose first document is not a strong match or that holds none, which
 [`notes`](../../src/kb_mcp/mcp/app/responses.py) writes;
 [`BUDGET`](../../src/kb_mcp/mcp/app/responses.py),
