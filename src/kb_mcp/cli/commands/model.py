@@ -1,7 +1,4 @@
-"""``model check``: check that the embedding endpoint answers with a model, or say what to run.
-
-It never downloads a model: with Ollama, ``ollama pull`` does.
-"""
+"""``model check``: check that the embedding endpoint answers with a model, or say what to run."""
 
 from __future__ import annotations
 
@@ -27,10 +24,7 @@ SHORT = 12
 
 
 class Ready(Record):
-    """A model that the endpoint embeds with: its name, its dimensions, the endpoint, its digest.
-
-    The digest is empty when the endpoint reports none.
-    """
+    """A model that the endpoint embeds with: its name, its dimensions, the endpoint, its digest."""
 
     name: str
     dimensions: int

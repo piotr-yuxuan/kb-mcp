@@ -14,7 +14,7 @@ from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.worklog.declared import WORKLOG
 from tests.composed import MODEL, model_of, sourced
-from tests.test_fetching import FakeSite, settings
+from tests.test_fetching import SITE, FakeSite, settings
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,7 +22,6 @@ if TYPE_CHECKING:
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
 
-SITE = "https://sandbox.example.invalid"
 HOST = "sandbox.example.invalid"
 # A second site, a client's, and its Jira source.
 CLIENT = "https://client.example.invalid"

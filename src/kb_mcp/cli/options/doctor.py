@@ -9,6 +9,7 @@ from kb_mcp.cli.options._common import add_run_options
 
 if TYPE_CHECKING:
     import argparse
+    from argparse import ArgumentParser, _SubParsersAction
     from collections.abc import Mapping, Sequence
 
     from kb_mcp.sources.declaration import Source
@@ -31,10 +32,7 @@ def checked(arguments: argparse.Namespace, settings: Mapping[str, object]) -> tu
 
 
 def unapplied(arguments: argparse.Namespace, settings: Mapping[str, object]) -> dict[str, str]:
-    """Name what each sign-in does not apply, by its connector's ``unapplied``, and the unchecked.
-
-    The settings of a source not in use are never checked, whatever they say.
-    """
+    """Name what each sign-in does not apply, by its connector's ``unapplied``, and the unused."""
     taken = checked(arguments, settings)
     unused: dict[str, str] = {}
     for each in (each for each in arguments.sources if each.connector.checks is not None):
@@ -46,10 +44,7 @@ def unapplied(arguments: argparse.Namespace, settings: Mapping[str, object]) -> 
     return unused
 
 
-def register(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-    sources: Sequence[Source],
-) -> None:
+def register(subparsers: _SubParsersAction[ArgumentParser], sources: Sequence[Source]) -> None:
     """Add ``doctor`` to the command."""
     parser = subparsers.add_parser(
         "doctor",

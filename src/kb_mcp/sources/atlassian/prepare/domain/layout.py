@@ -1,9 +1,4 @@
-"""Where Confluence's and Jira's files go in the mirror, and how a document is laid out.
-
-The paths and rules are those of ``docs/reference/data-layout.md``. A document is laid
-out here as plain HTML, which pandoc then writes as Markdown, so that every text the
-site gave is escaped by one writer.
-"""
+"""Where Confluence's and Jira's files go in the mirror, and how a document is laid out."""
 
 from __future__ import annotations
 

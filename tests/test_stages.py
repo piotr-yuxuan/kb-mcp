@@ -50,7 +50,7 @@ from kb_mcp.sources.worklog.prepare.app.prepare import WorklogCounts, WorklogPla
 from tests.composed import MODEL, sourced
 from tests.recorded import unrun
 from tests.samples import v2_space
-from tests.test_fetching import SITE, FakeSite
+from tests.test_fetching import SITE, FakeSite, signed_in
 from tests.test_incremental_fetch import FIRST, WEEK
 from tests.test_prepare_atlassian import (
     FETCHED,
@@ -87,13 +87,10 @@ NAMED = frozenset(
 
 
 @pytest.fixture
-def home(tmp_path: Path, monkeypatch: MonkeyPatch) -> Path:
-    """Give each test a scratch home, and no waiting between requests."""
-    scratch = tmp_path / "home"
-    scratch.mkdir()
-    monkeypatch.setenv("HOME", str(scratch))
+def home(home: Path, monkeypatch: MonkeyPatch) -> Path:
+    """Give conftest's scratch home, with the lexical search mode."""
     monkeypatch.setenv("KB_MCP_SEARCH_MODE", "lexical")
-    return scratch
+    return home
 
 
 @pytest.fixture
@@ -129,14 +126,6 @@ def site(monkeypatch: MonkeyPatch) -> FakeSite:
     fake = FakeSite()
     monkeypatch.setattr(http, "client", lambda *_: fake.client())
     return fake
-
-
-def signed_in(settings: Settings) -> Settings:
-    """Save a session in the settings' data folder, and give the settings."""
-    write_cookies(
-        folder_of(settings.session, SITE) / COOKIES, [{"name": "s", "value": "v", "domain": "x"}]
-    )
-    return settings
 
 
 @pytest.fixture

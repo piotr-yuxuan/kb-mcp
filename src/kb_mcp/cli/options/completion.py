@@ -9,16 +9,13 @@ from kb_mcp.cli.options._common import add_output_options
 from kb_mcp.kernel.names import PROGRAM
 
 if TYPE_CHECKING:
-    import argparse
+    from argparse import ArgumentParser, _SubParsersAction
     from collections.abc import Sequence
 
     from kb_mcp.sources.declaration import Source
 
 
-def register(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-    _sources: Sequence[Source],
-) -> None:
+def register(subparsers: _SubParsersAction[ArgumentParser], _sources: Sequence[Source]) -> None:
     """Add ``completion`` to the command."""
     parser = subparsers.add_parser(
         "completion",

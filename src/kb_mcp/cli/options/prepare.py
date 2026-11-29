@@ -10,21 +10,14 @@ from kb_mcp.cli.options._common import add_run_options
 from kb_mcp.cli.options._sources import choice_refused, left_unapplied, source_groups
 
 if TYPE_CHECKING:
-    import argparse
+    from argparse import ArgumentParser, _SubParsersAction
     from collections.abc import Sequence
 
     from kb_mcp.sources.declaration import Source
 
 
-def register(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-    sources: Sequence[Source],
-) -> None:
-    """Add ``prepare`` to the command, for every source.
-
-    A source that keeps a store is prepared from what it holds, whatever its settings
-    cover. A source named has the ``dest`` ``source``, as ``sources`` holds the sources.
-    """
+def register(subparsers: _SubParsersAction[ArgumentParser], sources: Sequence[Source]) -> None:
+    """Add ``prepare`` to the command, for every source."""
     parser = subparsers.add_parser(
         "prepare",
         help="turn what each source holds into the Markdown mirror",
