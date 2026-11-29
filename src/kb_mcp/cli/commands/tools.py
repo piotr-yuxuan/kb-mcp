@@ -29,7 +29,8 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, dict
     The library is the one that ``serve`` makes of the settings, its method called
     itself, so that nothing of the server is recorded; ``read``'s opens no server, as
     reading a document neither embeds nor reranks. The index is opened first: none,
-    or one that cannot be read, exits 1, saying how to build it. What the tool cannot
+    or one that cannot be read, exits 1, with the error's reason, which says what is wrong
+    and what to do. What the tool cannot
     answer as asked exits 2, its message on stderr alone, never in the log file, as it
     may quote a query, a filter's value or a ref. The result: the tool, and its answer.
     """
@@ -40,7 +41,7 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, dict
         with index.reading():
             pass
     except UnavailableIndexError as error:
-        structlog.get_logger().error(f"{tool}.no_index", reason=str(error))
+        structlog.get_logger().error(f"{tool}.index_unavailable", reason=str(error))
         return ExitStatus.FAILED, None
     parameters = inspect.signature(getattr(Library, tool)).parameters
     given = {name: value for name, value in vars(arguments).items() if name in parameters}

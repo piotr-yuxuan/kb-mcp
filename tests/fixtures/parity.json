@@ -533,7 +533,7 @@
   "tool status"
  ],
  "telemetry": [
-  "event ask.no_index",
+  "event ask.index_unavailable",
   "event ask.refused",
   "event embed.filled",
   "event embed.mirror_changed",
@@ -604,7 +604,7 @@
   "event prepare.written",
   "event progress",
   "event raw.spaces_unresolved",
-  "event read.no_index",
+  "event read.index_unavailable",
   "event read.refused",
   "event rerank.fallback",
   "event rerank.request",
@@ -617,7 +617,7 @@
   "event run.resumable",
   "event run.start",
   "event search.fallback",
-  "event search.no_index",
+  "event search.index_unavailable",
   "event search.refused",
   "event serve.call",
   "event session.moved",
