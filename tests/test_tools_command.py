@@ -357,7 +357,8 @@ def test_the_query_the_question_and_the_filters_are_not_logged(mirror: Mirror) -
 
     A filter is left out whole, given spaced from its option or after an ``=``; a ref
     too, which may be a page's address and title. A query that a later argument
-    repeats, or ends after an ``=``, is left out too, as is that argument.
+    repeats, or ends after an ``=``, is left out too, as is that argument, but the
+    command's name, which the log always names.
     """
     settings = mirror.settings("lexical")
     filters = ["--filter", "scope=space:ENG", "--filter=source=confluence"]
@@ -366,6 +367,7 @@ def test_the_query_the_question_and_the_filters_are_not_logged(mirror: Mirror) -
     assert main(["read", "PROJ-7", *settings]) == 0
     assert main(["search", "ENG", "--filter", "scope=ENG", *settings]) == 0
     assert main(["search", "3", "--limit", "3", *settings]) == 0
+    assert main(["search", "search", *settings]) == 0
     logs = default_log_folder()
     starts = [
         json.loads(line)["arguments"]
@@ -381,6 +383,7 @@ def test_the_query_the_question_and_the_filters_are_not_logged(mirror: Mirror) -
             ["read", hidden, *settings],
             ["search", hidden, "--filter", hidden, *settings],
             ["search", hidden, "--limit", hidden, *settings],
+            ["search", hidden, *settings],
         ]
     )
 

@@ -45,9 +45,11 @@ class Command:
     echo, as does a program of ``programs`` not on PATH, or an argument of ``files`` that
     names nothing or a folder, though a pipe passes. The three name no type of ``config``.
     ``unlogged`` names the arguments, strings or lists of them, whose values ``run.start``
-    never names, at every token equal to one or ending with it after an ``=``, and none
-    not given. A command whose ``stages``, in pipeline order, enable any is recorded
-    under ``runs/<run id>/``, and its run given its id.
+    never names: each token after the command's own words, which the log always names,
+    that is equal to one or ends with it after an ``=``; none not given. Another option's
+    value equal to one is hidden too: privacy before completeness. A command whose
+    ``stages``, in pipeline order, enable any is recorded under ``runs/<run id>/``, and
+    its run given its id.
     """
 
     name: str
