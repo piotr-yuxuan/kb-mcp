@@ -2250,11 +2250,12 @@ def test_index_json_keys(data: Path, capsys: CaptureFixture[str]) -> None:
     summaries link each other, and a file skipped, so that each list holds an object; the
     same mirror again, which writes nothing; then no mirror, so that nothing is built. The
     file skipped is a problem, which ends the unit failed. The mirror's types, transcripts
-    7, meetings 3, issues 2 and a page, the most first, which their names would sort the
-    other way, on both runs.
+    7, meetings 3, issues 2 and pages 2, the most first, which their names would sort the
+    other way, then by name, issues before pages, on both runs.
     """
     for front in PERSONS:
         write(data / "docs", front)
+    write(data / "docs", page("196849", "Tied"))
     loop = [
         write(data / "docs", worklog_document("transcript", one, "Loop", (), other))
         for one, other in (("t-20261022-1", "t-20261022-2"), ("t-20261022-2", "t-20261022-1"))
