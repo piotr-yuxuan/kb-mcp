@@ -24,7 +24,7 @@ from kb_mcp.mcp.app.surface import prompts
 from kb_mcp.mcp.app.tools import Library, UnanswerableError
 from tests.answers import built, estimate, parts
 from tests.mirrors import issue, page
-from tests.test_serve import KAFKA, served_home
+from tests.test_serve import KAFKA, served_home, started
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -92,10 +92,7 @@ def prompted(home: Path, name: str, arguments: dict[str, str]) -> GetPromptResul
     found: list[GetPromptResult | MCPError] = []
 
     async def session() -> None:
-        command = StdioServerParameters(
-            command=sys.executable, args=["-m", "kb_mcp"], env={"HOME": str(home)}
-        )
-        async with Client(command) as client:
+        async with Client(started(home)) as client:
             try:
                 found.append(await client.get_prompt(name, arguments))
             except MCPError as error:

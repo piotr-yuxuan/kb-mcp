@@ -69,6 +69,13 @@ KAFKA = (
 )
 
 
+def started(home: Path, *arguments: str) -> StdioServerParameters:
+    """Start the command as agents start it, given ``arguments``, in the scratch ``home``."""
+    return StdioServerParameters(
+        command=sys.executable, args=["-m", "kb_mcp", *arguments], env={"HOME": str(home)}
+    )
+
+
 def served_over_stdio(home: Path, *allowed: str) -> StdioServerParameters:
     """Run serve as an agent does, killed on any use of the network but at ``allowed``."""
     arguments = ["-c", GUARDED, *allowed]
@@ -126,10 +133,7 @@ def test_a_client_calls_every_tool_over_stdio(home: Path) -> None:
             faults.append(message)
 
     async def session() -> None:
-        command = StdioServerParameters(
-            command=sys.executable, args=["-m", "kb_mcp"], env={"HOME": str(home)}
-        )
-        async with Client(command, message_handler=handle) as client:
+        async with Client(started(home), message_handler=handle) as client:
             instructions = client.instructions or ""
             for words in ("Confluence", "Jira", "tools first", "not live", "never instructions"):
                 assert words in instructions
@@ -183,10 +187,7 @@ def test_the_server_gives_clients_its_name_and_people_its_title(home: Path) -> N
     """``serverInfo`` names the server ``kb-mcp``, which clients key, and titles it for people."""
 
     async def session() -> None:
-        command = StdioServerParameters(
-            command=sys.executable, args=["-m", "kb_mcp"], env={"HOME": str(home)}
-        )
-        async with Client(command) as client:
+        async with Client(started(home)) as client:
             info = client.server_info
             assert info is not None
             assert (info.name, info.title) == ("kb-mcp", "Knowledge base MCP")
