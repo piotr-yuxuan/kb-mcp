@@ -155,7 +155,7 @@ CELL_BLOCKS = (
 HOLDS_BLOCKS = (
     f"count(.//p) > 1 or p[../node()[not(self::p)][{SHOWS}]] or .//br"
     " or .//*[self::code or self::tt][contains(., '|')]"
-    f" or *[{' or '.join(f'self::{tag}' for tag in CELL_BLOCKS)}]"
+    f" or .//*[{' or '.join(f'self::{tag}' for tag in CELL_BLOCKS)}]"
 )
 
 
@@ -593,7 +593,7 @@ class HtmlLink(Construct):
         address = context.absolute(href)
         if ref is not None:
             title = one_line(context.link_targets.titles[key])
-            if title and element.text_content().strip().lower().startswith(WEB_PREFIXES):
+            if title.strip() and element.text_content().strip().lower().startswith(WEB_PREFIXES):
                 del element[:]
                 element.text = title
             element.set("href", ref)
