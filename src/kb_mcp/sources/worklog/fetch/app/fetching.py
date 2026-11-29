@@ -18,20 +18,8 @@ from kb_mcp.mirror.markdown import load, scope_name
 from kb_mcp.sources.worklog import DAY_TYPE, ENTRY_TYPE, MEETING_TYPE
 from kb_mcp.sources.worklog.fetch.adapters import files
 from kb_mcp.sources.worklog.fetch.adapters.copy_store import CopyStore
+from kb_mcp.sources.worklog.fetch.domain import worklog
 from kb_mcp.sources.worklog.fetch.domain.copies import Carried, Copies, fetched
-from kb_mcp.sources.worklog.fetch.domain.worklog import (
-    TODO,
-    TODO_ARCHIVE,
-    WorklogDocument,
-    WorklogFrontMatter,
-    held_back,
-    journal,
-    linked_back,
-    transcript_ids,
-    transcripts,
-    worklog_globs,
-    writable,
-)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -40,7 +28,6 @@ if TYPE_CHECKING:
 
     from kb_mcp.config.settings import Settings
     from kb_mcp.kernel.names import Detail
-    from kb_mcp.sources.worklog.fetch.domain.worklog import OrgText
     from kb_mcp.sources.worklog.settings import WorklogTable
 
 TRACER = trace.get_tracer(__name__)
@@ -59,7 +46,7 @@ class Read(Record):
     the path from the work log's folder, never its content.
     """
 
-    documents: tuple[WorklogDocument, ...]
+    documents: tuple[worklog.WorklogDocument, ...]
     html: int
     problems: tuple[Problem, ...]
     held_back: dict[str, str]
@@ -97,7 +84,7 @@ def read_worklog(folder: Path, *, archives: bool) -> Read:
     with TRACER.start_as_current_span("worklog.read"):
         org_files = files.listed(folder, archives=archives)
         unread = [(each.where, each.reason) for each in org_files.problems]
-        org_texts: list[OrgText] = []
+        org_texts: list[worklog.OrgText] = []
         for relative in org_files.paths:
             try:
                 org_texts.append(files.org_text(org_files.root, relative))
@@ -111,13 +98,16 @@ def read_worklog(folder: Path, *, archives: bool) -> Read:
             for each in org_files.problems
             if each.reason == files.LINKS_OUT
         ]
-        ids, warnings = transcript_ids([*org_files.paths, *out], archives=archives)
+        ids, warnings = worklog.transcript_ids([*org_files.paths, *out], archives=archives)
         problems = [Problem(where=where, reason=reason) for where, reason in unread]
-        named = transcripts(org_texts, ids, archives=archives)
-        todo, archive = found.get(PurePosixPath(TODO)), found.get(PurePosixPath(TODO_ARCHIVE))
-        journaled, unlinked = journal(todo, archive, archives=archives, transcripts=ids)
-        documents_read = writable(
-            [*journaled, *linked_back(named, journaled)], [where for where, _ in unread]
+        named = worklog.transcripts(org_texts, ids, archives=archives)
+        todo, archive = (
+            found.get(PurePosixPath(worklog.TODO)),
+            found.get(PurePosixPath(worklog.TODO_ARCHIVE)),
+        )
+        journaled, unlinked = worklog.journal(todo, archive, archives=archives, transcripts=ids)
+        documents_read = worklog.writable(
+            [*journaled, *worklog.linked_back(named, journaled)], [where for where, _ in unread]
         )
     log = structlog.get_logger()
     types = Counter(each.type for each in journaled)
@@ -138,7 +128,7 @@ def read_worklog(folder: Path, *, archives: bool) -> Read:
         documents=tuple(documents_read),
         html=org_files.html,
         problems=tuple(problems),
-        held_back={where: held_back(where, ids) for where, _ in unread},
+        held_back={where: worklog.held_back(where, ids) for where, _ in unread},
         warnings=(
             *warnings,
             *(OutcomeWarning(where=each, reason=UNLINKED) for each in unlinked),
@@ -154,11 +144,11 @@ def carried_over(docs: Path, source: str) -> tuple[Copies, list[Problem]]:
     """
     carried: dict[str, Carried] = {}
     problems: list[Problem] = []
-    for file in documents(docs, worklog_globs(source)):
+    for file in documents(docs, worklog.worklog_globs(source)):
         path = file.relative_to(docs).as_posix()
         try:
             matter, _ = load(file.read_text(encoding="utf-8"), path)
-            WorklogFrontMatter(**matter.model_dump())
+            worklog.WorklogFrontMatter(**matter.model_dump())
         except (OSError, ValueError) as error:
             # A refusal names the file or the key; any other message could quote content.
             named = isinstance(error, RepresentationError | RefusedError)
