@@ -13,13 +13,11 @@ from __future__ import annotations
 
 import ast
 import re
-from pathlib import Path
 
 import pytest
 
-from tests.reference_pages import PAGES, REGENERATE
+from tests.reference_pages import PAGES, REGENERATE, ROOT
 
-ROOT = Path(__file__).parents[1]
 SETTINGS_PAGE = "docs/reference/settings.md"
 # Text that may name an environment variable: capitals and digits, with an underscore.
 CAPITALS = re.compile(r"[A-Z][A-Z0-9]*_[A-Z0-9_]*")

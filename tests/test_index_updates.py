@@ -42,6 +42,7 @@ from tests.mirrors import (
     write,
 )
 from tests.test_evaluate import GOLDEN
+from tests.test_index_contract import SAM, SYNC
 from tests.test_people import SAM_2
 
 if TYPE_CHECKING:
@@ -234,10 +235,6 @@ def test_an_updated_index_ranks_as_a_whole_build(data: Path) -> None:
     updated = rankings(data / "index.sqlite", docs)
     assert updated == rankings(step.whole(), docs)
     assert all(updated[query, "semantic"] for query in QUERIES)
-
-
-SAM = "Sam Sample"
-SYNC = worklog_document("meeting", "m-20261020-sync", "Sync", (SAM,))
 
 
 def authored(key: str, name: str, identity: str | None) -> tuple[FrontMatter, str]:
