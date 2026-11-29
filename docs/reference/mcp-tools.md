@@ -80,7 +80,9 @@ Found: [<k> named, ][at least ]<w> by words (<n> searched)[, the nearest <m> by 
 `<k>` counts the documents that the query names; `<w>` those that the search by words
 found, a lower bound after `at least` when a word matched more than its 5,000 best; `<n>`,
 here, the query's searched words, its words in lower case without stop words, ten at
-most; and `<m>` the documents nearest by meaning, 100 at most. A ranking by meaning
+most; and `<m>` the documents nearest by meaning, 100 at most. A fused ranking always
+ends with `, the nearest <m> by meaning`, `<m>` 0 when meaning found only the documents
+named; a ranking that fell back to words alone leaves it out. A ranking by meaning
 alone says `Found: [<k> named, ]the nearest <m> by meaning; ...`, and a listing, with no
 query, `Listed: <n>; ...`, `<n>` counting the documents that pass the filters. Notes
 follow: why meaning or reranking was not used, and that only the first ten words of the
