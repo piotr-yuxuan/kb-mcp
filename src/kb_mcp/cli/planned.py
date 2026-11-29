@@ -117,7 +117,9 @@ def resumption(
     except RepresentationError as error:
         return f"run {run}: {error}", ""
     last = {unit: entry.ending for unit, entry in keyed(entries).items()}
-    refusal = resume_refused(settings, loaded.settings, units, last, remote_allowed=remote_allowed)
+    refusal = resume_refused(
+        settings, units, last, data_dir=loaded.settings.data_dir, remote_allowed=remote_allowed
+    )
     fetched = [configured[name] for name in configuration.sources.get(FETCH, ())]
     refused = refusals(fetched, values_of(settings))
     return refusal and f"run {run}: {refusal}", resume_said(configuration, units, last, refused)
