@@ -47,8 +47,6 @@ from tests.test_people import SAM_2
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from _pytest.monkeypatch import MonkeyPatch
-
     from kb_mcp.config.settings import SearchMode
     from kb_mcp.kernel.names import Chunking
     from kb_mcp.mirror.markdown import FrontMatter
@@ -147,11 +145,8 @@ class Step:
 
 
 @pytest.fixture
-def data(tmp_path: Path, monkeypatch: MonkeyPatch) -> Path:
-    """Give a scratch home and a data directory whose mirror has a few pages."""
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
+def data(tmp_path: Path) -> Path:
+    """Give a data directory whose mirror has a few pages."""
     fillers(tmp_path / "data" / "docs", 4)
     return tmp_path / "data"
 

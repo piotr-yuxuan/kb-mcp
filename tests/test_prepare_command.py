@@ -53,15 +53,6 @@ NOTHING = (
 )
 
 
-@pytest.fixture
-def home(tmp_path: Path, monkeypatch: MonkeyPatch) -> Path:
-    """Give each test a scratch home directory, so that none reads or writes the user's."""
-    scratch = tmp_path / "home"
-    scratch.mkdir()
-    monkeypatch.setenv("HOME", str(scratch))
-    return scratch
-
-
 def fake_pandoc(folder: Path, script: str) -> Path:
     """Put an executable ``pandoc`` running this shell script in a folder, and return it."""
     folder.mkdir(exist_ok=True)

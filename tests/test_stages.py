@@ -87,13 +87,10 @@ NAMED = frozenset(
 
 
 @pytest.fixture
-def home(tmp_path: Path, monkeypatch: MonkeyPatch) -> Path:
-    """Give each test a scratch home, and no waiting between requests."""
-    scratch = tmp_path / "home"
-    scratch.mkdir()
-    monkeypatch.setenv("HOME", str(scratch))
+def home(home: Path, monkeypatch: MonkeyPatch) -> Path:
+    """Give conftest's scratch home, with the lexical search mode."""
     monkeypatch.setenv("KB_MCP_SEARCH_MODE", "lexical")
-    return scratch
+    return home
 
 
 @pytest.fixture
