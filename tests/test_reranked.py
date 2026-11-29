@@ -20,7 +20,7 @@ from kb_mcp.search.domain.reranking import PLACES, split_order, written
 from tests.answers import NO_STRONG, built, continuation, follow, header_of, hits_of, parts
 from tests.endpoint import Reranks, nothing_listening, relevance, serving
 from tests.mirrors import issue, location, page
-from tests.test_meaning import Ordered
+from tests.test_meaning import Ordered, titles
 from tests.test_serve import guarded, served_home, served_over_stdio, talk
 
 if TYPE_CHECKING:
@@ -92,11 +92,6 @@ def library(root: Path, reranking: Reranking | None) -> Library:
 def order(served: Library, query: str = QUERY) -> list[str]:
     """Give the paths in the order that search ranks them, as eval reads it."""
     return [shown.path for shown in served.ranked(query, "lexical", limit=50)[0]]
-
-
-def titles(answer: str) -> list[str]:
-    """List the titles of an answer's hits, in order."""
-    return [hit.title for hit in hits_of(answer)]
 
 
 def zeta(root: Path, path: str) -> int:
