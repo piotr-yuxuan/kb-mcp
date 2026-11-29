@@ -412,10 +412,10 @@ def tree_order(
     ``elsewhere`` maps the documents mirrored outside ``entries`` to their parents, by
     document id. Under a parent neither listed nor in ``elsewhere``, or under a work log's
     headings, a document sits below the listed document whose breadcrumb and title are the
-    longest run of its breadcrumb from the top, where one alone has them, but for the
-    breadcrumb's last, its parent's title. A loop of parents is cut where it closes,
-    climbing from its first document in the order given, so that one listing gives one
-    tree. Depth first by ``tree_key``, ties at each level by path.
+    longest run of its breadcrumb from the top, where one alone has them; under a parent,
+    the run leaves out the breadcrumb's last, its title. A loop of parents is cut where it
+    closes, climbing from its first document in the order given, so that one listing gives
+    one tree. Depth first by ``tree_key``, ties at each level by path.
     """
     by_id = {document_id(each.front.source, each.front.id): each for each in entries}
     titled: dict[tuple[str, ...], list[IndexedDocument]] = {}

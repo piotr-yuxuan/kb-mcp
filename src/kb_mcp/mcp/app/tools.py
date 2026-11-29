@@ -930,7 +930,7 @@ class Library:
     def ranked(self, query: str, mode: Mode, limit: int = SEARCH_LIMIT) -> tuple[list[Shown], str]:
         """Rank documents for a query as search does, in a mode, for an evaluation.
 
-        Give the first ``limit``, and the note saying why meaning was not used.
+        Give the first ``limit``, and the note saying why meaning, or reranking, was not used.
         """
         planned = plan_query(query)
         with self._reading() as reader:
