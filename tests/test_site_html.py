@@ -821,9 +821,10 @@ def test_a_jira_code_panel_keeps_its_language(probe_issue: str, code_issue: str)
     assert markdown(html.format("yaml", ' class="code-java"')) == "``` java\nx\n```\n"
     assert markdown(html.format("yaml", "")) == "``` yaml\nx\n```\n"
     assert markdown(html.format("text", "")) == "    x\n"
-    # One that holds no code has no macro's name to show: its class names it.
-    empty = '<div class="code panel"><div class="codeContent panelContent"></div></div>'
-    assert markdown(empty) == "*\\[unsupported macro: code panel\\]*\n"
+    # One that holds no code has no macro's name to show: it is a panel, whatever its class.
+    for kind in ("code panel", "preformatted panel conditional"):
+        empty = f'<div class="{kind}"><div class="codeContent panelContent"></div></div>'
+        assert markdown(empty) == "*\\[unsupported panel\\]*\n"
 
 
 def test_the_renderers_message_is_left_out(code_issue: str) -> None:
