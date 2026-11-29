@@ -24,7 +24,7 @@ from tests.answers import NO_STRONG, built, continuation, follow, header_of, hit
 from tests.endpoint import Reranks, nothing_listening, relevance, serving
 from tests.mirrors import MOMENT, fillers, issue, location, page, write
 from tests.test_meaning import Ordered
-from tests.test_serve import GUARDED, ROOT, talk
+from tests.test_serve import ROOT, served_over_stdio, talk
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -423,14 +423,6 @@ def stdio_root(tmp_path: Path, rerank: str) -> tuple[Path, Path]:
     settings = f'data_dir = {json.dumps(str(data))}\nsearch_mode = "lexical"\n[rerank]\n{rerank}'
     (home / ".config" / "kb-mcp" / "config.toml").write_text(settings, "utf-8")
     return home, data
-
-
-def served_over_stdio(home: Path, *allowed: str) -> StdioServerParameters:
-    """Run serve as an agent does, killed on any use of the network but at ``allowed``."""
-    arguments = ["-c", GUARDED, *allowed]
-    return StdioServerParameters(
-        command=sys.executable, args=arguments, env={"HOME": str(home)}, cwd=ROOT
-    )
 
 
 def test_serve_reranks_its_searches_through_the_server_of_the_settings(tmp_path: Path) -> None:
