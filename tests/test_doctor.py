@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from kb_mcp.cli.commands.doctor import doctor
+from kb_mcp.cli.app.doctor import doctor
 from kb_mcp.cli.main import main
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
 from kb_mcp.sources.atlassian.fetch.adapters import http
