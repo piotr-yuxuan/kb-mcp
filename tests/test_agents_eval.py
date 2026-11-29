@@ -184,6 +184,18 @@ def test_one_seed_gives_the_same_files_and_each_surface_comes_first_half_the_tim
     assert all(QUESTIONS[run["question"]] in (one / run["prompt"]).read_text() for run in runs)
 
 
+def test_a_sample_without_seed_is_chosen_by_the_fixed_seed_11(world: World) -> None:
+    """--sample alone: the fixed seed that eval --depth records, 11, chooses the runs."""
+    fixed, given = world.root / "fixed", world.root / "given"
+    assert prepared(world, fixed, "--sample", "2") == 0
+    assert prepared(world, given, "--sample", "2", "--seed", "11") == 0
+    unhashed = [
+        [{key: value for key, value in run.items() if key != "prompt_sha256"} for run in runs]
+        for runs in (runs_of(fixed), runs_of(given))
+    ]
+    assert unhashed[0] == unhashed[1]
+
+
 def listing(server: list[str], home: Path) -> tuple[str, list[dict[str, object]]]:
     """Ask a server what it lists, as a client: its instructions and tools."""
     found: list[tuple[str, list[dict[str, object]]]] = []
