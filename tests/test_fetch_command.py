@@ -47,10 +47,7 @@ INTERRUPTED = 130
 
 @pytest.fixture
 def home(home: Path, monkeypatch: MonkeyPatch) -> Path:
-    """Give each test a scratch home directory, no waiting between requests, and the sites.
-
-    Confluence's source and Jira's are of the scripted site.
-    """
+    """Give each test a scratch home directory, no waiting between requests, and the sites."""
     monkeypatch.setattr(time, "sleep", lambda _: None)
     for source in ("CONFLUENCE", "JIRA"):
         monkeypatch.setenv(f"KB_MCP_SOURCES__{source}__SITE", SITE)
