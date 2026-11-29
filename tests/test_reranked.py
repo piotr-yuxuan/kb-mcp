@@ -20,7 +20,7 @@ from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.indexing import build_index
 from kb_mcp.search.app.reranking import Reranking
 from kb_mcp.search.domain.reranking import PLACES, split_order, written
-from tests.answers import built, continuation, follow, hits_of, parts
+from tests.answers import NO_STRONG, built, continuation, follow, hits_of, parts
 from tests.endpoint import Reranks, nothing_listening, relevance, serving
 from tests.mirrors import MOMENT, fillers, issue, page, write
 from tests.test_serve import GUARDED, ROOT, talk
@@ -130,6 +130,26 @@ def test_the_first_documents_follow_the_scores_and_the_rest_keep_their_order(roo
     assert after != before
     assert len(scorer.asked) == 1
     assert len(scorer.asked[0]) == DEPTH
+
+
+def test_the_first_document_alone_says_whether_a_match_is_strong(tmp_path: Path) -> None:
+    """Reranking moves documents, not their strength: a weak one moved first is said.
+
+    Words put first the page of both words, a strong match; the reranker, by its zetas,
+    the page of one, which is weak, though the strong one comes second, in search and ask.
+    """
+    documents = [
+        (page("920000", "Alpha"), "# Alpha\n\nrelease rollback\n"),
+        (page("920001", "Beta"), "# Beta\n\nrelease zeta zeta zeta\n"),
+    ]
+    built(tmp_path, documents)
+    plain, reranked = library(tmp_path, None), library(tmp_path, Reranking(Scripted(), DEPTH))
+    for answer in (plain.search(QUERY), plain.ask(QUERY)):
+        assert titles(answer) == ["Alpha", "Beta"]
+        assert NO_STRONG not in answer
+    for answer in (reranked.search(QUERY), reranked.ask(QUERY)):
+        assert titles(answer) == ["Beta", "Alpha"]
+        assert parts(answer)[0].endswith(f"\n{NO_STRONG}\n")
 
 
 def test_a_document_named_stays_first_and_is_not_scored(root: Path) -> None:
