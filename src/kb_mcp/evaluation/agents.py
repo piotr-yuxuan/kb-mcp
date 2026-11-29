@@ -1,8 +1,4 @@
-"""``eval-agents``, an effect: agents' runs prepared, their calls bridged, their answers graded.
-
-An agent run is a golden question on a surface, A without ``ask`` or B with; its calls reach
-the server through the MCP SDK's client over stdio, the evaluation's only use of the SDK.
-"""
+"""``eval-agents``, an effect: agent runs prepared, their calls bridged, their answers graded."""
 
 from __future__ import annotations
 
@@ -389,8 +385,6 @@ def call(directory: Path, name: str, tool: str, given: str, *, consented: bool) 
     """Make one call of an agent run: start its server, call the tool, log it, give its answer.
 
     ``consented``, this call's consent to remote embeddings, reaches its server alone.
-    Refused before any server starts, and logged as ``outdated`` or ``unconsented`` when
-    the runs hold the consent in their server's command, or need it without it.
     """
     runs = readied(directory)
     run = runs.run(name)
@@ -509,11 +503,7 @@ def judged(
     resolve: Callable[[str], str | None],
     body: Callable[[str], str],
 ) -> AgentRunOutcome:
-    """Judge an agent run from its harness file, its call log and its answer.
-
-    Pending without a harness file; no result when it did not return or a call broke;
-    returned without an answer accepted, the agent's failure; else graded.
-    """
+    """Judge an agent run from its harness file, its call log and its answer."""
     harness_file = directory / "harness" / f"{run.id}.json"
     kept = directory / "answers" / f"{run.id}.json"
     named = harness_file  # the file being read, for a refusal
