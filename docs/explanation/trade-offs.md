@@ -1079,6 +1079,14 @@ mode and chunking on golden questions, whose answers are known.
   within the noise of 100 questions: chosen for the structure, the sandbox's questions a
   guard (0.637 to 0.642). Plan 091. Cost: documents that both lists rank in their first
   few lose a little of their lead over a first place in one.
+- **Twins and archived documents.** A page and its copy took two of the first places
+  for 8 or 9 questions of 100 on a real site; a ranking gives one place to a text, its
+  twins, documents of one body past their titles, named in its hit, and places an
+  archived document three places lower, never a strong match below one that is not
+  (plan 091). Cost: a column of 64 hex digits a document and a whole build at the
+  upgrade; a twin is found only through the hit that names it; texts that differ by one
+  character are not twins; and three places, like the floor of 200 characters, is a
+  judgement, as no golden set holds twins or archived documents yet.
 
 - **Why.** Words find identifiers and exact terms; meaning finds a question asked in
   other words than the page's. Fusing ranks, not scores, needs no common scale for bm25

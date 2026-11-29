@@ -30,7 +30,7 @@ instructions.
 ## Hits
 
 `search` and `ask` show a [ranking](concepts.md#ranking) as [hits](concepts.md#tool),
-one per document, the best first, in one layout:
+one per text, the best first, in one layout:
 
 ```text
 <n>. <ref> | section <s>[: <heading>] | <title>
@@ -99,6 +99,14 @@ this line:
 ```text
 No strong match: rephrase in the words the documents would use, or check the live site.
 ```
+
+Documents of one text, [twins](concepts.md#ranking), take one place, that of the
+best-ranked, shown by the first that is not archived; a document that the query names
+keeps its own. By relevance, an archived document comes three places lower than it
+ranks, after the hit it ties, but a strong match never below one that is not, so that an
+archived first hit is fourth at most; by a date, none moves. The header counts the
+documents found before twins are folded; the hits, and the span and continuations, are
+the ranking's places.
 
 The block opens with the as-of day of each scope that the hits shown come from, on one
 line, then a blank line:

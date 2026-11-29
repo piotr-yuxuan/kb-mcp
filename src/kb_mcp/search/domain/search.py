@@ -201,6 +201,8 @@ FUSION = 20
 STRONG_PLACE = 3
 # The characters of a text below which two documents share it by chance, not by copying.
 TWIN_FLOOR = 200
+# The places that an archived document moves down in a ranking by relevance.
+ARCHIVED_DROP = 3
 # How a search orders what it finds: by relevance, or by a date, newest first.
 Sort = Literal["relevance", "updated", "created"]
 # A document's place in its scope's tree: each node from the top down to the document,
@@ -661,3 +663,47 @@ def strong(*, named: bool, words_found: int, searched: int, by_words: int, by_me
         or words_found == searched
         or (0 < by_words <= STRONG_PLACE and 0 < by_meaning <= STRONG_PLACE)
     )
+
+
+def settle(
+    paths: Sequence[str],
+    pinned: int,
+    keys: Mapping[str, str],
+    archived: Collection[str],
+    strong: Collection[str],
+) -> tuple[list[str], dict[str, tuple[str, ...]]]:
+    """Give a ranking's order, one place per text, and the twins that each place stands for.
+
+    A text takes the place of its best-ranked twin, those of one key in ``keys``, and is
+    shown by its first twin not ``archived``, else by its first; the others are its
+    twins, in rank order. None of the first ``pinned`` is folded: a later twin folds into
+    the first of them. Then each archived document after them is placed as if ARCHIVED_DROP
+    places lower, after the one it ties, but one of ``strong`` never past one that is not.
+    """
+    places: list[list[str]] = []
+    texts: dict[str, list[str]] = {}  # each text's place, by its key, else by its path
+    for at, path in enumerate(paths):
+        key = keys.get(path, path)
+        if key in texts and at >= pinned:
+            texts[key].append(path)
+        else:
+            places.append([path])
+            texts.setdefault(key, places[-1])
+    shown = [
+        twins[0] if at < pinned else next((p for p in twins if p not in archived), twins[0])
+        for at, twins in enumerate(places)
+    ]
+
+    def placed(at: int) -> tuple[int, bool]:
+        if at < pinned or shown[at] not in archived:
+            return at, False
+        weaker = (k for k in range(at + 1, len(shown)) if shown[k] not in strong)
+        stop = next(weaker, len(shown)) if shown[at] in strong else len(shown)
+        return min(at + ARCHIVED_DROP, stop - 1), True
+
+    twins = {
+        path: tuple(p for p in each if p != path)
+        for path, each in zip(shown, places, strict=True)
+        if len(each) > 1
+    }
+    return [shown[at] for at in sorted(range(len(shown)), key=placed)], twins
