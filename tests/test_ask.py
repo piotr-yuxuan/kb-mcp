@@ -30,7 +30,7 @@ from tests.answers import (
     person_of,
 )
 from tests.endpoint import connect_scripted, tiny
-from tests.mirrors import MOMENT, PEOPLE, PERSONS, fillers, issue, page, write
+from tests.mirrors import MOMENT, PEOPLE, PERSONS, fillers, issue, page, unique, write
 from tests.test_people import ROBIN
 from tests.test_tools import ROBIN_DOCUMENTS, facts, refs
 
@@ -117,7 +117,10 @@ def words(tmp_path_factory: TempPathFactory) -> Library:
             for number in range(ENOUGH)
         ),
         *(
-            (page(str(700000 + number), f"Gamma {number}"), f"# Gamma {number}\n\n{GAMMA}\n")
+            (
+                page(str(700000 + number), f"Gamma {number}"),
+                f"# Gamma {number}\n\n{GAMMA}\n{unique(str(number))}\n",  # no twins
+            )
             for number in range(ENOUGH)
         ),
     ]
