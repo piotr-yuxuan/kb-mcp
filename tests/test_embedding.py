@@ -12,9 +12,7 @@ import json
 import os
 import re
 import socket
-import threading
 from argparse import Namespace
-from contextlib import suppress
 from copy import replace
 from typing import TYPE_CHECKING
 
@@ -49,12 +47,15 @@ from tests.endpoint import (
     DIMENSIONS,
     FIXTURES,
     REACHABLE,
+    READS,
     URL,
     Scripted,
     nothing_listening,
+    proxied,
     scripted,
     serving,
     tiny,
+    trickled,
 )
 from tests.test_cli import logged_as
 from tests.test_observed import said
@@ -74,11 +75,6 @@ REFUSED = 2
 # Characters that an endpoint with a short window takes, at most, in one text.
 SHORT_LIMIT = 40
 GEMMA = "embeddinggemma:300m"
-LISTENED_S = 10
-# Seconds that the injected clock moves at each look: three looks pass a deadline of 30.
-TICK_S = 11.0
-# Reads of a trickled answer before its deadline of 30 seconds is passed, at most.
-READS = 4
 # Embeddings asked by one query and two probes, each in a single attempt.
 ATTEMPTED = 3
 # Words, and so tokens of the endpoint that counts a token a word, in each text embedded.
@@ -229,16 +225,7 @@ def test_an_answer_past_its_size_is_refused() -> None:
 
 def test_an_answer_trickled_past_its_deadline_is_given_up() -> None:
     """Each read is checked against the deadline, not each request's timeout alone."""
-    reads: list[int] = []
-
-    def trickle() -> Iterator[bytes]:
-        while True:
-            reads.append(1)
-            yield b" "
-
-    opened = answering(lambda _: httpx.Response(200, content=trickle()))
-    ticks = iter(range(0, 10**6, int(TICK_S)))
-    opened = replace(opened, clock=lambda: float(next(ticks)))
+    opened, reads = trickled(answering)
     embedder = ApiEmbedder(opened, "tiny", DIGEST, 2, Prefixes(query="", document=""))
     with pytest.raises(ModelError, match="too large or too slow"):
         embedder.query("one")
@@ -757,32 +744,12 @@ def test_an_allowed_remote_endpoint_goes_through_the_environment_s_proxy(
     monkeypatch: MonkeyPatch,
 ) -> None:
     """Behind a proxy, a listener here stands for it, never reaching out."""
-    asked: list[bytes] = []
-    for name in ("NO_PROXY", "no_proxy"):
-        monkeypatch.delenv(name, raising=False)
-    with socket.create_server(("127.0.0.1", 0)) as server:
-        server.settimeout(LISTENED_S)
-        port = server.getsockname()[1]
-        REACHABLE.add(port)
-
-        def listen() -> None:
-            with suppress(TimeoutError), server.accept()[0] as connection:
-                asked.append(connection.recv(1024))
-
-        thread = threading.Thread(target=listen, daemon=True)
-        thread.start()
-        monkeypatch.setenv("HTTPS_PROXY", f"http://127.0.0.1:{port}")
-        try:
-            with (
-                endpoint(
-                    "https://embeddings.example/v1", None, EMBEDDINGS, remote_allowed=True
-                ) as opened,
-                pytest.raises(ModelError),
-            ):
-                connect(opened, "tiny")
-            thread.join(timeout=LISTENED_S)
-        finally:
-            REACHABLE.discard(port)
+    with (
+        proxied(monkeypatch) as asked,
+        endpoint("https://embeddings.example/v1", None, EMBEDDINGS, remote_allowed=True) as opened,
+        pytest.raises(ModelError),
+    ):
+        connect(opened, "tiny")
     assert asked
     assert asked[0].startswith(b"CONNECT embeddings.example:443")
 

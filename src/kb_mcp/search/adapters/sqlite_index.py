@@ -1,13 +1,7 @@
 """The search index: one SQLite file with FTS5, its schema, its build and its queries.
 
-Only this module knows SQL. ``building`` writes a new index beside the old one and
-renames it into place once complete; ``reading`` opens one read-only for one use, so
-that a replaced file is read from the next use on. An index built with a model also
-holds the vector of each chunk of each section, with its key in the vector cache, and
-names the model. ``SqliteIndex`` is one file as ``search.domain.indexes`` declares an
-index: an update builds the new file beside it too, copying what it keeps of the old,
-and a fill copies it whole beside it to add and remove chunks, each under a lock beside
-it that only they take.
+Only this module knows SQL. ``SqliteIndex`` is one file as ``search.domain.indexes``
+declares an index.
 """
 
 from __future__ import annotations
@@ -76,12 +70,7 @@ LINK = "a link, which is not followed"
 DUPLICATE = "another document has the same source and id"
 # Who holds the lock of an index that an update waits for.
 WRITER = "another kb-mcp index or kb-mcp embed"
-# 1 from plan 006; 3 from plan 011, with vectors and a build id; 4 from plan 041, with
-# people in place of the author and the assignee; 5 from plan 042, with links; 6 from
-# plan 043, with persons; 7 from plan 054, with the tables chunks, by body offsets, and
-# section_words; 8 from plan 058, with identities; 9 from plan 057, with scopes, subtypes,
-# parents, links by document id, and the types' roles and the scopes' as-of times; 10
-# from plan 061, with documents of no section, containers, which a search never lists.
+# The one schema written and read; what each one added, under The index of the data layout.
 SCHEMA = "10"
 COLUMNS = ("title", "labels", "breadcrumb", "heading", "body")
 # Weights of bm25 per full-text column, to score documents, then to find the best
@@ -584,16 +573,13 @@ class Writer:
     def join(self, aliases: Mapping[str, str]) -> people.JoinOutcome:
         """Join the people of the documents added into persons, as ``people.joined`` rules.
 
-        Once the last document is added: every row of ``people`` is given its person, and
-        ``persons`` and ``person_names`` hold each person and each of its spellings, with
-        how it joined. A document's summaries are the documents of its source that its
-        ``summary`` links name; the outcome names by path those that the join drops.
-        ``aliases`` gives each alias's name and value, as the alias file's reader checks
-        them, and the build records their digest. Documents go to the join by the order
-        of their paths, so that its ties go as in a whole build, whichever file was edited
-        last. Give back how many persons there are, and what the join left apart: the
-        names that could be several persons, and the aliases that changed nothing; each
-        row's person stays here. The span ``index.join`` holds it.
+        Call once the last document is added. ``aliases`` gives each alias's name and
+        value, as the alias file's reader checks them. Documents go to the join by the
+        order of their paths, so that its ties go as in a whole build, whichever file was
+        edited last. Give back how many persons there
+        are, and what the join left apart: the names that could be several persons, the
+        aliases that changed nothing and, by path, the summaries that it drops; each row's
+        person stays here.
         """
         self.aliases = people.aliases_digest(aliases)
         numbered = self._connection.execute(BY_PATH).fetchall()
@@ -642,10 +628,9 @@ class Writer:
 
         Every document of ``old`` is copied but those that the change removes, puts or
         skips, and one whose source and id a file put earlier by the parts of its path
-        holds, which is skipped. FTS5 indexes the sections copied, then the documents put
-        are added in that order, so that of two of one source and id the first is held,
-        and their sections are numbered after the largest copied. Persons are joined
-        last, over every document.
+        holds, which is skipped. The documents put are added in that order, so that of two
+        of one source and id the first is held, and their sections are numbered after the
+        largest copied. Persons are joined last, over every document.
         """
         connection = self._connection
         puts = sorted(change.put, key=lambda put: PurePosixPath(put.path))
@@ -705,12 +690,10 @@ class Writer:
 def indexes_in(folder: Path) -> list[Path]:
     """List the indexes under a folder, at any depth, in order; none if it does not exist.
 
-    A prune must see each, or it deletes the vectors that it reads: a folder that cannot
-    be reached or listed, an entry below the folder that is a link, which is not
-    followed, and a parent that is a dangling link, as to a disk away, raise OSError
-    naming it; the folder itself and its parent may be links. Only regular files are
-    indexes, and the file of a build is none: ``building`` makes it empty, renames it
-    into place once complete, and a build killed before its end leaves it behind.
+    A folder that cannot be reached or listed, an entry below the folder that is a link,
+    which is not followed, and a parent that is a dangling link raise OSError naming it;
+    the folder itself and its parent may be links. Only regular files are indexes, and
+    the file of a build is none.
     """
     try:
         folder.lstat()
@@ -751,9 +734,8 @@ def aside(path: Path) -> Iterator[Path]:
 def building(path: Path, built_at: datetime, embedded: Embedded | None = None) -> Iterator[Writer]:
     """Build a new index at ``path``, in one transaction, into a file beside it.
 
-    ``embedded`` names the model of its chunks' vectors, if any. The file is renamed
-    into place once complete. On any failure the index already at ``path`` stays, and
-    the new file is removed.
+    ``embedded`` names the model of its chunks' vectors, if any. On any failure the
+    index already at ``path`` stays.
     """
     with aside(path) as temporary:
         # By its address, so that an update can attach the index in place read-only.
@@ -1176,10 +1158,6 @@ def reading(
 
     ``searched`` gives ``Reader.nearest`` what it searches: by default, read at each search.
     Raise UnavailableIndexError when there is none, or when this version cannot read it.
-    Another schema names ``prepare``, then ``index``, not ``index`` alone: a new schema
-    can come with a new format of the mirror's files, which ``index`` would skip, or
-    misread, as an issue's breadcrumb before schema 9, its parent's key; ``prepare``
-    writes them first.
     """
     unread = f"{path} is not an index that this version reads: rebuild it with"
     try:
@@ -1241,10 +1219,8 @@ class SqliteIndex:
         """Change the index as ``WordsIndex.update`` says: a new file, renamed into place.
 
         Its lock, beside it, is held exclusive from the check of the build until the
-        rename, ``index.lock_wait`` saying a wait; a change that is not whole attaches the
-        index in place read-only and copies from it, keeping its model's rows, and a table
-        of it found damaged raises DamagedIndexError. A failure leaves the index in place,
-        and removes the new file.
+        rename; a table of the index in place found damaged raises DamagedIndexError. A
+        failure leaves the index in place.
         """
         lock = vector_cache.lock_of(self._path)
         with vector_cache.locked(lock, fcntl.LOCK_EX, "index.lock_wait", WRITER):
@@ -1277,9 +1253,9 @@ class SqliteIndex:
     ) -> str | None:
         """Fill the index's chunks as ``VectorIndex.fill`` says: in a copy, renamed into place.
 
-        Under its lock, as an update: SQLite's backup copies the index beside it, the copy
-        removes and adds the chunks, each resolving its section to a rowid, and names the
-        model and a new build; the index's time stays its update's.
+        Under its lock, as an update: the copy removes and adds the chunks, each resolving
+        its section to a rowid, and names the model and a new build; the index's time stays
+        its update's.
         """
         lock = vector_cache.lock_of(self._path)
         with vector_cache.locked(lock, fcntl.LOCK_EX, "index.lock_wait", WRITER):

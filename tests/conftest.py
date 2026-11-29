@@ -1,14 +1,7 @@
 """Every test runs without the network, the settings' own environment or the user's home.
 
 An audit hook refuses any connection, and any name looked up, other than a loopback
-address and a port in ``tests.endpoint.REACHABLE``, so that no test reaches the network,
-or a real Ollama on this machine, by mistake. The settings' variables of the user's
-environment, and OpenTelemetry's, are removed for each test, which sets those it needs.
-Each test has a scratch home, so that a run's log file goes to a scratch log folder.
-A test that reads what is traced and measured asks for ``telemetry``: the SDK's
-providers, over in-memory exporters, put behind the API once a session. One that
-reads structlog's events as the standard library's records asks for
-``through_logging``.
+address and a port in ``tests.endpoint.REACHABLE``.
 """
 
 from __future__ import annotations

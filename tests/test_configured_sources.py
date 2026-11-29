@@ -23,7 +23,7 @@ from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
-from tests.test_fetching import SITE, FakeSite
+from tests.test_fetching import CLIENT_SITE, SITE, FakeSite, signed_in_settings
 
 if TYPE_CHECKING:
     import argparse
@@ -34,8 +34,6 @@ if TYPE_CHECKING:
 
     from kb_mcp.config.settings import Loaded
 
-# The client's site, a second one.
-CLIENT_SITE = "https://client.example.invalid"
 # A second Jira site's source, as a settings file writes it.
 CLIENT = '[sources.clientjira]\nconnector = "jira"\nprojects = ["ABC"]\n'
 
@@ -191,9 +189,7 @@ def test_two_sites_of_one_connector_fetch_sign_in_and_prepare_apart(
         "utf-8",
     )
     data = tmp_path / "data"
-    write_cookies(
-        folder_of(data / "session", SITE) / COOKIES, [{"name": "s", "value": "v", "domain": "x"}]
-    )
+    signed_in_settings(data)
     given = ["--yes", "--config", str(config), "--data-dir", str(data), "--format", "json"]
     fetch = ["fetch", *given, "--since", "2026-10-02"]
     assert main(fetch) == ExitStatus.SIGN_IN_AGAIN
@@ -254,8 +250,7 @@ def test_a_prepare_of_one_site_keeps_the_files_that_another_site_s_documents_lin
         "utf-8",
     )
     data = tmp_path / "data"
-    cookie = [{"name": "s", "value": "v", "domain": "x"}]
-    write_cookies(folder_of(data / "session", SITE) / COOKIES, cookie)
+    signed_in_settings(data)
     given = ["--yes", "--config", str(config), "--data-dir", str(data)]
     main(["fetch", *given, "--since", "2026-10-02", "confluence"])
     assert main(["prepare", *given, "confluence"]) == ExitStatus.OK
