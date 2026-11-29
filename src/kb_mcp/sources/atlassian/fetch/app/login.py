@@ -9,18 +9,11 @@ from urllib.parse import urlsplit
 import structlog
 
 from kb_mcp.kernel.records import Record
+from kb_mcp.sources.atlassian.fetch.adapters import session_file
 from kb_mcp.sources.atlassian.fetch.adapters.browser import (
     SignInFailedError,
     disable_password_saving,
     open_sign_in_window,
-)
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import (
-    COOKIES,
-    PROFILE,
-    adopt_former_session,
-    folder_of,
-    for_site,
-    write_cookies,
 )
 from kb_mcp.sources.atlassian.fetch.adapters.sign_in import sites_of
 
@@ -46,17 +39,19 @@ def save_session(settings: Settings, site: str, chrome: Path | None, *, extensio
     moves, its profile signed in, as the first source of the site takes it. Raises
     SignInFailedError when the user does not finish in time.
     """
-    folder = folder_of(settings.session, site)
+    folder = session_file.folder_of(settings.session, site)
     sites = sites_of(settings)
     source = next(name for name, each in sites.items() if each == site)
-    adopt_former_session(settings.session, source, sites)
-    profile = folder / PROFILE
+    session_file.adopt_former_session(settings.session, source, sites)
+    profile = folder / session_file.PROFILE
     profile.mkdir(parents=True, exist_ok=True, mode=0o700)
     settings.session.chmod(0o700)
     folder.chmod(0o700)
     disable_password_saving(profile)
     cookies = open_sign_in_window(site, profile, chrome, extensions=extensions)
-    write_cookies(folder / COOKIES, for_site(cookies, urlsplit(site).hostname or ""))
+    session_file.write_cookies(
+        folder / session_file.COOKIES, session_file.for_site(cookies, urlsplit(site).hostname or "")
+    )
 
 
 def login(
@@ -79,6 +74,6 @@ def login(
         except SignInFailedError as error:
             structlog.get_logger().error("login.not_signed_in", site=site, reason=str(error))
             continue
-        signed.append(SignedIn(site=site, session=folder_of(settings.session, site)))
+        signed.append(SignedIn(site=site, session=session_file.folder_of(settings.session, site)))
         structlog.get_logger().info("login.signed_in", site=site)
     return tuple(signed), len(signed) == len(sites)
