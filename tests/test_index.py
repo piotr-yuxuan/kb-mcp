@@ -2455,7 +2455,9 @@ def test_index_meta_rows_are_the_data_layout_s(data: Path) -> None:
     """Their names and forms as the data layout gives them, built by words, then filled.
 
     A digest is of JSON as ``json.dumps`` writes it by default, as the page writes the
-    fingerprint's; that of the sources' files of two sources, by their names in order.
+    fingerprint's and the aliases', each character outside ASCII written as an escape of
+    its code point, so that an alias of an accented name is digested escaped; that of the
+    sources' files of two sources, by their names in order.
     Built by words alone, the embedding's four are empty; embed sets them, with a new
     build, and keeps ``built_at``: the tiny model's name, the embedding's fingerprint, as
     the vector cache's section writes it, of the scripted digest, 16 dimensions and no
@@ -2464,7 +2466,7 @@ def test_index_meta_rows_are_the_data_layout_s(data: Path) -> None:
     write(data / "docs", page("196845", "Kafka"), BODY)
     write(data / "docs", issue("PAY-1", "Ledger export"), BODY)
     (data / "docs" / "confluence" / "ENG" / "1-broken.md").write_text(REFUSED, encoding="utf-8")
-    pairs = [["Sam", "Sam Sample"], ["Kim", "Kim Example"]]
+    pairs = [["Sam", "Sam Sample"], ["Kim", "Kim Example"], ["Zo\u00e9", "Zo\u00e9 Example"]]
     build_index(data / "docs", data / "index.sqlite", MOMENT, aliases=dict(pairs))
     built = {str(name): str(value) for name, value in rows_of(data / "index.sqlite", META)}
     said = {
