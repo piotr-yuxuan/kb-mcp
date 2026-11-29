@@ -47,6 +47,7 @@ from tests.endpoint import (
     DIMENSIONS,
     FIXTURES,
     REACHABLE,
+    READS,
     URL,
     Scripted,
     nothing_listening,
@@ -54,6 +55,7 @@ from tests.endpoint import (
     scripted,
     serving,
     tiny,
+    trickled,
 )
 from tests.test_cli import logged_as
 from tests.test_observed import said
@@ -73,10 +75,6 @@ REFUSED = 2
 # Characters that an endpoint with a short window takes, at most, in one text.
 SHORT_LIMIT = 40
 GEMMA = "embeddinggemma:300m"
-# Seconds that the injected clock moves at each look: three looks pass a deadline of 30.
-TICK_S = 11.0
-# Reads of a trickled answer before its deadline of 30 seconds is passed, at most.
-READS = 4
 # Embeddings asked by one query and two probes, each in a single attempt.
 ATTEMPTED = 3
 # Words, and so tokens of the endpoint that counts a token a word, in each text embedded.
@@ -227,16 +225,7 @@ def test_an_answer_past_its_size_is_refused() -> None:
 
 def test_an_answer_trickled_past_its_deadline_is_given_up() -> None:
     """Each read is checked against the deadline, not each request's timeout alone."""
-    reads: list[int] = []
-
-    def trickle() -> Iterator[bytes]:
-        while True:
-            reads.append(1)
-            yield b" "
-
-    opened = answering(lambda _: httpx.Response(200, content=trickle()))
-    ticks = iter(range(0, 10**6, int(TICK_S)))
-    opened = replace(opened, clock=lambda: float(next(ticks)))
+    opened, reads = trickled(answering)
     embedder = ApiEmbedder(opened, "tiny", DIGEST, 2, Prefixes(query="", document=""))
     with pytest.raises(ModelError, match="too large or too slow"):
         embedder.query("one")
