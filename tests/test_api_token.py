@@ -23,7 +23,7 @@ from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, write_
 from kb_mcp.sources.atlassian.fetch.app import login as login_module
 from tests.endpoint import Scripted, serving
 from tests.test_cli import logged_as
-from tests.test_fetching import SITE, FakeSite
+from tests.test_fetching import HOST, SITE, FakeSite
 from tests.test_observed import said
 from tests.test_settings import user_log_folder
 
@@ -46,7 +46,6 @@ ENCODED = base64.b64encode(f"{ADDRESS}:{SENTINEL}".encode()).decode()
 AUTHORISATION = f"Basic {ENCODED}"
 KEY = "KB_MCP_EMBEDDING_API_KEY"
 KEY_SENTINEL = "key-sentinel-9a7e"
-HOST = httpx.URL(SITE).host
 FAILED = 1
 REFUSED = 2
 SIGN_IN_NEEDED = 3
@@ -56,10 +55,7 @@ WITHOUT_EMAIL = "sources.confluence.email: not set; an API token signs in with i
 
 @pytest.fixture
 def home(home: Path, monkeypatch: MonkeyPatch) -> Path:
-    """Give a scratch home, no waiting between requests, and each source's site and token.
-
-    The token with its email, alike for Confluence's source and Jira's.
-    """
+    """Give a scratch home, no waiting between requests, and each source's site and token."""
     monkeypatch.setattr(time, "sleep", lambda _: None)
     for source in ("CONFLUENCE", "JIRA"):
         monkeypatch.setenv(f"KB_MCP_SOURCES__{source}__SITE", SITE)

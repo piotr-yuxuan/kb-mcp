@@ -9,9 +9,6 @@ in-memory exporters.
 
 from __future__ import annotations
 
-import socket
-import threading
-from contextlib import suppress
 from copy import replace
 from typing import TYPE_CHECKING
 
@@ -37,8 +34,8 @@ from kb_mcp.sources.atlassian.fetch.adapters.http import (
     SiteClient,
     SiteError,
 )
-from tests.endpoint import DIGEST, DIMENSIONS, REACHABLE, URL, Scripted, scripted
-from tests.test_fetching import PICTURE, SITE, FakeSite
+from tests.endpoint import DIGEST, DIMENSIONS, URL, Scripted, proxied, scripted
+from tests.test_fetching import HOST, PICTURE, SITE, FakeSite
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -47,7 +44,6 @@ if TYPE_CHECKING:
 
     from tests.conftest import InMemory
 
-HOST = httpx.URL(SITE).host
 # The buckets that the HTTP conventions advise for a request's duration, in seconds.
 BUCKETS_S = (0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10)
 DOWNLOAD = "/wiki/rest/api/content/1001/child/attachment/att1/download"
@@ -71,7 +67,6 @@ EMBEDDING = {
     "server.address": "127.0.0.1",
     "server.port": 11434,
 }
-LISTENED_S = 10
 
 
 def site(
@@ -234,27 +229,12 @@ def test_the_site_s_client_still_goes_through_the_environment_s_proxy(
     httpx takes no proxy from the environment for a client given a transport; a
     listener here stands for the proxy, never reaching out.
     """
-    asked: list[bytes] = []
-    for name in ("NO_PROXY", "no_proxy"):
-        monkeypatch.delenv(name, raising=False)
-    with socket.create_server(("127.0.0.1", 0)) as server:
-        server.settimeout(LISTENED_S)
-        port = server.getsockname()[1]
-        REACHABLE.add(port)
-
-        def listen() -> None:
-            with suppress(TimeoutError), server.accept()[0] as connection:
-                asked.append(connection.recv(1024))
-
-        thread = threading.Thread(target=listen, daemon=True)
-        thread.start()
-        monkeypatch.setenv("HTTPS_PROXY", f"http://127.0.0.1:{port}")
-        try:
-            with http.client(SITE, ()) as client, pytest.raises(httpx.HTTPError):
-                client.get("/wiki/api/v2/spaces")
-            thread.join(timeout=LISTENED_S)
-        finally:
-            REACHABLE.discard(port)
+    with (
+        proxied(monkeypatch) as asked,
+        http.client(SITE, ()) as client,
+        pytest.raises(httpx.HTTPError),
+    ):
+        client.get("/wiki/api/v2/spaces")
     assert asked
     assert asked[0].startswith(f"CONNECT {HOST}:443".encode())
 

@@ -40,6 +40,7 @@ from kb_mcp.search.adapters.reranking import (
 )
 from tests.endpoint import (
     REACHABLE,
+    READS,
     RERANK_URL,
     RERANKER,
     RERANKING_FIXTURES,
@@ -48,12 +49,13 @@ from tests.endpoint import (
     relevance,
     reranks,
     serving,
+    trickled,
 )
 from tests.reference import Emitted, undocumented
 from tests.test_settings import from_file, loaded_from
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable
     from pathlib import Path
 
     from _pytest.capture import CaptureFixture
@@ -68,10 +70,6 @@ TEXTS = (
     "Roll back a release to its previous image.",
     "A release is cut every Monday.",
 )
-# Seconds that the injected clock moves at each look: three looks pass a deadline of 30.
-TICK_S = 11.0
-# Reads of a trickled answer before its deadline of 30 seconds is passed, at most.
-READS = 4
 # A short deadline, and how long a hung server keeps silent: far longer. httpx's own
 # deadline, which the request's must replace, is longer still than the first.
 DEADLINE_S = 1.0
@@ -202,16 +200,7 @@ def test_no_answer_says_how_to_start_the_server() -> None:
 
 def test_an_answer_trickled_past_its_deadline_is_given_up() -> None:
     """Each read is checked against the deadline: a server that hangs is no answer."""
-    reads: list[int] = []
-
-    def trickle() -> Iterator[bytes]:
-        while True:
-            reads.append(1)
-            yield b" "
-
-    opened = answering(lambda _: httpx.Response(200, content=trickle()))
-    ticks = iter(range(0, 10**6, int(TICK_S)))
-    opened = replace(opened, clock=lambda: float(next(ticks)))
+    opened, reads = trickled(answering)
     with pytest.raises(RerankError, match="too large or too slow") as failed:
         rerank(opened, RERANKER, QUERY, TEXTS, SEARCH)
     assert failed.value.kind == "unanswered"

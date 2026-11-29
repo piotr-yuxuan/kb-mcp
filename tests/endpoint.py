@@ -2,13 +2,9 @@
 
 Its model is the tiny model of the tests: words of one concept share an axis, so that a
 query without a word of its target still finds it; every other word, and every mark,
-shares one axis apart. ``Scripted`` answers ``/v1/embeddings`` and ``/api/tags`` for the
-models it is given, records what it is asked, and fails as it is told; it runs behind
-``httpx.MockTransport`` (``scripted``), or behind a server on this machine
-(``serving``) for the commands and the stdio server. Its answers take their shape from
-Ollama's, captured in ``fixtures/ollama``. ``Reranks`` answers ``/v1/rerank`` and
-``/v1/models`` as ``llama-server --reranking`` does, scoring by ``relevance``, its
-answers shaped as those captured in ``fixtures/reranking``; ``reranks`` opens it.
+shares one axis apart. ``Scripted``'s answers take their shape from Ollama's, captured in
+``fixtures/ollama``; ``Reranks``' from ``llama-server --reranking``'s, in
+``fixtures/reranking``.
 
 ``REACHABLE`` holds the ports of this machine that tests have opened: the only places
 that the guard of ``conftest`` lets a test connect to.
@@ -21,7 +17,8 @@ import json
 import re
 import socket
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
+from copy import replace
 from dataclasses import dataclass, field
 from pathlib import Path
 from socketserver import ThreadingMixIn
@@ -37,6 +34,8 @@ from kb_mcp.search.adapters.model_api import Endpoint, endpoint
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+
+    from _pytest.monkeypatch import MonkeyPatch
 
     from kb_mcp.search.adapters.embedding import ApiEmbedder
 
@@ -60,6 +59,11 @@ CONCEPTS = (
 AXES = {word: axis for axis, concept in enumerate(CONCEPTS) for word in concept}
 OTHER_AXIS = 14
 DIGEST = "d1" * 32
+LISTENED_S = 10
+# Seconds that the injected clock moves at each look: three looks pass a deadline of 30.
+TICK_S = 11.0
+# Reads of a trickled answer before its deadline of 30 seconds is passed, at most.
+READS = 4
 
 
 def vector(text: str) -> list[float]:
@@ -281,3 +285,50 @@ def nothing_listening() -> Iterator[str]:
         yield f"http://127.0.0.1:{port}/v1"
     finally:
         REACHABLE.discard(port)
+
+
+@contextmanager
+def proxied(monkeypatch: MonkeyPatch) -> Iterator[list[bytes]]:
+    """Stand a listener here for the environment's proxy; give what it was asked.
+
+    No address is exempt from the proxy; the listener waits ``LISTENED_S`` at most.
+    """
+    asked: list[bytes] = []
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        server.settimeout(LISTENED_S)
+        port = server.getsockname()[1]
+        REACHABLE.add(port)
+
+        def listen() -> None:
+            with suppress(TimeoutError), server.accept()[0] as connection:
+                asked.append(connection.recv(1024))
+
+        thread = threading.Thread(target=listen, daemon=True)
+        thread.start()
+        monkeypatch.setenv("HTTPS_PROXY", f"http://127.0.0.1:{port}")
+        try:
+            yield asked
+            thread.join(timeout=LISTENED_S)
+        finally:
+            REACHABLE.discard(port)
+
+
+def trickled(
+    answering: Callable[[Callable[[httpx.Request], httpx.Response]], Endpoint],
+) -> tuple[Endpoint, list[int]]:
+    """Open with ``answering`` an endpoint that trickles a space at each read, endlessly.
+
+    Its clock moves ``TICK_S`` at each look; the list grows by one at each read.
+    """
+    reads: list[int] = []
+
+    def trickle() -> Iterator[bytes]:
+        while True:
+            reads.append(1)
+            yield b" "
+
+    opened = answering(lambda _: httpx.Response(200, content=trickle()))
+    ticks = iter(range(0, 10**6, int(TICK_S)))
+    return replace(opened, clock=lambda: float(next(ticks))), reads

@@ -84,8 +84,7 @@ def rerank(
     ValueError, and nothing is sent. Raises RerankError otherwise, of kind
     ``unanswered`` when no attempt got a whole answer, ``refused`` for a status that may
     point at what was sent, and ``bad_answer`` for anything else; its message names the
-    model and the error, never the answer, which echoes the query. Its kind of operation
-    is this project's, as the GenAI conventions name none for reranking.
+    model and the error, never the answer, which echoes the query.
     """
     longest = max(map(len, texts), default=0)
     if not 0 < len(texts) <= MOST_TEXTS or longest > LONGEST_TEXT or len(query) > LONGEST_QUERY:

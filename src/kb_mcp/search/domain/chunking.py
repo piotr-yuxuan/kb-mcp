@@ -2,10 +2,7 @@
 
 ``CHUNKERS`` gives each chunking of ``kernel.names`` by its name: what it cuts a
 document into, as the index keeps each chunk, and the range that ``ask`` returns for a
-chunk found. A chunk belongs to the section that holds its middle, and its range is in
-the document's body, so that a window may cross sections. ``sections``, 011's, is the
-control. Nothing here reads a file or
-the index.
+chunk found. Nothing here reads a file or the index.
 """
 
 from __future__ import annotations
@@ -138,10 +135,9 @@ def section_paths(front: FrontMatter, cut: Sequence[Section], limit: int = CHUNK
     EMBEDDED_TITLE or EMBEDDED_PATH characters, and the chunk, one per line; an empty
     line is left out. A section's heading path joins by " > " its heading and those it
     sits under: the nearest heading before it with fewer #, that one's own, and so on.
-    The title, which the mirror writes first as a heading of level 1, escaped as
-    Markdown, is left out of every path, since it is said first: a body's first heading
-    of level 1, when it reads as the title once its escapes are undone and its white
-    space collapsed.
+    The title is left out of every path: a
+    body's first heading of level 1, when it reads as the title once its escapes are
+    undone and its white space collapsed.
     """
     place = " / ".join(front.breadcrumb)[:EMBEDDED_PATH]
     title = " ".join(front.title.split())
