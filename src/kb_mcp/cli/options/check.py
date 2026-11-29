@@ -14,25 +14,6 @@ if TYPE_CHECKING:
 
     from kb_mcp.sources.declaration import Source
 
-# The core's settings, by path, in the model's order, before the sources', then after
-# them: check shows them all.
-BEFORE_THE_REGISTRY = (
-    "data_dir",
-    "model",
-    "search_mode",
-    "chunking",
-    "embedding_url",
-    "embedding_api_key",
-)
-AFTER_THE_REGISTRY = (
-    "logs.dir",
-    "telemetry.endpoint",
-    "rerank.enabled",
-    "rerank.url",
-    "rerank.model",
-    "rerank.depth",
-)
-
 
 def register(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
@@ -52,10 +33,21 @@ def register(
         command=Command(
             "check",
             "kb_mcp.cli.commands.check",
+            # The core's settings in the model's order, around the sources': check shows all.
             reads=(
-                *BEFORE_THE_REGISTRY,
+                "data_dir",
+                "model",
+                "search_mode",
+                "chunking",
+                "embedding_url",
+                "embedding_api_key",
                 *(path for each in sources for path in (*each.paths, each.path(CONNECTOR))),
-                *AFTER_THE_REGISTRY,
+                "logs.dir",
+                "telemetry.endpoint",
+                "rerank.enabled",
+                "rerank.url",
+                "rerank.model",
+                "rerank.depth",
             ),
             flags=flags,
             actions=actions,
