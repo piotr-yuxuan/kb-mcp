@@ -741,7 +741,6 @@ With --format json: tool, the tool's name; text, its answer, as printed without 
 usage: kb-mcp read [-h] [--section SECTION] [--offset OFFSET] [--max-chars MAX_CHARS]
                    [--config CONFIG] [--data-dir DATA_DIR] [-q | -v |
                    --log-level {debug,info,warning,error}] [--format {text,json}]
-                   [--allow-remote-embeddings]
                    ref
 
 positional arguments:
@@ -760,9 +759,6 @@ options:
   --log-level {debug,info,warning,error}
                         say what is of this level or above; warning by default
   --format {text,json}  write the answer as text, or as one JSON document
-  --allow-remote-embeddings
-                        let this run send the mirror's text to an embedding endpoint
-                        off this machine
 
 With --format json: tool, the tool's name; text, its answer, as printed without it.
 ```

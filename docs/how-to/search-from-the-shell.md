@@ -10,7 +10,8 @@ client would receive it.
 
 The commands read the index that `kb-mcp index` builds, with the settings that `serve`
 reads: the data directory, the search's mode, the embedding endpoint and the reranking
-server. Nothing else is needed: no server runs, and nothing is written.
+server; `read`, the data directory alone, as reading a document neither embeds nor
+reranks. Nothing else is needed: no server runs, and nothing is written.
 
 ```bash
 kb-mcp index --yes
