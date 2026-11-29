@@ -20,8 +20,9 @@ from kb_mcp.sources.atlassian.fetch.adapters.session_file import (
     write_cookies,
 )
 from kb_mcp.sources.atlassian.fetch.adapters.sign_in import SavedSession
+from tests.test_fetching import CLIENT_SITE as CLIENT
+from tests.test_fetching import HOST, OWNER_ONLY, SITE
 
-OWNER_ONLY = 0o600
 # A folder that the user alone may list and enter.
 OWNER_ONLY_FOLDER = 0o700
 
@@ -50,13 +51,6 @@ def test_a_cookie_file_in_another_shape_is_refused(tmp_path: Path) -> None:
     path.write_text('[{"name": "s", "domain": "x"}]', "utf-8")
     with pytest.raises(RepresentationError, match=r"cookies\.json\[0\]\.value: missing"):
         read_cookies(path)
-
-
-# A site, its host, and another site's host and site.
-SITE = "https://sandbox.example.invalid"
-HOST = "sandbox.example.invalid"
-ELSEWHERE = "client.example.invalid"
-CLIENT = f"https://{ELSEWHERE}"
 
 
 def former(root: Path, domain: str) -> None:

@@ -135,6 +135,14 @@ class RefreshSite(FakeSite):
         return httpx.Response(200, json={"id": page_id, "spaceId": space, "status": "current"})
 
 
+# What a page's snapshot holds, as the raw store keeps it.
+RESPONSES = {
+    "document.json": v2_page(),
+    "view.json": v2_page(body={"view": {"value": "<p>v</p>", "representation": "view"}}),
+    "attachments.json": [],
+}
+
+
 def settings(tmp_path: Path) -> Settings:
     """Return settings with a data directory, and a saved session, under the scratch folder."""
     return signed_in_settings(tmp_path / "data")
@@ -619,13 +627,8 @@ def test_the_mirror_leaves_out_a_confirmed_tombstone(
 def test_the_mirror_places_a_page_in_the_space_that_lists_it(tmp_path: Path) -> None:
     """A page listed in another space than its snapshot names is prepared there."""
     store = RawStore(tmp_path / "raw", "confluence")
-    responses = {
-        "document.json": v2_page(),
-        "view.json": v2_page(body={"view": {"value": "<p>v</p>", "representation": "view"}}),
-        "attachments.json": [],
-    }
     with store.writing():
-        store.put(Page, responses, FIRST, {})
+        store.put(Page, RESPONSES, FIRST, {})
         store.put_space(v2_space(), [], [], [])
         store.put_space(
             v2_space(id=OTHER_SPACE, key="OPS", name="Ops"), [v2_page(spaceId=OTHER_SPACE)], [], []
@@ -707,13 +710,8 @@ def test_a_moved_page_takes_its_new_space_everywhere_and_leaves_the_old(tmp_path
     """The freshest listing wins: path, front matter, tree, and the old file goes."""
     store = RawStore(tmp_path / "raw", "confluence")
     docs = tmp_path / "docs"
-    responses = {
-        "document.json": v2_page(),
-        "view.json": v2_page(body={"view": {"value": "<p>v</p>", "representation": "view"}}),
-        "attachments.json": [],
-    }
     with store.writing():
-        store.put(Page, responses, FIRST, {})
+        store.put(Page, RESPONSES, FIRST, {})
         store.put_space(v2_space(), [v2_page()], [], [], listed_at=FIRST)
     prepared_sources(store, docs, SITE, identity)
     assert list((docs / "confluence" / "MFS").glob("196845-*.md"))
@@ -775,13 +773,8 @@ def test_a_moved_page_whose_new_file_fails_keeps_its_old_file(tmp_path: Path) ->
     """The last good copy of a moved page stays until its new file is built."""
     store = RawStore(tmp_path / "raw", "confluence")
     docs = tmp_path / "docs"
-    responses = {
-        "document.json": v2_page(),
-        "view.json": v2_page(body={"view": {"value": "<p>v</p>", "representation": "view"}}),
-        "attachments.json": [],
-    }
     with store.writing():
-        store.put(Page, responses, FIRST, {})
+        store.put(Page, RESPONSES, FIRST, {})
         store.put_space(v2_space(), [v2_page()], [], [], listed_at=FIRST)
     prepared_sources(store, docs, SITE, identity)
     with store.writing():

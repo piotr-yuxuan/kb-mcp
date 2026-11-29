@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 from typing import TYPE_CHECKING
 
 import pytest
-from mcp.client.stdio import StdioServerParameters
 from opentelemetry import trace
 
 from kb_mcp.cli.main import main
@@ -17,14 +15,13 @@ from kb_mcp.mcp.app import responses
 from kb_mcp.mcp.app.tools import LONGEST, Library, UnanswerableError
 from kb_mcp.search.adapters.reranking import Reranked, RerankError
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
-from kb_mcp.search.app.indexing import build_index
 from kb_mcp.search.app.reranking import Reranking
 from kb_mcp.search.domain.reranking import PLACES, split_order, written
 from tests.answers import NO_STRONG, built, continuation, follow, header_of, hits_of, parts
 from tests.endpoint import Reranks, nothing_listening, relevance, serving
-from tests.mirrors import MOMENT, fillers, issue, location, page, write
-from tests.test_meaning import Ordered
-from tests.test_serve import GUARDED, ROOT, talk
+from tests.mirrors import issue, location, page
+from tests.test_meaning import Ordered, titles
+from tests.test_serve import guarded, served_home, served_over_stdio, talk
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -95,11 +92,6 @@ def library(root: Path, reranking: Reranking | None) -> Library:
 def order(served: Library, query: str = QUERY) -> list[str]:
     """Give the paths in the order that search ranks them, as eval reads it."""
     return [shown.path for shown in served.ranked(query, "lexical", limit=50)[0]]
-
-
-def titles(answer: str) -> list[str]:
-    """List the titles of an answer's hits, in order."""
-    return [hit.title for hit in hits_of(answer)]
 
 
 def zeta(root: Path, path: str) -> int:
@@ -414,23 +406,11 @@ STDIO = (
 
 def stdio_root(tmp_path: Path, rerank: str) -> tuple[Path, Path]:
     """Index four pages by words; give a scratch home, whose settings hold ``rerank``."""
-    home, data = tmp_path / "home", tmp_path / "data"
-    (home / ".config" / "kb-mcp").mkdir(parents=True)
-    fillers(data / "docs")
-    for number, text in enumerate(STDIO):
-        write(data / "docs", page(str(920000 + number), f"Stdio {number}"), text)
-    build_index(data / "docs", data / "index.sqlite", MOMENT)
-    settings = f'data_dir = {json.dumps(str(data))}\nsearch_mode = "lexical"\n[rerank]\n{rerank}'
-    (home / ".config" / "kb-mcp" / "config.toml").write_text(settings, "utf-8")
-    return home, data
-
-
-def served_over_stdio(home: Path, *allowed: str) -> StdioServerParameters:
-    """Run serve as an agent does, killed on any use of the network but at ``allowed``."""
-    arguments = ["-c", GUARDED, *allowed]
-    return StdioServerParameters(
-        command=sys.executable, args=arguments, env={"HOME": str(home)}, cwd=ROOT
-    )
+    documents = [
+        (page(str(920000 + number), f"Stdio {number}"), text) for number, text in enumerate(STDIO)
+    ]
+    home = served_home(tmp_path, f'search_mode = "lexical"\n[rerank]\n{rerank}', documents)
+    return home, tmp_path / "data"
 
 
 def test_serve_reranks_its_searches_through_the_server_of_the_settings(tmp_path: Path) -> None:
@@ -474,16 +454,7 @@ def test_rerank_turns_reranking_on_and_says_why_not_when_no_server_answers(
         home, _ = stdio_root(tmp_path, f"enabled = false\nurl = {json.dumps(url)}\n")
         port = int(url.split(":")[2].split("/")[0])
         given = {"ports": [port], "limit": 1, "report": str(tmp_path / "report.json")}
-        command = StdioServerParameters(
-            command=sys.executable,
-            args=[
-                "-m",
-                "tests.guarded",
-                json.dumps({**given, "arguments": ["serve", "--rerank"]}),
-            ],
-            env={"HOME": str(home)},
-            cwd=ROOT,
-        )
+        command = guarded(home, given, ["serve", "--rerank"])
         calls = [("search", {"query": "kafka"}), ("ask", {"question": "kafka retention"})]
         _, _, results = talk(command, calls)
     for result in results:
@@ -497,16 +468,7 @@ def test_no_rerank_turns_reranking_off_whatever_the_settings_say(tmp_path: Path)
         home, _ = stdio_root(tmp_path, f"enabled = true\nurl = {json.dumps(url)}\n")
         port = int(url.split(":")[2].split("/")[0])
         given = {"ports": [port], "limit": 1, "report": str(tmp_path / "report.json")}
-        command = StdioServerParameters(
-            command=sys.executable,
-            args=[
-                "-m",
-                "tests.guarded",
-                json.dumps({**given, "arguments": ["serve", "--no-rerank"]}),
-            ],
-            env={"HOME": str(home)},
-            cwd=ROOT,
-        )
+        command = guarded(home, given, ["serve", "--no-rerank"])
         errlog = tmp_path / "stderr.txt"
         with errlog.open("w", encoding="utf-8") as stderr:
             _, _, results = talk(command, [("search", {"query": "kafka"})], stderr)

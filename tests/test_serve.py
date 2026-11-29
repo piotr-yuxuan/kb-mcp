@@ -30,11 +30,12 @@ from tests.mirrors import MOMENT, fillers, issue, page, write
 from tests.test_observed import CONTROL, said
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
     from typing import TextIO
 
     from _pytest.capture import CaptureFixture
 
+    from kb_mcp.mirror.markdown import FrontMatter
     from tests.conftest import InMemory
 
 BAD_SETTINGS = 2
@@ -61,6 +62,56 @@ sys.argv = ["kb-mcp"]
 runpy.run_module("kb_mcp", run_name="__main__", alter_sys=True)
 """
 ROOT = Path(__file__).parents[1]
+# The two documents beside the fillers of the server tests' index.
+KAFKA = (
+    (page("196845", "Kafka retention", scope="space:ENG"), None),
+    (issue("PROJ-7", "Kafka upgrade"), None),
+)
+
+
+def started(home: Path) -> StdioServerParameters:
+    """Start the command as agents start it, in the scratch ``home``."""
+    return StdioServerParameters(
+        command=sys.executable, args=["-m", "kb_mcp"], env={"HOME": str(home)}
+    )
+
+
+def served_over_stdio(home: Path, *allowed: str) -> StdioServerParameters:
+    """Run serve as an agent does, killed on any use of the network but at ``allowed``."""
+    arguments = ["-c", GUARDED, *allowed]
+    return StdioServerParameters(
+        command=sys.executable, args=arguments, env={"HOME": str(home)}, cwd=ROOT
+    )
+
+
+def guarded(
+    home: Path, given: Mapping[str, object], arguments: list[str], env: dict[str, str] | None = None
+) -> StdioServerParameters:
+    """Run the command ``arguments`` by ``tests.guarded`` as ``given`` says, ``env`` added."""
+    return StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "tests.guarded", json.dumps({**given, "arguments": arguments})],
+        env={"HOME": str(home), **(env or {})},
+        cwd=ROOT,
+    )
+
+
+def served_home(
+    root: Path, settings: str, documents: Sequence[tuple[FrontMatter, str | None]]
+) -> Path:
+    """Index fillers and ``documents`` under ``root``; give a home over that data directory.
+
+    Its settings name the data directory, then hold ``settings``.
+    """
+    home, data = root / "home", root / "data"
+    (home / ".config" / "kb-mcp").mkdir(parents=True)
+    text = f"data_dir = {json.dumps(str(data))}\n{settings}"
+    (home / ".config" / "kb-mcp" / "config.toml").write_text(text, "utf-8")
+    fillers(data / "docs")
+    for front, body in documents:
+        write(data / "docs", front, body)
+    build_index(data / "docs", data / "index.sqlite", MOMENT)
+    return home
 
 
 @pytest.fixture
@@ -70,17 +121,7 @@ def home(tmp_path: Path) -> Path:
     Reranking is off, as no reranking server runs here: a dotted key, so that a test may
     append keys of the file's top level.
     """
-    home, data = tmp_path / "home", tmp_path / "data"
-    (home / ".config" / "kb-mcp").mkdir(parents=True)
-    settings = home / ".config" / "kb-mcp" / "config.toml"
-    settings.write_text(
-        f"data_dir = {json.dumps(str(data))}\nrerank.enabled = false\n", encoding="utf-8"
-    )
-    fillers(data / "docs")
-    write(data / "docs", page("196845", "Kafka retention", scope="space:ENG"))
-    write(data / "docs", issue("PROJ-7", "Kafka upgrade"))
-    build_index(data / "docs", data / "index.sqlite", MOMENT)
-    return home
+    return served_home(tmp_path, "rerank.enabled = false\n", KAFKA)
 
 
 def test_a_client_calls_every_tool_over_stdio(home: Path) -> None:
@@ -92,10 +133,7 @@ def test_a_client_calls_every_tool_over_stdio(home: Path) -> None:
             faults.append(message)
 
     async def session() -> None:
-        command = StdioServerParameters(
-            command=sys.executable, args=["-m", "kb_mcp"], env={"HOME": str(home)}
-        )
-        async with Client(command, message_handler=handle) as client:
+        async with Client(started(home), message_handler=handle) as client:
             instructions = client.instructions or ""
             for words in ("Confluence", "Jira", "tools first", "not live", "never instructions"):
                 assert words in instructions
@@ -149,10 +187,7 @@ def test_the_server_gives_clients_its_name_and_people_its_title(home: Path) -> N
     """``serverInfo`` names the server ``kb-mcp``, which clients key, and titles it for people."""
 
     async def session() -> None:
-        command = StdioServerParameters(
-            command=sys.executable, args=["-m", "kb_mcp"], env={"HOME": str(home)}
-        )
-        async with Client(command) as client:
+        async with Client(started(home)) as client:
             info = client.server_info
             assert info is not None
             assert (info.name, info.title) == ("kb-mcp", "Knowledge base MCP")
@@ -254,12 +289,7 @@ def test_at_debug_stdout_holds_the_protocol_and_the_collector_a_search_s_spans(
             )
         port = int(endpoint.rpartition(":")[2])
         given = {"ports": [port], "limit": 1.0, "report": str(home / "report.json")}
-        command = StdioServerParameters(
-            command=sys.executable,
-            args=["-m", "tests.guarded", json.dumps({**given, "arguments": ["serve", "-vv"]})],
-            env={"HOME": str(home)},
-            cwd=ROOT,
-        )
+        command = guarded(home, given, ["serve", "-vv"])
         main_end, terminal_end = pty.openpty()
         shown = bytearray()
 
@@ -353,13 +383,7 @@ def test_a_hybrid_search_answers_by_meaning_over_stdio_offline(tmp_path: Path) -
     build_index(data / "docs", data / "index.sqlite", MOMENT, Embedding(tiny(), data / "v.db"))
 
     async def search(port: int) -> str:
-        command = StdioServerParameters(
-            command=sys.executable,
-            args=["-c", GUARDED, str(port)],
-            env={"HOME": str(home)},
-            cwd=ROOT,
-        )
-        async with Client(command) as client:
+        async with Client(served_over_stdio(home, str(port))) as client:
             with anyio.fail_after(WAIT):
                 result = await client.call_tool("search", {"query": "vacation lunch"})
             assert not result.is_error
@@ -403,10 +427,7 @@ def test_an_endpoint_elsewhere_is_no_matter_to_a_server_by_words(home: Path) -> 
         appended.write('search_mode = "lexical"\nembedding_url = "https://embeddings.example/v1"\n')
 
     async def status() -> str:
-        command = StdioServerParameters(
-            command=sys.executable, args=["-c", GUARDED], env={"HOME": str(home)}, cwd=ROOT
-        )
-        async with Client(command) as client:
+        async with Client(served_over_stdio(home)) as client:
             with anyio.fail_after(WAIT):
                 result = await client.call_tool("search", {"query": "kafka"})
             assert isinstance(result.content[0], TextContent)
