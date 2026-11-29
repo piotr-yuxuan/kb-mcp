@@ -14,7 +14,7 @@ runs on macOS alone; elsewhere, run `eval` and `eval --depth` as
 
 - **uv**, which runs the script and gives it its one dependency, Rich, for the colours
   and the tables.
-- **kb-mcp 0.1.18 or later**, on the `PATH` of a login shell, installed from your
+- **kb-mcp 0.1.14 or later, whose `kb-mcp eval --help` lists `--depth`**, on the `PATH` of a login shell, installed from your
   checkout with `uv tool install`. An older one is refused, saying how to upgrade.
 - **The golden file** at `<data>/eval/golden.yaml`, `<data>` being the setting
   `data_dir`, written as [golden questions](golden-questions.md) says.
@@ -148,7 +148,7 @@ It never holds the golden file, nor a question's text.
 |---|---|
 | 0 | every step that ran succeeded; a step skipped is no failure |
 | 1 | a step failed: its command exited non-zero or wrote no results; the others ran |
-| 2 | it refused to begin, saying what to do: not macOS; kb-mcp missing or older than 0.1.18; `kb-mcp check` gave no settings; no golden file at `<data>/eval/golden.yaml`; or Ollama silent past `--ollama-wait` |
+| 2 | it refused to begin, saying what to do: not macOS; kb-mcp missing, older than 0.1.14 or without `eval --depth`; `kb-mcp check` gave no settings; no golden file at `<data>/eval/golden.yaml`; or Ollama silent past `--ollama-wait` |
 | 128 plus the signal | Control-C, closing the window, or a `TERM`: a llama-server that it started is stopped, and no archive is made |
 
 To upgrade an older kb-mcp, as the refusal says: in kb-mcp's checkout, `git pull`, then
