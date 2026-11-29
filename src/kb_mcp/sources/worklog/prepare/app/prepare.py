@@ -123,6 +123,7 @@ def prepare_worklog(
     remove = not problems and not copies.migrated
     old = retired(found - placed.keys(), known, written)
     left = ready.keys() | (set() if remove else found - old)
+    # A link's other end is a document whose place holds a file once the run is done.
     ends = {markdown.document_id(source, each) for path, each in placed.items() if path in left}
     wanted: dict[PurePosixPath, bytes | Path] = {
         path: markdown.dump(
@@ -134,6 +135,8 @@ def prepare_worklog(
         for path, (matter, body) in ready.items()
     }
     if copies.documents:
+        # The source's file beside its documents: the roles that each of its types takes,
+        # and its one scope's as-of time, the moment of the last read without a problem.
         as_of = {} if copies.as_of is None else {scope: copies.as_of.astimezone(UTC)}
         wanted[PurePosixPath(source, files.SOURCE_FILE)] = files.dumped(
             markdown.SourceFile(roles=TYPE_ROLES, as_of=as_of)

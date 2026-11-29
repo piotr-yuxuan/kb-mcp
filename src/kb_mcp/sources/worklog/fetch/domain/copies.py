@@ -89,7 +89,11 @@ class Copies(Record):
 def fetched(
     stored: Copies, read: Iterable[WorklogDocument], at: datetime, *, complete: bool
 ) -> Copies:
-    """Say what the store holds once a read that began at ``at`` has taken ``read``."""
+    """Say what the store holds once a read that began at ``at`` has taken ``read``.
+
+    The dates of a document without a day are, at its first read, those that the mirror
+    held, carried over.
+    """
     copies: dict[str, WorklogCopy] = {}
     for document in read:
         old = stored.documents.get(document.id)
