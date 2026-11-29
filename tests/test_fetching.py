@@ -57,6 +57,9 @@ if TYPE_CHECKING:
     from tests.conftest import InMemory
 
 SITE = "https://sandbox.example.invalid"
+HOST = "sandbox.example.invalid"
+# A second site, the client's.
+CLIENT_SITE = "https://client.example.invalid"
 MEDIA = "https://api.media.atlassian.com/file/abc/binary?token=t"
 NOW = datetime(2026, 10, 22, 9, tzinfo=UTC)
 CAP = 1000

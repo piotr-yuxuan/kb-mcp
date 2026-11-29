@@ -36,7 +36,6 @@ from kb_mcp.mirror.markdown import load
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
 from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts
 from kb_mcp.sources.atlassian.fetch.domain import names
 from kb_mcp.sources.atlassian.fetch.domain.content import Issue, Page
@@ -50,7 +49,7 @@ from kb_mcp.sources.worklog.prepare.app.prepare import WorklogCounts, WorklogPla
 from tests.composed import MODEL, sourced
 from tests.recorded import unrun
 from tests.samples import v2_space
-from tests.test_fetching import SITE, FakeSite, signed_in
+from tests.test_fetching import SITE, FakeSite, signed_in, signed_in_settings
 from tests.test_incremental_fetch import FIRST, WEEK
 from tests.test_prepare_atlassian import (
     FETCHED,
@@ -313,9 +312,7 @@ def test_a_source_of_another_name_is_fetched_and_prepared_under_its_name(home: P
     config = home / "config.toml"
     config.write_text(f'[sources.wiki]\nspaces = ["MFS"]\nsite = "{SITE}"\n')
     data = home / "data"
-    write_cookies(
-        folder_of(data / "session", SITE) / COOKIES, [{"name": "s", "value": "v", "domain": "x"}]
-    )
+    signed_in_settings(data)
     given = ["--yes", "--config", str(config), "--data-dir", str(data), "wiki"]
     # A file of the scripted site fails, which fails the fetch.
     assert main(["fetch", *given, "--since", SINCE["--since"]], registry) == ExitStatus.FAILED

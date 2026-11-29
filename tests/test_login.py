@@ -25,6 +25,7 @@ from kb_mcp.sources.stages import Check
 from kb_mcp.sources.worklog.declared import WORKLOG
 from tests.composed import sourced
 from tests.test_cli import logged_as
+from tests.test_fetching import CLIENT_SITE as CLIENT
 from tests.test_fetching import SITE, settings
 from tests.test_observed import said
 
@@ -36,7 +37,6 @@ if TYPE_CHECKING:
 
     from kb_mcp.config.settings import Settings
 
-CLIENT = "https://client.example.invalid"
 SIGNED_IN = f"Signed in to {SITE}; the session is saved.\n"
 SIGN_IN_AGAIN = 3
 BAD_ARGUMENTS = 2
