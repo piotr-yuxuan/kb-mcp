@@ -1,9 +1,6 @@
 """What the work log's copy store holds: each document as its fetch last read it whole.
 
-A fetch reads the work log's folder in place and keeps, for each document, the properties
-that the mirror's front matter says of it and the org text that determines what pandoc
-reads, whose digest alone is its revision; ``fetched`` says what the store holds once a
-read is done. Only the copy store's adapter knows how the store is written.
+``fetched`` says what the store holds once a read is done.
 """
 
 from __future__ import annotations
@@ -27,13 +24,7 @@ if TYPE_CHECKING:
 
 
 class WorklogCopy(Record):
-    """One document of the work log as a fetch last read it whole.
-
-    Its title, status, labels, breadcrumb, people and dates are what the mirror's front
-    matter says of it; ``links``, each relation to another document of the work log and
-    that document's id; ``file``, the org file that holds it, from the work log's folder;
-    ``text``, the org text as the read kept it; prepare heads a copy of a transcript's.
-    """
+    """One document of the work log as a fetch last read it whole."""
 
     type: str
     id: str
@@ -72,11 +63,7 @@ class WorklogCopy(Record):
 
 
 class Carried(Record):
-    """What a store began with of one document: its file of the mirror and that file's dates.
-
-    ``path``, where the migration found the file, from the mirror's folder; ``created`` and
-    ``updated``, the dates that its front matter held.
-    """
+    """What a store began with of one document: its file of the mirror and that file's dates."""
 
     path: str
     created: datetime
@@ -84,13 +71,7 @@ class Carried(Record):
 
 
 class Copies(Record):
-    """What one work log's copy store holds.
-
-    ``documents``, each document as last read whole, by its id, in the order read;
-    ``migrated``, by id, what the mirror held of each document that no read has taken
-    since the store began, carried over before its first read; ``as_of``, the moment of
-    the last read that met no problem, None before any.
-    """
+    """What one work log's copy store holds."""
 
     documents: Mapping[str, WorklogCopy]
     migrated: Mapping[str, Carried]
@@ -108,18 +89,7 @@ class Copies(Record):
 def fetched(
     stored: Copies, read: Iterable[WorklogDocument], at: datetime, *, complete: bool
 ) -> Copies:
-    """Say what the store holds once a read that began at ``at`` has taken ``read``.
-
-    Each document read is copied whole. Its dates are its last ones while they hold and it
-    has no day, so that an edit elsewhere in its org file moves neither: its stored
-    copy's while its revision holds; at its first read, those that the mirror held,
-    carried over, its text taken as theirs. Else they are its own, as
-    ``WorklogDocument.dates`` gives them from the created date of its last ones, else from
-    none. A ``complete`` read, which met no problem, confirms gone at once each document
-    that it did not take, which leaves the store with its carried dates, and is the as-of
-    time. After any other, every document not read keeps its last copy, and each carried
-    date and the as-of time stay.
-    """
+    """Say what the store holds once a read that began at ``at`` has taken ``read``."""
     copies: dict[str, WorklogCopy] = {}
     for document in read:
         old = stored.documents.get(document.id)
