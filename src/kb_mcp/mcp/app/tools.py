@@ -176,7 +176,7 @@ class Ranking(Record):
     searched: int = 0  # how many words were searched, in a ranking that judges; else 0
     mode: Mode = "lexical"  # by words (a date's ranking too), by meaning, or both fused
     # Each document shown for a text that others hold too: their refs, in rank order.
-    twins: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    twin_refs: dict[str, tuple[str, ...]] = Field(default_factory=dict)
 
     def strength(self, path: str) -> bool | None:
         """Judge a document a strong match, by ``strong``; None in a ranking that judges none."""
@@ -213,8 +213,8 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
     ``kb_mcp.serve.fallbacks``. A document is shown by meaning when that ranks it higher.
     By relevance, each document not named keeps its place in each search, and how many
     searched words found it. The search by words is the span ``search.lexical``, by
-    meaning ``search.semantic``. Then, in every mode, ``settle`` gives one place per text,
-    its twins named by their refs, and by relevance an archived document lower.
+    meaning ``search.semantic``. Then ``settle`` gives one place per text, which takes its best
+    twin's places and names its twins by ref, and by relevance an archived document lower.
     """
     planned, filters, by_date = asked.planned, asked.filters, asked.sort != "relevance"
     with TRACER.start_as_current_span("search.lexical"):
@@ -256,44 +256,51 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
                 if meaning
                 else Nearest(found={}, reason=NOT_SET_UP)
             )
-        scores = {path: score for path, (score, _) in near.found.items()}
-        ordered = rank([scores], first, sort="relevance")
-        matched = {path: chunk for path, (_, chunk) in near.found.items()}
-        meant = {path: at for at, path in enumerate(ordered[len(first) :], 1)}
         if near.reason:
             FALLBACKS.add(1, {"kb_mcp.mode": asked.mode})
             structlog.get_logger().warning("search.fallback", mode=asked.mode, reason=near.reason)
             ranked = replace(lexical, note=f" Ranked by words alone: {near.reason}.")
-        elif asked.mode == "semantic":
-            ranked = Ranking(
-                paths=ordered,
-                whole=True,
-                matched=matched,
-                pinned=len(first),
-                by_meaning=meant,
-                mode="semantic",
-            )
         else:
-            updated = {path: s.updated for one, _ in found for path, s in one.items()}
-            updated |= {path: score.updated for path, score in scores.items()}
-            # Both lists begin with the documents named; the rest is fused.
-            fused = [*first, *fuse([words[len(first) :], ordered[len(first) :]], updated)]
-            # A document that words do not find is ranked by meaning alone: shown by meaning.
-            placed = lexical.by_words
-            higher = {
-                path: matched[path]
-                for path, at in meant.items()
-                if path not in placed or at < placed[path][0]
-            }
-            ranked = replace(lexical, paths=fused, matched=higher, by_meaning=meant, mode="hybrid")
-    # One place per text, an archived document lower; by a date, none moves.
+            scores = {path: score for path, (score, _) in near.found.items()}
+            ordered = rank([scores], first, sort="relevance")
+            matched = {path: chunk for path, (_, chunk) in near.found.items()}
+            meant = {path: at for at, path in enumerate(ordered[len(first) :], 1)}
+            if asked.mode == "semantic":
+                ranked = Ranking(
+                    paths=ordered,
+                    whole=True,
+                    matched=matched,
+                    pinned=len(first),
+                    by_meaning=meant,
+                    mode="semantic",
+                )
+            else:
+                updated = {path: s.updated for one, _ in found for path, s in one.items()}
+                updated |= {path: score.updated for path, score in scores.items()}
+                # Both lists begin with the documents named; the rest is fused.
+                fused = [*first, *fuse([words[len(first) :], ordered[len(first) :]], updated)]
+                # A document that words do not find is ranked by meaning alone: shown by meaning.
+                higher = {
+                    path: matched[path]
+                    for path, at in meant.items()
+                    if path not in lexical.by_words or at < lexical.by_words[path][0]
+                }
+                ranked = replace(
+                    lexical, paths=fused, matched=higher, by_meaning=meant, mode="hybrid"
+                )
+    # One place per text; an archived document lower, by relevance alone.
     keys, archived = reader.settling(ranked.paths)
-    strong = {path for path in ranked.paths if ranked.strength(path)}
-    paths, folds = settle(ranked.paths, ranked.pinned, keys, () if by_date else archived, strong)
-    folded = reader.indexed_documents(paths=[path for each in folds.values() for path in each])
+    strong_paths = {path for path in ranked.paths if ranked.strength(path)}
+    paths, folds = settle(ranked.paths, len(first), keys, () if by_date else archived, strong_paths)
+    folded = reader.indexed_documents(paths=[p for e in folds.values() for p in e]) if folds else []
     refs = {entry.path: entry.front.ref for entry in folded}
     twins = {path: tuple(refs[twin] for twin in each) for path, each in folds.items()}
-    return replace(ranked, paths=paths, twins=twins)
+    # The document shown for a text takes its best-ranked twin's places, each way found.
+    best = {path: min((path, *each), key=ranked.paths.index) for path, each in folds.items()}
+    was_words, was_meant = ranked.by_words, ranked.by_meaning
+    by_words = was_words | {p: was_words[b] for p, b in best.items() if b in was_words}
+    by_meaning = was_meant | {p: was_meant[b] for p, b in best.items() if b in was_meant}
+    return replace(ranked, paths=paths, twin_refs=twins, by_words=by_words, by_meaning=by_meaning)
 
 
 def snippet_of(

@@ -135,7 +135,7 @@ scope      a part of one source that the user selects, read and tracked as a uni
 document   a unit of content that an origin holds and a scope lists: (source, id)
 section    one part of a document's body, from one heading to the next
 person     what the program takes for one human: the mentions joined as one
-ranking    the ordered answer to a query: sections, at most one per text, and how each was found
+ranking    the ordered answer to a query: sections, one per document, twins sharing one, and how each was found
 tool       an operation that the server offers an agent
 stage      one of the four steps of the pipeline: fetch, prepare, index, embed
 run        what the program does for one command, known by its run id

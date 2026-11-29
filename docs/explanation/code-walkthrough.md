@@ -582,7 +582,7 @@ Last, in every mode, [`WordsReader.settling`](../../src/kb_mcp/search/domain/ind
 reads the twin keys and the archived documents among those ranked, in one query, and
 [`settle`](../../src/kb_mcp/search/domain/search.py) gives one place per text and moves
 an archived document down; the ranking names each place's twins by ref,
-`Ranking.twins`, and [`reranked`](../../src/kb_mcp/mcp/app/tools.py) works on that
+`Ranking.twin_refs`, and [`reranked`](../../src/kb_mcp/mcp/app/tools.py) works on that
 order.
 
 ### 14. Budgets and markers

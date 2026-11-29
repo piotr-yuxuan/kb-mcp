@@ -2330,6 +2330,25 @@ def test_a_search_shows_twins_once_and_names_them(tmp_path: Path) -> None:
     assert header_of(answer)[1].startswith("1 to 2 below.")
 
 
+def test_a_folded_text_keeps_its_best_twin_s_places(tmp_path: Path) -> None:
+    """A current twin shows its text at its archived twin's place, found as that one was.
+
+    The archived page holds both words, in its title and its text, and ranks first; its
+    current twin holds one, and ranks second. Shown first, the text is a strong match.
+    """
+    archived = page("500", "Zookeeper", author=None, status="archived")
+    current = page("501", "Copy of the runbook", author=None)
+    library = built(
+        tmp_path,
+        [(archived, f"# Zookeeper{TWIN_TEXT}"), (current, f"# Copy of the runbook{TWIN_TEXT}")],
+    )
+    for answer in (library.search("zookeeper brokers"), library.ask("zookeeper brokers")):
+        (hit,) = hits_of(answer)
+        assert (hit.ref, hit.found) == ("confluence:501", "words #1 (2)")
+        assert hit.about == "same text: confluence:500"
+        assert NO_STRONG not in answer
+
+
 def test_the_evaluation_ranks_as_search_settles(tmp_path: Path) -> None:
     """``Library.ranked`` gives search's order: one place per text, an archived page lower."""
     archived = page("601", "Kafka", status="archived")
