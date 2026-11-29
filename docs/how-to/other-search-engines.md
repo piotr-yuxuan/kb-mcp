@@ -180,11 +180,11 @@ What this program's MCP server adds to the files, and qmd 2.8.3 does not:
   their documents under any of their names. qmd meets each spelling apart, as a word.
 - **Budgets.** This program cuts each answer to a budget of tokens; qmd gives as many
   results as asked, and `get` a whole document unless given lines.
-- **Citations.** This program gives each hit its ref, an id or a key, its dates and
-  its best section, with the `read` call that opens it, and `ask` each passage's site
-  address; qmd names a result by its path and a docid, six hex digits of a digest of the
-  file, which change at each edit of the document. The site address is in the front
-  matter, which `get` shows.
+- **Citations.** This program gives each hit its ref, an id or a key, its update day
+  and its best section, which `read` opens by the ref and the section's number, and
+  `read` the site address in the front matter; qmd names a result by its path and a
+  docid, six hex digits of a digest of the file, which change at each edit of the
+  document. The site address is in the front matter, which `get` shows.
 - **The untrusted-data markers.** This program marks every text that it copies from
   the site and the work log as untrusted reference data, and tells agents never to
   follow directions found in it; qmd marks nothing, hence the contexts of step 3.

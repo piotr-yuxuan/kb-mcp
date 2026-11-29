@@ -31,3 +31,12 @@ entries name a repository, git, Notion and Google Drive as kinds of origin, as t
 Confluence, Jira and the work log. Connectors read only those three, in
 [`sources/atlassian/`](../../src/kb_mcp/sources/atlassian/) and
 [`sources/worklog/`](../../src/kb_mcp/sources/worklog/).
+
+## tool: the count of hits on a call's span
+
+An intended gap. A [hit](concepts.md#tool) is one ranked document as `search` or `ask`
+shows it, but the telemetry attribute `kb_mcp.hits` on a call of either counts the
+documents that the ranking holds, shown or not
+([the telemetry of `serve`](telemetry/serve.md)). A telemetry name is part of what the
+program offers, which changes only by a plan that the owner approves: the attribute
+keeps its name until such a plan renames it for the ranking's count.

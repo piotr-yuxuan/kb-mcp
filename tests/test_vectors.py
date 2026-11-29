@@ -41,7 +41,7 @@ from kb_mcp.search.app.meaning import Meaning
 from kb_mcp.search.domain.chunking import CHUNKERS
 from kb_mcp.search.domain.indexes import Put, UnavailableIndexError
 from kb_mcp.search.domain.search import Chunk, Embedded, Filters, Matched, sections
-from tests.answers import parts
+from tests.answers import header_of, parts
 from tests.endpoint import (
     DIGEST,
     DIMENSIONS,
@@ -264,7 +264,7 @@ def test_a_search_by_meaning_builds_no_record_per_chunk(
     meaning = Meaning(connect_scripted())
     tools = Library(SqliteIndex(data / "index.sqlite"), data / "docs", meaning, "semantic")
     answer = tools.search("payout")
-    assert answer.startswith("Documents nearest in meaning:")
+    assert re.fullmatch(r"Found: the nearest \d+ by meaning", header_of(answer)[0])
     assert "Ranked by words alone" not in answer
 
 

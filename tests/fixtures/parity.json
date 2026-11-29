@@ -450,6 +450,7 @@
   "tool ask filters subtype",
   "tool ask filters updated_after",
   "tool ask filters updated_before",
+  "tool ask max_passages",
   "tool ask question",
   "tool browse",
   "tool browse cursor",

@@ -16,19 +16,21 @@ from typing import TYPE_CHECKING
 
 from kb_mcp.mirror.markdown import RELATIONS, ROLES
 from kb_mcp.search.domain import people
-from kb_mcp.search.domain.search import tree_key
+from kb_mcp.search.domain.search import MAX_WORDS, tree_key
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from datetime import datetime
     from pathlib import Path
 
+    from kb_mcp.mcp.app.tools import Ranking
     from kb_mcp.search.domain.search import (
         Activity,
         IndexedDocument,
         IndexStatus,
         Passage,
         Place,
+        Plan,
     )
 
 BUDGET = 4_000  # estimated tokens of an answer to arguments at or below their defaults
@@ -43,6 +45,10 @@ DEPTH = 10  # levels of indentation, at most
 CHILDREN = 20  # children of a container that its read lists, then the call of browse
 # Estimated tokens kept for an answer's header and the markers of its block.
 RESERVE = 100
+DROPPED = f" Only the first {MAX_WORDS} words of the query were searched."
+NO_STRONG = (
+    "No strong match: rephrase in the words the documents would use, or check the live site."
+)
 SPACES = re.compile(r"\s+")
 # How each name of a person joined them, as a person's answer says it.
 JOINED = {
@@ -130,6 +136,34 @@ def span(offset: int, count: int, built_at: datetime) -> str:
     return f"{shown}. Index built {stamp(built_at)}."
 
 
+def notes(ranked: Ranking, planned: Plan, *, first: bool) -> str:
+    """Write a header's notes, ``ranked``'s then DROPPED, and NO_STRONG on a weak first page.
+
+    Weak: in a ranking that judges, its first document is no strong match, or it holds none.
+    """
+    weak = first and ranked.searched and not any(map(ranked.strength, ranked.paths[:1]))
+    return ranked.note + (DROPPED if planned.dropped else "") + (f"\n{NO_STRONG}" if weak else "")
+
+
+def found(ranked: Ranking, words_searched: int, total: int, shown: str) -> str:
+    """Write an answer's header: what each search found, then ``shown``, its span and notes.
+
+    ``words_searched`` counts the query's searched words, none for a listing of ``total``
+    documents. A ranking by a date, which places none, counts every document after those
+    named as found by words.
+    """
+    if not words_searched:
+        return f"Listed: {total}; {shown}"
+    named = f"{ranked.pinned} named, " if ranked.pinned else ""
+    nearest = f"the nearest {len(ranked.by_meaning)} by meaning"
+    if ranked.mode == "semantic":
+        return f"Found: {named}{nearest}; {shown}"
+    least = "" if ranked.whole else "at least "
+    count = len(ranked.by_words) if ranked.searched else total - ranked.pinned
+    also = f", {nearest}" if ranked.mode == "hybrid" else ""
+    return f"Found: {named}{least}{count} by words ({words_searched} searched){also}; {shown}"
+
+
 def cut(text: str, budget: int) -> int:
     """Choose where a slice of a body ends, within the budget.
 
@@ -211,73 +245,60 @@ def roles(name: str, held: Sequence[tuple[str, int, datetime | None]]) -> str:
     return f"{short(name, LABEL)}: {', '.join(shown)}"
 
 
-def facts(entry: IndexedDocument) -> str:
-    """Say what a document is, who it is for and from, and when it was created.
-
-    Its subtype, its status unless current, its assignee (``unassigned`` for one of a
-    type that takes an assignee, and with none), its author, its creator when named
-    otherwise than its author, and its created day, leaving out what it lacks.
-    """
-    front = entry.front
-    unassigned = "unassigned" if "assignee" in entry.type_roles else ""
-    creator = front.creator
-    shown = (
-        short(front.subtype, LABEL) if front.subtype else "",
-        "" if front.status == "current" else short(front.status, LABEL),
-        f"assignee {short(front.assignee, LABEL)}" if front.assignee else unassigned,
-        f"author {short(front.author, LABEL)}" if front.author else "",
-        f"creator {short(creator, LABEL)}" if creator and creator != front.author else "",
-        f"created {front.created:%Y-%m-%d}",
-    )
-    return " | ".join(part for part in shown if part)
-
-
 def as_of(entry: IndexedDocument) -> str:
     """Say the day that a document is as of, its scope's as-of time, else that none is known."""
     return "as of: unknown" if entry.as_of is None else f"as of {entry.as_of:%Y-%m-%d}"
 
 
-def dated(entry: IndexedDocument, held: str | None) -> str:
-    """Say when a ranked document was updated, what day it is as of, what it is, who holds it.
+def as_of_days(entries: Sequence[IndexedDocument]) -> str:
+    """Say the as-of day of each scope that these documents come from, then a blank line.
 
-    ``held``, unless None, ends it: a person's roles there, as ``roles`` says them.
+    The oldest day first, its scopes by name, then the scopes whose day is unknown;
+    nothing for no document.
     """
-    when = f"updated {stamp(entry.front.updated)} | {as_of(entry)}"
-    return f"{when} | {facts(entry)}" + (f" | {held}" if held else "")
+    days: dict[str, set[str]] = {}
+    for entry in entries:
+        day = "unknown" if entry.as_of is None else f"{entry.as_of:%Y-%m-%d}"
+        days.setdefault(day, set()).add(entry.front.scope)
+    said = "; ".join(f"{day} for {', '.join(sorted(each))}" for day, each in sorted(days.items()))
+    return said and f"As of: {said}.\n\n"
 
 
 def hit(
-    number: int, entry: IndexedDocument, passage: Passage, opening: str, held: str | None
+    number: int, entry: IndexedDocument, passage: Passage, ranked: Ranking, held: str | None
 ) -> str:
-    """Write one hit of a search: what and where it is, its best section and a snippet."""
-    front = entry.front
-    lines = [
-        f"{number}. {short(front.title)}",
-        f"   {front.ref} | {entry.path} | {dated(entry, held)}",
-    ]
-    if front.breadcrumb:
-        lines.append(f"   in {short(' / '.join(front.breadcrumb))}")
-    heading = f" {short(passage.heading)}" if passage.heading else ""
-    lines.append(f"   section {passage.number}{heading}: {opening}")
-    if snippet := short(passage.text, SNIPPET):
-        lines.append(f"   > {snippet}")
-    return "\n".join(lines)
+    """Write one hit of search or ask: where it is, how it was found, what it is, its text.
 
-
-def passage(
-    number: int, entry: IndexedDocument, passage: Passage, opening: str, held: str | None
-) -> str:
-    """Write one passage that ask quotes: what and where it is, then its text, verbatim.
-
-    ``passage`` holds the text whole, where a search's holds a snippet.
+    Its place, ref, section, heading and title; how ``ranked`` found it, its update's
+    day, its facts (its subtype, its status unless current, its assignee, or
+    ``unassigned`` for a type that takes one, its author, its creator when not its
+    author), its breadcrumb and ``held``, a person's roles there, unless None; then
+    ``passage.text`` as given, whose heading's line, if it opens it, says the heading alone.
     """
-    front = entry.front
-    heading = f": {short(passage.heading)}" if passage.heading else ""
-    about = (
-        f"{number}. {short(front.title)} | {front.ref} | section"
-        f" {passage.number}{heading} | {dated(entry, held)}"
+    front, path = entry.front, entry.path
+    (place, words_found), meant = ranked.by_words.get(path, (0, 0)), ranked.by_meaning.get(path)
+    ways = [f"words #{place} ({words_found})"] if place else []
+    ways += [f"meaning #{meant}"] if meant else []
+    # The documents named come first; a ranking by a date, which places none, says nothing.
+    named = number <= ranked.pinned and (ranked.searched or ranked.mode == "semantic")
+    unassigned = "unassigned" if "assignee" in entry.type_roles else ""
+    creator = front.creator if front.creator != front.author else ""
+    said = (
+        "named" if named else ", ".join(ways),
+        f"updated {front.updated:%Y-%m-%d}",
+        short(front.subtype, LABEL) if front.subtype else "",
+        "" if front.status == "current" else short(front.status, LABEL),
+        f"assignee {short(front.assignee, LABEL)}" if front.assignee else unassigned,
+        f"author {short(front.author, LABEL)}" if front.author else "",
+        f"creator {short(creator, LABEL)}" if creator else "",
+        f"in {short(' / '.join(front.breadcrumb), LABEL)}" if front.breadcrumb else "",
+        held or "",
     )
-    return f"{about}\n{short(front.url or entry.path)} | {opening}\n{passage.text}"
+    opening = passage.text.partition("\n")[0].lstrip("#").strip()
+    heading = f": {short(passage.heading)}" if passage.heading not in {"", opening} else ""
+    first = f"{number}. {front.ref} | section {passage.number}{heading} | {short(front.title)}"
+    second = " | ".join(part for part in said if part)
+    return "\n".join(line for line in (first, second, passage.text) if line)
 
 
 def metadata(entry: IndexedDocument, refs: Mapping[str, str], *, whole: bool) -> str:

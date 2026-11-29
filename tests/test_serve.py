@@ -139,7 +139,7 @@ def test_a_client_calls_every_tool_over_stdio(home: Path) -> None:
             ) in status.text
             found = (await client.call_tool("search", {"query": "another space"})).content[0]
             assert isinstance(found, TextContent)
-            assert "\n1. Another space\n" in found.text
+            assert "\n1. confluence:196846 | section 1 | Another space\n" in found.text
 
     anyio.run(session)
     assert faults == []
@@ -375,7 +375,7 @@ def test_a_hybrid_search_answers_by_meaning_over_stdio_offline(tmp_path: Path) -
         )
         port = int(url.split(":")[2].split("/")[0])
         found = anyio.run(search, port)
-    assert "\n1. Holiday canteen\n" in found
+    assert "\n1. confluence:4002 | section 1 | Holiday canteen\n" in found
     assert "Ranked by words alone" not in found
     lexical = anyio.run(search, port)
     assert "Ranked by words alone: no answer from the embedding endpoint" in lexical

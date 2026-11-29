@@ -70,9 +70,9 @@ median, hence off by default. Its bar is to be met on the machine that serves ag
 
 ## Ask, and prompts
 
-`ask` answers a question in one call with passages to quote: one per document, as many
-as fit, each with its title, ref, section, dates, site address and the `read()` call of
-its section, the text verbatim. It ranks as `search` does, in the setting's mode. An
+`ask` answers a question in one call with passages to quote: one per document, 8 at
+most by default and as many as fit, each with its ref, section, title, how it was found
+and its update day, the text verbatim. It ranks as `search` does, in the setting's mode. An
 agent that would otherwise `search`, then `read` each document, gets the evidence at
 once; `search` stays to navigate. `serve --tools search,read,browse,status` serves the
 four tools of plan 006 alone, without `ask`.

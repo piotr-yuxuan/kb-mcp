@@ -20,9 +20,10 @@ from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.indexing import build_index
 from kb_mcp.search.app.reranking import Reranking
 from kb_mcp.search.domain.reranking import PLACES, split_order, written
-from tests.answers import built, continuation, follow, parts
+from tests.answers import NO_STRONG, built, continuation, follow, header_of, hits_of, parts
 from tests.endpoint import Reranks, nothing_listening, relevance, serving
-from tests.mirrors import MOMENT, fillers, issue, page, write
+from tests.mirrors import MOMENT, fillers, issue, location, page, write
+from tests.test_meaning import Ordered
 from tests.test_serve import GUARDED, ROOT, talk
 
 if TYPE_CHECKING:
@@ -97,8 +98,8 @@ def order(served: Library, query: str = QUERY) -> list[str]:
 
 
 def titles(answer: str) -> list[str]:
-    """List the titles of an answer's documents, in order."""
-    return re.findall(r"^\d+\. (.+)$", parts(answer)[1], re.MULTILINE)
+    """List the titles of an answer's hits, in order."""
+    return [hit.title for hit in hits_of(answer)]
 
 
 def zeta(root: Path, path: str) -> int:
@@ -132,6 +133,54 @@ def test_the_first_documents_follow_the_scores_and_the_rest_keep_their_order(roo
     assert len(scorer.asked[0]) == DEPTH
 
 
+def test_the_first_document_alone_says_whether_a_match_is_strong(tmp_path: Path) -> None:
+    """Reranking moves documents, not their strength: a weak one moved first is said.
+
+    Words put first the page of both words, a strong match; the reranker, by its zetas,
+    the page of one, which is weak, though the strong one comes second, in search and ask.
+    """
+    documents = [
+        (page("920000", "Alpha"), "# Alpha\n\nrelease rollback\n"),
+        (page("920001", "Beta"), "# Beta\n\nrelease zeta zeta zeta\n"),
+    ]
+    built(tmp_path, documents)
+    plain, reranked = library(tmp_path, None), library(tmp_path, Reranking(Scripted(), DEPTH))
+    for answer in (plain.search(QUERY), plain.ask(QUERY)):
+        assert titles(answer) == ["Alpha", "Beta"]
+        assert NO_STRONG not in answer
+    for answer in (reranked.search(QUERY), reranked.ask(QUERY)):
+        assert titles(answer) == ["Beta", "Alpha"]
+        assert parts(answer)[0].endswith(f"\n{NO_STRONG}\n")
+
+
+def test_a_fused_ranking_reranked_still_says_what_each_search_found(tmp_path: Path) -> None:
+    """Fused, then reranked: the header and each hit keep what words and meaning found.
+
+    Words and meaning both place Alpha first and Beta second, so fused Alpha comes first;
+    the reranker, by its zetas, puts Beta first, in search and ask. Each hit still gives
+    its place in each search alone, not its place reranked (mcp-tools.md: reranking moves
+    documents, not what each search found).
+    """
+    alpha, beta = page("920000", "Alpha"), page("920001", "Beta")
+    documents = [
+        (alpha, "# Alpha\n\nrelease rollback\n"),
+        (beta, "# Beta\n\nrelease zeta zeta zeta\n"),
+    ]
+    built(tmp_path, documents)
+    meaning = Ordered([(location(alpha), 1, 0, 8), (location(beta), 1, 0, 8)])
+    index, docs = SqliteIndex(tmp_path / "index.sqlite"), tmp_path / "docs"
+    served = Library(index, docs, meaning, "hybrid")
+    reranked = Library(index, docs, meaning, "hybrid", Reranking(Scripted(), DEPTH))
+    for answer in (reranked.search(QUERY), reranked.ask(QUERY)):
+        assert titles(answer) == ["Beta", "Alpha"]
+        assert {hit.title: hit.found for hit in hits_of(answer)} == {
+            "Alpha": "words #1 (2), meaning #1",
+            "Beta": "words #2 (1), meaning #2",
+        }
+        assert header_of(answer)[0] == "Found: 2 by words (2 searched), the nearest 2 by meaning"
+    assert titles(served.search(QUERY)) == ["Alpha", "Beta"]
+
+
 def test_a_document_named_stays_first_and_is_not_scored(root: Path) -> None:
     """PROJ-9 named: first, as words put it, though its zetas would have it first anyway."""
     query = f"PROJ-9 {QUERY}"
@@ -148,7 +197,7 @@ def test_search_and_ask_show_the_order_reranked(root: Path) -> None:
     wanted = [title(root, path) for path in expected(root, order(library(root, None)))]
     reranked = library(root, Reranking(Scripted(), DEPTH))
     assert titles(reranked.search(QUERY, limit=50)) == wanted
-    asked = [line.split(" | ")[0] for line in titles(reranked.ask(QUERY))]
+    asked = titles(reranked.ask(QUERY))
     assert asked == wanted[: len(asked)]
     assert len(asked) > DEPTH
 
@@ -263,7 +312,7 @@ def test_ask_s_cursor_carries_the_order_too(root: Path, monkeypatch: MonkeyPatch
     served = library(root, Reranking(scorer, DEPTH))
     first = served.ask(QUERY)
     scorer.failing = RerankError(DOWN, "unanswered")
-    every = [line.split(" | ")[0] for line in pages(served, first)]
+    every = pages(served, first)
     assert len(titles(first)) < len(every)
     assert every == wanted
     assert len(scorer.asked) == 1

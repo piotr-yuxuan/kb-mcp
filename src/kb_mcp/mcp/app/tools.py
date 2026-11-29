@@ -12,10 +12,10 @@ from __future__ import annotations
 
 import bisect
 import json
-import math
 import re
 import typing
 import unicodedata
+from collections import Counter
 from contextlib import contextmanager
 from copy import replace
 from datetime import UTC, datetime
@@ -42,7 +42,6 @@ from kb_mcp.search.domain.reranking import (
     written,
 )
 from kb_mcp.search.domain.search import (
-    MAX_WORDS,
     Filters,
     Matched,
     Passage,
@@ -52,6 +51,7 @@ from kb_mcp.search.domain.search import (
     identifiers,
     plan_query,
     rank,
+    strong,
     tree_order,
 )
 
@@ -66,6 +66,8 @@ if TYPE_CHECKING:
 
 SEARCH_LIMIT = 8
 SEARCH_LIMITS = (1, 50)
+ASK_PASSAGES = 8
+ASK_PASSAGES_LIMITS = (1, 20)
 BROWSE_LIMIT = 50
 BROWSE_LIMITS = (1, 200)
 READ_CHARS = 12_000
@@ -80,8 +82,6 @@ NO_WORDS = (
     ' Give words, or sort="updated" or "created" to list the newest by that date.'
 )
 NO_QUESTION = "The question has no words to search: ask it in words."
-# The documents that one answer of ask quotes, at most, however short their passages.
-ASK_DOCUMENTS = 20
 NOT_MIRRORED = (
     "Not mirrored: the mirror holds no such document. It holds what was downloaded;"
     " status() says which scopes, and search() finds by words."
@@ -97,7 +97,7 @@ class SearchFilters(TypedDict, total=False):
     """What narrows a search. Values match without regard to case; dates are ISO 8601.
 
     source worklog: the user's entries (notes, AI summaries) and transcripts (verbatim).
-    scope: as status() names it, such as space:ENG, or its key alone, in any source.
+    scope: such as space:ENG, or its key alone, in any source.
     person: in any role, by any of their names or their id.
     author: an issue's reporter, a page's creator; creator: an issue's.
     commented_*: by commenter if given; _after included, _before excluded.
@@ -159,16 +159,35 @@ class UnanswerableError(Exception):
 
 
 class Ranking(Record):
-    """The documents ranked for a query, best first, and how they were ranked."""
+    """The documents ranked for a query, best first, how they were ranked and found."""
 
     paths: list[str]
     whole: bool  # every document matching the words is counted
     # Each document that meaning placed, and the chunk that matched.
     matched: dict[str, Matched] = Field(default_factory=dict)
-    counted: str = "found"  # what the count line calls the documents counted
     note: str = ""  # the sentences saying why meaning, or reranking, was not used
     pinned: int = 0  # the documents that the query names, first, by identifier
     order: tuple[int, ...] = ()  # how the documents after those were reranked, by place
+    # By relevance, each document that the query does not name: its place from 1 by
+    # words, with how many searched words found it, and its place by meaning.
+    by_words: dict[str, tuple[int, int]] = Field(default_factory=dict)
+    by_meaning: dict[str, int] = Field(default_factory=dict)
+    searched: int = 0  # how many words were searched, in a ranking that judges; else 0
+    mode: Mode = "lexical"  # by words (a date's ranking too), by meaning, or both fused
+
+    def strength(self, path: str) -> bool | None:
+        """Judge a document a strong match, by ``strong``; None in a ranking that judges none."""
+        if not self.searched:
+            return None
+        place, words_found = self.by_words.get(path, (0, 0))
+        named, meant = path in self.paths[: self.pinned], self.by_meaning.get(path, 0)
+        return strong(
+            named=named,
+            words_found=words_found,
+            searched=self.searched,
+            by_words=place,
+            by_meaning=meant,
+        )
 
 
 class Asked(Record):
@@ -189,7 +208,9 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
     fused by reciprocal rank. Sorted by a date, or with no meaning to search, by words,
     with a note saying why, which is the warning ``search.fallback``, counted in
     ``kb_mcp.serve.fallbacks``. A document is shown by meaning when that ranks it higher.
-    The search by words is the span ``search.lexical``, by meaning ``search.semantic``.
+    By relevance, each document not named keeps its place in each search, and how many
+    searched words found it. The search by words is the span ``search.lexical``, by
+    meaning ``search.semantic``.
     """
     planned, filters, by_date = asked.planned, asked.filters, asked.sort != "relevance"
     with TRACER.start_as_current_span("search.lexical"):
@@ -213,8 +234,18 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
         first = sorted((path for path, at in cited.items() if at), key=lambda p: min(cited[p]))
         words = rank((one for one, _ in found), first, sort=asked.sort)
         whole = all(every for _, every in found)
+        # A word counts only where its scores kept the document among its best; a date judges none.
+        counts = Counter(path for one, _ in found[: len(planned.words)] for path in one)
+        after = enumerate(words[len(first) :], 1)
+        lexical = Ranking(
+            paths=words,
+            whole=whole,
+            pinned=len(first),
+            by_words={} if by_date else {path: (at, counts[path]) for at, path in after},
+            searched=0 if by_date else len(planned.words),
+        )
     if asked.mode == "lexical" or by_date:
-        return Ranking(paths=words, whole=whole, pinned=len(first))
+        return lexical
     with TRACER.start_as_current_span("search.semantic"):
         near = (
             meaning.nearest(reader, asked.query, filters)
@@ -224,28 +255,32 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
     if near.reason:
         FALLBACKS.add(1, {"kb_mcp.mode": asked.mode})
         structlog.get_logger().warning("search.fallback", mode=asked.mode, reason=near.reason)
-        note = f" Ranked by words alone: {near.reason}."
-        return Ranking(paths=words, whole=whole, note=note, pinned=len(first))
+        return replace(lexical, note=f" Ranked by words alone: {near.reason}.")
     scores = {path: score for path, (score, _) in near.found.items()}
-    by_meaning = rank([scores], first, sort="relevance")
+    ordered = rank([scores], first, sort="relevance")
     matched = {path: chunk for path, (_, chunk) in near.found.items()}
+    meant = {path: at for at, path in enumerate(ordered[len(first) :], 1)}
     if asked.mode == "semantic":
-        counted = "nearest in meaning"
         return Ranking(
-            paths=by_meaning, whole=True, matched=matched, counted=counted, pinned=len(first)
+            paths=ordered,
+            whole=True,
+            matched=matched,
+            pinned=len(first),
+            by_meaning=meant,
+            mode="semantic",
         )
     updated = {path: s.updated for one, _ in found for path, s in one.items()}
     updated |= {path: score.updated for path, score in scores.items()}
     # Both lists begin with the documents named; the rest is fused.
-    fused = fuse([words[len(first) :], by_meaning[len(first) :]], updated)
+    fused = fuse([words[len(first) :], ordered[len(first) :]], updated)
     # A document that words do not find is ranked by meaning alone: shown by meaning.
-    places = {path: at for at, path in enumerate(words)}
-    higher = [path for at, path in enumerate(by_meaning) if at < places.get(path, math.inf)]
-    placed = {path: matched[path] for path in higher}
-    counted = "found by words or meaning"
-    return Ranking(
-        paths=[*first, *fused], whole=whole, matched=placed, counted=counted, pinned=len(first)
-    )
+    placed = lexical.by_words
+    higher = {
+        path: matched[path]
+        for path, at in meant.items()
+        if path not in placed or at < placed[path][0]
+    }
+    return replace(lexical, paths=[*first, *fused], matched=higher, by_meaning=meant, mode="hybrid")
 
 
 def snippet_of(
@@ -710,8 +745,7 @@ class Library:
 
         Words match without regard to case or accents; issue keys, page ids and page
         addresses in the query put their documents first. With sort="updated" or
-        "created" and no query, lists the newest by that date. Each hit gives the read()
-        call of its best section; a long list ends with the call that continues it.
+        "created" and no query, lists the newest by that date.
         """
         given = checked(filters)
         bounded(query=(query, LONGEST["query"]), cursor=(cursor, LONGEST["cursor"]))
@@ -734,13 +768,13 @@ class Library:
                 )
                 first = ranking(reader, self._meaning, asked)
                 ranked = reranked(reader, asked, first, self._reranking)
-                total, whole = len(ranked.paths), ranked.whole
+                total = len(ranked.paths)
                 paths = ranked.paths[offset : offset + size]
                 shown = sorted(
                     reader.indexed_documents(paths=paths), key=lambda e: paths.index(e.path)
                 )
             else:
-                (total, shown), whole = reader.recent(kept, sort, offset, size), True
+                total, shown = reader.recent(kept, sort, offset, size)
             # On the call's span, the SDK's: the mode, the documents found, whether words
             # stood in for meaning. Said here, as the docstring is the agent's to read.
             trace.get_current_span().set_attributes(
@@ -755,8 +789,8 @@ class Library:
             person, held = about(reader, kept, [entry.path for entry in shown])
             for number, entry in enumerate(shown, offset + 1):
                 passage = snippet_of(reader, entry, ranked, planned)
-                opening = responses.call(self.read, ref=entry.front.ref, section=passage.number)
-                items.append(responses.hit(number, entry, passage, opening, held.get(entry.path)))
+                snippet = replace(passage, text=responses.short(passage.text, responses.SNIPPET))
+                items.append(responses.hit(number, entry, snippet, ranked, held.get(entry.path)))
 
         def more(count: int) -> str:
             after = cursor_at(offset + count, build) + written(ranked.order)
@@ -764,28 +798,31 @@ class Library:
                 self.search, query=query, filters=filters, sort=sort, limit=limit, cursor=after
             )
 
-        # A note on falling back to words lengthens the header, and a person the block's
-        # start: the hits make room for them.
-        allowed = responses.budget(limit, SEARCH_LIMIT) - responses.tokens(ranked.note + person)
+        # The notes lengthen the header, and the as-of line and a person the block's start:
+        # the hits make room for them.
+        start = responses.as_of_days(shown) + person
+        notes = responses.notes(ranked, planned, first=not offset)
+        allowed = responses.budget(limit, SEARCH_LIMIT) - responses.tokens(notes + start)
         count, footer = responses.page(items, total - offset, allowed, more)
-        counted = f"Documents {ranked.counted}: {total if whole else f'at least {total}'}"
-        header = f"{counted}; {responses.span(offset, count, built_at)}{ranked.note}"
-        if planned.dropped:
-            header += f" Only the first {MAX_WORDS} words of the query were searched."
-        return responses.answer(header, person + "\n".join(items[:count]), footer)
+        span = responses.span(offset, count, built_at)
+        header = responses.found(ranked, len(planned.words), total, span + notes)
+        content = responses.as_of_days(shown[:count]) + person + "\n\n".join(items[:count])
+        return responses.answer(header, content, footer)
 
     def ask(
-        self, question: str, filters: SearchFilters | None = None, cursor: str | None = None
+        self,
+        question: str,
+        filters: SearchFilters | None = None,
+        max_passages: int = ASK_PASSAGES,
+        cursor: str | None = None,
     ) -> str:
         """Answer a question from the offline mirror with passages to quote, the best first.
 
         Ask in words; issue keys and page ids in the question put their documents first.
-        Each passage is the part of a document that answers best, verbatim, with its
-        title, ref, section, dates, site address and the read() call of its section: cite
-        it by ref. An answer holds what fits its budget, then the call that continues it.
-        filters narrow as search's do.
+        Each passage is the part of a document that answers best, verbatim. filters
+        narrow as search's do.
         """
-        answer, pairs, ranked = self._asked(question, filters, cursor, self._mode)
+        answer, pairs, ranked = self._asked(question, filters, max_passages, cursor, self._mode)
         # On the call's span, the SDK's, as for search: the mode, the documents found,
         # whether words stood in for meaning, and the passages quoted.
         trace.get_current_span().set_attributes(
@@ -800,7 +837,12 @@ class Library:
         return answer
 
     def _asked(
-        self, question: str, filters: SearchFilters | None, cursor: str | None, mode: Mode
+        self,
+        question: str,
+        filters: SearchFilters | None,
+        max_passages: int,
+        cursor: str | None,
+        mode: Mode,
     ) -> tuple[str, list[tuple[IndexedDocument, Passage]], Ranking]:
         """Write ask's answer in a mode; give the documents and passages quoted, and the ranking."""
         given = checked(filters)
@@ -821,39 +863,42 @@ class Library:
             if not planned.words:
                 return responses.answer(NO_QUESTION), [], Ranking(paths=[], whole=True)
             ranked = reranked(reader, asked, ranking(reader, self._meaning, asked), self._reranking)
-            paths = ranked.paths[offset : offset + ASK_DOCUMENTS]
+            paths = ranked.paths[offset : offset + clamp(max_passages, ASK_PASSAGES_LIMITS)]
             indexed = {entry.path: entry for entry in reader.indexed_documents(paths=paths)}
             chosen = passages(reader, ranked, planned, paths)
             person, held = about(reader, kept, paths)
         pairs = [(indexed[path], passage) for path, passage in zip(paths, chosen, strict=True)]
         items = [
-            responses.passage(
-                number,
-                entry,
-                passage,
-                responses.call(self.read, ref=entry.front.ref, section=passage.number),
-                held.get(entry.path),
-            )
+            responses.hit(number, entry, passage, ranked, held.get(entry.path))
             for number, (entry, passage) in enumerate(pairs, offset + 1)
         ]
 
         def more(count: int) -> str:
             after = cursor_at(offset + count, build) + written(ranked.order)
-            return responses.call(self.ask, question=question, filters=filters, cursor=after)
+            return responses.call(
+                self.ask,
+                question=question,
+                filters=filters,
+                max_passages=max_passages,
+                cursor=after,
+            )
 
-        allowed = responses.BUDGET - responses.tokens(ranked.note + person)
+        entries = [entry for entry, _ in pairs]
+        start = responses.as_of_days(entries) + person
+        notes = responses.notes(ranked, planned, first=not offset)
+        allowed = responses.budget(max_passages, ASK_PASSAGES) - responses.tokens(notes + start)
         total = len(ranked.paths)
         count, footer = responses.page(items, total - offset, allowed, more)
-        counted = f"Documents {ranked.counted}: {total if ranked.whole else f'at least {total}'}"
-        header = f"{counted}; {responses.span(offset, count, built_at)}{ranked.note}"
-        content = person + "\n\n".join(items[:count])
+        span = responses.span(offset, count, built_at)
+        header = responses.found(ranked, len(planned.words), total, span + notes)
+        content = responses.as_of_days(entries[:count]) + person + "\n\n".join(items[:count])
         return responses.answer(header, content, footer), pairs[:count], ranked
 
     def quoted(self, question: str, mode: Mode) -> list[Shown]:
-        """Give the passages of ask's first answer in a mode, for an evaluation."""
+        """Give the passages of ask's first answer at its defaults, in a mode, for an evaluation."""
         return [
             Shown(path=entry.path, ref=entry.front.ref, section=passage.number, text=passage.text)
-            for entry, passage in self._asked(question, None, None, mode)[1]
+            for entry, passage in self._asked(question, None, ASK_PASSAGES, None, mode)[1]
         ]
 
     def scope_of(self, scope: str) -> str:

@@ -290,7 +290,7 @@
     <p class="subtitle">A run applies the pipeline's stages, which read and write stores; tools answer agents from
     the index. The grey box is drawn in the first view and repeated here as an anchor.</p>
     <div class="diagram-container">
-<svg viewBox="0 0 1280 1020" width="1280" height="1020" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="concepts-er-kept-title concepts-er-kept-desc">
+<svg viewBox="0 0 1280 1060" width="1280" height="1060" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="concepts-er-kept-title concepts-er-kept-desc">
 <title id="concepts-er-kept-title">How it is kept current and served</title>
 <desc id="concepts-er-kept-desc">Entity-relationship view of runs and their outcomes, stages, stores, services, tools, rankings, sections and chunks: a run applies stages, which read and write stores and call services; tools read the index and answer with rankings of sections, which name the chunks that matched.</desc>
 <rect width="100%" height="100%" fill="#f7f7f7"/>
@@ -302,10 +302,10 @@
 <path d="M 200,440 V 540" fill="none" stroke="#5e605c" stroke-width="1"/>
 <path d="M 1080,460 V 540" fill="none" stroke="#5e605c" stroke-width="1"/>
 <path d="M 800,600 H 920" fill="none" stroke="#5e605c" stroke-width="1"/>
-<path d="M 1080,720 V 800" fill="none" stroke="#5e605c" stroke-width="1"/>
+<path d="M 1080,760 V 840" fill="none" stroke="#5e605c" stroke-width="1"/>
 <path d="M 480,160 H 428 Q 420,160 420,168 V 312 Q 420,320 412,320 H 360" fill="none" stroke="#5e605c" stroke-width="1"/>
 <path d="M 960,540 V 508 Q 960,500 952,500 H 444 Q 436,500 436,508 V 592 Q 436,600 428,600 H 360" fill="none" stroke="#5e605c" stroke-width="1"/>
-<path d="M 920,860 H 648 Q 640,860 640,852 V 640" fill="none" stroke="#5e605c" stroke-width="1"/>
+<path d="M 920,900 H 648 Q 640,900 640,892 V 640" fill="none" stroke="#5e605c" stroke-width="1"/>
 <!-- Entity: Run -->
 <rect x="40" y="40" width="320" height="180" rx="6" fill="#f7f7f7"/>
 <rect x="40" y="40" width="320" height="180" rx="6" fill="rgba(137,89,168,0.04)" stroke="#8959a8" stroke-width="1.2"/>
@@ -386,7 +386,7 @@
 <text x="936" y="400" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">passage</text>
 <text x="1224" y="400" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">a snippet or a quote</text>
 <text x="936" y="420" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">hit</text>
-<text x="1224" y="420" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">a ranked document in search</text>
+<text x="1224" y="420" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">a ranked document as shown</text>
 <text x="936" y="440" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">hosted by</text>
 <text x="1224" y="440" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">serve, which writes nothing</text>
 <!-- Entity: Service -->
@@ -414,37 +414,43 @@
 <text x="496" y="600" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace"># document · number</text>
 <text x="496" y="620" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">heading · text</text>
 <!-- Entity: Ranking -->
-<rect x="920" y="540" width="320" height="180" rx="6" fill="#f7f7f7"/>
-<rect x="920" y="540" width="320" height="180" rx="6" fill="#ffffff" stroke="#4d4d4c" stroke-width="1"/>
+<rect x="920" y="540" width="320" height="220" rx="6" fill="#f7f7f7"/>
+<rect x="920" y="540" width="320" height="220" rx="6" fill="#ffffff" stroke="#4d4d4c" stroke-width="1"/>
 <rect x="921" y="541" width="318" height="39" rx="5" fill="rgba(77,77,76,0.04)"/>
 <line x1="920" y1="580" x2="1240" y2="580" stroke="rgba(77,77,76,0.22)" stroke-width="1"/>
 <text x="936" y="556" fill="#5e605c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">ENTITY · ANSWER TO A QUERY</text>
 <text x="936" y="572" fill="#4d4d4c" font-size="14" font-weight="600" font-family="'Geist', system-ui, sans-serif">Ranking</text>
-<text x="936" y="600" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">mode</text>
-<text x="1224" y="600" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">words · meaning · both fused</text>
-<text x="936" y="620" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">order</text>
-<text x="1224" y="620" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">relevance · date</text>
-<text x="936" y="640" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">pins</text>
-<text x="1224" y="640" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">named documents first</text>
-<text x="936" y="660" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">reranked</text>
-<text x="1224" y="660" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">its first sections, or not</text>
-<text x="936" y="680" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">notes</text>
-<text x="1224" y="680" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">why not · whole count</text>
-<text x="936" y="700" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">holds</text>
-<text x="1224" y="700" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">no score, no display</text>
+<text x="936" y="596" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">mode</text>
+<text x="1224" y="596" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">words · meaning · both fused</text>
+<text x="936" y="614" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">order</text>
+<text x="1224" y="614" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">relevance · date</text>
+<text x="936" y="632" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">pins</text>
+<text x="1224" y="632" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">named documents first</text>
+<text x="936" y="650" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">how found</text>
+<text x="1224" y="650" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">by relevance: places · how many words</text>
+<text x="936" y="668" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">strong match</text>
+<text x="1224" y="668" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">named · all words · top 3 of both</text>
+<text x="936" y="686" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">reranked</text>
+<text x="1224" y="686" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">its first sections, or not</text>
+<text x="936" y="704" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">count</text>
+<text x="1224" y="704" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">one per way of finding</text>
+<text x="936" y="722" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">notes</text>
+<text x="1224" y="722" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">why meaning or reranking was not used</text>
+<text x="936" y="740" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">holds</text>
+<text x="1224" y="740" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">no score, no display</text>
 <!-- Entity: Chunk -->
-<rect x="920" y="800" width="320" height="120" rx="6" fill="#f7f7f7"/>
-<rect x="920" y="800" width="320" height="120" rx="6" fill="rgba(77,77,76,0.03)" stroke="#5e605c" stroke-width="1" stroke-dasharray="4,3"/>
-<rect x="921" y="801" width="318" height="39" rx="5" fill="rgba(77,77,76,0.06)"/>
-<line x1="920" y1="840" x2="1240" y2="840" stroke="rgba(77,77,76,0.22)" stroke-width="1"/>
-<text x="936" y="816" fill="#5e605c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">PART OF SECTION</text>
-<text x="936" y="832" fill="#4d4d4c" font-size="14" font-weight="600" font-family="'Geist', system-ui, sans-serif">Chunk</text>
-<text x="936" y="860" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace"># document · start · end</text>
-<text x="1224" y="860" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">body offsets</text>
-<text x="936" y="880" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">cut by</text>
-<text x="1224" y="880" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">embed, by the chunking</text>
-<text x="936" y="900" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">embedded</text>
-<text x="1224" y="900" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">with a context prefix</text>
+<rect x="920" y="840" width="320" height="120" rx="6" fill="#f7f7f7"/>
+<rect x="920" y="840" width="320" height="120" rx="6" fill="rgba(77,77,76,0.03)" stroke="#5e605c" stroke-width="1" stroke-dasharray="4,3"/>
+<rect x="921" y="841" width="318" height="39" rx="5" fill="rgba(77,77,76,0.06)"/>
+<line x1="920" y1="880" x2="1240" y2="880" stroke="rgba(77,77,76,0.22)" stroke-width="1"/>
+<text x="936" y="856" fill="#5e605c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">PART OF SECTION</text>
+<text x="936" y="872" fill="#4d4d4c" font-size="14" font-weight="600" font-family="'Geist', system-ui, sans-serif">Chunk</text>
+<text x="936" y="900" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace"># document · start · end</text>
+<text x="1224" y="900" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">body offsets</text>
+<text x="936" y="920" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">cut by</text>
+<text x="1224" y="920" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">embed, by the chunking</text>
+<text x="936" y="940" fill="#4d4d4c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace">embedded</text>
+<text x="1224" y="940" fill="#5e605c" font-size="10" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="end">with a context prefix</text>
 <!-- Relationship names and cardinalities -->
 <rect x="400" y="80" width="40" height="12" rx="2" fill="#f7f7f7"/>
 <text x="420" y="89" fill="#5e605c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">HOLDS</text>
@@ -488,12 +494,12 @@
 <text x="816" y="618" fill="#5e605c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">N</text>
 <rect x="896" y="608" width="16" height="12" rx="2" fill="#f7f7f7"/>
 <text x="904" y="618" fill="#5e605c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">N</text>
-<rect x="1088" y="754" width="40" height="12" rx="2" fill="#f7f7f7"/>
-<text x="1108" y="763" fill="#5e605c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">NAMES</text>
-<rect x="1088" y="728" width="16" height="12" rx="2" fill="#f7f7f7"/>
-<text x="1096" y="738" fill="#5e605c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">N</text>
-<rect x="1088" y="780" width="16" height="12" rx="2" fill="#f7f7f7"/>
-<text x="1096" y="790" fill="#5e605c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">N</text>
+<rect x="1088" y="794" width="40" height="12" rx="2" fill="#f7f7f7"/>
+<text x="1108" y="803" fill="#5e605c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">NAMES</text>
+<rect x="1088" y="768" width="16" height="12" rx="2" fill="#f7f7f7"/>
+<text x="1096" y="778" fill="#5e605c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">N</text>
+<rect x="1088" y="820" width="16" height="12" rx="2" fill="#f7f7f7"/>
+<text x="1096" y="830" fill="#5e605c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">N</text>
 <rect x="428" y="234" width="20" height="12" rx="2" fill="#f7f7f7"/>
 <text x="438" y="243" fill="#5e605c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">OF</text>
 <rect x="456" y="168" width="16" height="12" rx="2" fill="#f7f7f7"/>
@@ -506,32 +512,32 @@
 <text x="976" y="526" fill="#5e605c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">N</text>
 <rect x="368" y="608" width="16" height="12" rx="2" fill="#f7f7f7"/>
 <text x="376" y="618" fill="#5e605c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">N</text>
-<rect x="648" y="746" width="52" height="12" rx="2" fill="#f7f7f7"/>
-<text x="674" y="755" fill="#5e605c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">LIES IN</text>
+<rect x="648" y="766" width="52" height="12" rx="2" fill="#f7f7f7"/>
+<text x="674" y="775" fill="#5e605c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.12em">LIES IN</text>
 <rect x="648" y="648" width="16" height="12" rx="2" fill="#f7f7f7"/>
 <text x="656" y="658" fill="#5e605c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">1</text>
-<rect x="896" y="868" width="16" height="12" rx="2" fill="#f7f7f7"/>
-<text x="904" y="878" fill="#5e605c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">N</text>
+<rect x="896" y="908" width="16" height="12" rx="2" fill="#f7f7f7"/>
+<text x="904" y="918" fill="#5e605c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">N</text>
 <text x="1220" y="200" fill="#4d4d4c" font-size="15" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif" text-anchor="end">serve hosts the tools and writes nothing:</text>
 <text x="1220" y="218" fill="#4d4d4c" font-size="15" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif" text-anchor="end">it is no stage of the pipeline.</text>
 <path d="M 1170,226 Q 1170,262 1160,294" fill="none" stroke="rgba(77,77,76,0.40)" stroke-width="1" stroke-dasharray="4,3"/>
 <circle cx="1160" cy="296" r="2" fill="#4d4d4c"/>
-<line x1="40" y1="960" x2="1240" y2="960" stroke="rgba(77,77,76,0.10)" stroke-width="0.8"/>
-<text x="40" y="976" fill="#5e605c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
-<rect x="40" y="988" width="16" height="12" rx="2" fill="rgba(137,89,168,0.04)" stroke="#8959a8" stroke-width="1"/>
-<text x="64" y="998" fill="#5e605c" font-size="9" font-family="'Geist', system-ui, sans-serif">Focus of this view</text>
-<rect x="192" y="988" width="16" height="12" rx="2" fill="#ffffff" stroke="#4d4d4c" stroke-width="1"/>
-<text x="216" y="998" fill="#5e605c" font-size="9" font-family="'Geist', system-ui, sans-serif">Core concept</text>
-<rect x="312" y="988" width="16" height="12" rx="2" fill="rgba(77,77,76,0.03)" stroke="#5e605c" stroke-width="1" stroke-dasharray="3,2"/>
-<text x="336" y="998" fill="#5e605c" font-size="9" font-family="'Geist', system-ui, sans-serif">Part that a core concept defines</text>
-<rect x="540" y="988" width="16" height="12" rx="2" fill="#efefef" stroke="#d6d6d6" stroke-width="1"/>
-<text x="564" y="998" fill="#5e605c" font-size="9" font-family="'Geist', system-ui, sans-serif">Drawn in view 1</text>
-<text x="676" y="998" fill="#4d4d4c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">#</text>
-<text x="692" y="998" fill="#5e605c" font-size="9" font-family="'Geist', system-ui, sans-serif">Identity</text>
-<text x="764" y="998" fill="#4d4d4c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">→</text>
-<text x="780" y="998" fill="#5e605c" font-size="9" font-family="'Geist', system-ui, sans-serif">Reference</text>
-<text x="860" y="998" fill="#4d4d4c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">1 · N · 0..1</text>
-<text x="944" y="998" fill="#5e605c" font-size="9" font-family="'Geist', system-ui, sans-serif">Cardinality; N is any number</text>
+<line x1="40" y1="1000" x2="1240" y2="1000" stroke="rgba(77,77,76,0.10)" stroke-width="0.8"/>
+<text x="40" y="1016" fill="#5e605c" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="40" y="1028" width="16" height="12" rx="2" fill="rgba(137,89,168,0.04)" stroke="#8959a8" stroke-width="1"/>
+<text x="64" y="1038" fill="#5e605c" font-size="9" font-family="'Geist', system-ui, sans-serif">Focus of this view</text>
+<rect x="192" y="1028" width="16" height="12" rx="2" fill="#ffffff" stroke="#4d4d4c" stroke-width="1"/>
+<text x="216" y="1038" fill="#5e605c" font-size="9" font-family="'Geist', system-ui, sans-serif">Core concept</text>
+<rect x="312" y="1028" width="16" height="12" rx="2" fill="rgba(77,77,76,0.03)" stroke="#5e605c" stroke-width="1" stroke-dasharray="3,2"/>
+<text x="336" y="1038" fill="#5e605c" font-size="9" font-family="'Geist', system-ui, sans-serif">Part that a core concept defines</text>
+<rect x="540" y="1028" width="16" height="12" rx="2" fill="#efefef" stroke="#d6d6d6" stroke-width="1"/>
+<text x="564" y="1038" fill="#5e605c" font-size="9" font-family="'Geist', system-ui, sans-serif">Drawn in view 1</text>
+<text x="676" y="1038" fill="#4d4d4c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">#</text>
+<text x="692" y="1038" fill="#5e605c" font-size="9" font-family="'Geist', system-ui, sans-serif">Identity</text>
+<text x="764" y="1038" fill="#4d4d4c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">→</text>
+<text x="780" y="1038" fill="#5e605c" font-size="9" font-family="'Geist', system-ui, sans-serif">Reference</text>
+<text x="860" y="1038" fill="#4d4d4c" font-size="10" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace">1 · N · 0..1</text>
+<text x="944" y="1038" fill="#5e605c" font-size="9" font-family="'Geist', system-ui, sans-serif">Cardinality; N is any number</text>
 </svg>
     </div>
     <div class="cards">
@@ -554,8 +560,11 @@
         <div class="card-header"><span class="card-dot muted"></span><h3>Retrieval returns a ranking</h3></div>
         <p>A ranking is a sequence of sections, at most one per document, best first or by date; one found by
         meaning names the chunk that matched. Embedding the query and reranking are calls to services. A ranking
-        records its mode and whether it was reranked, and holds no score and nothing of its display. A tool shows
-        each ranked section as a passage: a snippet in <code>search</code>, a quote in <code>ask</code>.</p>
+        records its mode, whether it was reranked, and, by relevance, how it found each document that the query
+        does not name: its place by words and by meaning, and how many of the searched words found it. By relevance with words,
+        it judges each document a strong match or not: named by the query, found by every searched word, or within
+        the first three of both searches. It holds no score and nothing of its display. A tool shows each ranked
+        document as a hit, its passage a snippet in <code>search</code>, a quote in <code>ask</code>.</p>
       </div>
     </div>
 

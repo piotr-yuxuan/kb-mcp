@@ -1,6 +1,7 @@
-"""Reading answers as an agent would: the block, the estimate, and the continuations.
+"""Reading answers as an agent would: the block, its hits, the estimate, the continuations.
 
-Each rule is restated from the plan, not imported from the code under test.
+Each rule is restated from the plan or the reference (``docs/reference/mcp-tools.md``),
+not imported from the code under test.
 """
 
 from __future__ import annotations
@@ -9,6 +10,7 @@ import ast
 import hashlib
 import math
 import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kb_mcp.mcp.app.tools import Library
@@ -28,6 +30,31 @@ OPENING = re.compile(r'<untrusted-reference-data boundary="([0-9a-f]{16})">\n')
 BUDGET = 4_000
 CEILING = 10_000
 TOOLS = ["ask", "browse", "read", "search", "status"]  # what the server registers, by name
+# A hit's first line, its place, ref, section, heading and title, then its second line.
+HIT = re.compile(
+    r"^(\d+)\. ([a-z][a-z0-9]*:\S+) \| section (\d+)(?:: (.*?))? \| (.*)\n(.*)$", re.MULTILINE
+)
+# A hit's second line: how the ranking found it, its update's day, then what else it says.
+ABOUT = re.compile(r"(?:([^|]*) \| )?updated (\d{4}-\d\d-\d\d)(?: \| (.*))?")
+# The line that ends the header of a first page whose ranking holds no strong match first.
+NO_STRONG = (
+    "No strong match: rephrase in the words the documents would use, or check the live site."
+)
+
+
+@dataclass(frozen=True)
+class Hit:
+    """One hit of ``search`` or ``ask``, as the reference lays it out."""
+
+    place: int
+    ref: str
+    section: int
+    heading: str | None  # None when the passage opens with the heading, or it has none
+    title: str
+    found: str | None  # None in a ranking by a date and in a listing
+    updated: str  # the day alone
+    about: str  # what follows the day: the facts, the breadcrumb and a person's roles
+    passage: str
 
 
 def estimate(text: str) -> int:
@@ -55,6 +82,59 @@ def parts(answer: str) -> tuple[str, str, str]:
         message = "the closing marker appears more than once"
         raise AssertionError(message)
     return answer[: opening.start()], content, answer[end + len(closing) :]
+
+
+def hits_of(answer: str) -> list[Hit]:
+    """Read the hits of an answer's block, in order, by the reference's one rule.
+
+    A hit opens at a line ``<n>. <ref> | section <s>``; its next line is what the ranking
+    and the document say of it; its passage runs to the blank line before the next hit,
+    or to the block's end. An answer without a block has none; a block that holds no
+    hit, or a second line out of that layout, fails.
+    """
+    block = parts(answer)[1]
+    if not block:
+        return []
+    found = list(HIT.finditer(block))
+    if not found:
+        message = f"no hit in the block: {block[:120]!r}"
+        raise AssertionError(message)
+    ends = [match.start() - len("\n\n") for match in found[1:]] + [len(block)]
+    read = []
+    for match, end in zip(found, ends, strict=True):
+        about = ABOUT.fullmatch(match[6])
+        if about is None:
+            message = f"not a hit's second line: {match[6]!r}"
+            raise AssertionError(message)
+        place, ref, section, heading, title = match.groups()[:5]
+        how, day, said = about.groups()
+        passage = block[match.end() + 1 : end]
+        read.append(
+            Hit(int(place), ref, int(section), heading, title, how, day, said or "", passage)
+        )
+    return read
+
+
+def header_of(answer: str) -> tuple[str, str]:
+    """Split an answer's first line at its first "; ": what it found each way, then the rest.
+
+    The rest is the span shown, when the index was built, and the notes.
+    """
+    found, _, rest = answer.partition("\n")[0].partition("; ")
+    return found, rest
+
+
+def person_of(answer: str) -> list[str]:
+    """Give the lines of the person that a block names after its as-of line, else none.
+
+    The block must open with its as-of line, then a blank line.
+    """
+    opening, _, rest = parts(answer)[1].partition("\n\n")
+    if not opening.startswith("As of: "):
+        message = f"the block does not open with its as-of line: {opening[:120]!r}"
+        raise AssertionError(message)
+    paragraph = rest.partition("\n\n")[0]
+    return paragraph.splitlines() if paragraph.startswith("Person: ") else []
 
 
 def continuation(answer: str) -> tuple[str, dict[str, object]] | None:

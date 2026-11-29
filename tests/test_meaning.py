@@ -24,7 +24,7 @@ from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
 from kb_mcp.search.app.indexing import Embedding, build_index
 from kb_mcp.search.app.meaning import Meaning, Nearest
 from kb_mcp.search.domain.search import Filters, Matched, Score, plan_query
-from tests.answers import parts
+from tests.answers import NO_STRONG, header_of, hits_of, parts
 from tests.endpoint import DIGEST, URL, Scripted, connect_scripted, scripted, tiny
 from tests.mirrors import MOMENT, fillers, issue, location, page, write
 
@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
 
     from kb_mcp.config.settings import SearchMode
+    from kb_mcp.mcp.app.tools import SearchFilters
     from kb_mcp.search.adapters.embedding import Embedder
     from kb_mcp.search.domain.indexes import SearchReader
     from kb_mcp.search.domain.search import Sort
@@ -90,12 +91,7 @@ def library(data: Path, mode: SearchMode, meaning: Meaning | None = None) -> Lib
 
 def titles(answer: str) -> list[str]:
     """List the titles of a search's hits, in order."""
-    return re.findall(r"^\d+\. (.+)$", parts(answer)[1], re.MULTILINE)
-
-
-def hits(answer: str) -> list[str]:
-    """Give each hit of a search, its lines together, in order."""
-    return re.split(r"\n(?=\d+\. )", parts(answer)[1])
+    return [hit.title for hit in hits_of(answer)]
 
 
 @pytest.mark.parametrize("mode", ["semantic", "hybrid"])
@@ -106,7 +102,7 @@ def test_a_query_without_a_word_of_its_target_finds_it_by_meaning(
     assert titles(library(data, mode).search("vacation lunch"))[0] == TARGET
     lexical = library(data, "lexical").search("vacation lunch")
     assert TARGET not in lexical
-    assert lexical.startswith("Documents found: 0")
+    assert header_of(lexical)[0] == "Found: 0 by words (2 searched)"
 
 
 def test_status_names_the_model_and_its_chunks(data: Path) -> None:
@@ -117,10 +113,37 @@ def test_status_names_the_model_and_its_chunks(data: Path) -> None:
 def test_a_search_by_meaning_counts_the_nearest(data: Path) -> None:
     """The count line says the documents are the nearest, at most 100 of them."""
     answer = library(data, "semantic").search("vacation lunch")
-    assert answer.startswith(f"Documents nearest in meaning: {NEAREST};")
+    assert header_of(answer)[0] == f"Found: the nearest {NEAREST} by meaning"
     hybrid = library(data, "hybrid").search("vacation lunch")
-    # The nearest 100, of which the one page with the words is one.
-    assert hybrid.startswith(f"Documents found by words or meaning: {NEAREST};")
+    # No document holds either word: none by words, the nearest 100 by meaning.
+    expected = f"Found: 0 by words (2 searched), the nearest {NEAREST} by meaning"
+    assert header_of(hybrid)[0] == expected
+    named = library(data, "semantic").search("PROJ-7 vacation lunch")
+    assert re.fullmatch(r"Found: 1 named, the nearest \d+ by meaning", header_of(named)[0])
+
+
+def test_by_meaning_alone_or_by_date_no_strength_is_judged(data: Path) -> None:
+    """No document holds "vacation": its nearest by meaning is weak in hybrid, unjudged alone.
+
+    "vacation revert" finds by words the documents holding revert, one word of two: weak
+    by relevance, unjudged by a date in every mode. Such a ranking judges no document.
+    """
+    assert NO_STRONG in library(data, "hybrid").search("vacation lunch")
+    semantic = library(data, "semantic")
+    assert NO_STRONG not in semantic.search("vacation lunch") + semantic.ask("vacation lunch")
+    assert NO_STRONG in library(data, "lexical").search("vacation revert")
+    modes: list[SearchMode] = ["lexical", "semantic", "hybrid"]
+    for mode in modes:
+        assert NO_STRONG not in library(data, mode).search("vacation revert", sort="updated")
+    planned = plan_query("vacation revert")
+    with reading(data / "index.sqlite") as reader:
+        for mode, sort in (("semantic", "relevance"), ("hybrid", "updated")):
+            asked = Asked(
+                query="vacation revert", planned=planned, filters=Filters(), sort=sort, mode=mode
+            )
+            ranked = ranking(reader, Meaning(connect_scripted()), asked)
+            assert ranked.paths
+            assert {ranked.strength(path) for path in ranked.paths} == {None}
 
 
 def test_a_filter_applies_before_the_nearest_are_cut(data: Path) -> None:
@@ -136,6 +159,22 @@ def test_a_filter_applies_before_the_nearest_are_cut(data: Path) -> None:
 def test_an_issue_key_comes_first_in_every_mode(data: Path, mode: SearchMode) -> None:
     """Identifiers pin their documents, whatever ranks the rest."""
     assert titles(library(data, mode).search("PROJ-7 vacation lunch"))[0] == "Kafka upgrade"
+
+
+def test_meaning_that_finds_the_document_named_alone_still_says_so(data: Path) -> None:
+    """In the issue's project, meaning finds it alone: a search by meaning all the same.
+
+    By meaning alone, the header counts it named and the nearest, none, and its hit is
+    named; fused, the header names each search.
+    """
+    filters: SearchFilters = {"scope": "project:PROJ"}
+    semantic = library(data, "semantic").search("PROJ-7 vacation lunch", filters=filters)
+    assert header_of(semantic)[0] == "Found: 1 named, the nearest 0 by meaning"
+    assert [hit.found for hit in hits_of(semantic)] == ["named"]
+    hybrid = library(data, "hybrid").search("PROJ-7 vacation lunch", filters=filters)
+    fused = r"Found: 1 named, 0 by words \(\d+ searched\), the nearest 0 by meaning"
+    assert re.fullmatch(fused, header_of(hybrid)[0])
+    assert [hit.found for hit in hits_of(hybrid)] == ["named"]
 
 
 @pytest.mark.parametrize("mode", ["lexical", "semantic", "hybrid"])
@@ -159,23 +198,27 @@ def test_sorting_by_a_date_is_the_same_in_every_mode(data: Path, sort: Sort) -> 
 
 def test_hybrid_shows_the_section_that_meaning_ranks_higher(data: Path) -> None:
     """Words rank "Mixed notes" second, meaning first: its plan is shown, not its notes."""
-    hybrid = hits(library(data, "hybrid").search("revert release"))
-    shown = next(hit for hit in hybrid if MIXED in hit)
-    assert "section 3 Plan" in shown
-    assert shown.endswith("> rollback deploy rollback deploy")
-    lexical = hits(library(data, "lexical").search("revert release"))
-    assert "section 2 Notes" in next(hit for hit in lexical if MIXED in hit)
+    hybrid = hits_of(library(data, "hybrid").search("revert release"))
+    shown = next(hit for hit in hybrid if hit.title == MIXED)
+    assert (shown.section, shown.heading, shown.passage) == (
+        3,
+        "Plan",
+        "rollback deploy rollback deploy",
+    )
+    lexical = hits_of(library(data, "lexical").search("revert release"))
+    shown = next(hit for hit in lexical if hit.title == MIXED)
+    assert (shown.section, shown.heading) == (2, "Notes")
 
 
 def test_hybrid_shows_by_meaning_a_document_that_only_meaning_finds(data: Path) -> None:
     """No word found: the perks are shown, and their snippet stops where their chunk does."""
     answer = library(data, "hybrid").search("holidays")
-    assert answer.startswith("Documents found by words or meaning:")
-    first = hits(answer)[0]
-    assert first.startswith("1. Handbook")
-    assert "section 3 Perks" in first
-    assert "> leave leave leave" in first
-    assert "secret" not in first
+    expected = f"Found: 0 by words (1 searched), the nearest {NEAREST} by meaning"
+    assert header_of(answer)[0] == expected
+    first = hits_of(answer)[0]
+    assert (first.place, first.title, first.section, first.heading) == (1, "Handbook", 3, "Perks")
+    assert first.passage.startswith("leave leave leave")
+    assert "secret" not in first.passage
 
 
 def test_hybrid_shows_by_words_a_document_both_rank_first(tmp_path: Path) -> None:
@@ -188,24 +231,31 @@ def test_hybrid_shows_by_words_a_document_both_rank_first(tmp_path: Path) -> Non
     semantic = Library(
         SqliteIndex(tmp_path / "index.sqlite"), docs, Meaning(connect_scripted()), "semantic"
     )
-    assert "section 3 Second" in hits(semantic.search("revert"))[0]
+    first = hits_of(semantic.search("revert"))[0]
+    assert (first.section, first.heading) == (3, "Second")
     hybrid = Library(
         SqliteIndex(tmp_path / "index.sqlite"), docs, Meaning(connect_scripted()), "hybrid"
     )
-    assert "section 2 First" in hits(hybrid.search("revert"))[0]
+    first = hits_of(hybrid.search("revert"))[0]
+    assert (first.section, first.heading) == (2, "First")
 
 
-def test_without_vectors_meaning_falls_back_to_words_and_says_why(tmp_path: Path) -> None:
-    """An index built without a model: words alone, and the commands that add meaning."""
+@pytest.mark.parametrize("mode", ["semantic", "hybrid"])
+def test_without_vectors_meaning_falls_back_to_words_and_says_why(
+    tmp_path: Path, mode: SearchMode
+) -> None:
+    """An index built without a model: words alone, and the commands that add meaning.
+
+    The header says what words found, and nothing of meaning, in either mode.
+    """
     docs = tmp_path / "docs"
     fillers(docs)
     write(docs, page("4002", TARGET), "Leave for a meal.\n")
     build_index(docs, tmp_path / "index.sqlite", MOMENT)
-    tools = Library(
-        SqliteIndex(tmp_path / "index.sqlite"), docs, Meaning(connect_scripted()), "hybrid"
-    )
+    tools = Library(SqliteIndex(tmp_path / "index.sqlite"), docs, Meaning(connect_scripted()), mode)
     answer = tools.search("meal")
     assert titles(answer) == [TARGET]
+    assert parts(answer)[0].startswith("Found: 1 by words (1 searched); 1 to 1 below. ")
     assert (
         "Ranked by words alone: the index holds no vectors; check the embedding model"
         in (parts(answer)[0])
@@ -415,9 +465,9 @@ def test_a_long_section_is_shown_at_the_chunk_that_meaning_found(tmp_path: Path)
     answer = Library(SqliteIndex(tmp_path / "index.sqlite"), docs, meaning, "semantic").search(
         "holidays"
     )
-    first = hits(answer)[0]
-    assert "section 2 Long" in first
-    assert "> leave leave leave" in first
+    first = hits_of(answer)[0]
+    assert (first.section, first.heading) == (2, "Long")
+    assert first.passage.startswith("leave leave leave")
 
 
 def test_ties_by_meaning_keep_the_newest_before_the_cut(tmp_path: Path) -> None:
@@ -475,8 +525,8 @@ def test_with_an_identifier_a_tie_still_goes_to_words(data: Path) -> None:
     assert order[:2] == ["jira/PROJ/PROJ-7.md", path]
     ordered = Ordered([(path, 3, start, end)])
     tools = Library(SqliteIndex(data / "index.sqlite"), data / "docs", ordered, "hybrid")
-    shown = next(hit for hit in hits(tools.search("PROJ-7 notes")) if MIXED in hit)
-    assert "section 2 Notes" in shown
+    shown = next(hit for hit in hits_of(tools.search("PROJ-7 notes")) if hit.title == MIXED)
+    assert (shown.section, shown.heading) == (2, "Notes")
 
 
 def test_with_an_identifier_a_place_higher_by_meaning_shows_meaning(data: Path) -> None:
@@ -488,8 +538,9 @@ def test_with_an_identifier_a_place_higher_by_meaning_shows_meaning(data: Path) 
     assert order.index(path) == WORDS_PLACE
     ordered = Ordered([(path, 3, start, end)])
     tools = Library(SqliteIndex(data / "index.sqlite"), data / "docs", ordered, "hybrid")
-    shown = next(hit for hit in hits(tools.search("4002 revert release")) if MIXED in hit)
-    assert "section 3 Plan" in shown
+    found = hits_of(tools.search("4002 revert release"))
+    shown = next(hit for hit in found if hit.title == MIXED)
+    assert (shown.section, shown.heading) == (3, "Plan")
 
 
 RUNBOOK = "confluence/OPS/4001-rollback-runbook.md"
@@ -525,6 +576,43 @@ def test_a_ranking_holds_the_chunk_of_each_document_that_meaning_placed(
     assert sections[RUNBOOK] == 1
     assert sections[mixed] == (3 if mode == "semantic" else 2)
     assert sections[PROJ_7] == 1
+
+
+def test_a_fused_hit_gives_its_place_in_each_search(data: Path) -> None:
+    """By words, "revert release": both words in WORDS's page, one in the notes.
+
+    By meaning, as scripted: the runbook, which no word finds, then the notes' plan. Each
+    hit gives its place in each search that found it; the header, each search's count.
+    """
+    path, start, end = plan_of(data)
+    ordered = Ordered([(RUNBOOK, 1, 0, 24), (path, 3, start, end)])
+    tools = Library(SqliteIndex(data / "index.sqlite"), data / "docs", ordered, "hybrid")
+    answer = tools.search("revert release")
+    assert {hit.title: hit.found for hit in hits_of(answer)} == {
+        WORDS: "words #1 (2)",
+        MIXED: "words #2 (1), meaning #2",
+        "Rollback runbook": "meaning #1",
+    }
+    assert header_of(answer)[0] == "Found: 2 by words (2 searched), the nearest 2 by meaning"
+
+
+def test_a_fused_first_document_high_in_both_searches_is_a_strong_match(data: Path) -> None:
+    """The notes: one word of "revert release", second by words, first by meaning, as scripted.
+
+    Fused, they come first: within the first three of both searches, a strong match, at
+    the third by meaning too, behind two decoys, which no word finds. Fourth, behind three,
+    they still come first, but weak: the header ends with the line.
+    """
+    path, start, end = plan_of(data)
+    decoys = [(location(page(str(5000 + n), f"Decoy {n}")), 1, 0, 24) for n in range(3)]
+    for ahead, weak in ((0, False), (2, False), (3, True)):
+        order = [*decoys[:ahead], (path, 3, start, end)]
+        tools = Library(SqliteIndex(data / "index.sqlite"), data / "docs", Ordered(order), "hybrid")
+        answer = tools.search("revert release")
+        first = hits_of(answer)[0]
+        place = len(order)
+        assert (first.title, first.found) == (MIXED, f"words #2 (1), meaning #{place}")
+        assert (NO_STRONG in answer) is weak
 
 
 def test_each_ranked_document_shows_its_chunk_s_section_else_its_words_else_the_first(
