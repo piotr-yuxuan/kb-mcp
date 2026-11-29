@@ -758,7 +758,7 @@ stage's record, such as
 [`PrepareCounts`](../../src/kb_mcp/mirror/files.py), which each connector's prepare
 extends, with the files that it changed, its
 [`Changes`](../../src/kb_mcp/mirror/files.py), and
-[`IndexCounts`](../../src/kb_mcp/search/app/indexing.py); embed's
+[`IndexCounts`](../../src/kb_mcp/search/domain/indexes.py); embed's
 [`Filled`](../../src/kb_mcp/search/app/indexing.py). The ending:
 [`Ending`](../../src/kb_mcp/kernel/names.py) and
 [`folded`](../../src/kb_mcp/kernel/names.py),

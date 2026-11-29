@@ -24,6 +24,7 @@ import numpy as np
 from opentelemetry import trace
 
 from kb_mcp.kernel.names import CHUNKINGS
+from kb_mcp.kernel.records import Outcome, Problem
 from kb_mcp.mirror.conversions import damaged
 from kb_mcp.mirror.markdown import FrontMatter, Link, Mention, SourceFile
 from kb_mcp.search.adapters import vector_cache
@@ -32,10 +33,10 @@ from kb_mcp.search.domain.chunking import CHUNKERS
 from kb_mcp.search.domain.indexes import (
     DamagedIndexError,
     Held,
+    IndexCounts,
     IndexedBody,
     Skipped,
     UnavailableIndexError,
-    Updated,
     sources_digest,
 )
 from kb_mcp.search.domain.search import (
@@ -630,14 +631,17 @@ class Writer:
             chained=tuple(sorted(path for _, place, path in numbered if place in found.chained)),
         )
 
-    def update(self, change: Change, old: Path | None) -> Updated:
-        """Write a change into this new index, copying from the index at ``old``, if any.
+    def update(self, change: Change, index: Path) -> Outcome[IndexCounts]:
+        """Write a change into this new index of ``index``, copying from the one in place.
 
-        Every document of ``old`` is copied but those that the change removes, puts or
-        skips, and one whose source and id a file put earlier by the parts of its path
-        holds, which is skipped. The documents put are added in that order, so that of two
-        of one source and id the first is held, and their sections are numbered after the
-        largest copied. Persons are joined last, over every document.
+        Unless the change is whole, every document of the index in place is copied but
+        those that the change removes, puts or skips, and one whose source and id a file
+        put earlier by the parts of its path holds, which is skipped. The documents put are
+        added in that order, so that of two of one source and id the first is held, and
+        their sections are numbered after the largest copied. Persons are joined last, over
+        every document. Its problems are every file that the index lacks, by path: a file
+        skipped, a put whose source and id an earlier file by path holds, and a copied
+        document so pushed out.
         """
         connection = self._connection
         puts = sorted(change.put, key=lambda put: PurePosixPath(put.path))
@@ -647,9 +651,9 @@ class Writer:
             *(each.path for each in change.skipped),
         }
         skipped = list(change.skipped)
-        held: dict[str, str] = {}  # each document of ``old``, and its digest
-        if old is not None:
-            connection.execute("ATTACH DATABASE ? AS old", (f"{old.as_uri()}?mode=ro",))
+        held: dict[str, str] = {}  # each document of the index in place, and its digest
+        if not change.whole:
+            connection.execute("ATTACH DATABASE ? AS old", (f"{index.as_uri()}?mode=ro",))
             held = dict(connection.execute("SELECT path, digest FROM old.documents"))
             keys = json.dumps([[put.front.source, put.front.id] for put in puts])
             parameters = {"keys": keys, "left": json.dumps(sorted(left))}
@@ -680,18 +684,19 @@ class Writer:
         persons = self.join(change.aliases)
         replaced = len(taken & held.keys())
         wanting = None if self.embedded is None else awaiting(connection, self.embedded.chunking)
-        return Updated(
-            build=self.build,
+        counts = IndexCounts(
+            index=index,
+            types=Counter(dict(connection.execute(VALUES["type"]).fetchall())),
+            sections=connection.execute("SELECT count(*) FROM sections").fetchone()[0],
+            persons=persons,
             copied=copied,
             added=len(taken) - replaced,
             replaced=replaced,
             removed=len(held) - copied - replaced,
-            types=dict(connection.execute(VALUES["type"]).fetchall()),
-            sections=connection.execute("SELECT count(*) FROM sections").fetchone()[0],
             awaiting=wanting,
-            skipped=tuple(sorted(skipped, key=lambda each: each.path)),
-            persons=persons,
         )
+        lacks = sorted(skipped, key=lambda each: each.path)
+        return Outcome.of(counts, (Problem(where=each.path, reason=each.reason) for each in lacks))
 
 
 def indexes_in(folder: Path) -> list[Path]:
@@ -1230,7 +1235,7 @@ class SqliteIndex:
             message = f"{self._path} is damaged ({error}): rebuild it with `kb-mcp index --rebuild`"
             raise DamagedIndexError(message) from None
 
-    def update(self, change: Change, expected_build: str | None) -> Updated | None:
+    def update(self, change: Change, expected_build: str | None) -> Outcome[IndexCounts] | None:
         """Change the index as ``WordsIndex.update`` says: a new file, renamed into place.
 
         Its lock, beside it, is held exclusive from the check of the build until the
@@ -1250,7 +1255,7 @@ class SqliteIndex:
                     return None
             try:
                 with building(self._path, change.built_at, embedded) as writer:
-                    updated = writer.update(change, None if change.whole else self._path)
+                    updated = writer.update(change, self._path)
             except sqlite3.DatabaseError as error:
                 # A whole update reads no index in place: its error is its own.
                 if change.whole or not damaged(error):

@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 import structlog
 from opentelemetry import metrics, trace
-from pydantic import ConfigDict, Field
+from pydantic import Field
 
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import Chunking
@@ -35,8 +35,10 @@ from kb_mcp.search.adapters.model_api import Endpoint, ModelError
 from kb_mcp.search.app.pruning import Pruned, prune
 from kb_mcp.search.domain.chunking import CHUNKERS
 from kb_mcp.search.domain.indexes import (
+    OUTCOMES,
     Change,
     DamagedIndexError,
+    IndexCounts,
     Put,
     Skipped,
     UnavailableIndexError,
@@ -66,15 +68,6 @@ CHUNKS = METER.create_counter(
 
 # Why a run stops that found the index written by another, twice, as it was about to.
 CHANGED_MEANWHILE = "another kb-mcp index or kb-mcp embed wrote the index during this run, twice"
-# The outcomes of an update's documents, as its counts and ``kb_mcp.index.files`` count them.
-OUTCOMES = ("copied", "added", "replaced", "removed")
-# Why an update kept nothing of the index in place, as the detailed text says it.
-WHOLE = {
-    "unavailable": "there being none that this version reads",
-    "another version": "written by another version",
-    "damaged": "it being damaged",
-    "--rebuild": "as --rebuild asks",
-}
 # Why a document with a chunk without a vector is a problem.
 REFUSED = "the model refused a chunk's text"
 
@@ -85,58 +78,6 @@ class MirrorMissingError(Exception):
 
 class ChangedMeanwhileError(Exception):
     """Another run wrote the index each time that this one was about to."""
-
-
-class IndexCounts(Record):
-    """What a build indexed, whom it joined, and, for an update, what it changed.
-
-    ``persons`` is the join's whole outcome, what it left apart the build's warnings too;
-    ``index`` is the index written.
-    """
-
-    model_config = ConfigDict(frozen=False)
-
-    index: Path
-    types: Counter[str] = Field(default_factory=Counter)  # documents indexed per type
-    sections: int = 0
-    chunks: int = 0  # chunks with a vector
-    embedded: int = 0  # texts that the model embedded, the vector cache lacking them
-    characters: int = 0  # of the texts that the chunks embed, whatever the vector cache held
-    persons: JoinOutcome = Field(default_factory=JoinOutcome)  # that the documents' people make
-    # An update's documents: kept from the index in place, new to it, put in place of
-    # its own, or gone; those awaiting vectors, of an index that names a model.
-    copied: int = 0
-    added: int = 0
-    replaced: int = 0
-    removed: int = 0
-    awaiting: int | None = None
-    unchanged: bool = False  # nothing written, the index holding the mirror as it is
-    rebuilt: Whole | None = None  # why an update kept nothing of the index in place
-
-    def text(self, detail: Detail) -> str:
-        """Write what the index holds and what changed of it: a line each, or one in detail."""
-        if detail == "short":
-            lines = [f"documents: {self.types.total()}", f"sections: {self.sections}"]
-            lines += (
-                ["nothing written"]
-                if self.unchanged
-                else [f"{name}: {getattr(self, name)}" for name in OUTCOMES]
-            )
-            lines += [f"rebuilt whole: {self.rebuilt}"] if self.rebuilt else []
-            lines += [] if self.awaiting is None else [f"awaiting vectors: {self.awaiting}"]
-            return "".join(f"{line}\n" for line in lines)
-        types = ", ".join(f"{name}: {count}" for name, count in sorted(self.types.items()))
-        holds = f"{self.types.total()} documents ({types or 'none'}), {self.sections} sections"
-        done = ", ".join(f"{getattr(self, name)} {name}" for name in OUTCOMES)
-        if self.unchanged:
-            written = f"nothing changed: {self.index} holds {holds}"
-        elif self.rebuilt:
-            written = f"rebuilt {self.index} whole, {WHOLE[self.rebuilt]}: {holds}"
-        else:
-            written = f"updated {self.index}: documents {done}; it holds {holds}"
-        if self.awaiting is not None:
-            written += f"; {self.awaiting} await vectors from kb-mcp embed"
-        return f"{written}\n"
 
 
 def outcome_of(counts: IndexCounts, problems: Iterable[Problem]) -> Outcome[IndexCounts]:
@@ -470,21 +411,7 @@ def updated(
             whole = "damaged"
             continue
         if done is not None:
-            written = IndexCounts(
-                index=path,
-                types=Counter(done.types),
-                sections=done.sections,
-                persons=done.persons,
-                copied=done.copied,
-                added=done.added,
-                replaced=done.replaced,
-                removed=done.removed,
-                awaiting=done.awaiting,
-                rebuilt=whole,
-            )
-            return outcome_of(
-                written, (Problem(where=each.path, reason=each.reason) for each in done.skipped)
-            )
+            return outcome_of(replace(done.counts, rebuilt=whole), done.problems)
         if restarted:
             raise ChangedMeanwhileError(CHANGED_MEANWHILE)
         restarted = True

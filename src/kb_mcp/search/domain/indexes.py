@@ -10,7 +10,7 @@ opens one, so that all that a call reads comes through one reader. A search read
 and vectors in one use, hence ``SearchIndex``, the two interfaces together, whose
 reader reads both. ``Put`` and ``Skipped`` say what an index takes of each file of the
 mirror; ``Held`` what it holds of them, ``Change`` what an update changes, all of it or
-none, and ``Updated`` what that did. ``IndexedBody`` is a document as the index holds
+none, and ``IndexCounts`` what a build did. ``IndexedBody`` is a document as the index holds
 it.
 """
 
@@ -18,8 +18,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections import Counter
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
+
+from pydantic import ConfigDict, Field
 
 from kb_mcp.kernel.records import Record
 from kb_mcp.mirror.markdown import FrontMatter, SourceFile
@@ -33,6 +37,8 @@ if TYPE_CHECKING:
     import numpy as np
     from numpy.typing import NDArray
 
+    from kb_mcp.kernel.names import Detail
+    from kb_mcp.kernel.records import Outcome
     from kb_mcp.search.domain.search import (
         Activity,
         Embedded,
@@ -50,6 +56,15 @@ if TYPE_CHECKING:
 # written by another version of ``search.WORDS`` or before it was recorded, one
 # damaged, or the run's --rebuild.
 type Whole = Literal["unavailable", "another version", "damaged", "--rebuild"]
+# Why an update kept nothing of the index in place, as the detailed text says it.
+WHOLE = {
+    "unavailable": "there being none that this version reads",
+    "another version": "written by another version",
+    "damaged": "it being damaged",
+    "--rebuild": "as --rebuild asks",
+}
+# The outcomes of an update's documents, as its counts and ``kb_mcp.index.files`` count them.
+OUTCOMES = ("copied", "added", "replaced", "removed")
 
 
 class UnavailableIndexError(Exception):
@@ -123,27 +138,56 @@ class Change(Record):
     whole: bool = False
 
 
-class Updated(Record):
-    """What an update did, and what the index then holds.
+class IndexCounts(Record):
+    """What a build indexed, whom it joined, and, for an update, what it changed.
 
-    Of the documents of the index in place, each is ``copied``, ``replaced`` by one put
-    of its path, or ``removed``; each other put is ``added``. ``skipped`` gives every
-    file that the index lacks, a put whose source and id an earlier file by path holds
-    among them, and a copied document so pushed out. ``awaiting`` counts the documents
-    that want a chunk by the index's chunking and hold none, of an index that names a
-    model, else None.
+    ``persons`` is the join's whole outcome, what it left apart the build's warnings too;
+    ``index`` is the index written.
     """
 
-    build: str
-    copied: int
-    added: int
-    replaced: int
-    removed: int
-    types: dict[str, int]  # the documents held, by type
-    sections: int
-    awaiting: int | None
-    skipped: tuple[Skipped, ...]
-    persons: JoinOutcome  # what the join left apart
+    model_config = ConfigDict(frozen=False)
+
+    index: Path
+    types: Counter[str] = Field(default_factory=Counter)  # documents indexed per type
+    sections: int = 0
+    chunks: int = 0  # chunks with a vector
+    embedded: int = 0  # texts that the model embedded, the vector cache lacking them
+    characters: int = 0  # of the texts that the chunks embed, whatever the vector cache held
+    persons: JoinOutcome = Field(default_factory=JoinOutcome)  # that the documents' people make
+    # An update's documents: kept from the index in place, new to it, put in place of
+    # its own, or gone; those awaiting vectors, of an index that names a model.
+    copied: int = 0
+    added: int = 0
+    replaced: int = 0
+    removed: int = 0
+    awaiting: int | None = None
+    unchanged: bool = False  # nothing written, the index holding the mirror as it is
+    rebuilt: Whole | None = None  # why an update kept nothing of the index in place
+
+    def text(self, detail: Detail) -> str:
+        """Write what the index holds and what changed of it: a line each, or one in detail."""
+        if detail == "short":
+            lines = [f"documents: {self.types.total()}", f"sections: {self.sections}"]
+            lines += (
+                ["nothing written"]
+                if self.unchanged
+                else [f"{name}: {getattr(self, name)}" for name in OUTCOMES]
+            )
+            lines += [f"rebuilt whole: {self.rebuilt}"] if self.rebuilt else []
+            lines += [] if self.awaiting is None else [f"awaiting vectors: {self.awaiting}"]
+            return "".join(f"{line}\n" for line in lines)
+        types = ", ".join(f"{name}: {count}" for name, count in sorted(self.types.items()))
+        holds = f"{self.types.total()} documents ({types or 'none'}), {self.sections} sections"
+        done = ", ".join(f"{getattr(self, name)} {name}" for name in OUTCOMES)
+        if self.unchanged:
+            written = f"nothing changed: {self.index} holds {holds}"
+        elif self.rebuilt:
+            written = f"rebuilt {self.index} whole, {WHOLE[self.rebuilt]}: {holds}"
+        else:
+            written = f"updated {self.index}: documents {done}; it holds {holds}"
+        if self.awaiting is not None:
+            written += f"; {self.awaiting} await vectors from kb-mcp embed"
+        return f"{written}\n"
 
 
 class WordsReader(Protocol):
@@ -302,7 +346,7 @@ class WordsIndex(Protocol):
         read.
         """
 
-    def update(self, change: Change, expected_build: str | None) -> Updated | None:
+    def update(self, change: Change, expected_build: str | None) -> Outcome[IndexCounts] | None:
         """Change the index, all of it or none; give what it did, or None if it changed meanwhile.
 
         Unless the change is whole, the index must still be the build ``expected_build``
