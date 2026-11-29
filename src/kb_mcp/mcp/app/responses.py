@@ -297,7 +297,8 @@ def hit(
     opening = passage.text.partition("\n")[0].lstrip("#").strip()
     heading = f": {short(passage.heading)}" if passage.heading not in {"", opening} else ""
     first = f"{number}. {front.ref} | section {passage.number}{heading} | {short(front.title)}"
-    return f"{first}\n{' | '.join(part for part in said if part)}\n{passage.text}"
+    second = " | ".join(part for part in said if part)
+    return "\n".join(line for line in (first, second, passage.text) if line)
 
 
 def metadata(entry: IndexedDocument, refs: Mapping[str, str], *, whole: bool) -> str:
