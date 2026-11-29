@@ -412,6 +412,18 @@ def test_a_kb_mcp_without_eval_depth_is_refused(mac: Mac) -> None:
     ]
 
 
+def test_a_failing_look_at_eval_help_is_refused_with_its_cause(mac: Mac) -> None:
+    """M5: an eval --help that fails is refused with its error, not as a kb-mcp to upgrade."""
+    mac.plan["statuses"]["eval --help"] = 1
+    done = mac.run()
+    assert done.returncode == REFUSED
+    refusal = said(done.stdout)
+    assert "kb-mcp eval --help failed (kb-mcp eval --help: crashed)" in refusal
+    assert "run it yourself to see why" in refusal
+    assert "has no eval --depth" not in refusal
+    assert mac.calls("kb-mcp") == [["--version"]]
+
+
 @pytest.mark.parametrize("silent", [False, True])
 def test_ollama_is_opened_only_when_the_endpoint_is_silent(mac: Mac, *, silent: bool) -> None:
     """D10: ``open -ga Ollama`` when its address does not answer, and then only."""
