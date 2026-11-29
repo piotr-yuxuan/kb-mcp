@@ -55,7 +55,7 @@ if TYPE_CHECKING:
     from kb_mcp.kernel.names import Detail
     from kb_mcp.mirror.markdown import SourceFile
     from kb_mcp.search.adapters.embedding import Embedder
-    from kb_mcp.search.domain.indexes import Held, SearchIndex, WordsIndex
+    from kb_mcp.search.domain.indexes import Held
 
 TRACER = trace.get_tracer(__name__)
 METER = metrics.get_meter(__name__)
@@ -374,7 +374,7 @@ def updated(
     ChangedMeanwhileError.
     """
     files, sources = document_files(docs), source_files(docs)
-    index: WordsIndex = sqlite_index.SqliteIndex(path)
+    index = sqlite_index.SqliteIndex(path)
     restarted = False
     while True:
         held = state = None
@@ -547,7 +547,7 @@ def filled_outcome(
     return Outcome.of(filled, problems, warned)
 
 
-def to_fill(index: SearchIndex) -> tuple[Held, Embedded | None, list[Put], set[Chunk]]:
+def to_fill(index: sqlite_index.SqliteIndex) -> tuple[Held, Embedded | None, list[Put], set[Chunk]]:
     """Read in one use what ``embed`` fills: what is held, the model, documents and chunks.
 
     Raises UnavailableIndexError, naming ``kb-mcp index``, for an index that this code's
@@ -565,7 +565,7 @@ def to_fill(index: SearchIndex) -> tuple[Held, Embedded | None, list[Put], set[C
         return held, reader.embedded(), reader.documents(), set(reader.chunks())
 
 
-def filling(index: SearchIndex, indexing: Indexing) -> Outcome[Filled]:
+def filling(index: sqlite_index.SqliteIndex, indexing: Indexing) -> Outcome[Filled]:
     """Fill the chunks that the index's documents want, by the run's model and chunking.
 
     Before the endpoint is opened, the index is read and the mirror's files compared

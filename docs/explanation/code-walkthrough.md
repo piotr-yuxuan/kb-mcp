@@ -582,7 +582,7 @@ reciprocal rank: each list gives a document 1 / (k + its rank), where k is
 [`FUSION`](../../src/kb_mcp/search/domain/search.py), 20. [The
 internals](internals.md#fused) say why ranks, not scores.
 
-Last, in every mode, [`WordsReader.settling`](../../src/kb_mcp/search/domain/indexes.py)
+Last, in every mode, [`Reader.settling`](../../src/kb_mcp/search/adapters/sqlite_index.py)
 reads the twin keys and the archived documents among those ranked, in one query, and
 [`settle`](../../src/kb_mcp/search/domain/search.py) gives one place per text and moves
 an archived document down; the ranking names each place's twins by ref,

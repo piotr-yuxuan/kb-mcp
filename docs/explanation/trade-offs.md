@@ -979,10 +979,10 @@ build, row for row, and ranks the golden questions alike
   composing the commands is the user's ([refresh by hand](#refresh-by-hand)). A stop, or
   another exit status, for a mirror changed since the index. An agnostic connection,
   SQLAlchemy or DB-API: FTS5's `MATCH`, `bm25()` and tokenizers have counterparts of
-  other syntax and ranking elsewhere, and a vector service may not be SQL, so the two
-  interfaces, [`WordsIndex`](../../src/kb_mcp/search/domain/indexes.py) and
-  [`VectorIndex`](../../src/kb_mcp/search/domain/indexes.py), hold only what search
-  needs, and a networked backend's adapter would bring its own pool and retries.
+  other syntax and ranking elsewhere, and a vector service may not be SQL, so the
+  index's interface, [`SqliteIndex`](../../src/kb_mcp/search/adapters/sqlite_index.py)
+  and its [`Reader`](../../src/kb_mcp/search/adapters/sqlite_index.py), holds only what
+  search needs, and a networked backend's adapter would bring its own pool and retries.
 - **Settled** by plan
   035, its first question
   answered by the user, aside, and its fourth too: `embed` warns of a mirror

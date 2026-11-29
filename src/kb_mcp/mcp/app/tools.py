@@ -56,9 +56,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
     from pathlib import Path
 
+    from kb_mcp.search.adapters.sqlite_index import Reader, SqliteIndex
     from kb_mcp.search.app.meaning import Meaning
     from kb_mcp.search.app.reranking import Reranking
-    from kb_mcp.search.domain.indexes import SearchIndex, SearchReader
     from kb_mcp.search.domain.search import IndexedDocument
 
 SEARCH_LIMIT = 8
@@ -210,7 +210,7 @@ class Asked(Record):
     order: tuple[int, ...] | None = None  # the order that a cursor carries: None, none yet
 
 
-def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Ranking:
+def ranking(reader: Reader, meaning: Meaning | None, asked: Asked) -> Ranking:
     """Rank the documents for a query in a mode; documents it names by identifier first.
 
     Lexical: by words, as 006 ranks. Semantic: the nearest by meaning. Hybrid: both,
@@ -317,9 +317,7 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
     return replace(ranked, paths=paths, twins=twins, by_words=by_words, by_meaning=by_meaning)
 
 
-def snippet_of(
-    reader: SearchReader, entry: IndexedDocument, ranked: Ranking, planned: Plan
-) -> Passage:
+def snippet_of(reader: Reader, entry: IndexedDocument, ranked: Ranking, planned: Plan) -> Passage:
     """Find the section to show for a document: by meaning or by words, as it was ranked.
 
     A document shown by words opens at its best section for the query's words; one
@@ -353,7 +351,7 @@ def question_words(planned: Plan) -> re.Pattern[str]:
 
 
 def place_of(
-    reader: SearchReader,
+    reader: Reader,
     chunks: dict[str, Matched],
     planned: Plan,
     path: str,
@@ -390,7 +388,7 @@ def place_of(
 
 
 def quote_by_words(
-    reader: SearchReader,
+    reader: Reader,
     path: str,
     place: tuple[int, int],
     section: tuple[int, int],
@@ -412,7 +410,7 @@ def quote_by_words(
 
 
 def passages(
-    reader: SearchReader, ranked: Ranking, planned: Plan, paths: list[str], *, first_page: bool
+    reader: Reader, ranked: Ranking, planned: Plan, paths: list[str], *, first_page: bool
 ) -> list[Passage]:
     """Give the passage that ask quotes of each document, verbatim, in the order given.
 
@@ -459,9 +457,7 @@ def passages(
     return [passage for passage, _, _ in found]
 
 
-def reranked(
-    reader: SearchReader, asked: Asked, ranked: Ranking, reranking: Reranking | None
-) -> Ranking:
+def reranked(reader: Reader, asked: Asked, ranked: Ranking, reranking: Reranking | None) -> Ranking:
     """Reorder the documents after those named, as many as the reranking's depth, by score.
 
     A page that continues another keeps the order that its cursor carries, reranked or
@@ -520,7 +516,7 @@ def checked(filters: SearchFilters | None) -> dict[str, str]:
     return given
 
 
-def narrowed(reader: SearchReader, given: Mapping[str, str]) -> Filters:
+def narrowed(reader: Reader, given: Mapping[str, str]) -> Filters:
     """Give the filters as the index holds their values, refusing one that no document has."""
     names = ("source", "status", "label", "subtype")
     dates = (
@@ -540,7 +536,7 @@ def narrowed(reader: SearchReader, given: Mapping[str, str]) -> Filters:
 PERSON_FILTERS: dict[str, str | None] = {"person": None, **{role: role for role in ROLES}}
 
 
-def who(reader: SearchReader, name: str, value: str | None) -> str | None:
+def who(reader: Reader, name: str, value: str | None) -> str | None:
     """Find the person whom a filter names, by their id or any name that a source writes.
 
     Only the persons with a document in the filter's role, by PERSON_FILTERS, count.
@@ -577,9 +573,7 @@ def who(reader: SearchReader, name: str, value: str | None) -> str | None:
     raise UnanswerableError(responses.refusal(message, listed[:VALUES_SHOWN], len(valid)))
 
 
-def about(
-    reader: SearchReader, filters: Filters, paths: Sequence[str]
-) -> tuple[str, dict[str, str]]:
+def about(reader: Reader, filters: Filters, paths: Sequence[str]) -> tuple[str, dict[str, str]]:
     """Write the person that ``person`` narrows to, and their roles on each document shown.
 
     The person as ``responses.person`` writes them, then a blank line, with those perhaps
@@ -621,7 +615,7 @@ def bounded(**values: tuple[str | None, int]) -> None:
             raise UnanswerableError(message)
 
 
-def canonical(reader: SearchReader, name: str, value: str | None) -> str | None:
+def canonical(reader: Reader, name: str, value: str | None) -> str | None:
     """Find the value that the index holds for a filter, without regard to case or accents.
 
     Values compare as hits show them, their spaces collapsed, composed and casefolded,
@@ -654,7 +648,7 @@ def canonical(reader: SearchReader, name: str, value: str | None) -> str | None:
     raise UnanswerableError(responses.refusal(message, listed[:VALUES_SHOWN], len(valid)))
 
 
-def scope_of(reader: SearchReader, value: str | None) -> str | None:
+def scope_of(reader: Reader, value: str | None) -> str | None:
     """Find a scope as the index holds it, as ``canonical`` finds a value: whole, or its key."""
     return canonical(reader, "scope" if value is None or ":" in value else "scope key", value)
 
@@ -738,7 +732,7 @@ class Library:
 
     def __init__(
         self,
-        index: SearchIndex,
+        index: SqliteIndex,
         docs: Path,
         meaning: Meaning | None = None,
         mode: Mode = "lexical",
@@ -760,14 +754,14 @@ class Library:
         return Library(self._index, self._docs, self._meaning, mode, self._reranking)
 
     @contextmanager
-    def _reading(self) -> Iterator[SearchReader]:
+    def _reading(self) -> Iterator[Reader]:
         try:
             with self._index.reading() as reader:
                 yield reader
         except UnavailableIndexError as error:
             raise UnanswerableError(str(error)) from None
 
-    def _find(self, reader: SearchReader, ref: str) -> IndexedDocument | None:
+    def _find(self, reader: Reader, ref: str) -> IndexedDocument | None:
         """Find a document by path, else by ref, else by address; None for none.
 
         Raises UnanswerableError, listing their refs, for a ref or an address that names

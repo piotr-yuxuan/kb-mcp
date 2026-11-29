@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from kb_mcp.search.adapters.embedding import Embedder
-    from kb_mcp.search.domain.indexes import SearchReader
+    from kb_mcp.search.adapters.sqlite_index import Reader
     from kb_mcp.search.domain.search import Embedded, Filters
 
 # The documents nearest a query that a search by meaning gives, at most.
@@ -56,7 +56,7 @@ class Meaning:
         self._embedder: Embedder | None = None
         self._failure = ("", 0.0)
 
-    def nearest(self, reader: SearchReader, query: str, filters: Filters) -> Nearest:
+    def nearest(self, reader: Reader, query: str, filters: Filters) -> Nearest:
         """Find the documents passing the filters whose best chunk is nearest the query."""
         embedded = reader.embedded()
         if embedded is None:
@@ -71,7 +71,7 @@ class Meaning:
             return Nearest(found={}, reason=STALE.format(name=embedded.model))
         return Nearest(found=reader.nearest(vector, filters, DEPTH))
 
-    def prepared(self, reader: SearchReader, embedded: Embedded) -> Embedder:
+    def prepared(self, reader: Reader, embedded: Embedded) -> Embedder:
         """Give the connection to an index's model, made once a build.
 
         A connection that failed is not tried again for QUIET_S seconds, nor before the
