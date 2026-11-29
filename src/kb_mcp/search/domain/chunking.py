@@ -96,6 +96,11 @@ def section_chunks(title: str, cut: Sequence[Section]) -> list[tuple[int, int, i
 def windows(front: FrontMatter, cut: Sequence[Section]) -> Cut:
     """Cut a document's whole body into windows, each embedded with the title.
 
+    A window holds WINDOW characters and starts STEP after the last one's start, so that
+    two in a row overlap; when the WINDOW - TENTH characters from there, which a window
+    holds at least, are white space alone, it starts instead at the first character after
+    the last one's end that is not. One that does not reach the body's end stops instead
+    at its last white space within its last TENTH or just past it, when it has one there.
     The first starts at the body's first character that is not white space, the last
     leaves only white space after it, and none is blank.
     """
@@ -126,8 +131,11 @@ def section_paths(front: FrontMatter, cut: Sequence[Section], limit: int = CHUNK
     """Give each chunk of a document's sections, embedded with where the chunk sits.
 
     Chunks are cut as ``chunks`` cuts them, of at most ``limit`` characters. The text is
-    the title, the breadcrumb joined by " / ", the section's heading path and the chunk,
-    one per line; an empty line is left out. The title is left out of every path: a
+    the title, the breadcrumb joined by " / ", the section's heading path, each cut to
+    EMBEDDED_TITLE or EMBEDDED_PATH characters, and the chunk, one per line; an empty
+    line is left out. A section's heading path joins by " > " its heading and those it
+    sits under: the nearest heading before it with fewer #, that one's own, and so on.
+    The title is left out of every path: a
     body's first heading of level 1, when it reads as the title once its escapes are
     undone and its white space collapsed.
     """

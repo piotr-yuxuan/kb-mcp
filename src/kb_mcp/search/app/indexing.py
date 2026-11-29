@@ -241,7 +241,9 @@ def read_document(file: Path, path: str, sources: Mapping[str, SourceFile]) -> P
     """Read the file of the mirror that ``path`` names: its document, or why it gives none.
 
     Its digest is that of the bytes read; a file that cannot be read has none. A file not
-    in UTF-8, or that ``markdown.load`` refuses, gives a reason that holds no content.
+    in UTF-8, or that ``markdown.load`` refuses, gives a reason that holds no content. A
+    document of a type that its source's file, among ``sources``, names a container has
+    no section; any other has one at least, an empty body one empty section.
     """
     digest = None
     try:
@@ -365,8 +367,10 @@ def change_of(
     """Say what an update changes of an index that holds ``held`` of the mirror's ``files``.
 
     None when nothing changed: no file new, changed or gone, the same alias file and the
-    same ``sources``, the sources' files. With nothing held, the change is whole, every
-    file read.
+    same ``sources``, the sources' files. Else every file new or changed is read, with every
+    file skipped, as what kept one out may be gone, and every document held whose source's
+    file now says the other of its type, so that a type named a container, or no longer,
+    is cut anew. With nothing held, the change is whole, every file read.
     """
     paths, removed = files.keys(), frozenset[str]()
     if held is not None:
