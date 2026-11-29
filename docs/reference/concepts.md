@@ -425,11 +425,12 @@ heading that is the title, of 200 characters at least: shorter texts are equal b
 chance, not by copying, and each such document keeps its own place. A text takes the
 place of its best-ranked twin, and is shown by its first twin that is not archived, else
 by its first; the ranking names the others, and the document shown is found, and judged,
-as its best-ranked twin was. A document that the query names is never folded into
-another's place, so that two twins named both keep theirs. By relevance, a document
-whose status is archived, in any case, is placed three places lower among those after
-the documents named, after the one it ties, but a strong match never past one that is
-not; by a date, twins share one place but no archived document moves. A document's
+as its best-ranked twin was, with that twin's place in each search or none. A document
+that the query names is never folded into another's place, so that two twins named both
+keep theirs. By relevance, a document whose status is archived, in any case, is placed
+three places lower among those after the documents named, after the one it ties, but a
+strong match never past one that is not; by a date, twins share one place but no
+archived document moves. A document's
 section is the one that placed it. Meaning places every document that a ranking by
 meaning alone finds, and, in a fused ranking, a document that it ranks higher than words
 do or that words did not find; the section is then that of the document's best chunk,
@@ -478,8 +479,8 @@ documents, given once by [`settle`](../../src/kb_mcp/search/domain/search.py) an
 [`Writer.add`](../../src/kb_mcp/search/adapters/sqlite_index.py) stores in the column
 `documents.twin_key`, and its status, which
 [`WordsReader.settling`](../../src/kb_mcp/search/domain/indexes.py) reads; and each
-document shown for a text with its twins' refs, `Ranking.twin_refs`, and its best-ranked
-twin's places, which [`ranking`](../../src/kb_mcp/mcp/app/tools.py) gives it.
+document shown for a text with its twins' refs, `Ranking.twins`, and its best-ranked
+twin's places, which [`ranking`](../../src/kb_mcp/mcp/app/tools.py) trades with its own.
 
 **Home.** `SearchMode`.
 

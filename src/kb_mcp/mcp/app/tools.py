@@ -176,7 +176,7 @@ class Ranking(Record):
     searched: int = 0  # how many words were searched, in a ranking that judges; else 0
     mode: Mode = "lexical"  # by words (a date's ranking too), by meaning, or both fused
     # Each document shown for a text that others hold too: their refs, in rank order.
-    twin_refs: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    twins: dict[str, tuple[str, ...]] = Field(default_factory=dict)
 
     def strength(self, path: str) -> bool | None:
         """Judge a document a strong match, by ``strong``; None in a ranking that judges none."""
@@ -213,8 +213,7 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
     ``kb_mcp.serve.fallbacks``. A document is shown by meaning when that ranks it higher.
     By relevance, each document not named keeps its place in each search, and how many
     searched words found it. The search by words is the span ``search.lexical``, by
-    meaning ``search.semantic``. Then ``settle`` gives one place per text, which takes its best
-    twin's places and names its twins by ref, and by relevance an archived document lower.
+    meaning ``search.semantic``. Then ``settle`` folds twins and, by relevance, lowers the archived.
     """
     planned, filters, by_date = asked.planned, asked.filters, asked.sort != "relevance"
     with TRACER.start_as_current_span("search.lexical"):
@@ -291,16 +290,19 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
     # One place per text; an archived document lower, by relevance alone.
     keys, archived = reader.settling(ranked.paths)
     strong_paths = {path for path in ranked.paths if ranked.strength(path)}
-    paths, folds = settle(ranked.paths, len(first), keys, () if by_date else archived, strong_paths)
-    folded = reader.indexed_documents(paths=[p for e in folds.values() for p in e]) if folds else []
-    refs = {entry.path: entry.front.ref for entry in folded}
-    twins = {path: tuple(refs[twin] for twin in each) for path, each in folds.items()}
-    # The document shown for a text takes its best-ranked twin's places, each way found.
+    drop = () if by_date else archived
+    paths, folds = settle(ranked.paths, ranked.pinned, keys, drop, strong_paths)
+    folded = [twin for each in folds.values() for twin in each]
+    entries = reader.indexed_documents(paths=folded) if folded else []
+    refs = {entry.path: entry.front.ref for entry in entries}
+    # The document shown for a text trades places with its best-ranked twin, each way: it
+    # shows that twin's places or none, and each way keeps its count from before folding.
     best = {path: min((path, *each), key=ranked.paths.index) for path, each in folds.items()}
-    was_words, was_meant = ranked.by_words, ranked.by_meaning
-    by_words = was_words | {p: was_words[b] for p, b in best.items() if b in was_words}
-    by_meaning = was_meant | {p: was_meant[b] for p, b in best.items() if b in was_meant}
-    return replace(ranked, paths=paths, twin_refs=twins, by_words=by_words, by_meaning=by_meaning)
+    trade = best | {twin: path for path, twin in best.items()}
+    by_words = {trade.get(path, path): at for path, at in ranked.by_words.items()}
+    by_meaning = {trade.get(path, path): at for path, at in ranked.by_meaning.items()}
+    twins = {path: tuple(refs[twin] for twin in each) for path, each in folds.items()}
+    return replace(ranked, paths=paths, twins=twins, by_words=by_words, by_meaning=by_meaning)
 
 
 def snippet_of(
