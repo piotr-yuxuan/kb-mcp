@@ -311,7 +311,10 @@ class Meeting(Record):
 
 
 class Day(Record):
-    """What one date of the journal gathers, in reading order, ``todo.org`` first."""
+    """What one date of the journal gathers, in reading order, ``todo.org`` first.
+
+    ``title``, ``breadcrumb`` and ``first`` (its file and settings) come from its first part.
+    """
 
     model_config = ConfigDict(frozen=False)
 
@@ -461,6 +464,7 @@ def days_and_meetings(
             if (title := meeting.part.subtree.heading.outline_title)
             and (rest == title or rest.startswith(f"{title}/"))
         ]
+        # The path names two meetings of one title alike: neither is told, the day keeps it.
         longest = max((length for length, _ in named), default=0)
         chosen = [added for length, added in named if length == longest]
         target = chosen[0] if len(chosen) == 1 else day.lines
@@ -475,6 +479,7 @@ def days_and_meetings(
             if each.link and each.transcript is None
         )
         headings = day.headings
+        # Each heading's labels; a day of archived pieces alone is archived.
         labels = (
             [label for each in headings for label in each.labels]
             if headings
@@ -684,7 +689,8 @@ def writable(
     """Return the documents whose files a run may write, when ``unread`` were not read.
 
     ``unread`` names each file or folder of the work log not read, by its path from the
-    work log's folder.
+    work log's folder. Any file but ``todo.org`` and its archive builds its own document
+    alone, which is not among ``documents`` and keeps its last copy; it holds back no other.
     """
     return [] if SHARED & set(unread) else list(documents)
 
