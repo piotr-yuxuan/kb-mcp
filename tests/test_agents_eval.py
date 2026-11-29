@@ -1243,6 +1243,11 @@ AGENTS_REFUSALS = [
         events=(("error", "run.refused"),),
     ),
     Step(
+        prepare("$root", "$root/fresh"),
+        ("$root: not a file but a directory", "name a file in it, or another"),
+        events=(("error", "run.refused"),),
+    ),
+    Step(
         prepare("$root/golden.yaml", "$root/fresh", "--sample", "5"),
         ("--sample: 1 to 4", "the golden file's questions"),
     ),
