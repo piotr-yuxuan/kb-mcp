@@ -101,6 +101,7 @@ The second lists the refs of the hits, each on the first line of its hit.
 
 A run's log file names its arguments, but the query, the question, each filter and the
 ref read `[not logged]` there: a mirror's queries are private, and a ref may be a page's
-address, its title in it. What each command records is in
+address, its title in it. So does any other argument equal to one of them, such as
+`--limit 5` with the query `5`, but never the command's name. What each command records is in
 the reference: [search](../reference/telemetry/search.md),
 [ask](../reference/telemetry/ask.md) and [read](../reference/telemetry/read.md).
