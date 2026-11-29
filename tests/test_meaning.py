@@ -7,6 +7,7 @@ search cannot.
 
 from __future__ import annotations
 
+import functools
 import re
 import threading
 import time
@@ -20,13 +21,26 @@ from kb_mcp.kernel.names import EMBEDDINGS
 from kb_mcp.mcp.app.tools import Asked, Library, ranking
 from kb_mcp.search.adapters.embedding import connect
 from kb_mcp.search.adapters.model_api import ModelError, endpoint
+from kb_mcp.search.adapters.reranking import SEARCH, rerank
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
 from kb_mcp.search.app.indexing import Embedding, build_index
 from kb_mcp.search.app.meaning import Meaning, Nearest
+from kb_mcp.search.app.reranking import Reranking
 from kb_mcp.search.domain.search import Filters, Matched, Score, plan_query
 from tests.answers import NO_STRONG, header_of, hits_of, parts
-from tests.endpoint import DIGEST, URL, Scripted, connect_scripted, scripted, tiny
+from tests.endpoint import (
+    DIGEST,
+    RERANKER,
+    URL,
+    Reranks,
+    Scripted,
+    connect_scripted,
+    reranks,
+    scripted,
+    tiny,
+)
 from tests.mirrors import MOMENT, fillers, issue, location, page, write
+from tests.test_ask import QUESTION, fused
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -642,3 +656,53 @@ def test_each_ranked_document_shows_its_chunk_s_section_else_its_words_else_the_
         location(named): 2,
         location(other): 1,
     }
+
+
+# Documents that a reranking reads at most: as many as the guide and its neighbours.
+RERANKED = 13
+
+
+@pytest.mark.parametrize(
+    ("mode", "named", "notes"),
+    [("semantic", (3, "Steps"), (3, "Plan")), ("hybrid", (2, "Release"), (2, "Notes"))],
+)
+def test_search_shows_a_document_by_meaning_only_where_meaning_placed_it(
+    tmp_path: Path, mode: SearchMode, named: tuple[int, str], notes: tuple[int, str]
+) -> None:
+    """By meaning alone, each document's best chunk; fused, where meaning ranks it higher.
+
+    The guide, named by its id, pinned, is placed by meaning alone, where meaning finds
+    it, else by its best section by words; the notes, which words rank higher, too.
+    Unnamed, the guide, which meaning ranks higher, shows its steps in either mode.
+    """
+    served = fused(tmp_path, mode=mode)
+    shown = {
+        hit.title: (hit.section, hit.heading) for hit in hits_of(served.search(f"4201 {QUESTION}"))
+    }
+    assert (shown["Rollout guide"], shown["Mixed notes"]) == (named, notes)
+    placed = {hit.title: (hit.section, hit.heading) for hit in hits_of(served.search(QUESTION))}
+    assert placed["Rollout guide"] == (3, "Steps")
+
+
+@pytest.mark.parametrize(("mode", "notes"), [("semantic", "Plan"), ("hybrid", "Notes")])
+def test_the_reranker_reads_a_chunk_only_where_meaning_placed_it(
+    tmp_path: Path, mode: SearchMode, notes: str
+) -> None:
+    """Each document read by its title and the heading of where it was placed.
+
+    The guide by its steps, which meaning ranks higher in either mode; the notes by their
+    plan by meaning alone, by their notes fused, where words rank them higher. The guide
+    named, pinned, is not read.
+    """
+    answers = Reranks()
+    score = functools.partial(rerank, reranks(answers), RERANKER, bounds=SEARCH)
+    served = fused(tmp_path, mode=mode).rerank_with(Reranking(score, RERANKED))
+    served.search(QUESTION)
+    served.search(f"4201 {QUESTION}")
+    unnamed, named = (
+        {text.split("\n")[0]: text.split("\n")[1] for text in asked["documents"]}
+        for asked in answers.asked
+    )
+    assert (unnamed["Rollout guide"], unnamed["Mixed notes"]) == ("Steps", notes)
+    assert "Rollout guide" not in named
+    assert named["Mixed notes"] == notes
