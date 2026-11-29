@@ -85,7 +85,8 @@ CHECKS = "kb_mcp.sources.atlassian.fetch.app.doctor:checks"
 def period_refused(options: Mapping[str, object]) -> str | None:
     """Refuse a largest file under 1 MB, or an option of the period that does not read.
 
-    ``options`` holds the period's by flag, None when not given.
+    ``options`` holds the period's by flag, None when not given. Whether one reads does
+    not depend on when the run starts, so the epoch stands for it.
     """
     largest = options[MAX_FILE_MB.flag]
     if isinstance(largest, int) and largest < 1:
