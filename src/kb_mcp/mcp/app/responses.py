@@ -274,11 +274,16 @@ def hit(
         f"same text: {', '.join(twins[:TWINS_NAMED])}{more}" if twins else "",
         held or "",
     )
-    opening = passage.text.partition("\n")[0].lstrip("#").strip()
-    heading = f": {short(passage.heading)}" if passage.heading not in {"", opening} else ""
+    heading = headed(passage)
     first = f"{number}. {front.ref} | section {passage.number}{heading} | {short(front.title)}"
     second = " | ".join(part for part in said if part)
     return "\n".join(line for line in (first, second, passage.text) if line)
+
+
+def headed(passage: Passage) -> str:
+    """Write ``: <heading>`` after a passage's section; nothing when its heading's line opens it."""
+    opening = passage.text.partition("\n")[0].lstrip("#").strip()
+    return f": {short(passage.heading)}" if passage.heading not in {"", opening} else ""
 
 
 def metadata(entry: IndexedDocument, refs: Mapping[str, str], *, whole: bool) -> str:

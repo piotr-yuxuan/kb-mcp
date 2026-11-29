@@ -336,6 +336,12 @@ def folded(text: str) -> str:
     return "".join(unicodedata.normalize("NFD", char)[0] for char in text)
 
 
+def question_words(planned: Plan) -> re.Pattern[str]:
+    """Match the question's words, as ``place_of`` finds them, in a text written by ``folded``."""
+    alone = (rf"(?<![^\W_]){re.escape(folded(word))}(?![^\W_])" for word in planned.words)
+    return re.compile("|".join(alone), re.IGNORECASE)
+
+
 def place_of(
     reader: SearchReader, chunks: dict[str, Matched], planned: Plan, path: str
 ) -> tuple[int, tuple[int, int]]:
@@ -350,8 +356,7 @@ def place_of(
     """
     if chunk := chunks.get(path):
         return chunk.number, (chunk.start, chunk.end)
-    alone = (rf"(?<![^\W_]){re.escape(folded(word))}(?![^\W_])" for word in planned.words)
-    words = re.compile("|".join(alone), re.IGNORECASE)
+    words = question_words(planned)
     best = reader.snippet(path, planned.match) if planned.words else None
     number = best.number if best else 1
     first, last = reader.bounds(path)[number - 1]
@@ -414,10 +419,14 @@ def passages(
         other = {} if by_chunk else ranked.nearest
         if path in (ranked.by_words if by_chunk else other):
             also, after, before = quote(path, other)
-            if max(start, after) >= min(end, before):
-                named = f": {also.heading}" if also.heading else ""
-                named = "" if also.number == passage.number else named
-                line = responses.ALSO.format(number=also.number, heading=named)
+            apart = max(start, after) >= min(end, before)
+            # Words found by the title alone leave the place by words at the body's start.
+            worded = not by_chunk or question_words(planned).search(folded(also.text))
+            if apart and worded:
+                same = also.number == passage.number
+                line = responses.ALSO.format(
+                    number=also.number, heading="" if same else responses.headed(also)
+                )
                 text = f"{passage.text.rstrip('\n')}\n\n{line}\n{also.text}"
                 found[0] = (replace(passage, text=text), start, end)
     return [passage for passage, _, _ in found]

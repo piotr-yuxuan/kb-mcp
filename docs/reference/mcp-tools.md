@@ -157,17 +157,21 @@ then the call that continues.
 A [passage](concepts.md#tool) quotes its document verbatim, and its hit's first line
 names the section quoted. When meaning placed the document, the quote is the unit that
 the index's chunking gives for the chunk that placed it (see
-[chunking](../explanation/chunking.md)); else, by words, the section that holds the question's words best, whole
-up to 2,400 characters, else 2,400 of it centred on the place of the question's rarest
-word that has the most of its other words near it, cut to whole lines.
+[chunking](../explanation/chunking.md)); else, by words, the section that holds the
+question's words best, whole up to 2,400 characters, else 2,400 of it centred on the
+place of the question's rarest word that has the most of its other words near it, cut to
+whole lines.
 
-On an answer's first page, the one asked without a cursor, the first hit's passage also
-quotes its other candidate: its best place by words, quoted as above, when it is quoted
-by its chunk and words found it; the chunking's unit for its best chunk, when it is
-quoted by words and meaning found it. The passage is then the first quote, a blank line, a line
+In the fused ranking, on an answer's first page, the one asked without a cursor, the
+first hit's passage also quotes its other candidate: its best place by words, quoted as
+above, when it is quoted by its chunk, words found it and that quote holds one of the
+question's words; the chunking's unit for its best chunk, when it is quoted by words and
+meaning found it. The passage is then the first quote, a blank line, a line
 `Also section <s>[: <heading>]:`, the heading left out when the second quote lies in the
-first's section, then the second quote. The second quote is left out when the two quotes
-share a character of the body. It lengthens the first hit and nothing else: the first
+first's section or opens with its heading's line, then the second quote. The second
+quote is left out when the two quotes share a character of the body; quotes that only
+touch keep it. A ranking by meaning alone, which records no place by words, adds no
+second quote. It lengthens the first hit and nothing else: the first
 hit is shown whole and the later ones as the budget allows, so it may push the last one
 to the next page, and it does not count against `max_passages`, which counts hits.
 

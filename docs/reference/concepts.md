@@ -453,10 +453,11 @@ named, those found by words, whole or a lower bound, and the nearest by meaning.
 holds no score, since the modes' scores cannot be compared and only a reranker's judges
 relevance, and nothing of how it is shown.
 
-**Composes.** Tools show rankings as hits (see [tool](#tool)). Embedding the query
-and reranking are calls to services; a reranker reads each candidate's title, heading
-and the text about its best place. `ask`'s first hit, quoted by words, may add a quote
-of its best chunk, kept by the ranking. The evaluation scores rankings (MRR@10, Section@10).
+**Composes.** Tools show rankings as hits (see [tool](#tool)). Embedding the query and
+reranking are calls to services; a reranker reads each candidate's title, heading and
+the text about its best place. `ask`'s first hit, quoted by words, may add a quote of
+its best chunk, kept by the ranking. The evaluation scores rankings (MRR@10,
+Section@10).
 
 **In the code.** [`Ranking`](../../src/kb_mcp/mcp/app/tools.py), which holds the
 documents' paths and its mode, `mode`, a
@@ -502,14 +503,14 @@ shows a snippet of the section that placed the document: the opening of the chun
 matched, else lines about the words matched, else the body's opening. `ask` shows a
 quote, verbatim: what the chunking quotes of the chunk that placed the document, else a
 bounded part of its best section by words about its best place; and the first hit of an
-answer's first page may add a second quote, of its other candidate: its best place by
-words, or what the chunking quotes of its best chunk by meaning. A **hit** is one
-ranked document as `search` or `ask` shows it: its passage, and, by relevance, how the
-ranking found it; a hit whose place stands for twins names them, a bounded number, then
-how many more. An answer on a ranking that judges, whose first document is not a
-strong match or that holds none, says so. `ask` quotes at most `max_passages` hits, one
-passage each. The **surface** is what the server says of its tools: its instructions,
-their descriptions and its prompts.
+answer's first page may add a second quote, in a fused ranking, of its other candidate:
+its best place by words, or what the chunking quotes of its best chunk by meaning. A
+**hit** is one ranked document as `search` or `ask` shows it: its passage, and, by
+relevance, how the ranking found it; a hit whose place stands for twins names them, a
+bounded number, then how many more. An answer on a ranking that judges, whose first
+document is not a strong match or that holds none, says so. `ask` quotes at most
+`max_passages` hits, one passage each. The **surface** is what the server says of its
+tools: its instructions, their descriptions and its prompts.
 
 **Composes.** Tools read the index only. Beside them, the mirror is served as files: an
 agent that reads files, or another program, reads them read-only, one file per document,
@@ -535,7 +536,8 @@ and when it was built.
 [`TWINS_NAMED`](../../src/kb_mcp/mcp/app/responses.py), the twins' refs that a hit names,
 [`as_of_days`](../../src/kb_mcp/mcp/app/responses.py), the as-of line that opens them,
 [`ALSO`](../../src/kb_mcp/mcp/app/responses.py), the line before the second quote of
-`ask`'s first hit, which `passages` fills, and [`NO_STRONG`](../../src/kb_mcp/mcp/app/responses.py), the line of an answer on a
+`ask`'s first hit, which `passages` fills, and
+[`NO_STRONG`](../../src/kb_mcp/mcp/app/responses.py), the line of an answer on a
 ranking that judges, whose first document is not a strong match or that holds none, which
 [`notes`](../../src/kb_mcp/mcp/app/responses.py) writes;
 [`BUDGET`](../../src/kb_mcp/mcp/app/responses.py),
