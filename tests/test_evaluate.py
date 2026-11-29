@@ -492,6 +492,11 @@ EVAL_REFUSALS = [
         )
         for given in [("--sample", "2"), ("--seed", "5"), ("--seed", "11")]
     ),
+    Refusal(
+        ("--seed: read only with --sample", "add --sample N, or drop --seed"),
+        events=REFUSED_OPTIONS,
+        given=("--depth", "10", "--seed", "5"),
+    ),
 ]
 
 

@@ -57,8 +57,14 @@ def unapplied(arguments: argparse.Namespace, _settings: Mapping[str, object]) ->
     return named | ({} if arguments.depth else dict.fromkeys(RERANKER, "read only with --depth"))
 
 
+def unsampled(arguments: argparse.Namespace) -> str | None:
+    """Refuse --seed without --sample, which alone reads it."""
+    unread = arguments.seed is not None and not arguments.sample
+    return "--seed: read only with --sample; add --sample N, or drop --seed" if unread else None
+
+
 def refused(arguments: argparse.Namespace, settings: Mapping[str, object]) -> str | None:
-    """Refuse --depth with --model or --chunking, --sample or --seed without; else the endpoint."""
+    """Refuse --depth with --model or --chunking, or an option unread; else the endpoint."""
     if arguments.depth and (arguments.model or arguments.chunking):
         flag = "--model" if arguments.model else "--chunking"
         return (
@@ -68,7 +74,7 @@ def refused(arguments: argparse.Namespace, settings: Mapping[str, object]) -> st
     if not arguments.depth and (arguments.sample or arguments.seed is not None):
         flag = "--sample" if arguments.sample else "--seed"
         return f"{flag}: read only with --depth; add --depth, or drop {flag}"
-    return endpoint_elsewhere(arguments, settings)
+    return unsampled(arguments) or endpoint_elsewhere(arguments, settings)
 
 
 def golden_options(
@@ -112,11 +118,7 @@ def reranked(arguments: argparse.Namespace, settings: Mapping[str, object]) -> t
 
 
 def prepared(arguments: argparse.Namespace, _settings: Mapping[str, object]) -> tuple[str, ...]:
-    """Say the runs that ``prepare`` writes, their bound, and what they are estimated to cost.
-
-    With --sample, the totals too; without, the golden file, not read yet, sets them.
-    """
-    sample: int | None = arguments.sample
+    """Say the runs ``prepare`` writes, their bound and estimated costs; with --sample, totals."""
     calls, handed = evaluation.CALLS, evaluation.HANDED
     given, taken = evaluation.INPUT, evaluation.OUTPUT
     said = (
@@ -130,9 +132,9 @@ def prepared(arguments: argparse.Namespace, _settings: Mapping[str, object]) -> 
             f" tokens at most; model tokens {given:,} in, {taken:,} out"
         ),
     )
-    if not sample:
+    if not arguments.sample:
         return said
-    runs = len(evaluation.SURFACES) * sample
+    runs = len(evaluation.SURFACES) * arguments.sample
     return (
         *said,
         (
@@ -239,7 +241,7 @@ def register(
             writes=True,
             dry_run=True,
             described=prepared,
-            refused=endpoint_by_meaning,
+            refused=lambda given, values: unsampled(given) or endpoint_by_meaning(given, values),
             files=("golden",),
         ),
     )

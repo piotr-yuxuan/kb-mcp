@@ -196,6 +196,15 @@ def test_a_sample_without_seed_is_chosen_by_the_fixed_seed_11(world: World) -> N
     assert unhashed[0] == unhashed[1]
 
 
+def test_a_seed_without_sample_is_refused(world: World, capsys: CaptureFixture[str]) -> None:
+    """R7: --seed alone chooses nothing, so prepare refuses it, exit 2, writing nothing."""
+    assert prepared(world, world.root / "runs", "--seed", "5") == REFUSED
+    err = capsys.readouterr().err
+    assert ("error", "run.refused") in said_on(err)
+    assert "--seed: read only with --sample; add --sample N, or drop --seed" in err
+    assert not (world.root / "runs").exists()
+
+
 def listing(server: list[str], home: Path) -> tuple[str, list[dict[str, object]]]:
     """Ask a server what it lists, as a client: its instructions and tools."""
     found: list[tuple[str, list[dict[str, object]]]] = []
