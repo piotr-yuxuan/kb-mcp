@@ -2073,6 +2073,19 @@ def test_a_hit_opens_with_its_ref_and_section_then_its_heading_and_title(tmp_pat
     assert "\nRoll the release back.\n\n2. jira:PROJ-7 | section 1 | Release notes\n" in block
 
 
+def test_a_hit_without_a_passage_ends_at_its_second_line(tmp_path: Path) -> None:
+    """A page of its title alone has no snippet: one blank line, then the next hit."""
+    documents = [
+        (page("196845", "Falcon"), "# Falcon\n"),
+        (page("196846", "Falcon notes"), "# Falcon notes\n\nfalcon here\n"),
+    ]
+    answer = built(tmp_path, documents).search("falcon")
+    block = parts(answer)[1]
+    assert [(hit.ref, hit.passage) for hit in hits_of(answer)][:1] == [("confluence:196845", "")]
+    assert "\n\n\n" not in block
+    assert "author A Person\n\n2. confluence:196846 | section " in block
+
+
 def test_a_hit_carries_no_path_call_created_day_nor_as_of_day(tmp_path: Path) -> None:
     """D2, in search's hits and in ask's: of its times, the day of its update alone.
 
