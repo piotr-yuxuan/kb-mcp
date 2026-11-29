@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import sys
 from typing import TYPE_CHECKING
 
 import structlog
@@ -10,6 +11,7 @@ import structlog
 from kb_mcp.cli.commands._embedding import library_of
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.mcp.app.tools import Library, UnanswerableError
+from kb_mcp.observability.observed import printable
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.domain.indexes import UnavailableIndexError
 
@@ -26,7 +28,8 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, dict
     The library is the one that ``serve`` makes of the settings, its method called
     itself, so that nothing of the server is recorded. The index is opened first: none,
     or one that cannot be read, exits 1, saying how to build it. What the tool cannot
-    answer as asked exits 2, with its message. The result: the tool, and its answer.
+    answer as asked exits 2, its message on stderr alone, never in the log file, as it
+    may quote a query, a filter's value or a ref. The result: the tool, and its answer.
     """
     settings = loaded.settings
     tool = arguments.command.name
@@ -45,7 +48,8 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, dict
         try:
             answer = getattr(library, tool)(**given)
         except UnanswerableError as error:
-            structlog.get_logger().error(f"{tool}.refused", reason=str(error))
+            structlog.get_logger().error(f"{tool}.refused")
+            sys.stderr.write(f"{printable(str(error), width=sys.maxsize)}\n")
             return ExitStatus.REFUSED, None
     return ExitStatus.OK, {"tool": tool, "text": answer}
 

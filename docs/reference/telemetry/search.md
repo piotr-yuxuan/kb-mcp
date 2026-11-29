@@ -12,7 +12,7 @@ tool keeps.
 
 | Event | Level | Fields | When |
 |---|---|---|---|
-| `search.refused` | error | `reason` | The tool cannot answer as asked, as `serve` would refuse the call: its message, which says what was wrong and what would do, such as a filter that is not one, a source or a scope that no document has, a cursor not given by an answer, a value too long; exit 2 |
+| `search.refused` | error | | The tool cannot answer as asked, as `serve` would refuse the call, such as a filter that is not one, a source or a scope that no document has, a cursor not given by an answer, a value too long; exit 2. Its message, which says what was wrong and what would do, follows on stderr alone, never in the log file, as it may quote what the run keeps out of it |
 | `search.no_index` | error | `reason` | No index in the data directory, or one that this version cannot read, opened before the call: what to run, `kb-mcp index` first; exit 1 |
 | `search.fallback` | warning | `mode`, `reason` | The search, by meaning, is ranked by words alone, as `serve`'s would be: the answer's note says why on stdout, and this, on stderr: no vectors, an endpoint that does not answer, a model of other weights |
 | `rerank.request` | debug | `model`, `texts`, `characters`, `tokens` | A search's or an ask's first documents reranked: how many texts, how long in all, the tokens that the server counted; never their text |

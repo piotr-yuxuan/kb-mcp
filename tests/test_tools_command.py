@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from kb_mcp.cli.main import main, parser
+from kb_mcp.config.load import default_log_folder
 from kb_mcp.kernel.names import EMBEDDINGS, ExitStatus
 from kb_mcp.mcp.app.tools import Library, UnanswerableError
 from kb_mcp.search.adapters.embedding import connect
@@ -275,6 +276,20 @@ def test_a_refusal_of_the_tool_exits_2_with_its_message(
     assert str(refused.value) in said.err
 
 
+def test_a_refusal_s_message_is_on_stderr_alone(
+    mirror: Mirror, capsys: CaptureFixture[str]
+) -> None:
+    """The message, which quotes a filter's value, is said on stderr, never in the log file."""
+    scope = "space:PRIVATESCOPE"
+    line = ["search", "kafka", "--filter", f"scope={scope}", *mirror.settings("lexical")]
+    assert main(line) == ExitStatus.REFUSED
+    assert scope in capsys.readouterr().err
+    logs = default_log_folder()
+    written = [path.read_text("utf-8") for path in logs.glob("search-*.jsonl")]
+    assert written
+    assert all('"search.refused"' in each and scope not in each for each in written)
+
+
 @pytest.mark.parametrize("tool", TOOLS)
 def test_no_index_exits_1_saying_to_index(
     tmp_path: Path, tool: str, capsys: CaptureFixture[str]
@@ -309,9 +324,7 @@ def test_an_endpoint_that_fails_ranks_by_words_and_warns_on_stderr(
     assert "search.fallback" in said.err
 
 
-def test_the_query_the_question_and_the_filters_are_not_logged(
-    mirror: Mirror, scratch_home: Path
-) -> None:
+def test_the_query_the_question_and_the_filters_are_not_logged(mirror: Mirror) -> None:
     """Their runs' starts read ``[not logged]`` in their places, a mirror's queries being private.
 
     A filter is left out whole, given spaced from its option or after an ``=``; a ref
@@ -325,7 +338,7 @@ def test_the_query_the_question_and_the_filters_are_not_logged(
     assert main(["read", "PROJ-7", *settings]) == 0
     assert main(["search", "ENG", "--filter", "scope=ENG", *settings]) == 0
     assert main(["search", "3", "--limit", "3", *settings]) == 0
-    logs = scratch_home / ".local" / "state" / "kb-mcp" / "log"
+    logs = default_log_folder()
     starts = [
         json.loads(line)["arguments"]
         for path in logs.glob("*.jsonl")
