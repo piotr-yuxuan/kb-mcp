@@ -2291,3 +2291,60 @@ def test_the_search_filters_offer_the_sources_given_and_each_role_as_the_mirror_
     assert typing.get_args(offered["source"]) == ("wiki", "tracker")
     assert {**offered, "source": str} == hints
     assert [name for name in [*ROLES, *PERSON_FILTERS] if name not in hints] == []
+
+
+# A text of 200 characters and more past its title's heading, which twins share (plan 091).
+TWIN_TEXT = "\n" + "Rotate the brokers' credentials every quarter. " * 5
+
+
+def twins(count: int) -> list[tuple[FrontMatter, str]]:
+    """Give a runbook and its copies, each a page of its own title over one text, by no one."""
+    titles = ["Kafka runbook", *(f"Copy {n} of Kafka runbook" for n in range(1, count))]
+    return [
+        (page(str(500 + n), title, author=None), f"# {title}{TWIN_TEXT}")
+        for n, title in enumerate(titles)
+    ]
+
+
+def test_a_search_shows_twins_once_and_names_them(tmp_path: Path) -> None:
+    """One hit for one text; its second line names the others: three, then how many more.
+
+    As the reference lays it out: ``same text: <ref>, <ref>, <ref> and <n> more``, after
+    the breadcrumb, before a person's roles.
+    """
+    library = built(tmp_path, [*twins(5), (page("600", "Kafka brokers"), None)])
+    answer = library.search("kafka")
+    found = hits_of(answer)
+    texts = {f"confluence:{500 + n}" for n in range(5)}
+    (hit,) = [each for each in found if each.ref in texts]
+    named = re.fullmatch(r"same text: (\S+), (\S+), (\S+) and 1 more", hit.about)
+    assert named is not None
+    assert len({hit.ref, *named.groups()}) == len(named.groups()) + 1
+    assert set(named.groups()) < texts
+    assert len(found) == len({hit.ref, "confluence:600"})
+    assert header_of(answer)[1].startswith("1 to 2 below.")
+
+
+def test_the_evaluation_ranks_as_search_settles(tmp_path: Path) -> None:
+    """``Library.ranked`` gives search's order: one place per text, an archived page lower."""
+    archived = page("601", "Kafka", status="archived")
+    pages = [(archived, "# Kafka\n\nKafka kafka kafka.\n")]
+    pages += [(page(str(610 + n), f"Kafka notes {n}"), None) for n in range(4)]
+    library = built(tmp_path, [*twins(2), *pages])
+    shown, _ = library.ranked("kafka", "lexical")
+    searched = [hit.ref for hit in hits_of(library.search("kafka", limit=20))]
+    assert [each.ref for each in shown] == searched[: len(shown)]
+    assert len({"confluence:500", "confluence:501"} & {each.ref for each in shown}) == 1
+    assert "confluence:601" in searched[3:]
+
+
+def test_a_date_order_leaves_archived_documents_in_place(tmp_path: Path) -> None:
+    """By relevance an archived page moves three places down; by a date it keeps its place."""
+    newest = page("601", "Kafka", status="ARCHIVED", updated=NEWER)
+    pages = [(newest, "# Kafka\n\nKafka kafka kafka.\n")]
+    pages += [
+        (page(str(610 + n), f"Kafka notes {n}"), f"# Kafka notes {n}\n\nKafka.\n") for n in range(4)
+    ]
+    library = built(tmp_path, pages)
+    assert refs(library.search("kafka", sort="updated"))[0] == "601"
+    assert refs(library.search("kafka"))[3] == "601"

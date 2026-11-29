@@ -21,6 +21,7 @@ import pytest
 
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.records import OutcomeWarning
+from kb_mcp.mcp.app.tools import Library
 from kb_mcp.mirror.markdown import RELATIONS, ROLES, Link, Mention, dump
 from kb_mcp.search.adapters import sqlite_index, vector_cache
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
@@ -41,6 +42,7 @@ from kb_mcp.search.domain.people import (
 )
 from kb_mcp.search.domain.search import WORDS, Filters, PersonCounts, sections
 from kb_mcp.sources.worklog import WORKLOG_TYPES
+from tests.answers import hits_of
 from tests.endpoint import DIGEST, Scripted, nothing_listening, scripted, tiny
 from tests.mirrors import (
     CREATED,
@@ -1308,6 +1310,50 @@ def test_an_index_built_before_digests_is_read_as_any_other(data: Path) -> None:
     assert (summary.types, summary.skipped) == ({"page": 1}, 0)
 
 
+# A text of 200 characters and more, past its title's heading: twins share it.
+TWIN_TEXT = "\n" + "Rotate the brokers' credentials every quarter. " * 5
+
+
+def test_the_index_keeps_each_twin_key(data: Path) -> None:
+    """Each document's twin key, as plan 091 defines it; ``settling`` names twins and archived.
+
+    The key is the SHA-256 of the body past a first heading that is the title, null for a
+    text below 200 characters. Of some paths, ``settling`` gives the keys that two of them
+    or more hold, and those whose status is archived, without regard to case.
+    """
+    docs = data / "docs"
+    original = write(docs, page("1", "Kafka"), f"# Kafka{TWIN_TEXT}")
+    copy = write(docs, page("2", "Copy of Kafka", status="Archived"), f"# Copy of Kafka{TWIN_TEXT}")
+    other = write(docs, page("3", "Brokers"), f"# Kafka{TWIN_TEXT}")
+    short = write(docs, page("4", "Short"), "# Short\n\nLead.\n")
+    build_index(docs, data / "index.sqlite", MOMENT)
+    keys = dict(rows_of(data / "index.sqlite", "SELECT path, twin_key FROM documents"))
+    twin = hashlib.sha256(TWIN_TEXT.encode()).hexdigest()
+    whole = hashlib.sha256(f"# Kafka{TWIN_TEXT}".encode()).hexdigest()
+    assert keys == {original: twin, copy: twin, other: whole, short: None}
+    with reading(data / "index.sqlite") as reader:
+        assert reader.settling([original, copy, other, short]) == (
+            {original: twin, copy: twin},
+            {copy},
+        )
+        assert reader.settling([original, other]) == ({}, set())
+
+
+def test_an_index_built_before_twin_keys_is_served_without_twins(data: Path) -> None:
+    """``SCHEMA`` stays: an index without the column is read as one without twins."""
+    docs = data / "docs"
+    original = write(docs, page("1", "Kafka"), f"# Kafka{TWIN_TEXT}")
+    copy = write(docs, page("2", "Copy of Kafka"), f"# Copy of Kafka{TWIN_TEXT}")
+    build_index(docs, data / "index.sqlite", MOMENT)
+    with closing(sqlite3.connect(data / "index.sqlite")) as connection:
+        connection.execute("ALTER TABLE documents DROP COLUMN twin_key")
+        connection.commit()
+    with reading(data / "index.sqlite") as reader:
+        assert reader.settling([original, copy]) == ({}, set())
+    found = Library(SqliteIndex(data / "index.sqlite"), docs).search("kafka")
+    assert {hit.ref for hit in hits_of(found)} == {"confluence:1", "confluence:2"}
+
+
 def written_backwards(index: Path, fronts: Iterable[FrontMatter]) -> JoinOutcome:
     """Write documents the last by path first, join them, and give what the join said.
 
@@ -1392,7 +1438,7 @@ def test_a_whole_build_numbers_documents_by_their_paths_text(data: Path) -> None
 # What a whole build writes under this value of ``WORDS``, from files of the same bytes:
 # sections cut, words tokenized, a document's rows written and people joined. Changing any
 # pin below goes with a new value of ``WORDS``, here and in the code.
-PINNED_WORDS = "1"
+PINNED_WORDS = "2"
 WORDS_CHANGED = (
     "a whole build writes otherwise from the same files: change WORDS, in"
     " search/domain/search.py, so that no update keeps rows of the old one; then pin this"
@@ -2289,6 +2335,7 @@ INDEX_TABLES = {
         "length",
         "first_section",
         "last_section",
+        "twin_key",
     },
     "types": {"source", "type", "roles"},
     "scopes": {"source", "scope", "as_of"},
