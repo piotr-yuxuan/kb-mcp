@@ -779,7 +779,12 @@ RERANK_REFUSALS = [
     ),
     *(
         Refusal(
-            (f"{flag}: not with --depth", "the setting's model and chunking", f"drop {flag}"),
+            (
+                f"in the settings file, or KB_MCP_{flag[2:].upper()}",
+                f"{flag}: not with --depth",
+                "the setting's model and chunking",
+                f"drop {flag}",
+            ),
             events=REFUSED_OPTIONS,
             given=(flag, value),
         )
