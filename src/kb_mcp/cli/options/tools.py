@@ -47,7 +47,10 @@ JSON = "With --format json: tool, the tool's name; text, its answer, as printed 
 def filter_of(value: str) -> str:
     """Read --filter, KEY=VALUE, kept whole, so that the run's log leaves it out whole."""
     if "=" not in value:
-        message = "KEY=VALUE, such as scope=space:ENG, a key of the tools' filters"
+        message = (
+            f"{value!r} has no '=': write KEY=VALUE, KEY a key of the tools' filters,"
+            " such as scope=space:ENG"
+        )
         raise argparse.ArgumentTypeError(message)
     return value
 
