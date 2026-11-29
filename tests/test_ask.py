@@ -563,7 +563,7 @@ BY_WORDS = WITHIN[: WITHIN.rfind("\n") + 1]
 
 
 def fused(root: Path, guide: str = GUIDE, mode: SearchMode = "hybrid") -> Library:
-    """Serve the guide, the mixed notes, the undo steps and ten plain pages in ``mode``.
+    """Serve the guide, the mixed notes, the undo steps and ten plain pages, no twins.
 
     By words, the notes come first, then the guide; by meaning, the guide, then the undo
     steps, then the notes: fused, the guide comes first, placed by meaning, and the notes
@@ -574,7 +574,10 @@ def fused(root: Path, guide: str = GUIDE, mode: SearchMode = "hybrid") -> Librar
         (page("4202", "Mixed notes"), MIXED),
         (page("4203", "Undo steps"), "# Undo steps\n\nundo rollout undo\n"),
         *(
-            (page(str(4210 + number), f"{PLAIN_TITLE} {number}"), f"# {PLAIN_TITLE}\n\n{PLAIN}")
+            (
+                page(str(4210 + number), f"{PLAIN_TITLE} {number}"),
+                f"# {PLAIN_TITLE}\n\n{PLAIN}{number}\n",
+            )
             for number in range(10)
         ),
     ]
