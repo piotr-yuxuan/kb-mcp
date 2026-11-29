@@ -1881,6 +1881,31 @@ def test_the_block_opens_with_each_scope_s_as_of_day(tmp_path: Path) -> None:
     )
 
 
+def test_the_as_of_line_names_the_scopes_of_the_hits_shown_alone(tmp_path: Path) -> None:
+    """A page that its budget cuts: the scope of a hit left out goes unnamed.
+
+    Pages of both words in space:ENG, then one in space:OPS, older, so last. Above the
+    defaults, the budget is the ceiling, which the pages of ENG fill before OPS's: their
+    titles, headings, authors and breadcrumbs of accented letters, one estimated token
+    each, and long sections.
+    """
+    title, heading, long = "Gamma notes " + "é" * 200, "Notes " + "é" * 200, "é" * 60
+    text = f"# {title}\n\n## {heading}\n\n" + "gamma notes " * 150 + "\n"
+    said = {"author": long, "breadcrumb": (long,)}
+    documents = [(page(str(196900 + number), title, **said), text) for number in range(18)]
+    older = MOMENT - timedelta(days=1)
+    ops = page("196999", title, scope="space:OPS", updated=older, **said)
+    library = built(tmp_path, [*documents, (ops, text)])
+    for answer in (
+        library.ask("gamma notes", max_passages=20),
+        library.search("gamma notes", limit=50),
+    ):
+        assert header_of(answer)[0] == "Found: 19 by words (2 searched)"
+        assert continuation(answer) is not None
+        assert "confluence:196999" not in [hit.ref for hit in hits_of(answer)]
+        assert parts(answer)[1].startswith("As of: 2026-10-20 for space:ENG.\n\n1. ")
+
+
 def test_status_says_what_the_index_holds(varied: Library) -> None:
     """Counts by type and by scope, each scope's as-of time where known, and the build time.
 
@@ -2000,6 +2025,9 @@ def test_the_header_counts_the_documents_each_way_found(tmp_path: Path) -> None:
         "1 to 2 below. Index built 2026-10-20 21:52 UTC.",
     )
     assert header_of(library.search("PROJ-77 kafka"))[0].startswith("Found: 1 named, 2 by words (")
+    # By a date, the issue named is counted once, among those named.
+    dated = library.search("PROJ-77 kafka", sort="updated")
+    assert header_of(dated)[0].startswith("Found: 1 named, 2 by words (")
     listed = library.search(filters={"source": "jira"}, sort="updated")
     assert header_of(listed) == ("Listed: 1", "1 to 1 below. Index built 2026-10-20 21:52 UTC.")
 
@@ -2071,11 +2099,13 @@ def test_a_hit_by_words_gives_its_place_and_the_words_that_found_it(tmp_path: Pa
     """Its place from 1 by words, and how many searched words found it, in search and ask.
 
     The page holds both words of the query, the other its title's one. A ranking by a
-    date judges none: its hits say nothing of how they were found.
+    date judges none: its hits say nothing of how they were found, not even of the issue
+    that the query names.
     """
     documents = [
         (page("196845", "Kafka"), "# Kafka\n\n## Retention\n\nSeven days of retention.\n"),
         (page("196846", "Kafka design"), None),
+        (issue("PROJ-77", "Unrelated"), None),
     ]
     library = built(tmp_path, documents)
     expected = [("confluence:196845", "words #1 (2)"), ("confluence:196846", "words #2 (1)")]
@@ -2083,6 +2113,9 @@ def test_a_hit_by_words_gives_its_place_and_the_words_that_found_it(tmp_path: Pa
         assert [(hit.ref, hit.found) for hit in hits_of(answer)] == expected
     dated = hits_of(library.search("kafka retention", sort="updated"))
     assert [hit.found for hit in dated] == [None, None]
+    named = hits_of(library.search("PROJ-77 kafka", sort="updated"))
+    assert [(hit.ref, hit.found) for hit in named[:1]] == [("jira:PROJ-77", None)]
+    assert {hit.found for hit in named} == {None}
 
 
 def test_a_document_the_query_names_is_found_named(tmp_path: Path) -> None:
@@ -2097,6 +2130,18 @@ def test_a_document_the_query_names_is_found_named(tmp_path: Path) -> None:
             ("jira:PROJ-77", "named"),
             ("confluence:196845", "words #1 (1)"),
         ]
+
+
+def test_a_document_the_query_names_is_a_strong_match(tmp_path: Path) -> None:
+    """Named, though no other word of the query finds it: no line, in search and ask.
+
+    The issue holds none of the query's words; the fillers, Lorem 0 to Lorem 29, none.
+    """
+    documents = [(page("196845", "Kafka"), None), (issue("PROJ-77", "Unrelated"), None)]
+    library = built(tmp_path, documents)
+    for answer in (library.search("PROJ-77 kafka"), library.ask("PROJ-77 kafka")):
+        assert [hit.found for hit in hits_of(answer)][:1] == ["named"]
+        assert NO_STRONG not in answer
 
 
 def test_no_strong_match_ends_the_first_page_s_header_when_the_first_document_is_weak(

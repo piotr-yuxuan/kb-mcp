@@ -117,6 +117,8 @@ def test_a_search_by_meaning_counts_the_nearest(data: Path) -> None:
     # No document holds either word: none by words, the nearest 100 by meaning.
     expected = f"Found: 0 by words (2 searched), the nearest {NEAREST} by meaning"
     assert header_of(hybrid)[0] == expected
+    named = library(data, "semantic").search("PROJ-7 vacation lunch")
+    assert re.fullmatch(r"Found: 1 named, the nearest \d+ by meaning", header_of(named)[0])
 
 
 def test_by_meaning_alone_or_by_date_no_strength_is_judged(data: Path) -> None:
@@ -570,6 +572,24 @@ def test_a_fused_hit_gives_its_place_in_each_search(data: Path) -> None:
         "Rollback runbook": "meaning #1",
     }
     assert header_of(answer)[0] == "Found: 2 by words (2 searched), the nearest 2 by meaning"
+
+
+def test_a_fused_first_document_high_in_both_searches_is_a_strong_match(data: Path) -> None:
+    """The notes: one word of "revert release", second by words, first by meaning, as scripted.
+
+    Fused, they come first: within the first three of both searches, a strong match. Their
+    twin, fourth by meaning behind three decoys, which no word finds, still comes first,
+    but weak: the header ends with the line.
+    """
+    path, start, end = plan_of(data)
+    decoys = [(location(page(str(5000 + n), f"Decoy {n}")), 1, 0, 24) for n in range(3)]
+    for order, weak in (([(path, 3, start, end)], False), ([*decoys, (path, 3, start, end)], True)):
+        tools = Library(SqliteIndex(data / "index.sqlite"), data / "docs", Ordered(order), "hybrid")
+        answer = tools.search("revert release")
+        first = hits_of(answer)[0]
+        place = len(order)
+        assert (first.title, first.found) == (MIXED, f"words #2 (1), meaning #{place}")
+        assert (NO_STRONG in answer) is weak
 
 
 def test_each_ranked_document_shows_its_chunk_s_section_else_its_words_else_the_first(
