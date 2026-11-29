@@ -523,7 +523,9 @@ folder, and `read`'s front matter each document's path in it. `read` takes a ref
 document id, a URL or a path in the mirror, and opens by words where `ask` would quote
 that document by them, in the section given if any, then reads on from there as from an
 offset. Tools answer with rankings, with documents and their sections, with scopes and
-their trees, and with the state of the index: what it holds and when it was built.
+their trees, and with the state of the index: what it holds and when it was built. The
+commands `search`, `ask` and `read` print what their tools answer, for a client without
+MCP.
 
 **In the code.** [`Tool`](../../src/kb_mcp/kernel/names.py) and
 [`TOOLS`](../../src/kb_mcp/kernel/names.py);
@@ -553,9 +555,12 @@ ranking that judges, whose first document is not a strong match or that holds no
 [`Surface`](../../src/kb_mcp/mcp/app/surface.py),
 [`ServedPrompt`](../../src/kb_mcp/mcp/app/surface.py) and
 [`prompts`](../../src/kb_mcp/mcp/app/surface.py); the command `serve`, which drops the
-titles of the tools' schemas by [`untitled`](../../src/kb_mcp/mcp/app/tools.py); the
-telemetry attributes `kb_mcp.hits`, which counts the places that a ranking holds, for
-`search` and `ask` alike, and `kb_mcp.passages`, the passages of `ask`, one per hit quoted.
+titles of the tools' schemas by [`untitled`](../../src/kb_mcp/mcp/app/tools.py), and the
+commands `search`, `ask` and `read`, which
+[`library_of`](../../src/kb_mcp/cli/commands/_embedding.py) gives the library that `serve`
+has; the telemetry attributes `kb_mcp.hits`, which counts the places that a ranking holds,
+for `search` and `ask` alike, and `kb_mcp.passages`, the passages of `ask`, one per hit
+quoted.
 
 **Home.** `Tool`.
 
