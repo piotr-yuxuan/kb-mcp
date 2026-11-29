@@ -1,7 +1,4 @@
-"""``reranker check``: check that the reranking server ranks with its model, or say what to run.
-
-It never starts the server nor downloads a model: the user does.
-"""
+"""``reranker check``: check that the reranking server ranks with its model, or say what to run."""
 
 from __future__ import annotations
 
@@ -21,7 +18,6 @@ if TYPE_CHECKING:
     from kb_mcp.config.settings import Loaded
     from kb_mcp.kernel.names import Detail
 
-# The probe: a question, a passage that answers it, and one that does not.
 PROBE = "How do I roll back a release?"
 ANSWER = "To undo a release, roll back the service to its previous image."
 UNRELATED = "The canteen opens at noon and closes at two."

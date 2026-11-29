@@ -1,11 +1,4 @@
-"""The work log's fetch: its folder, read in place, into its source's copy store.
-
-``read_worklog`` reads the folder and splits it into documents, as ``worklog`` says;
-``fetch_worklog`` keeps what it read in the copy store, as ``copies.fetched`` decides, a
-store's first fetch first carrying over the dates and the as-of time that the mirror
-holds (``carried_over``). Reading is a span, and the events are those of
-``docs/reference/telemetry/fetch.md``.
-"""
+"""The work log's fetch: its folder, read in place, into its source's copy store."""
 
 from __future__ import annotations
 
@@ -51,7 +44,6 @@ if TYPE_CHECKING:
     from kb_mcp.sources.worklog.settings import WorklogTable
 
 TRACER = trace.get_tracer(__name__)
-# Why a meeting is a warning: its link reaches no transcript found.
 UNLINKED = "its :MEETING: link reaches no transcript found"
 # Why a file of the mirror that does not read is a problem when a store begins, a
 # document's or its source's, and what it holds back: no document's copy.
@@ -63,11 +55,8 @@ NOTHING = "nothing"
 class Read(Record):
     """The work log's documents to keep, in order, and the HTML transcripts left out.
 
-    The documents are those read that draw on no file not read. Problems keep every
-    document's last copy; warnings, such as two transcripts of one id, do not. A
-    problem's ``where`` is the path from the work log's folder, never its content;
-    ``held_back`` gives, by that place, what keeps its last copy for it, as the domain's
-    function ``held_back`` says.
+    The documents are those read that draw on no file not read. A problem's ``where`` is
+    the path from the work log's folder, never its content.
     """
 
     documents: tuple[WorklogDocument, ...]
@@ -78,13 +67,7 @@ class Read(Record):
 
 
 class WorklogFetched(Record):
-    """What a fetch of the work log did, or in a dry run would do, to its copy store.
-
-    ``documents`` read, of which ``new`` and ``changed``, their revision another; ``gone``,
-    those that a read without a problem no longer found, which left the store; ``html``,
-    the HTML transcripts left out; ``held_back``, by each problem's place, what keeps its
-    last copy for it.
-    """
+    """What a fetch of the work log did, or in a dry run would do, to its copy store."""
 
     documents: int
     new: int
@@ -107,18 +90,9 @@ class WorklogFetched(Record):
 def read_worklog(folder: Path, *, archives: bool) -> Read:
     """Read the work log under ``folder``: its entries, days and meetings, then its transcripts.
 
-    A meeting links to the id of its transcript, found in this run, read or not, and a
-    transcript read links back to it. Without ``archives``, the archive file,
-    ``transcripts/archive/``, ``meetings/archive/`` and the subtrees tagged ARCHIVE are
-    left out. A file not read is a problem, named by its path, with what it holds back,
-    as ``held_back`` says; the documents that draw on it are left out, as ``writable``
-    says, so that a fetch takes none of them. The span
-    ``worklog.read`` holds the reading; ``worklog.read`` says at INFO what was read.
-    ``worklog.unlinked``, a warning, says how many meetings' ``:MEETING:`` link no
-    transcript found, and the first by its file, else its id: never a problem, so that it
-    holds no removal back, but a warning of the outcome, each meeting by its file or id.
-    Two transcripts of one id are a warning too, and each one an event,
-    ``worklog.same_id``.
+    Without ``archives``, the archive file, ``transcripts/archive/``, ``meetings/archive/``
+    and the subtrees tagged ARCHIVE are left out. A file not read is a problem, named by its
+    path, with what it holds back; the documents that draw on it are left out.
     """
     with TRACER.start_as_current_span("worklog.read"):
         org_files = files.listed(folder, archives=archives)
@@ -175,14 +149,8 @@ def read_worklog(folder: Path, *, archives: bool) -> Read:
 def carried_over(docs: Path, source: str) -> tuple[Copies, list[Problem]]:
     """Give what a work log's copy store begins with: what its files of the mirror hold.
 
-    By its id, the path, created and updated dates of each document of the files of
-    ``source``'s folders of ``docs`` that ``worklog_globs`` finds, those that its prepare
-    writes, in today's front matter or the former one, so that each document keeps its dates,
-    and its file until a read takes it; and the as-of time of its one scope that its
-    source's file holds, the moment of the former version's last read without a problem,
-    so that a fetch with a problem leaves it. A file that does not read, or holds no
-    document of the work log's rules, is a problem by its path, never its content: what it
-    holds is not carried over, and so lost.
+    A file that does not read, or holds no document of the work log's rules, is a problem
+    by its path, never its content: what it holds is not carried over, and so lost.
     """
     carried: dict[str, Carried] = {}
     problems: list[Problem] = []
@@ -220,19 +188,12 @@ def fetch_worklog(
 ) -> Outcome[WorklogFetched]:
     """Read ``source``'s work log, as its table says, into its copy store; or say what changes.
 
-    A store never written first takes the dates and the as-of time of the source's files
-    of the mirror, as ``carried_over`` reads them, and is written so before the read,
-    whatever the read then meets; each file of the mirror that does not read is a problem
-    of the fetch, which holds back ``NOTHING``. The read, begun at ``now()``, is then kept
-    as ``fetched`` says, complete when the fetch met no problem. Without the table's
-    ``archives``, the archive file, ``transcripts/archive/``, ``meetings/archive/`` and the
-    subtrees tagged ARCHIVE are left out. A dry run takes no lock and writes nothing, and
-    ends not run, or failed for a problem found.
+    A store never written is written with what ``carried_over`` reads before the read. A
+    dry run takes no lock and writes nothing, and ends not run, or failed for a problem
+    found.
 
     Raises ``StoreBusyError`` while another run writes the store, and
-    ``RepresentationError`` for a store that does not read. ``worklog.carried`` says at
-    INFO how many dates a store began with, and how many files of the mirror did not
-    read; ``worklog.fetched`` at INFO what the read found.
+    ``RepresentationError`` for a store that does not read.
     """
     store = CopyStore(settings.copies, source)
     log = structlog.get_logger()

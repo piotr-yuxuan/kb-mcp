@@ -10,6 +10,7 @@ from kb_mcp.cli.options._common import add_run_options
 
 if TYPE_CHECKING:
     import argparse
+    from argparse import ArgumentParser, _SubParsersAction
     from collections.abc import Iterable, Mapping, Sequence
 
     from kb_mcp.sources.declaration import Source
@@ -102,10 +103,7 @@ def nothing_to_sign_in(arguments: argparse.Namespace, settings: Mapping[str, obj
     return next((fault for fault in faults if fault is not None), None)
 
 
-def register(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-    sources: Sequence[Source],
-) -> None:
+def register(subparsers: _SubParsersAction[ArgumentParser], sources: Sequence[Source]) -> None:
     """Add ``login`` to the command, naming a source whose connector signs in, or none."""
     parser = subparsers.add_parser(
         "login",

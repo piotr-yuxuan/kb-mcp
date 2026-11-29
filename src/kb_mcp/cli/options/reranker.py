@@ -10,6 +10,7 @@ from kb_mcp.cli.options._common import add_run_options
 from kb_mcp.kernel.names import MODEL_NAME
 
 if TYPE_CHECKING:
+    from argparse import ArgumentParser, _SubParsersAction
     from collections.abc import Mapping, Sequence
 
     from kb_mcp.sources.declaration import Source
@@ -30,10 +31,7 @@ def reranker_named(
     return {"rerank.model": "replaced by the model named"} if arguments.name else {}
 
 
-def register(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-    _sources: Sequence[Source],
-) -> None:
+def register(subparsers: _SubParsersAction[ArgumentParser], _sources: Sequence[Source]) -> None:
     """Add ``reranker`` to the command."""
     parser = subparsers.add_parser(
         "reranker",

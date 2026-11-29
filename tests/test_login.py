@@ -23,8 +23,9 @@ from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.registry import SOURCES
 from kb_mcp.sources.stages import Check
 from kb_mcp.sources.worklog.declared import WORKLOG
-from tests.composed import MODEL, sourced
+from tests.composed import sourced
 from tests.test_cli import logged_as
+from tests.test_fetching import SITE, settings
 from tests.test_observed import said
 
 if TYPE_CHECKING:
@@ -35,7 +36,6 @@ if TYPE_CHECKING:
 
     from kb_mcp.config.settings import Settings
 
-SITE = "https://sandbox.example.invalid"
 CLIENT = "https://client.example.invalid"
 SIGNED_IN = f"Signed in to {SITE}; the session is saved.\n"
 SIGN_IN_AGAIN = 3
@@ -57,11 +57,9 @@ def test_only_the_site_cookies_of_the_browser_are_saved(
     ]
     monkeypatch.setattr(login_module, "open_sign_in_window", lambda *_, **__: browser)
     monkeypatch.setattr(login_module, "disable_password_saving", lambda _: None)
-    settings = MODEL(
-        sources={"confluence": {"site": SITE}, "jira": {"site": SITE}}, data_dir=tmp_path / "data"
-    )
-    login_module.save_session(settings, SITE, None, extensions=False)
-    saved = read_cookies(folder_of(settings.session, SITE) / COOKIES)
+    chosen = settings(tmp_path)
+    login_module.save_session(chosen, SITE, None, extensions=False)
+    saved = read_cookies(folder_of(chosen.session, SITE) / COOKIES)
     assert [(cookie["name"], cookie["path"]) for cookie in saved] == [
         ("tenant", "/"),
         ("wiki", "/wiki"),

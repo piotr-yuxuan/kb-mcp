@@ -9,35 +9,13 @@ from kb_mcp.cli.options._common import add_run_options
 from kb_mcp.kernel.names import CONNECTOR
 
 if TYPE_CHECKING:
-    import argparse
+    from argparse import ArgumentParser, _SubParsersAction
     from collections.abc import Sequence
 
     from kb_mcp.sources.declaration import Source
 
-# The core's settings, by path, in the model's order, before the sources', then after
-# them: check shows them all.
-BEFORE_THE_REGISTRY = (
-    "data_dir",
-    "model",
-    "search_mode",
-    "chunking",
-    "embedding_url",
-    "embedding_api_key",
-)
-AFTER_THE_REGISTRY = (
-    "logs.dir",
-    "telemetry.endpoint",
-    "rerank.enabled",
-    "rerank.url",
-    "rerank.model",
-    "rerank.depth",
-)
 
-
-def register(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-    sources: Sequence[Source],
-) -> None:
+def register(subparsers: _SubParsersAction[ArgumentParser], sources: Sequence[Source]) -> None:
     """Add ``check`` to the command, which reads every setting of the registry's model."""
     parser = subparsers.add_parser(
         "check",
@@ -52,10 +30,21 @@ def register(
         command=Command(
             "check",
             "kb_mcp.cli.commands.check",
+            # The core's settings in the model's order, around the sources': check shows all.
             reads=(
-                *BEFORE_THE_REGISTRY,
+                "data_dir",
+                "model",
+                "search_mode",
+                "chunking",
+                "embedding_url",
+                "embedding_api_key",
                 *(path for each in sources for path in (*each.paths, each.path(CONNECTOR))),
-                *AFTER_THE_REGISTRY,
+                "logs.dir",
+                "telemetry.endpoint",
+                "rerank.enabled",
+                "rerank.url",
+                "rerank.model",
+                "rerank.depth",
             ),
             flags=flags,
             actions=actions,

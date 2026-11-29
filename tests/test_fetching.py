@@ -497,15 +497,19 @@ def purview(spaces: list[str], projects: list[str]) -> Purview:
     )
 
 
-def signed_in_settings(data_dir: Path) -> Settings:
-    """Save a session of the scripted site in a data folder; give the settings over it."""
-    chosen = MODEL(
-        sources={"confluence": {"site": SITE}, "jira": {"site": SITE}}, data_dir=data_dir
-    )
+def signed_in(chosen: Settings) -> Settings:
+    """Save a session of the scripted site in the settings' data folder; give the settings."""
     write_cookies(
         folder_of(chosen.session, SITE) / COOKIES, [{"name": "s", "value": "v", "domain": "x"}]
     )
     return chosen
+
+
+def signed_in_settings(data_dir: Path) -> Settings:
+    """Save a session of the scripted site in a data folder; give the settings over it."""
+    return signed_in(
+        MODEL(sources={"confluence": {"site": SITE}, "jira": {"site": SITE}}, data_dir=data_dir)
+    )
 
 
 def saved_session(tmp_path: Path, monkeypatch: MonkeyPatch, fake: FakeSite) -> Settings:

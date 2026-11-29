@@ -1,10 +1,4 @@
-"""What the listings and site users say beyond the snapshots, and each document's front matter.
-
-A snapshot holds one document and its comments; the listings of its space give its
-place in the tree, its fresher status and the names of the folders above it, and the
-site users give its people's names. The front matter of a document of the mirror is built
-here from all of them, as the table of ``docs/reference/data-layout.md`` says.
-"""
+"""What the listings and site users say beyond the snapshots, and each document's front matter."""
 
 from __future__ import annotations
 
@@ -67,13 +61,7 @@ class AtlassianFrontMatter(FrontMatter):
 
     @model_validator(mode="after")
     def check_atlassian(self) -> Self:
-        """Refuse what the layout's table rules out for Confluence and Jira.
-
-        A type of neither, a key that only another type has, or that its type always has
-        and it lacks, but a container's version, a scope not of its type's scope type or off
-        its key's rule, a revision off ``REVISION``, and a role that its type does not
-        take.
-        """
+        """Refuse what the layout's table rules out for Confluence and Jira."""
         if self.type not in {
             each.name for each in (*SPACE.document_types, *PROJECT.document_types)
         }:
@@ -174,9 +162,7 @@ class Catalogue(Record):
         """Lay out a space's tree as plain HTML: its pages and folders as a nested list.
 
         Siblings come by title, then id; a node whose parent is not listed is at the top.
-        A page or a folder links its file in the mirror, which ``links`` gives by id; a
-        page without one says "not yet mirrored", and a folder is its title alone. A node
-        on a loop is under no root, so it is left out.
+        A node on a loop is under no root, so it is left out.
         """
         pages = [
             page
@@ -224,15 +210,7 @@ def identity(person: SiteUser) -> str:
 def folder_front_matter(
     source: str, folder: Folder, space: Space, catalogue: Catalogue
 ) -> FrontMatter:
-    """Say what the mirror says of a source's folder in a space: a container, with no body.
-
-    Its scope is the space's, its parent and its breadcrumb are as a page's would be,
-    and its revision is its version's. It names no people, labels nor links, and has no
-    address: its response gives no web page. A folder whose response gave no status has
-    none; no update time, the epoch, which no content of the site precedes, so that its
-    file stays as it is from one run to the next; no creation time, its update time; no
-    version, none, and a revision by its update time.
-    """
+    """Say what the mirror says of a source's folder in a space: a container, with no body."""
     parent = catalogue.parent(folder)
     updated = folder.updated or EPOCH
     return AtlassianFrontMatter(
@@ -264,11 +242,8 @@ def front_matter(
 ) -> FrontMatter:
     """Say what the mirror says of a source's snapshot, as the layout's table does.
 
-    Every text is one visible line; a page's space key comes from the listed spaces, and
-    one whose space is not listed is refused. Each commenter comes once, by their first
-    comment, with the times of their comments ascending; a comment without an author
-    names nobody. Raises TypeError for a document that is neither Confluence's nor
-    Jira's.
+    A page whose space is not listed is refused. Raises TypeError for a document that is
+    neither Confluence's nor Jira's.
     """
     document, comments = snapshot.document, snapshot.comments
     if not isinstance(document, ConfluenceDocument | Issue):
@@ -281,7 +256,6 @@ def front_matter(
         message = "scope: the space is not listed"
         raise RefusedError(message)
     parent = catalogue.parent(document)
-    # Each commenter's comment times, by name and identity, the first comment first.
     said: dict[tuple[str, str], list[datetime]] = {}
     for comment in sorted(comments, key=lambda each: each.created):
         if comment.author is not None:

@@ -1,10 +1,4 @@
-"""The work log's connector: what it reads in place, its table, its fetcher and preparer.
-
-Its one scope type, read in place, holds a document type for each of the work log's:
-entries, days and meetings split from ``todo.org`` and its archive at their headings,
-transcripts read from ``transcripts/`` and ``meetings/``. Its fetcher reads the folder
-into a copy store of the source's, from which its preparer writes the mirror.
-"""
+"""The work log's connector: what it reads in place, its table, its fetcher and preparer."""
 
 from __future__ import annotations
 

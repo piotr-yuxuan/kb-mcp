@@ -14,11 +14,7 @@ if TYPE_CHECKING:
 
 
 def run(arguments: argparse.Namespace) -> ExitStatus:
-    """Write argcomplete's script, one for both shells, which runs the command at each Tab.
-
-    It registers the command by name, as installed tools have no executable of
-    argcomplete's own on the path; -q leaves it unwritten, as any result as text.
-    """
+    """Write argcomplete's script, one for both shells, which runs the command at each Tab."""
     if not arguments.quiet:
         sys.stdout.write(argcomplete.shellcode([PROGRAM]))
     return ExitStatus.OK

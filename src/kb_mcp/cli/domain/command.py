@@ -18,15 +18,6 @@ WHOLE: frozenset[Stage] = frozenset({INDEX, EMBED})
 # The settings that the entry reads for every command that it observes, by path, to
 # observe its run: where its log file goes and where its telemetry goes.
 OBSERVING = ("logs.dir", "telemetry.endpoint")
-# What a run does not apply of the values given, by setting, and why: a pure function of
-# the arguments and of every setting's value, by its path joined by dots.
-type CommandUnapplied = Callable[[argparse.Namespace, Mapping[str, object]], Mapping[str, str]]
-# What a run will do, in lines of the echo written before it acts: a pure function of
-# the same.
-type CommandDescribed = Callable[[argparse.Namespace, Mapping[str, object]], tuple[str, ...]]
-# Why a run cannot go on, said before anything is asked, or None when it can: a pure
-# function of the same.
-type CommandRefused = Callable[[argparse.Namespace, Mapping[str, object]], str | None]
 
 
 @dataclass(frozen=True)
@@ -68,9 +59,10 @@ class Command:
     dry_run: bool = False
     traced: bool = True
     observed: bool = True
-    unapplied: CommandUnapplied | None = None
-    described: CommandDescribed | None = None
-    refused: CommandRefused | None = None
+    # Pure functions of the arguments and of every setting's value, by its dotted path.
+    unapplied: Callable[[argparse.Namespace, Mapping[str, object]], Mapping[str, str]] | None = None
+    described: Callable[[argparse.Namespace, Mapping[str, object]], tuple[str, ...]] | None = None
+    refused: Callable[[argparse.Namespace, Mapping[str, object]], str | None] | None = None
     programs: tuple[str, ...] = ()
     files: tuple[str, ...] = ()
     unlogged: tuple[str, ...] = ()

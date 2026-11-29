@@ -1,7 +1,4 @@
-"""The user's work log: org files read in place, never written; its documents' types.
-
-What its declaration, its fetch and its prepare share, light, as the declaration is.
-"""
+"""The user's work log: org files read in place, never written; its documents' types."""
 
 from __future__ import annotations
 
@@ -10,11 +7,7 @@ from typing import NamedTuple
 
 
 class WorklogType(NamedTuple):
-    """A type of the work log's documents: its plural, its id's rule, its file's name.
-
-    ``plural`` names its folder of the mirror; a type ``named_by_id`` names its file by its
-    id alone, which holds what a title would add.
-    """
+    """A type of the work log's documents: its plural, its id's rule, its file's name."""
 
     plural: str
     id_rule: re.Pattern[str]
