@@ -473,7 +473,7 @@ model, raises [`ModelError`](../../src/kb_mcp/search/adapters/model_api.py),
 which [`fill_and_prune`](../../src/kb_mcp/search/app/indexing.py) logs as
 `index.not_built`. A file skipped is a problem of `index`'s outcome
 ([`outcome_of`](../../src/kb_mcp/search/app/indexing.py), its counts an
-[`IndexCounts`](../../src/kb_mcp/search/app/indexing.py)), and a document with a chunk
+[`IndexCounts`](../../src/kb_mcp/search/domain/indexes.py)), and a document with a chunk
 refused one of `embed`'s ([`filled_outcome`](../../src/kb_mcp/search/app/indexing.py), its
 counts a [`Filled`](../../src/kb_mcp/search/app/indexing.py)), as is each file that the
 index lacks, and a mirror changed since the index a warning; each exits 0 only when its
