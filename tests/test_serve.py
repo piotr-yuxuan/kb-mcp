@@ -63,6 +63,14 @@ runpy.run_module("kb_mcp", run_name="__main__", alter_sys=True)
 ROOT = Path(__file__).parents[1]
 
 
+def served_over_stdio(home: Path, *allowed: str) -> StdioServerParameters:
+    """Run serve as an agent does, killed on any use of the network but at ``allowed``."""
+    arguments = ["-c", GUARDED, *allowed]
+    return StdioServerParameters(
+        command=sys.executable, args=arguments, env={"HOME": str(home)}, cwd=ROOT
+    )
+
+
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
     """Make a scratch home whose settings name a data directory with an index.
@@ -217,9 +225,7 @@ def test_stdout_holds_protocol_messages_and_no_socket_opens(home: Path) -> None:
     The transport hands on a line that is not a protocol message as an exception, which
     a client session would only log. The server dies at any use of the network.
     """
-    command = StdioServerParameters(
-        command=sys.executable, args=["-c", GUARDED], env={"HOME": str(home)}
-    )
+    command = served_over_stdio(home)
     calls = [
         ("search", {"query": "kafka"}),
         ("read", {"ref": "196845"}),
@@ -353,13 +359,7 @@ def test_a_hybrid_search_answers_by_meaning_over_stdio_offline(tmp_path: Path) -
     build_index(data / "docs", data / "index.sqlite", MOMENT, Embedding(tiny(), data / "v.db"))
 
     async def search(port: int) -> str:
-        command = StdioServerParameters(
-            command=sys.executable,
-            args=["-c", GUARDED, str(port)],
-            env={"HOME": str(home)},
-            cwd=ROOT,
-        )
-        async with Client(command) as client:
+        async with Client(served_over_stdio(home, str(port))) as client:
             with anyio.fail_after(WAIT):
                 result = await client.call_tool("search", {"query": "vacation lunch"})
             assert not result.is_error
@@ -403,10 +403,7 @@ def test_an_endpoint_elsewhere_is_no_matter_to_a_server_by_words(home: Path) -> 
         appended.write('search_mode = "lexical"\nembedding_url = "https://embeddings.example/v1"\n')
 
     async def status() -> str:
-        command = StdioServerParameters(
-            command=sys.executable, args=["-c", GUARDED], env={"HOME": str(home)}, cwd=ROOT
-        )
-        async with Client(command) as client:
+        async with Client(served_over_stdio(home)) as client:
             with anyio.fail_after(WAIT):
                 result = await client.call_tool("search", {"query": "kafka"})
             assert isinstance(result.content[0], TextContent)
