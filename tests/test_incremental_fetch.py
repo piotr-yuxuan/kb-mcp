@@ -31,17 +31,19 @@ from kb_mcp.sources.atlassian.fetch.domain.deletions import CONFIRM_AFTER
 from kb_mcp.sources.atlassian.fetch.domain.period import EPOCH, Period, PeriodError
 from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.registry import SOURCES
-from tests.composed import MODEL, model_of
+from tests.composed import model_of
 from tests.mirrors import prepared_sources
 from tests.samples import v2_page, v2_space
 from tests.test_fetching import (
     CAP,
+    CLIENT_SITE,
     ISSUE,
     PAGES,
     SITE,
     SPACE,
     FakeSite,
     scopes,
+    signed_in_settings,
     stamp,
 )
 
@@ -135,13 +137,7 @@ class RefreshSite(FakeSite):
 
 def settings(tmp_path: Path) -> Settings:
     """Return settings with a data directory, and a saved session, under the scratch folder."""
-    chosen = MODEL(
-        sources={"confluence": {"site": SITE}, "jira": {"site": SITE}}, data_dir=tmp_path / "data"
-    )
-    write_cookies(
-        folder_of(chosen.session, SITE) / COOKIES, [{"name": "s", "value": "v", "domain": "x"}]
-    )
-    return chosen
+    return signed_in_settings(tmp_path / "data")
 
 
 def run(
@@ -688,12 +684,9 @@ def test_a_gone_page_leaves_the_mirror_even_when_another_has_a_problem(
 
 
 def test_a_corrupt_coverage_record_is_refused_by_the_command(
-    tmp_path: Path, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    home: Path, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
 ) -> None:
     """A record that cannot be read fails the fetch, naming it, rather than starting over."""
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("KB_MCP_SOURCES__CONFLUENCE__SITE", SITE)
     data = (home / "kb-mcp").resolve()
     (data / "raw").mkdir(parents=True)
@@ -1430,7 +1423,6 @@ def test_a_dry_run_counts_once_an_issue_that_the_search_names_twice(
 
 # Plan 061: a project read whole, as a space is listed, starts its issues' absences.
 WHOLE_READ = 'project = "PRB" ORDER BY key'
-CLIENT_SITE = "https://client.example.invalid"
 
 
 def whole_reads(fake: FakeSite) -> list[bool]:

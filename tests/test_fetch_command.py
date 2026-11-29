@@ -28,7 +28,7 @@ from tests.composed import sourced
 from tests.recorded import unrun
 from tests.samples import v2_page
 from tests.test_cli import logged_as
-from tests.test_fetching import CAP, SITE, FakeSite, scopes, signed_in_settings, stamp
+from tests.test_fetching import CAP, HOST, SITE, FakeSite, scopes, signed_in_settings, stamp
 from tests.test_incremental_fetch import RefreshSite, run, settings
 from tests.test_observed import said
 
@@ -641,10 +641,6 @@ def test_each_flag_of_the_registry_is_declared_alike_by_each_source_that_declare
         assert {each for each in by_flag if each.flag == option.flag} == {option}
 
 
-# The scripted site's host, which its cookies are of.
-HOST_OF_SITE = "sandbox.example.invalid"
-
-
 def test_a_fetch_moves_the_former_session_into_its_site_s_folder_and_signs_in_by_it(
     home: Path, monkeypatch: MonkeyPatch
 ) -> None:
@@ -654,8 +650,8 @@ def test_a_fetch_moves_the_former_session_into_its_site_s_folder_and_signs_in_by
     too: no login again.
     """
     session = (home / "kb-mcp" / "session").resolve()
-    host = session / HOST_OF_SITE
-    write_cookies(session / COOKIES, [{"name": "s", "value": "v", "domain": HOST_OF_SITE}])
+    host = session / HOST
+    write_cookies(session / COOKIES, [{"name": "s", "value": "v", "domain": HOST}])
     fake = FakeSite()
     monkeypatch.setattr(http, "client", lambda *_: fake.client())
     given = command(home, "--space", "MFS", "--since", "2026-10-02")

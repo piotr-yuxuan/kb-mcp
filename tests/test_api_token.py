@@ -23,7 +23,7 @@ from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, write_
 from kb_mcp.sources.atlassian.fetch.app import login as login_module
 from tests.endpoint import Scripted, serving
 from tests.test_cli import logged_as
-from tests.test_fetching import SITE, FakeSite
+from tests.test_fetching import HOST, SITE, FakeSite
 from tests.test_observed import said
 from tests.test_settings import user_log_folder
 
@@ -46,7 +46,6 @@ ENCODED = base64.b64encode(f"{ADDRESS}:{SENTINEL}".encode()).decode()
 AUTHORISATION = f"Basic {ENCODED}"
 KEY = "KB_MCP_EMBEDDING_API_KEY"
 KEY_SENTINEL = "key-sentinel-9a7e"
-HOST = httpx.URL(SITE).host
 FAILED = 1
 REFUSED = 2
 SIGN_IN_NEEDED = 3
