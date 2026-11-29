@@ -66,13 +66,17 @@ def enter(arguments: argparse.Namespace, given: Sequence[str], sources: Sequence
         structlog.get_logger().error("settings.refused", reason=str(error))
         return ExitStatus.REFUSED
     resume = getattr(arguments, "resume", None)
-    # Each unlogged argument is a string, or a list of them, as given: each the last token
-    # equal to it, or ending with it after an =, as --filter=k=v does; one not given, none.
+    # Each unlogged argument is a string, or a list of them, as given; one not given, none.
+    # Every token equal to one, or ending with it after an =, as --filter=k=v does, is
+    # hidden: a token that merely coincides with one is hidden too, rather than risk one.
     values = [getattr(arguments, dest, None) for dest in command.unlogged]
+    private = {
+        each for value in values for each in ([value] if isinstance(value, str) else value or ())
+    }
     hidden = {
-        max(at for at, token in enumerate(given) if token == each or token.endswith(f"={each}"))
-        for value in values
-        for each in ([value] if isinstance(value, str) else value or ())
+        at
+        for at, token in enumerate(given)
+        if any(token == each or token.endswith(f"={each}") for each in private)
     }
     invocation = Invocation(
         # A step, such as eval-agents' call, is observed as its command: their log files,

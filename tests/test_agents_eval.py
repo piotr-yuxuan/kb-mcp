@@ -24,6 +24,7 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
 from kb_mcp.cli.main import main
+from kb_mcp.config.load import default_log_folder
 from kb_mcp.evaluation import agents
 from kb_mcp.evaluation.agents import Called
 from kb_mcp.evaluation.measures import ask_verdict
@@ -1174,17 +1175,22 @@ def test_calls_and_runs_are_measured_as_the_call_logs_and_the_results_say(
 def test_a_call_s_and_an_answer_s_json_are_not_logged_where_given(world: World) -> None:
     """Their runs' starts name the step and the run, and ``[not logged]`` for the JSON.
 
-    The JSON is masked in its place, the last argument, even where an argument before it
-    is equal to it: a second answer, the directory's path, refused as one is kept.
+    The JSON is masked in its place, the last argument, and so is every argument equal
+    to it, or ending with it after an ``=``: a second answer, the directory's path,
+    refused as one, and a call whose settings file is named as its JSON.
     """
     out = world.root / "runs"
     assert prepared(world, out, "--sample", "1") == 0
     run = first(out, "B")
     assert main(bridged(out, run, "ask", {"question": SENTINEL})) == 0
+    asked = json.dumps({"question": SENTINEL})
+    assert main([*bridged(out, run, "ask", {"question": SENTINEL}), f"--config={asked}"]) == 0
     given = json.dumps(VALID | {"quotes": [{"ref": "196845", "text": SENTINEL}]})
     assert main(["eval-agents", "answer", str(out), run, given]) == 0
     assert main(["eval-agents", "answer", str(out), run, str(out)]) == REFUSED
+    # The call without settings logs where a run without them does, under the home.
     files = sorted(world.logs.glob("eval-agents-*.jsonl"))
+    files += sorted(default_log_folder().glob("eval-agents-*.jsonl"))
     starts = [
         json.loads(line)["arguments"]
         for path in files
@@ -1194,7 +1200,8 @@ def test_a_call_s_and_an_answer_s_json_are_not_logged_where_given(world: World) 
     assert [each for each in starts if each[1] != "prepare"] == [
         ["eval-agents", "call", str(out), run, "ask", "[not logged]"],
         ["eval-agents", "answer", str(out), run, "[not logged]"],
-        ["eval-agents", "answer", str(out), run, "[not logged]"],
+        ["eval-agents", "answer", "[not logged]", run, "[not logged]"],
+        ["eval-agents", "call", str(out), run, "ask", "[not logged]", "[not logged]"],
     ]
     assert not any(SENTINEL in path.read_text("utf-8") for path in files)
 
