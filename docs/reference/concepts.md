@@ -1009,8 +1009,9 @@ A number about a [ranking](#ranking) or about an answer, for one golden question
 many on average: how the ranking answers the question, such as MRR@10 or Section@10, or
 what the answer costs, such as its tokens and E/kT, the evidence that the answers hold
 per thousand of their tokens, a ratio of two sums over the questions that have evidence.
-Section@10, compared across arms, averages the questions that are aligned: those for which
-every arm found an expected document whose evidence it shows, not necessarily the same one.
+Section@10, compared across the arms of models, chunkings and modes, averages the questions
+that are aligned: those for which every arm found, within the cutoff, an expected document
+that has evidence, not necessarily the same one.
 An agent's answer is graded alike: found, grounded in its quotes, and its evidence quoted.
 
 - **In the code.** [`Measures`](../../src/kb_mcp/evaluation/measures.py),
