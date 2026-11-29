@@ -502,8 +502,8 @@ and when it was built.
 [`Passage`](../../src/kb_mcp/search/domain/search.py);
 [`hit`](../../src/kb_mcp/mcp/app/responses.py), which writes the hits of both,
 [`as_of_days`](../../src/kb_mcp/mcp/app/responses.py), the as-of line that opens them,
-and [`NO_STRONG`](../../src/kb_mcp/mcp/app/responses.py), the line of an answer whose
-first document is not a strong match, which
+and [`NO_STRONG`](../../src/kb_mcp/mcp/app/responses.py), the line of an answer on a
+ranking that judges, whose first document is not a strong match or that holds none, which
 [`notes`](../../src/kb_mcp/mcp/app/responses.py) writes;
 [`BUDGET`](../../src/kb_mcp/mcp/app/responses.py),
 [`PASSAGE_CHARS`](../../src/kb_mcp/search/domain/chunking.py) and
