@@ -304,8 +304,8 @@ class Unsupported(Construct):
 
     @override
     def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
-        """Put a placeholder naming the macro before its content."""
-        mark = placeholder(context, f"macro: {element.get(MACRO, '')}")
+        """Put a placeholder naming the macro, else its class, before its content."""
+        mark = placeholder(context, f"macro: {element.get(MACRO) or element.get('class', '')}")
         mark.tail, element.text = element.text, None
         element.insert(0, mark)
         element.drop_tag()
