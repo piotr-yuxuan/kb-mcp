@@ -130,7 +130,11 @@ def span(offset: int, count: int, built_at: datetime) -> str:
 
 
 def notes(ranked: Ranking, planned: Plan, *, first: bool) -> str:
-    """Write a header's notes, ``ranked``'s then DROPPED, and NO_STRONG on a weak first page."""
+    """Write a header's notes: ``ranked``'s, then DROPPED, then NO_STRONG.
+
+    NO_STRONG goes on the first page of a search by words whose top hit is not a strong
+    match, or that holds none.
+    """
     weak = first and ranked.searched and not any(map(ranked.strength, ranked.paths[:1]))
     return ranked.note + (DROPPED if planned.dropped else "") + (f"\n{NO_STRONG}" if weak else "")
 
