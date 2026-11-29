@@ -16,7 +16,7 @@ from pydantic import ConfigDict, Field
 
 from kb_mcp.kernel.names import ATLASSIAN_ISSUER, IDENTITY
 from kb_mcp.kernel.records import Record
-from kb_mcp.mirror.domain.mirror import PARTICIPANT
+from kb_mcp.mirror.markdown import PARTICIPANT
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable

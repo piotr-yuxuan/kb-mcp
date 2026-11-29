@@ -21,7 +21,7 @@ side, never use each other:
 | `mcp` | The tools agents call (`Library`), and answers within their budgets |
 | `search` | The index of the mirror, by words and by meaning, and ranking |
 | `sources` | Where documents come from: the registry and the stages' interfaces, beside a package per source, nested by stage: `atlassian/`, Confluence and Jira, whose `fetch/` holds the sign-in (the saved session or an API token) and the raw store, and whose `prepare/` writes their documents from that store; `worklog/`, the user's work log, whose `fetch/` reads its folder in place into a copy store, and whose `prepare/` writes its documents |
-| `mirror` | What every source writes through and search reads: the front matter, which files are documents, the writer of the files that changed, pandoc and its cache of conversions, the instruments of documents built, the rules of text |
+| `mirror` | What every source writes through and search reads: `markdown`, the front matter, its rules and the rules of text, written and read, pure; `files`, which files are documents, each source's file, the writer of the files that changed, what a prepare counts, and the instruments of documents built; `conversions`, the cache of conversions and pandoc, whose conversions it keeps |
 | `config` | The settings: `settings`, their model, its tables and its layers merged, pure; `load`, which reads the file and the environment and guards where data lives; `file`, the settings file and the sources that it names, for the parser |
 | `observability` | What a run tells of itself: `observed`, an invocation's logs, on stderr and in its file, and its display; `progress`, tasks and their bars' protocols, without Rich; `http`, requests observed; `telemetry`, the SDK, traces, metrics and logs exported |
 | `kernel` | What all share, pure: `names`, the program's and the mirror's names and rules, the busy store, the chunkings, the tools, the bounds of a reranking, the services and their rule, the endings and exit statuses, how a result is written, the slug of a title, for the parser too; `fields`, strict reading of JSON; `records`, the records, a unit's outcome and an invocation |
@@ -78,7 +78,7 @@ Some choices are not obvious:
 
 ## The layers within a context
 
-Each context but `kernel`, `observability` and `config`, which hold modules as
+Each context but `kernel`, `observability`, `config` and `mirror`, which hold modules as
 [where the layout is going](#where-the-layout-is-going) has it, holds the same layers, as
 sub-packages, from the top:
 
@@ -160,7 +160,7 @@ checks the ids, in their order, against this table:
 |---|---|
 | A | Contexts use those below them, never those above, and `search` and `sources`, side by side, never use each other. It is exhaustive: a new top-level package breaks it until it is placed in the order |
 | B | Within each context that holds layers, and within each stage of a source, the layers' order. It is exhaustive too: a module outside a layer breaks it. A module put directly in a source's package, but `declared` and `settings`, breaks J; one put directly in `sources/` is outside B and J: A still orders it with `sources`, and `declaration`, `registry` and `stages` are named under C, the first two under G too, so a new one joins their lists, or no contract checks its layer or its use of `httpx` |
-| C | Pure rules, in any context, the pure modules of `kernel` and `config` named, with the declarations and the modules beside the sources' packages, use no effect and no use case, nor any package of T2's list: a rule neither logs, traces nor draws, nor reaches the network, a file, a process or the environment |
+| C | Pure rules, in any context, the pure modules of `kernel`, `config` and `mirror` named, with the declarations and the modules beside the sources' packages, use no effect and no use case, nor any package of T2's list: a rule neither logs, traces nor draws, nor reaches the network, a file, a process or the environment |
 | D | Effects, in any context, use no use case |
 | E | Search, the server and the evaluation, with their commands, `index` and `embed` among them, read the mirror, never a source: the index is built from the mirror alone |
 | F | Use cases and commands reach the network through effects only (no `httpx`), and of `kernel`, `config` and `observability`, `observability.http` alone imports it |

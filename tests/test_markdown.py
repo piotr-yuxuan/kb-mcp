@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from copy import replace
 from datetime import UTC, datetime, timedelta, timezone
 from typing import TYPE_CHECKING
@@ -11,10 +12,9 @@ import yaml
 
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import RefusedError
-from kb_mcp.mirror.adapters import markdown
-from kb_mcp.mirror.adapters.markdown import documents, dump, load
-from kb_mcp.mirror.adapters.source_files import SOURCE_FILE, dumped, source_files
-from kb_mcp.mirror.domain.mirror import FrontMatter, Link, Mention, SourceFile, scope_name
+from kb_mcp.mirror import markdown
+from kb_mcp.mirror.files import SOURCE_FILE, documents, dumped, source_files
+from kb_mcp.mirror.markdown import FrontMatter, Link, Mention, SourceFile, dump, load, scope_name
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -667,6 +667,29 @@ def test_the_documents_are_every_markdown_file_but_assets_and_hidden_names(
         "worklog/transcripts/t-20261020-1-stand-up.md",
         "x.md",
     ]
+
+
+def test_a_source_s_file_is_json_of_its_keys_in_order_and_times_in_utc() -> None:
+    """The data layout's "A source's file": its example, indented, ending in a line feed."""
+    written = dumped(
+        SourceFile(
+            roles={"issue": ("author", "creator", "assignee", "commenter")},
+            containers=(),
+            as_of={"project:PRB": datetime(2026, 11, 10, 8, 30, tzinfo=UTC)},
+        )
+    ).decode()
+    parsed = json.loads(written)
+    assert parsed == {
+        "roles": {"issue": ["author", "creator", "assignee", "commenter"]},
+        "containers": [],
+        "as_of": {"project:PRB": "2026-11-10T08:30:00Z"},
+    }
+    assert list(parsed) == ["roles", "containers", "as_of"]
+    assert written.endswith("}\n")
+    lines = written.splitlines()
+    assert (lines[0], lines[1], lines[-1]) == ("{", '  "roles": {', "}")
+    assert '  "containers": [],' in lines
+    assert '    "project:PRB": "2026-11-10T08:30:00Z"' in lines
 
 
 def test_each_source_s_file_reads_back_by_its_folder_and_a_source_without_one_has_none(

@@ -20,7 +20,7 @@ import numpy as np
 import structlog
 
 from kb_mcp.kernel.records import Record
-from kb_mcp.mirror.adapters.conversions import WAIT_S
+from kb_mcp.mirror.conversions import WAIT_S
 from kb_mcp.observability.progress import task
 
 if TYPE_CHECKING:

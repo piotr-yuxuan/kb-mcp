@@ -1,13 +1,6 @@
 """A source's part in the stages: its fetcher, if any, and its preparers, one interface each.
 
-A ``Fetcher`` brings a system's changes into the store that it owns, raw first; a
-``Preparer`` writes documents through the mirror, from that store or from a folder read
-in place. Each takes a ``SourceRun``, the source it is run for and what it reads, and
-gives an ``Outcome``: how it ended, its problems and warnings, and its counts, a record
-whose ``text`` writes them as its command does. A declaration names its
-fetcher and preparers by module path, which a run loads, never ``--help``; any object
-with an interface's methods is one, and each source's is a module, its functions the
-methods, which take the run by position.
+A declaration names each by module path: a module whose functions take the run by position.
 """
 
 from __future__ import annotations
@@ -25,27 +18,24 @@ from kb_mcp.sources.declaration import Source
 if TYPE_CHECKING:
     from kb_mcp.kernel.records import Outcome
 
-# What a check concludes: all is well, the user must sign in again, or something fails.
-type CheckState = Literal["well", "sign in again", "failed"]
-
 
 class Check(Record):
-    """One check: what it looked at, what it found, and what that means."""
+    """One check: what it looked at, what it found, and what that means.
+
+    ``state`` says that all is well, that the user must sign in again, or that something fails.
+    """
 
     name: str
     found: str
-    state: CheckState = "well"
+    state: Literal["well", "sign in again", "failed"] = "well"
 
 
 class SourceRun(Record):
     """What a fetcher or a preparer runs with: its source, the settings, table, options, a dry run.
 
-    ``source`` is the source that it is run for, its name and connector, which a fetcher
-    or preparer serving several connectors reads; ``sources`` every source that the
-    settings configure, which a preparer that places documents across sources reads;
-    ``source_table`` is that source's ``[sources.<name>]``. ``options`` holds its options'
-    values by flag, None when not given, and nothing for a preparer, a source's options
-    being its fetch's; ``now`` and ``sleep`` are the clock and the pause between requests.
+    ``sources`` are every source configured; ``source_table``, its ``[sources.<name>]``;
+    ``options``, its fetch's values by flag, None when not given, and empty for a preparer;
+    ``now`` and ``sleep``, the clock and the pause between requests.
     """
 
     source: InstanceOf[Source]

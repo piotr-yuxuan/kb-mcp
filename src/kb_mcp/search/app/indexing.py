@@ -33,8 +33,8 @@ from pydantic import ConfigDict, Field
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import Chunking
 from kb_mcp.kernel.records import Outcome, OutcomeWarning, Problem, Record
-from kb_mcp.mirror.adapters import markdown
-from kb_mcp.mirror.adapters.source_files import source_files
+from kb_mcp.mirror import markdown
+from kb_mcp.mirror.files import documents, source_files
 from kb_mcp.observability.progress import task
 from kb_mcp.search.adapters import sqlite_index, vector_cache
 from kb_mcp.search.adapters.aliases import AliasFileError, read_aliases
@@ -59,7 +59,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from kb_mcp.kernel.names import Detail
-    from kb_mcp.mirror.domain.mirror import SourceFile
+    from kb_mcp.mirror.markdown import SourceFile
     from kb_mcp.search.adapters.embedding import Embedder
     from kb_mcp.search.domain.indexes import Held, IndexedBody, SearchIndex, WordsIndex
 
@@ -216,7 +216,7 @@ def document_files(docs: Path) -> dict[str, Path]:
         raise MirrorMissingError(message)
     return {
         os.fsencode(file.relative_to(docs).as_posix()).decode(errors="backslashreplace"): file
-        for file in markdown.documents(docs)
+        for file in documents(docs)
     }
 
 

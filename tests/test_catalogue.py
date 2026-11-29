@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from kb_mcp.kernel.names import RefusedError
-from kb_mcp.mirror.domain.mirror import Mention
+from kb_mcp.mirror.markdown import Mention
 from kb_mcp.sources.atlassian.fetch.domain.content import (
     BlogPost,
     Comment,
@@ -26,7 +26,7 @@ from kb_mcp.sources.atlassian.prepare.domain.catalogue import Catalogue, front_m
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from kb_mcp.mirror.domain.mirror import FrontMatter
+    from kb_mcp.mirror.markdown import FrontMatter
 
 PARIS = timezone(timedelta(hours=2))
 MOMENT = datetime(2026, 10, 20, 23, 52, 41, 371000, tzinfo=PARIS)

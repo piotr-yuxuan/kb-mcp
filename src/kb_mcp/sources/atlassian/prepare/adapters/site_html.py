@@ -27,7 +27,7 @@ from pydantic import Field, InstanceOf
 
 from kb_mcp.kernel.names import ISSUE_KEY
 from kb_mcp.kernel.records import Record
-from kb_mcp.mirror.domain.mirror_text import one_line, visible
+from kb_mcp.mirror.markdown import one_line, visible
 
 # The attribute of the wrapper that the site renders around a macro's output.
 MACRO = "data-macro-name"

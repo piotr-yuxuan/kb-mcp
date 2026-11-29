@@ -4,8 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from kb_mcp.mirror.adapters.markdown import documents
-from kb_mcp.mirror.adapters.mirror_files import regular_files
+from kb_mcp.mirror.files import documents, regular_files
 from kb_mcp.sources.worklog.fetch.domain.worklog import worklog_globs
 
 if TYPE_CHECKING:

@@ -15,8 +15,8 @@ from typing import TYPE_CHECKING
 import structlog
 
 from kb_mcp.kernel.records import Outcome, OutcomeWarning, Problem
-from kb_mcp.mirror.adapters import conversions
-from kb_mcp.mirror.adapters.pandoc import Pandoc, PandocMissingError
+from kb_mcp.mirror import conversions
+from kb_mcp.mirror.conversions import Pandoc, PandocError
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.domain.content import DOCUMENT_CLASSES, Page
 from kb_mcp.sources.atlassian.fetch.domain.names import PROJECT, SPACE
@@ -90,7 +90,7 @@ def prepare(run: SourceRun) -> Outcome[AtlassianCounts]:
         )
     try:
         pandoc = Pandoc.find()
-    except PandocMissingError as error:
+    except PandocError as error:
         structlog.get_logger().error("prepare.pandoc_missing", reason=str(error))
         return Outcome.of(problems=(Problem(where="pandoc", reason=str(error)),))
     sources, sites = prepared_here(run)

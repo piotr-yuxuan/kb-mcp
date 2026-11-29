@@ -26,7 +26,7 @@ from pathlib import PurePosixPath
 import pytest
 
 from kb_mcp.kernel.names import RefusedError
-from kb_mcp.mirror.domain.mirror import RELATIONS, Mention
+from kb_mcp.mirror.markdown import RELATIONS, Mention
 from kb_mcp.sources.worklog import WORKLOG_TYPES
 from kb_mcp.sources.worklog.fetch.domain import org
 from kb_mcp.sources.worklog.fetch.domain.worklog import (

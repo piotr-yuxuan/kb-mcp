@@ -115,8 +115,8 @@ It ends with:
 
 `count` rests on one rule: given the paths of the mirror's documents and the names of
 the sources, how many each source has. A rule decides without effects, with no file,
-clock or network, so it lives in a layer named `domain`, here the mirror's:
-`src/kb_mcp/mirror/domain/`. A rule is the easiest code to test, so we
+clock or network, so it lives in a layer named `domain`, here that of `cli`, beside the
+command that uses it: `src/kb_mcp/cli/domain/`. A rule is the easiest code to test, so we
 write its test first, from what `count` must do. Create `tests/test_count.py`:
 
 ```python
@@ -124,7 +124,7 @@ write its test first, from what `count` must do. Create `tests/test_count.py`:
 
 from pathlib import PurePosixPath
 
-from kb_mcp.mirror.domain.count import per_source
+from kb_mcp.cli.domain.count import per_source
 
 
 def test_each_source_counts_its_documents_and_one_without_any_counts_zero() -> None:
@@ -147,12 +147,12 @@ uv run pytest tests/test_count.py
 It fails, as it should, since the rule does not exist yet. Among its lines:
 
 ```text
-E   ModuleNotFoundError: No module named 'kb_mcp.mirror.domain.count'
+E   ModuleNotFoundError: No module named 'kb_mcp.cli.domain.count'
 ```
 
 ## 4. Write the rule
 
-Create `src/kb_mcp/mirror/domain/count.py`:
+Create `src/kb_mcp/cli/domain/count.py`:
 
 ```python
 """How many documents the mirror holds of each source: a rule, without effects."""
@@ -253,9 +253,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from kb_mcp.cli.domain.count import per_source
 from kb_mcp.kernel.names import ExitStatus
-from kb_mcp.mirror.adapters.markdown import documents
-from kb_mcp.mirror.domain.count import per_source
+from kb_mcp.mirror.files import documents
 from kb_mcp.sources.registry import SOURCES
 
 if TYPE_CHECKING:
@@ -280,8 +280,8 @@ def text(counts: dict[str, int], _summary: Detail) -> str:
 Finding the files is an effect, so it stays out of the rule: the run takes the mirror's
 folder from the settings
 ([`Settings.docs`](../../src/kb_mcp/config/settings.py)), lets
-[`documents`](../../src/kb_mcp/mirror/adapters/markdown.py), in the
-mirror's `adapters` layer, find the files there, and hands their paths to the rule,
+[`documents`](../../src/kb_mcp/mirror/files.py), in the
+mirror's module of effects on its files, find the files there, and hands their paths to the rule,
 with the names of the registry's sources: the command, in `cli`, may import the
 sources, which the mirror, below them, may not.
 What the run returns, the entry of every subcommand writes, as text or as JSON
@@ -308,7 +308,7 @@ $ uv run kb-mcp count --format json
 ## 6. Break a contract
 
 Why keep the reading out of the rule? Try the other way: let the rule find the files
-itself. Replace `src/kb_mcp/mirror/domain/count.py` with:
+itself. Replace `src/kb_mcp/cli/domain/count.py` with:
 
 ```python
 """How many documents the mirror holds of each source: a rule, without effects."""
@@ -318,7 +318,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from kb_mcp.mirror.adapters.markdown import documents
+from kb_mcp.mirror.files import documents
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -343,13 +343,13 @@ uv run lint-imports
 It refuses the change, and names the import at fault, in each contract that it breaks:
 
 ```text
-Contracts: 9 kept, 2 broken.
+Contracts: 10 kept, 1 broken.
 ```
 
 ```text
-kb_mcp.mirror.domain is not allowed to import kb_mcp.mirror.adapters:
+kb_mcp.cli.domain is not allowed to import kb_mcp.mirror.files:
 
-- kb_mcp.mirror.domain.count -> kb_mcp.mirror.adapters.markdown (l.8)
+- kb_mcp.cli.domain.count -> kb_mcp.mirror.files (l.8)
 ```
 
 A rule that reads files can be tested only with files, and changes whenever their

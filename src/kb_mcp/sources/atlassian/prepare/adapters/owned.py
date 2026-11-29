@@ -10,8 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from kb_mcp.kernel.names import ASSETS
-from kb_mcp.mirror.adapters.markdown import documents
-from kb_mcp.mirror.adapters.mirror_files import regular_files
+from kb_mcp.mirror.files import documents, regular_files
 from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Issue, Page
 from kb_mcp.sources.atlassian.prepare.domain.layout import ASSET_NAME, TREE
 

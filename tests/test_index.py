@@ -21,8 +21,7 @@ import pytest
 
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.records import OutcomeWarning
-from kb_mcp.mirror.adapters.markdown import dump
-from kb_mcp.mirror.domain.mirror import RELATIONS, ROLES, Link, Mention
+from kb_mcp.mirror.markdown import RELATIONS, ROLES, Link, Mention, dump
 from kb_mcp.search.adapters import sqlite_index, vector_cache
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
 from kb_mcp.search.app import indexing as indexing_module
@@ -80,7 +79,7 @@ if TYPE_CHECKING:
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
 
-    from kb_mcp.mirror.domain.mirror import FrontMatter
+    from kb_mcp.mirror.markdown import FrontMatter
     from kb_mcp.search.domain.search import Sort
 
 BAD_SETTINGS = 2

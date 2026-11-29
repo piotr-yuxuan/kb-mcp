@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from kb_mcp.config.settings import SearchMode
-    from kb_mcp.mirror.domain.mirror import FrontMatter
+    from kb_mcp.mirror.markdown import FrontMatter
 
 OPENING = re.compile(r'<untrusted-reference-data boundary="([0-9a-f]{16})">\n')
 BUDGET = 4_000

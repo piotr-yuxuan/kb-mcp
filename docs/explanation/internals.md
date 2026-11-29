@@ -175,7 +175,7 @@ the raw store holds
 ([`Catalogue.breadcrumb`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py));
 beside the documents, the source's file says the roles that each of its types takes,
 which of them are containers, and its scopes' as-of times, copied from the coverage
-([`SourceFile`](../../src/kb_mcp/mirror/domain/mirror.py)). Confluence and Jira are prepared apart, Confluence first,
+([`SourceFile`](../../src/kb_mcp/mirror/markdown.py)). Confluence and Jira are prepared apart, Confluence first,
 each its own document types, and each places every document, since a page links an issue, and an
 issue a page. It places each document in the space whose freshest listing names it,
 leaving out those confirmed gone, issues as pages
@@ -185,16 +185,16 @@ of the spaces as a document without a body
 into plain HTML, the one module that knows the site's markup
 ([`normalise`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)); and has
 pandoc write it as Markdown, one process a document
-([`Pandoc.markdown`](../../src/kb_mcp/mirror/adapters/pandoc.py)), unless
+([`Pandoc.markdown`](../../src/kb_mcp/mirror/conversions.py)), unless
 that HTML was converted before.
 
 Pandoc's conversions are kept in `<data>/conversions.sqlite`, which each prepare opens
 on its own source's rows
-([`opened`](../../src/kb_mcp/mirror/adapters/conversions.py)). Each is
+([`opened`](../../src/kb_mcp/mirror/conversions.py)). Each is
 kept under a key that holds the whole of pandoc's input: its version line and its
-arguments ([`Pandoc.html_converter`](../../src/kb_mcp/mirror/adapters/pandoc.py)),
+arguments ([`Pandoc.html_converter`](../../src/kb_mcp/mirror/conversions.py)),
 then the HTML
-([`Conversions.markdown`](../../src/kb_mcp/mirror/adapters/conversions.py)).
+([`Conversions.markdown`](../../src/kb_mcp/mirror/conversions.py)).
 With `--sandbox`, pandoc reads nothing else, so a conversion kept cannot go stale. What
 else a file depends on is either inside that HTML, which each run builds afresh from the
 store and the settings, such as a link made relative or a user's name, or in the front
@@ -204,7 +204,7 @@ store and building the HTML are what remain ([the
 trade-offs](trade-offs.md#pandocs-conversions-kept-by-their-input) give the cost).
 
 - **Writes**, into `<data>/docs/` alone, through
-  [`write_changed`](../../src/kb_mcp/mirror/adapters/mirror_files.py): each file
+  [`write_changed`](../../src/kb_mcp/mirror/files.py): each file
   whose bytes differ, through a hidden file renamed into place, so that no reader sees
   half of one. A file whose bytes are the same keeps them and its time. No lock: the
   snapshots read are each complete, and each file is replaced whole. Each source writes
@@ -215,7 +215,7 @@ trade-offs](trade-offs.md#pandocs-conversions-kept-by-their-input) give the cost
   `<data>/conversions.sqlite`, each conversion as soon as it is made, so that an
   interrupted run keeps those it made; once the files are written, the conversions of
   its source that the run did not use are deleted, unless it reported anything
-  ([`Conversions.drop_unused`](../../src/kb_mcp/mirror/adapters/conversions.py)).
+  ([`Conversions.drop_unused`](../../src/kb_mcp/mirror/conversions.py)).
 - **One document's failure**, a field refused or pandoc failing, is reported by its place
   in the raw store, never its content; the run goes on. A source that reported anything
   removes no file of its own but those of documents gone or moved, and no conversion, so
@@ -223,7 +223,7 @@ trade-offs](trade-offs.md#pandocs-conversions-kept-by-their-input) give the cost
   `docs/assets/`, where any snapshot or listing not read stops them, since the files
   wanted are then unknown. A cache that SQLite finds damaged, or no database at all, is
   deleted and started empty, with a warning, and the run converts everything
-  ([`opened`](../../src/kb_mcp/mirror/adapters/conversions.py)).
+  ([`opened`](../../src/kb_mcp/mirror/conversions.py)).
 - **Offline**, everything: the mirror is rebuilt from the raw store, byte for byte, as
   long as pandoc's version is the same.
 
@@ -257,9 +257,9 @@ dates, its text read then taken as theirs.
 [`prepare_worklog`](../../src/kb_mcp/sources/worklog/prepare/app/prepare.py), the work
 log's unit of `prepare`, reads that store alone. It converts each document's text
 through the source's rows of the cache of conversions
-([`Conversions.markdown`](../../src/kb_mcp/mirror/adapters/conversions.py)), keyed by
+([`Conversions.markdown`](../../src/kb_mcp/mirror/conversions.py)), keyed by
 pandoc's version and arguments
-([`Pandoc.org_converter`](../../src/kb_mcp/mirror/adapters/pandoc.py)) and the text,
+([`Pandoc.org_converter`](../../src/kb_mcp/mirror/conversions.py)) and the text,
 builds every file again, and hands them to the mirror's writer. So the mirror holds no
 memory of the work log: deleting the source's folder of it and preparing again gives the
 same files back, converting nothing, but those of documents carried over from the mirror
@@ -268,7 +268,7 @@ that no read has taken yet, and its source's file says the store's as-of time.
 - **Writes**, by `fetch`, the source's file of `<data>/copies/` alone, under its lock,
   replaced whole through a hidden file renamed into place; by `prepare`, the source's
   folder of `<data>/docs/` alone, through the mirror's
-  [`write_changed`](../../src/kb_mcp/mirror/adapters/mirror_files.py), each file whose
+  [`write_changed`](../../src/kb_mcp/mirror/files.py), each file whose
   bytes differ, and the files of documents gone removed
   ([`worklog_owned`](../../src/kb_mcp/sources/worklog/prepare/adapters/owned.py)), and
   `<data>/conversions.sqlite`.
@@ -295,8 +295,8 @@ that no read has taken yet, and its source's file says the store's as-of time.
 [`update_index`](../../src/kb_mcp/search/app/indexing.py), `index`'s, reads the files
 of the mirror alone, never the raw store (an import contract holds it): every source's
 alike, by one rule of which files are documents
-([`documents`](../../src/kb_mcp/mirror/adapters/markdown.py)), and each source's file
-([`source_files`](../../src/kb_mcp/mirror/adapters/source_files.py)), whose roles and
+([`documents`](../../src/kb_mcp/mirror/files.py)), and each source's file
+([`source_files`](../../src/kb_mcp/mirror/files.py)), whose roles and
 as-of times it holds beside the documents. It digests each file and
 compares it with what the index holds
 ([`change_of`](../../src/kb_mcp/search/app/indexing.py)), reads only those added or
@@ -475,7 +475,7 @@ other documents.
 
 Building every file again costs pandoc only what changed. Each document's HTML is built
 anew, then looked up in the cache of conversions by its key
-([`Conversions.markdown`](../../src/kb_mcp/mirror/adapters/conversions.py)):
+([`Conversions.markdown`](../../src/kb_mcp/mirror/conversions.py)):
 the edited page's new body is converted, and every other document's, the same string as
 at the last run, is reused. What an edit reaches beyond its own page lies in that HTML
 too, and is converted again where it shows: a new title, in the page's own heading, in
@@ -485,7 +485,7 @@ the raw store's users, in the headings of that user's comments. A child's breadc
 its front matter, written after pandoc, and costs no conversion. The edited page's old
 conversion is deleted once the files are written, with those of documents gone, unless
 the run reported a problem
-([`Conversions.drop_unused`](../../src/kb_mcp/mirror/adapters/conversions.py)).
+([`Conversions.drop_unused`](../../src/kb_mcp/mirror/conversions.py)).
 
 The work log's unit of `prepare` does the same from its copy store. Closing an entry turns its
 keyword to `DONE`, or another that means done, and adds a `CLOSED:` line under its

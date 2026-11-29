@@ -37,9 +37,9 @@ CEILINGS = {
     "mcp": (1_450, 6, 11, 950, 50),
     "config": (850, 5, 18, 750, 40),
     "observability": (800, 6, 16, 450, 50),
-    "mirror": (850, 12, 12, 300, 60),
+    "mirror": (700, 5, 12, 300, 40),
     "kernel": (450, 5, 20, 200, 60),
-    "sources": (400, 5, 19, 250, 30),
+    "sources": (350, 5, 11, 200, 20),
     "(root)": (100, 3, 2, 100, 10),
 }
 # Each context's targets, and each converging part's, which hold once it converges; the
@@ -57,11 +57,12 @@ TARGETS = {
     "kernel": (200, 3, 8, 700),
     "sources": (150, 4, 8, 700),
     "(root)": (10, 2, 0, 700),
+    "sources:shared": (120, 3, 6, 700),
 }
 BUDGET = (12_000, 70, 160, 700)
 # Each part of a context that a plan converges apart, as "<context>:<part>", by the paths
 # of its modules under the package, each a module or a package, without ".py".
-PARTS = {}
+PARTS = {"sources:shared": ("sources/__init__", "sources/declaration", "sources/stages")}
 # The contexts and parts that plans have converged, which their targets hold.
 CONVERGED = ()
 
