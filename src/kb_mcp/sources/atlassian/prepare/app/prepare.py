@@ -201,8 +201,10 @@ def place(
 ) -> tuple[list[Placed], dict[PurePosixPath, PurePosixPath | None]]:
     """Read the newest snapshot of every document of these sources, and say where each goes.
 
-    A page or a blog post whose space is not listed has no folder, and is a problem of its
-    source; each problem goes to its source's list in ``problems``, by its name. Also
+    ``sources`` gives each source's document classes by its name, each read from its view
+    of the store that ``store`` views. A page or a blog post goes to the space whose
+    freshest listing names it; one whose space is not listed has no folder, and is a problem
+    of its source. Each problem goes to its source's list in ``problems``, by its name. Also
     return the files that must go even when the source reports problems: those of
     documents gone (to None), and the old file of a document that moved (to its new file).
     """
@@ -255,7 +257,8 @@ def folder_files(
 ) -> dict[str, tuple[PurePosixPath, bytes]]:
     """Give the file of each folder of the source's spaces by its id: its path and its bytes.
 
-    One whose front matter is refused is a problem, by its space's listing of folders.
+    Each goes in the space whose freshest listing names it, by ``times``. A folder whose
+    front matter is refused is a problem, by its space's listing of folders.
     """
     homes = {
         folder.id: (space_id, folder)
@@ -339,8 +342,9 @@ def prepare_atlassian(
     the one whose classes are pages listing the spaces, which the others read too; every
     source's files are read for the attached files that they link. ``conversions`` writes
     HTML as Markdown, through the source's rows of the cache. A problem of another source
-    found reading the store comes back as a warning, which fails nothing of its own. The
-    task named after the source, as ``confluence documents``, reports each file built by its path.
+    found reading the store comes back as a warning, which fails nothing of ``store``'s
+    source. The task named after the source, as ``confluence documents``, reports each
+    document's file by its path.
     """
     log = structlog.get_logger()
     source, site = store.source, sites[store.source]
