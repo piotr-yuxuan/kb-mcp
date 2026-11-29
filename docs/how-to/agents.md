@@ -70,7 +70,7 @@ median, hence off by default. Its bar is to be met on the machine that serves ag
 
 ## Ask, and prompts
 
-`ask` answers a question in one call with passages to quote: one per document, 8 at
+`ask` answers a question in one call with passages to quote: one per text, 8 at
 most by default and as many as fit, each with its ref, section, title, how it was found
 and its update day, the text verbatim. It ranks as `search` does, in the setting's mode. An
 agent that would otherwise `search`, then `read` each document, gets the evidence at
