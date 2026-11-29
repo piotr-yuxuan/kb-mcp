@@ -22,9 +22,9 @@ from mcp_types import TextContent
 from kb_mcp.cli.main import main
 from kb_mcp.mcp.app.surface import prompts
 from kb_mcp.mcp.app.tools import Library, UnanswerableError
-from kb_mcp.search.app.indexing import build_index
 from tests.answers import built, estimate, parts
-from tests.mirrors import MOMENT, fillers, issue, page, write
+from tests.mirrors import issue, page
+from tests.test_serve import KAFKA, served_home
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -46,15 +46,7 @@ NAMES_ASK = re.compile(r"\bask\b")
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
     """Make a scratch home whose settings name a data directory with an index by words."""
-    home, data = tmp_path / "home", tmp_path / "data"
-    (home / ".config" / "kb-mcp").mkdir(parents=True)
-    settings = home / ".config" / "kb-mcp" / "config.toml"
-    settings.write_text(f"data_dir = {json.dumps(str(data))}\n", encoding="utf-8")
-    fillers(data / "docs")
-    write(data / "docs", page("196845", "Kafka retention", scope="space:ENG"))
-    write(data / "docs", issue("PROJ-7", "Kafka upgrade"))
-    build_index(data / "docs", data / "index.sqlite", MOMENT)
-    return home
+    return served_home(tmp_path, "", KAFKA)
 
 
 type Seen = tuple[str, ListToolsResult, ListPromptsResult]

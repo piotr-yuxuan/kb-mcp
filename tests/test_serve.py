@@ -35,6 +35,7 @@ if TYPE_CHECKING:
 
     from _pytest.capture import CaptureFixture
 
+    from kb_mcp.mirror.markdown import FrontMatter
     from tests.conftest import InMemory
 
 BAD_SETTINGS = 2
@@ -61,6 +62,11 @@ sys.argv = ["kb-mcp"]
 runpy.run_module("kb_mcp", run_name="__main__", alter_sys=True)
 """
 ROOT = Path(__file__).parents[1]
+# The two documents beside the fillers of the server tests' index.
+KAFKA = (
+    (page("196845", "Kafka retention", scope="space:ENG"), None),
+    (issue("PROJ-7", "Kafka upgrade"), None),
+)
 
 
 def served_over_stdio(home: Path, *allowed: str) -> StdioServerParameters:
@@ -88,6 +94,24 @@ def guarded(
     )
 
 
+def served_home(
+    root: Path, settings: str, documents: Sequence[tuple[FrontMatter, str | None]]
+) -> Path:
+    """Index fillers and ``documents`` in ``root``; give a home whose settings name them.
+
+    The settings file holds ``data_dir``, then ``settings``.
+    """
+    home, data = root / "home", root / "data"
+    (home / ".config" / "kb-mcp").mkdir(parents=True)
+    text = f"data_dir = {json.dumps(str(data))}\n{settings}"
+    (home / ".config" / "kb-mcp" / "config.toml").write_text(text, "utf-8")
+    fillers(data / "docs")
+    for front, body in documents:
+        write(data / "docs", front, body)
+    build_index(data / "docs", data / "index.sqlite", MOMENT)
+    return home
+
+
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
     """Make a scratch home whose settings name a data directory with an index.
@@ -95,17 +119,7 @@ def home(tmp_path: Path) -> Path:
     Reranking is off, as no reranking server runs here: a dotted key, so that a test may
     append keys of the file's top level.
     """
-    home, data = tmp_path / "home", tmp_path / "data"
-    (home / ".config" / "kb-mcp").mkdir(parents=True)
-    settings = home / ".config" / "kb-mcp" / "config.toml"
-    settings.write_text(
-        f"data_dir = {json.dumps(str(data))}\nrerank.enabled = false\n", encoding="utf-8"
-    )
-    fillers(data / "docs")
-    write(data / "docs", page("196845", "Kafka retention", scope="space:ENG"))
-    write(data / "docs", issue("PROJ-7", "Kafka upgrade"))
-    build_index(data / "docs", data / "index.sqlite", MOMENT)
-    return home
+    return served_home(tmp_path, "rerank.enabled = false\n", KAFKA)
 
 
 def test_a_client_calls_every_tool_over_stdio(home: Path) -> None:
