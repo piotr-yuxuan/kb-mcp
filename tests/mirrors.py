@@ -175,14 +175,10 @@ def write(docs: Path, front: FrontMatter, body: str | None = None) -> str:
 def prepared_source(
     store: RawStore, docs: Path, site: str | None, convert: Callable[[str], str], source: str
 ) -> Outcome[AtlassianCounts]:
-    """Mirror one source of the store that ``store`` views into ``docs``; give its outcome.
+    """Mirror one source of ``ATLASSIAN`` from ``store`` into ``docs``; give its outcome.
 
-    Among ``ATLASSIAN``, as the preparer does.
-
-    It converts by ``convert`` through its rows of the cache beside ``docs``, the file
-    of the data layout, ``conversions.sqlite``, which each Atlassian source adopts, as the
-    preparer has it. It names ``convert`` by its qualified name, as pandoc's version and
-    arguments name pandoc's conversion, so that two functions never answer for each other.
+    It converts by ``convert`` through the cache beside ``docs``, as the preparer does,
+    under ``convert``'s qualified name, so that two functions never answer for each other.
     """
     path = docs.parent / "conversions.sqlite"
     with conversions.opened(
