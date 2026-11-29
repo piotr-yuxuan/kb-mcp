@@ -35,7 +35,7 @@ from kb_mcp.sources.atlassian.fetch.adapters.http import (
     SiteError,
 )
 from tests.endpoint import DIGEST, DIMENSIONS, URL, Scripted, proxied, scripted
-from tests.test_fetching import PICTURE, SITE, FakeSite
+from tests.test_fetching import HOST, PICTURE, SITE, FakeSite
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -44,7 +44,6 @@ if TYPE_CHECKING:
 
     from tests.conftest import InMemory
 
-HOST = httpx.URL(SITE).host
 # The buckets that the HTTP conventions advise for a request's duration, in seconds.
 BUCKETS_S = (0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1, 2.5, 5, 7.5, 10)
 DOWNLOAD = "/wiki/rest/api/content/1001/child/attachment/att1/download"
