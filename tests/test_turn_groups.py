@@ -23,15 +23,14 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pytest
 
-from kb_mcp.mirror import conversions
 from kb_mcp.mirror.conversions import Pandoc
 from kb_mcp.mirror.markdown import load
 from kb_mcp.search.domain.search import sections
 from kb_mcp.sources.worklog.fetch.domain import org
 from kb_mcp.sources.worklog.fetch.domain.copies import Copies, WorklogCopy
 from kb_mcp.sources.worklog.fetch.domain.worklog import speakers
-from kb_mcp.sources.worklog.prepare.app.prepare import prepare_worklog
 from kb_mcp.sources.worklog.prepare.domain.turn_groups import headed
+from tests.test_prepare_worklog import prepared
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -565,16 +564,7 @@ def test_prepare_heads_only_transcripts(tmp_path: Path) -> None:
     copies = Copies(
         documents={each.id: each for each in (transcript, meeting)}, migrated={}, as_of=None
     )
-    pandoc = Pandoc.find()
-    converter = pandoc.org_converter()
-    with conversions.opened(
-        tmp_path / "conversions.sqlite",
-        lambda: converter,
-        pandoc.org_markdown,
-        source="worklog",
-        adopted=(),
-    ) as cache:
-        outcome = prepare_worklog(copies, tmp_path / "docs", cache, source="worklog")
+    outcome = prepared(copies, tmp_path, Pandoc.find())
     assert outcome.problems == ()
     (written,) = (tmp_path / "docs" / "worklog" / "transcripts").glob("*.md")
     cut = sections(load(written.read_text("utf-8"), "x")[1])
