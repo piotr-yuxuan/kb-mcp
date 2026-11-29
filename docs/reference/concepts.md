@@ -425,7 +425,8 @@ meaning alone finds, and, in a fused ranking, a document that it ranks higher th
 do or that words did not find; the section is then that of the document's best chunk,
 which the ranking names. Else it is the document's best section by words, else its
 first. Documents that the query names by ref or by URL come first, pinned. A ranking
-records how it was made: its mode (words, meaning, or both fused by reciprocal rank);
+records how it was made: its mode (words, meaning, or both fused by reciprocal rank, each
+list giving a document 1 / (20 + its rank));
 whether its first sections were reranked; a note of why meaning or reranking was not
 used; and, by relevance, how it found each document that the query does not name: its
 place in each search, by words and by meaning, and how many of the query's searched

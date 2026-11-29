@@ -575,7 +575,7 @@ says why: the search ranks by words alone, its answer says so, and the warning
 `search.fallback` is logged; it never fails. Otherwise, in the hybrid mode,
 [`fuse`](../../src/kb_mcp/search/domain/search.py) merges the two lists by
 reciprocal rank: each list gives a document 1 / (k + its rank), where k is
-[`FUSION`](../../src/kb_mcp/search/domain/search.py), 60. [The
+[`FUSION`](../../src/kb_mcp/search/domain/search.py), 20. [The
 internals](internals.md#fused) say why ranks, not scores.
 
 ### 14. Budgets and markers

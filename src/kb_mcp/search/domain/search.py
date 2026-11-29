@@ -195,7 +195,7 @@ NUMBER = re.compile(r"([0-9]+)")
 # ``tests/test_index.py`` pins what it writes, and names it in its failure.
 WORDS = "1"
 # Reciprocal rank fusion's constant: a document's share of a list is 1 / (FUSION + rank).
-FUSION = 60
+FUSION = 20
 # The places, from the first, within which both searches make a document a strong match.
 STRONG_PLACE = 3
 # How a search orders what it finds: by relevance, or by a date, newest first.
