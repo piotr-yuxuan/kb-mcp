@@ -1065,7 +1065,8 @@ of the evaluation keeps: `eval`'s results files, a journal [store](#store), and
 - **In the code.** [rankings.py](../../src/kb_mcp/evaluation/rankings.py), which runs
   `eval`, by index and by depth, and [agents.py](../../src/kb_mcp/evaluation/agents.py),
   which runs `eval-agents`, over the pure [golden.py](../../src/kb_mcp/evaluation/golden.py)
-  and [measures.py](../../src/kb_mcp/evaluation/measures.py).
+  and [measures.py](../../src/kb_mcp/evaluation/measures.py). An `Arm` is a reranking
+  depth's arm; an evaluated index's arms are its modes in `IndexMeasures`.
 - **Home.** `Costs`, `IndexMeasures`, `Arm`, `Counted`, `EvaluatedIndex`, `Arms`,
   `EvaluationError`, `Asking`, `AgentRun`, `Expected`, `Runs`, `Logged`, `Called`,
   `ServerError`, `Quote`, `AgentAnswer`, `Harness`, `AgentRunOutcome`, `Results`,
@@ -1145,6 +1146,13 @@ the writer of YAML, and how a run tells of itself.
 - `AgentRun` and `Running`: an agent run is one golden question put to an agent, and no
   invocation of the program, though each of its calls through the bridge is one; a
   [run](#run) is an invocation.
+- `Expected` and `Question`: the one is a golden question as `runs.json` keeps it, read
+  strictly and without its text; the other, a golden question read from a golden file,
+  its refs resolved.
+- `Asking` and `Runs`: what `prepare` is given besides the questions; what it wrote,
+  which each later step of `eval-agents` reads back.
+- `Arm` and `IndexMeasures`: a reranking depth's measures over the golden questions; an
+  evaluated index's, whose arms are its search modes.
 - `DefaultRule` and `ask_verdict`: both keep a default unless a challenger qualifies;
   but `ask_verdict` decides a tool, not a setting, on a gain alone, by one paired
   difference of agents' successes, its p-value Holm-adjusted over the three measures
