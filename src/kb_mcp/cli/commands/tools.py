@@ -35,7 +35,7 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, dict
         with index.reading():
             pass
     except UnavailableIndexError as error:
-        structlog.get_logger().error("tool.no_index", tool=tool, reason=str(error))
+        structlog.get_logger().error(f"{tool}.no_index", reason=str(error))
         return ExitStatus.FAILED, None
     parameters = inspect.signature(getattr(Library, tool)).parameters
     given = {name: value for name, value in vars(arguments).items() if name in parameters}
@@ -45,7 +45,7 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, dict
         try:
             answer = getattr(library, tool)(**given)
         except UnanswerableError as error:
-            structlog.get_logger().error("tool.refused", tool=tool, reason=str(error))
+            structlog.get_logger().error(f"{tool}.refused", reason=str(error))
             return ExitStatus.REFUSED, None
     return ExitStatus.OK, {"tool": tool, "text": answer}
 
