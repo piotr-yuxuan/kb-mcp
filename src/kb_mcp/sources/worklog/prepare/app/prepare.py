@@ -28,25 +28,8 @@ from opentelemetry import trace
 
 from kb_mcp.kernel.names import WORKLOG_SCOPE_TYPE
 from kb_mcp.kernel.records import Outcome, Problem, Record
+from kb_mcp.mirror import files, markdown
 from kb_mcp.mirror.conversions import PandocError
-from kb_mcp.mirror.files import (
-    CONVERSION_DURATION,
-    DOCUMENTS,
-    SOURCE_FILE,
-    PrepareCounts,
-    dumped,
-    write_changed,
-)
-from kb_mcp.mirror.markdown import (
-    PARTICIPANT,
-    Link,
-    Mention,
-    SourceFile,
-    document_id,
-    dump,
-    one_line,
-    scope_name,
-)
 from kb_mcp.observability.progress import task
 from kb_mcp.sources.worklog import TRANSCRIPT_TYPE
 from kb_mcp.sources.worklog.fetch.domain.worklog import TYPE_ROLES, WorklogFrontMatter
@@ -59,13 +42,12 @@ if TYPE_CHECKING:
 
     from kb_mcp.kernel.names import Detail
     from kb_mcp.mirror.conversions import Conversions
-    from kb_mcp.mirror.markdown import FrontMatter
     from kb_mcp.sources.worklog.fetch.domain.copies import Copies
 
 TRACER = trace.get_tracer(__name__)
 
 
-class WorklogCounts(PrepareCounts):
+class WorklogCounts(files.PrepareCounts):
     """A prepare's counts, then by each problem's place what keeps its last copy for it."""
 
     held_back: dict[str, str]
@@ -109,10 +91,10 @@ def prepare_worklog(
     counted by its outcome and document type, and each conversion timed.
     """
     log = structlog.get_logger()
-    scope = scope_name(WORKLOG_SCOPE_TYPE, source)
+    scope = markdown.scope_name(WORKLOG_SCOPE_TYPE, source)
     problems: list[Problem] = []
     held: dict[str, str] = {}
-    ready: dict[PurePosixPath, tuple[FrontMatter, str]] = {}
+    ready: dict[PurePosixPath, tuple[markdown.FrontMatter, str]] = {}
     with (
         TRACER.start_as_current_span("worklog.convert"),
         task("work-log documents", len(copies.documents)) as built,
@@ -128,28 +110,28 @@ def prepare_worklog(
                 where = f"{each.file}, {each.id}"
                 problems.append(Problem(where=where, reason=str(error)))
                 held[where] = each.id
-                DOCUMENTS.add(1, {"kb_mcp.outcome": "failed", **typed})
+                files.DOCUMENTS.add(1, {"kb_mcp.outcome": "failed", **typed})
                 continue
-            CONVERSION_DURATION.record(time.perf_counter() - began, typed)
-            DOCUMENTS.add(1, {"kb_mcp.outcome": "mirrored", **typed})
+            files.CONVERSION_DURATION.record(time.perf_counter() - began, typed)
+            files.DOCUMENTS.add(1, {"kb_mcp.outcome": "mirrored", **typed})
             matter = WorklogFrontMatter(
                 source=source,
                 type=each.type,
                 id=each.id,
                 key=None,
-                title=one_line(each.title),
+                title=markdown.one_line(each.title),
                 scope=scope,
-                status=one_line(each.status),
+                status=markdown.one_line(each.status),
                 subtype=None,
-                labels=tuple(one_line(label) for label in each.labels),
+                labels=tuple(markdown.one_line(label) for label in each.labels),
                 people=tuple(
-                    Mention(role=PARTICIPANT, name=name)
-                    for name in dict.fromkeys(one_line(person) for person in each.people)
+                    markdown.Mention(role=markdown.PARTICIPANT, name=name)
+                    for name in dict.fromkeys(markdown.one_line(person) for person in each.people)
                     if name
                 ),
                 parent=None,
                 links=tuple(
-                    Link(relation=relation, document=document_id(source, other))
+                    markdown.Link(relation=relation, document=markdown.document_id(source, other))
                     for relation, other in each.links
                 ),
                 created=each.created,
@@ -157,7 +139,7 @@ def prepare_worklog(
                 version=None,
                 revision=each.revision,
                 url=None,
-                breadcrumb=tuple(one_line(part) for part in each.breadcrumb),
+                breadcrumb=tuple(markdown.one_line(part) for part in each.breadcrumb),
             )
             path = worklog_path(source, each.type, each.id, each.title)
             ready[path] = (matter, body)
@@ -174,9 +156,9 @@ def prepare_worklog(
     # holds a file once the run is done.
     old = retired(found - placed.keys(), known, written)
     left = ready.keys() | (set() if remove else found - old)
-    ends = {document_id(source, each) for path, each in placed.items() if path in left}
+    ends = {markdown.document_id(source, each) for path, each in placed.items() if path in left}
     wanted: dict[PurePosixPath, bytes | Path] = {
-        path: dump(
+        path: markdown.dump(
             copy.replace(
                 matter, links=tuple(link for link in matter.links if link.document in ends)
             ),
@@ -188,11 +170,11 @@ def prepare_worklog(
         # The source's file beside its documents: the roles that each of its types takes,
         # and its one scope's as-of time, the moment of the last read without a problem.
         as_of = {} if copies.as_of is None else {scope: copies.as_of.astimezone(UTC)}
-        wanted[PurePosixPath(source, SOURCE_FILE)] = dumped(
-            SourceFile(roles=TYPE_ROLES, as_of=as_of)
+        wanted[PurePosixPath(source, files.SOURCE_FILE)] = files.dumped(
+            markdown.SourceFile(roles=TYPE_ROLES, as_of=as_of)
         )
     with TRACER.start_as_current_span("worklog.write"):
-        changes = write_changed(docs, wanted, lambda _: found, remove=remove, retired=old)
+        changes = files.write_changed(docs, wanted, lambda _: found, remove=remove, retired=old)
         pruned = 0 if problems else conversions.drop_unused()
     log.info(
         "worklog.end",
