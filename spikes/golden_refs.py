@@ -89,11 +89,11 @@ def main() -> None:
         for path in sorted((SANDBOX / "jira" / "ideas").glob("*.md"))
     }
     with reading(arguments.data / "index.sqlite") as reader:
-        pages = reader.listing(Filters(space=SPACE))
+        pages = reader.listing(Filters(scope=f"space:{SPACE}"))
         found = {entry.front.title: entry.front.id for entry in pages}
         found |= {
             entry.front.title: str(entry.front.key)
-            for entry in reader.listing(Filters(project=PROJECT))
+            for entry in reader.listing(Filters(scope=f"project:{PROJECT}"))
         }
     questions = yaml.safe_load((SANDBOX / "golden.yaml").read_text(encoding="utf-8"))
     try:

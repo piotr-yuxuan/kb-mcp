@@ -1,0 +1,48 @@
+#+TITLE: One-to-one with Yusuf, 14 October
+#+FILETAGS: :payouts:oneonone:
+
+XQ: Three things: the rota, properly this time and calmly; whether to go for staff in the spring; next week being overbooked. Start with the easy one.
+
+#+begin_quote
+[16:00] Yusuf Achterberg: Hi. You've had the pager for four hours. Anything yet?
+[16:00] Morgan Abernethy: Nothing at all. The new laptop works, Shipwright works, and the test page broke through silent mode. A very quiet afternoon, which I'm trying not to say too loudly.
+[16:00] Yusuf Achterberg: Good. And the closes, yesterday and today?
+[16:01] Morgan Abernethy: Both clean. The last same-day file went at 13:30 Paris time, give or take a few seconds, both days. The homeware marketplace's run went to the next business day yesterday, as Oskar said it would, and today they ran at one o'clock and made it.
+[16:01] Yusuf Achterberg: Then the buffer's done, apart from updating the cut-offs page. I'll do that tomorrow. What did you want to talk about? I have a list too, but you go first.
+[16:01] Morgan Abernethy: Three things. Workload, the staff question, and the rota. Can I start with workload? It's the easiest.
+[16:02] Yusuf Achterberg: Go on.
+[16:02] Morgan Abernethy: Next week I'm sitting with Ledger for the migration. I've got the interview on Monday, the batch write-up, Dara's spike to review, the guard rails page for Kwabena, and the pager until Monday morning. Each of those is fine on its own. Together it's about a week and a half of work in one week.
+[16:02] Yusuf Achterberg: That's fair. I read the list back on Monday and thought the same, and then said nothing, which wasn't great of me. What would you drop?
+[16:03] Morgan Abernethy: The batch write-up could move a week. Dara's data only gets better with every extra day.
+[16:03] Yusuf Achterberg: Then move it. Bring it to the weekly after, not the weekly after next, and I'll tell Dara the cap stays at 400 one more week. Anything else?
+[16:03] Morgan Abernethy: No, the rest I want to do. The guard rails especially.
+[16:03] Yusuf Achterberg: And the interview on Monday? I can swap you out if you'd rather. Dara offered.
+[16:03] Morgan Abernethy: No, keep me in. I'd like to meet whoever might be joining the rota, and the scheduler question is the one I enjoy.
+[16:03] Yusuf Achterberg: OK. Write your notes the same evening, please, before the migration week swallows them.
+[16:03] Yusuf Achterberg: Good, and the guard rails are my point for the next bit. Staff?
+[16:04] Morgan Abernethy: Yes. I'd like to go for staff engineer in the April round. I've read the ladder again. I think I'm doing some of it already, but I'd like to hear honestly whether you think I'm close.
+[16:04] Yusuf Achterberg: Honestly: closer than you think on the technical side, further than you think on the rest. The ladder wants impact outside the team, and nearly everything you've done this year has been inside Payouts. Very good work, but inside.
+[16:05] Morgan Abernethy: That's fair. I'd half guessed it.
+[16:05] Yusuf Achterberg: The guard rails are a real chance. If the migration check gets agreed with Ledger, and the button ships with rules that the payments on-call from three teams actually trust, that's cross-team work with your name on it. I'd want one more thing like that by the spring. It doesn't have to be big.
+[16:05] Morgan Abernethy: Would it help to have someone outside the team read the case as I write it?
+[16:05] Yusuf Achterberg: Yes. I'd pick someone from Site Reliability or Platform rather than Ledger, since you'll be working with Ledger on the guard rails anyway. A reader who wasn't in the room is worth more.
+[16:05] Morgan Abernethy: And this round? The October review.
+[16:06] Yusuf Achterberg: I'm putting you down as strong. Not exceptional, this time, because the spring was quiet and you were away for two weeks of the period. That's not a criticism, there's just less to show. The calibration session is on Tuesday the 20th, all the leads in one room for the afternoon, and I'll say there that you're on a staff track.
+[16:06] Morgan Abernethy: OK. I'd rather know now than read it in a form in November.
+[16:07] Yusuf Achterberg: That's why I'm telling you. Rota?
+[16:07] Morgan Abernethy: Rota. I'll try to say it better than on Monday. We're five on the payouts rota while Jonah's out, Dara has just done two weeks back to back, and the policy says a rota under six tells Lukas and Site Reliability lends a secondary. I think we should just do that.
+[16:07] Yusuf Achterberg: And I don't, and it's not stubbornness. The payouts pager is mostly phone calls to the bank's operations desk, and nobody in SRE has ever made one. A secondary who can't call the desk is a secondary who pages us anyway. We'd have the rule satisfied and the same five people doing the work.
+[16:08] Morgan Abernethy: The policy isn't about who makes the calls, though. It's about nobody being on call more than one week in six. Dara's moving flat this week, with the pager until today. That's exactly what the rule exists to stop.
+[16:08] Yusuf Achterberg: I know. Jonah's back in a little over a month, and if the hire lands we're seven by the spring. My plan is that each of the five does one extra week before Jonah's back, spread out, and nobody twice in a row again. That's the honest cost.
+[16:09] Morgan Abernethy: One extra week is fine for me. It might not be fine for everyone, and they won't say so in the weekly.
+[16:09] Yusuf Achterberg: Then they can say it to me privately. The policy says that too, exceptions go to the manager. I'm not going to put anyone on a week they can't do.
+[16:09] Morgan Abernethy: I still think we're breaking the rule, and I'd like that written down somewhere, not just said in here.
+[16:10] Yusuf Achterberg: Fair. Here's what I'll do. I'll talk to Lukas this week and tell him we're at five, because he should know whatever we decide, and ask what SRE could actually cover. If they could take the payments-secondary weeks that fall to the five of us, that frees us up without anyone pretending to know the bank. I'm not promising more than asking.
+[16:10] Morgan Abernethy: That's more than I expected, honestly. OK.
+[16:11] Yusuf Achterberg: And we disagree on the rest, which is allowed. You can say so at the weekly if you want it on record. I won't mind.
+[16:11] Morgan Abernethy: I might. I'll see what Lukas says first.
+[16:11] Yusuf Achterberg: Fine. Anything else from you?
+[16:11] Morgan Abernethy: No. Thanks for moving the write-up.
+[16:12] Yusuf Achterberg: Send me your list for the next two weeks, with what's moved, so I can see it all in one place. And if the migration week is as bad as I think it'll be, take the Friday afternoon. You've earned it, and you've got the dentist anyway.
+[16:12] Morgan Abernethy: That's this Friday, but I'll take the hint. Thanks, Yusuf.
+#+end_quote

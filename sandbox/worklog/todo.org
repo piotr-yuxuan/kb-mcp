@@ -1,0 +1,159 @@
+#+TITLE: Morgan's work log
+#+TODO: TODO WAITING | DONE
+#+FILETAGS: :work:
+#+STARTUP: overview
+
+* Payouts on-call notes
+  :PROPERTIES:
+  :ID:       0d6c2b51-8e44-4f0a-9b1e-7a3f52c1d9e4
+  :CREATED:  [2026-10-01 Thu 09:12]
+  :END:
+  What I check first when PayoutQueueBacklog fires: the batch scheduler's kill switch, the
+  bank's acknowledgements on Lantern, then the queue's oldest payout.
+
+* TODO Read the zero-downtime migrations page before Thursday
+  SCHEDULED: <2026-10-15 Thu>
+
+* Entries
+** <2026-10-12 Mon>
+Back from leave. Inbox triage took the morning; 140 unread, most of them Klaxon digests.
+Dara has the payouts pager until Wednesday noon.
+*** Payouts weekly
+:PROPERTIES:
+:MEETING: [[./transcripts/current/2026-10-12 Mon/1.org]]
+:PARTICIPANTS: Yusuf Achterberg, Oskar Ngata, Dara Quist
+:END:
+**** Summary
+The Payouts weekly went through the batch size trial on payout-gateway, the follow-up of last week's stuck EUR batch, and Tuesday's go-live of the buffer before the EUR cut-off. Oskar brought back the self-serve payout rollback idea, and the team worked through the guard rails that a guarded rollback button would need. Dara handed over the payouts pager ahead of a mid-week swap with Morgan, and the meeting closed on hiring for the open senior role and on the payouts rota being short. The batch size trial carries on before any decision, and the rollback button gets a time-boxed spike first: its build waits for Ledger to review the guard rails.
+**** Details
+- Batch size: the trial of a lower batch cap, set through a Switchboard flag, shows faster acknowledgements from our settlement bank, for EUR more than for GBP. Morgan wanted the bank's quiet early-October days ruled out; Dara had also compared against a normal week in September. The trial goes on with a tripwire on stuck batches, and Morgan writes up the method.
+- Bank volumes: Yusuf heard back from the bank's operations desk about peak volumes; the expected November peak stays within what the desk accepts, and Yusuf will warn the desk ahead of month-end Fridays anyway.
+- Stuck batch: the EUR batch stuck last week was not the bank being slow but the content of one payout, which the bank's validation would not process. Dara fixed it with a config-only release of settlement-batcher, waited for the desk's confirmation, and released the batch back to the queue. No seller was affected, since the batch came after the EUR cut-off. A proper fix in settlement-batcher goes to sprint planning, and a smaller look at the GBP name sanitiser is Morgan's.
+- EUR cut-off: the buffer before the EUR cut-off goes live on Tuesday under its approved change ticket, with a rollback plan, the Merchant Hub help text and Support's answers ready. A share of EUR payouts will now settle the next business day, and one large marketplace is moving its daily run earlier. The clock change was tested in staging. No buffer for GBP for now; loading next year's bank holiday calendars goes to sprint planning.
+- Self-serve payout rollback: the idea's "payout operators" are the payments on-call or a Payouts engineer, not Support. Guard rails for the spike: no rollback without a recent deploy, never across a ledger schema migration, a stop at the drain, no target below the release that fixed the retry storm, a limit on how far back the button goes alone, a second approver out of hours, a refusal when someone else has flipped the kill switch, a manual resume, and a loud warning near a cut-off rather than a refusal. The button covers payout-gateway only and sits beside the generic path for reverting a release; its service identity goes to Security early.
+- On-call hand-over: last week's pages and alerts, the one flag changed by hand, an alert silence around the bank's planned maintenance, and the change ticket of the week. Morgan takes the payouts pager from Dara mid-week and goes to the card-auth post-incident review.
+- Hiring and rota: the senior role is down to two candidates at the final stage, with Morgan on the panel. The payouts rota is below the on-call policy's minimum while a colleague is on parental leave; Yusuf will take it up with Morgan at their one-to-one.
+- Per-payout holds: Risk asked again; not this quarter, and only with a proper brief owned by Risk.
+**** Actions
+***** TODO Write up the batch size comparison for the weekly after next
+***** TODO Ask Ledger at the reconciliation review whether anything counts settlement files
+***** TODO Watch the first EUR close under the buffer with Yusuf
+***** TODO Take the guard rails of the rollback button to Kwabena on Thursday
+***** TODO Take the payouts pager from Dara on Wednesday and check access on the new laptop
+***** TODO Go to the card-auth post-incident review on Wednesday
+***** TODO Do the system design interview for the senior role
+***** TODO Ticket a look at what the GBP name sanitiser strips
+- Dara: keep the trial running, add the stuck batch tripwire to the panel, ticket the settlement-batcher fix for sprint planning, and own the rollback spike.
+- Oskar: reword the idea in Product Discovery, give Risk the answer on per-payout holds, and follow the marketplace that moves its daily run.
+- Yusuf: warn the bank's operations desk about month-end Fridays, ticket the bank holiday calendars, raise the bank's parking of files at Friday's call, and talk to Lukas about the rota.
+** <2026-10-13 Tue>
+Booked desk 4.17 on the fourth floor of Quill House for the week of 19 October, through
+Perch, next to the Ledger team for the migration week.
+*** Ledger reconciliation review
+:PROPERTIES:
+:MEETING: [[./transcripts/current/2026-10-13 Tue/1.org]]
+:PARTICIPANTS: Kwabena Stroud, Lena Okafor
+:END:
+**** Summary
+The fortnightly Ledger reconciliation review went through the burst of missing settlement line breaks around the turn of the month, which came from a change in the acquiring bank's settlement references that nobody in Ledger had been told about, and which Lena fixed in the matcher. Morgan's two questions from the Payouts weekly were answered: the lower batch cap makes no difference to reconciliation, but a batch re-cut after a parked file would slip past the double payment check. Lena's proposal to move the nightly reconciliation's start time was set aside for a month while the statement's arrival is watched, and her proposal to stop paging for small LedgerReconBreak totals goes to Finance before anything changes. The team also settled who triages the weekend's breaks on Monday mornings, with Payouts joining for the payout lines.
+**** Details
+- Missing settlement lines: for about a week every credit from the acquiring bank raised an LDG-4102, because its references took a new form when it moved platforms. The money was all there; Lena, on the Ledger rota, matched each break by hand every morning, and none was suspended or escalated. Her fix reads both forms and still breaks on a reference it does not know. The acquiring bank's notice had reached Finance's mailbox and stayed there; Finance now forwards such notices to the Ledger channel. Morgan asks whether Ledger would hear of a statement format change from our settlement bank.
+- Settlement files: nothing in reconciliation counts files; each batch is one statement line, so the batch cap trial only adds lines, and the run time is unaffected.
+- Re-cut batches: after last week's parked EUR file, the rebuilt batch matched normally. But if a parked file were ever processed after its batch was re-cut under a new reference, the double payment check could not pair the two. Morgan finds out what payout-gateway records and tickets the gap for Kwabena.
+- Start time: the bank's statement has often arrived after the nightly reconciliation starts, so Lena proposed starting later. Kwabena wants the journal check early, and Finance consulted before any split of the run; the start stays as it is, the statement's arrival goes on the reconciliation panel, and the question returns at a review in November. The clock change does not move the run.
+- LedgerReconBreak: several recent pages were for small totals. Lena proposed a ticket rather than a page under a threshold, with exceptions that always page; returned payouts copy the Payouts channel whatever the amount. The auto-clear threshold stays Finance's and unchanged. Kwabena takes the proposal to Arjun; nothing changes before the October close or during the migration week.
+- Mondays: the weekend ticket kept falling between two people at the rota hand-over. One person on the Ledger rota now owns it until the hand-over, and the matching Payouts on-call joins briefly for the payout lines; Morgan does the first one next week. The suspense review stays where it is.
+**** Actions
+***** TODO Tell Dara that nothing in reconciliation counts settlement files
+***** TODO Find out whether payout-gateway keeps a parked file's reference on the re-cut batch, and ticket it for Kwabena
+***** TODO Ask the settlement bank on Friday about late statements and who receives its format notices
+***** TODO Join Ledger's Monday triage on 19 October for the payout lines
+***** TODO Send Kwabena the guard rails page before Thursday's migration planning
+- Lena: put the statement's arrival time on the reconciliation panel, and write up the alert proposal for Arjun.
+- Kwabena: take the alert proposal to Arjun, put the Monday triage in the team calendar, forward the parked file note to the payments on-call, and move the next review by a day.
+** <2026-10-14 Wed>
+Laptop swapped at the Workplace desk: the new one's asset tag is QL-7781, the old one
+goes back wiped by Friday.
+*** Post-incident review: card-auth latency
+:PROPERTIES:
+:MEETING: [[./transcripts/current/2026-10-14 Wed/1.org]]
+:PARTICIPANTS: Lukas Brennand, Nadia Ferreira, Theo Marchetti, Ruth Achebe-Lowe
+:END:
+**** Summary
+Lukas facilitated the post-incident review of the card-auth incident of 7 October, in which card-auth rejected authorisations with CAU-1301 after a hardware security module went out of service for planned maintenance at the start of the evening peak. Ruth, as author, walked through the timeline, and the group corrected it in a few places. The review looked at how the on-call was first alerted and why CardAuthP99High paged later than it should, then at the decision to fail card-auth alone over to the standby region, which worked but had to be improvised. After weighing the customer impact against the severity definitions, the group kept the incident at SEV1 rather than downgrading it. The contributing factors were the timing of the maintenance and a notice that reached nobody, the autoscaler adding pods to a slow module queue, and gaps in the runbook; the actions include a new alert on security module rejections, with a firing condition that Theo proposed.
+**** Details
+- Timeline: a module was taken out for a firmware update that Payments Core did not know about. The remaining modules coped until the peak; then rejections began, and the autoscaler made them worse. The on-call found the missing module on the per-module panel, lowered step-up sampling and, outside the runbook, lowered the autoscaler's ceiling, which helped without mitigating. The IC raised the incident to SEV1, the failover ended the impact, and failback followed the next morning in the deploy window. Corrections to the draft: what paged the on-call first, the IC starting out on a bus, the question put to Payouts, and when the step-up flag was restored.
+- Detection: how the on-call was first alerted, and why CardAuthP99High, a latency alert built for issuer timeouts, is slow for module rejections. Planned module maintenance does not show on Lantern's annotation strip, which sent the on-call looking for a traffic spike.
+- Failover: the IC proposed moving card-auth alone to the standby region and the head of platform engineering decided, with merchant-api pointed across as at the April game day. The game day's fixes to Lantern and Switchboard in the standby region paid off. A full region failover was judged too heavy. Payouts did not move, but confirming that took longer than it should have. Whether an IC may move card-auth alone without the head of platform engineering is for Nadia to raise with Bram, not an action.
+- Impact and severity: rejections across nearly every merchant for about an hour, strategic merchants among them; no money moved wrongly and payouts were unaffected. Support called the strategic merchants directly, and Beacon was updated on time. Lukas argued for a SEV2 to test the grade; the severity definitions are vague for a share of payments failing for everyone.
+- Contributing factors: maintenance booked in card-auth's evening peak; its notice sent to a stale contact; the autoscaler's scaling on in-flight requests, right for issuer timeouts, adding module sessions to a slow queue; headroom never measured with a module out; a runbook silent on lowering the ceiling and on moving card-auth alone. Luck: the firmware update finished cleanly and the standby modules were idle.
+- Actions: each has one owner, a type and a date. Paging on a module at zero was proposed and dropped for want of an owner.
+**** Actions
+***** TODO Write the Payouts checks for a card-auth-only failover, for Lukas's runbook section
+***** TODO Comment the payouts line on Ruth's draft
+- Theo: an alert on security module rejections, paging the payments on-call.
+- Ruth: update the timeline; a load test with a module out, then an autoscaler ceiling that follows the healthy modules.
+- Nadia: agree with Security when module maintenance may run, where its notices go and how it shows in Lantern.
+- Lukas: the card-auth-only section of the failover runbook and a rehearsal at the November game day; a line on grading partial rejections in the incident management page.
+*** One-to-one with Yusuf
+:PROPERTIES:
+:MEETING: [[./transcripts/current/2026-10-14 Wed/2.org]]
+:PARTICIPANTS: Yusuf Achterberg
+:END:
+**** Summary
+Morgan and Yusuf went through Morgan's workload for the next fortnight, the case for staff engineer and the October performance review, and how to staff the payouts rota while it is short. Yusuf moved one deadline to make next week manageable, and was frank that the staff case needs work outside Payouts, naming the rollback guard rails as a chance. On the rota they disagreed: Yusuf prefers the team to cover the gap itself, Morgan wants the on-call policy's minimum applied, and Yusuf will raise it with Site Reliability without committing to anything.
+**** Details
+- Pager and EUR buffer: a quiet first afternoon on the payouts pager; the first two closes under the EUR buffer went as planned.
+- Workload: next week stacks the Ledger migration week, an interview, the spike review, the guard rails page and the pager. The batch size write-up moves back a week; Morgan keeps the interview.
+- Staff engineer: Morgan wants to go for the April round. Yusuf sees the technical side as close and impact outside the team as the gap, and wants one more piece of cross-team work by the spring; a reader from outside Payouts and Ledger would help with the case.
+- October review: Yusuf rates Morgan strong rather than exceptional this round, and will say at calibration that Morgan is on a staff track.
+- Rota: five on the payouts rota while Jonah is away. Yusuf plans one extra week each for the five, spread out; Morgan thinks the team is breaking the policy's minimum and wants that recorded. Yusuf will tell Lukas the rota is short and ask what Site Reliability could cover, perhaps the payments rota weeks rather than the payouts pager.
+**** Actions
+***** TODO Send Yusuf the list of commitments for the next two weeks, with what moved
+***** TODO Write the interview notes on Monday evening
+***** TODO Outline the staff engineer case around the rollback guard rails
+- Yusuf: tell Dara the batch size trial runs a week longer, and update the cut-offs page.
+- Yusuf: tell Lukas the payouts rota is at five and ask what Site Reliability could cover.
+** <2026-10-15 Thu>
+Wrote up the dry-run plan for the settlement file change and shared it in #team-payouts.
+*** Ledger schema migration planning
+:PROPERTIES:
+:MEETING: [[./transcripts/current/2026-10-15 Thu/1.org]]
+:PARTICIPANTS: Kwabena Stroud, Bram Oyelaran, Lena Okafor
+:END:
+**** Summary
+Kwabena, Lena, Bram and Morgan planned next week's ledger schema migration under change ticket CHG-2309, drafted on the model of CHG-2291, which replaces the overloaded reference column of the journal lines with two separate columns. They moved and shortened the Tuesday window, agreed the order of the expand, the Payouts releases, the backfill, the indexes, the switch of reads and a late contract, and set the dry run in staging-eu for Monday. Ledger accepted the rollback button's migration check, with one addition that Morgan takes back to the guard rails page, and the meeting named who must be present on the day and when a payout-gateway rollback needs Ledger. Bram approves the ticket once Kwabena has updated it.
+**** Details
+- Change ticket and window: CHG-2309 was copied from CHG-2291, window included. The Tuesday window now opens with the deploy window and ends earlier, with a rule that nothing starts late in the morning; whatever is left waits until the afternoon. The contract waits until December, after the November change freeze, so that the new columns face the November peak first.
+- Order of the steps: the expand adds the two columns; payout-gateway and then settlement-batcher write both the old column and the new ones; the batched backfill runs newest partitions first and splits the old values by prefix; the indexes follow, partition by partition, under a lint suppression that Bram approves; recon-daily then reads the new columns behind a Ledger flag. Payouts' writes must reach production before the backfill starts. Before the freeze both Payouts services stop writing the old column, and a few thousand old rows that fit neither column need a decision before the drop.
+- Verification: an hourly count of new rows missing the new values during the dual writes, and the same count per partition during the backfill, on the migration panel.
+- Dry run: on Monday in staging-eu, after the weekly refresh, on synthetic data at production size, covering the whole sequence, a returned payout and the down migration; the staging flag is turned off afterwards. If it fails, Tuesday's expand is postponed. Morgan writes the Payouts part of the plan.
+- Rollback rule: Morgan presented the second guard rail of the rollback button. Kwabena gave next week's switch of reads as the case where a payout-gateway rollback would flood the reconciliation, asked for one addition to the check, and for the message to name the Ledger rota in Klaxon. Platform will not build the check into Shipwright this quarter. Before the reads switch, a payout-gateway rollback is harmless; after it, rolling back past the dual-write releases needs Ledger on the call.
+- Who must be present: Lena runs the migration, Kwabena approves and decides any back-out, Morgan runs the Payouts releases, and a platform engineer is on hand; Bram wants to be part of any decision on a down migration. Arjun is informed before the reads switch. Morgan briefs next week's payments on-call, from Payments Core.
+**** Actions
+***** TODO Write the Payouts side of Monday's dry run, with a returned payout, and share it in #team-payouts
+***** TODO Prepare the payout-gateway and settlement-batcher dual-write releases for Tuesday
+***** TODO Add Kwabena's addition and the Klaxon wording to the guard rails page, and send it back for sign-off
+***** TODO Brief next week's payments on-call on rollbacks during the migration
+- Kwabena: update CHG-2309 with the new window and its rule, the people, the back-out decision by name, and Arjun informed.
+- Lena: generate the synthetic data and run the dry run on Monday, time the backfill and an index build, and turn the staging flag off afterwards.
+- Bram: approve the ticket and the lint suppression once updated, and ask Hamza to be on hand on Tuesday.
+** <2026-10-16 Fri>
+Short day: dentist at 15:30. Left the settlement file questions with Yusuf.
+*** Settlement bank file format call
+:PROPERTIES:
+:MEETING: [[./meetings/2026-10-16 Fri/1.org]]
+:PARTICIPANTS: Yusuf Achterberg, Bank analyst
+:END:
+**** Summary
+A phone call with our settlement bank's analyst about version three of the bank's settlement file layout. Morgan asked how the new column layout differs from today's, whether the cut-off times change while both layouts are accepted, and what the bank needs in the test files; Yusuf asked why the bank parked a EUR file on 7 October. The cut-offs stay as they are, but new-layout files must arrive earlier during the parallel run, which favours switching EUR first and keeping GBP on the current layout until the run ends. Test files go to the bank's test gateway, under rules the analyst set out.
+**** Details
+- Column layout: new columns for an end-to-end reference, a purpose code, the ultimate payee's name and the charge bearer, all at the end; the value date moves, which matters because settlement-batcher maps columns by position. The reference takes only letters, digits and hyphens, so payout identifiers need a mapping. Amounts are in minor units, as we store them.
+- Parked files: today a bad character parks the whole file for manual review; in the new layout only that payment is rejected, with a reason code. Names still take only the basic Latin set.
+- Cut-off times: unchanged for both currencies, but the bank's extra validation during the parallel run means new-layout files must arrive well before each cut-off. EUR has room thanks to the buffer; GBP's last same-day batch would not make it. The bank lets one currency switch at a time, and the parallel run starts when the test files pass.
+- Test files: sent to the bank's test gateway, marked as tests in the file name and the header, using only the bank's test accounts and our test certificate; they must use every new column and include a payment meant to be rejected. There is a daily limit, and results come back by email to Yusuf.
+**** Actions
+***** TODO Fix settlement-batcher's column map for the moved value date and the new columns
+***** TODO Build the first test files in the new layout from the dry-run plan
+- Yusuf: put switching EUR first to Oskar, and follow up the open questions with the bank.
+- Bank analyst: send the layout specification, the list of test accounts and the test certificate.

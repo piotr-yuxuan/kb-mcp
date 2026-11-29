@@ -1,0 +1,146 @@
+#+TITLE: Ledger schema migration planning, 15 October
+#+FILETAGS: :ledger:migration:
+
+XQ: Bring the guard rails page, rail two above all. Find out what Payouts has to ship between the expand and the contract, and on which days.
+
+#+begin_quote
+[14:00] Kwabena Stroud: Afternoon. Bram's coming down from the fifth floor, he'll be a minute.
+[14:00] Lena Okafor: He said he'd be on time, and then he said "probably".
+[14:00] Morgan Abernethy: I've got the payouts pager until Monday, so if I vanish mid-sentence, that's why.
+[14:00] Kwabena Stroud: Noted. Quiet so far?
+[14:00] Morgan Abernethy: Completely. Which I'm not going to say any louder than that.
+[14:01] Bram Oyelaran: Sorry, sorry. The lift stopped at every floor.
+[14:01] Kwabena Stroud: You're fine. So, CHG-2309. Quick version for Morgan, who was away when I raised it. Next week we split ext_ref on the journal lines into two proper columns, batch_ref and payout_ref. In December we drop ext_ref. Today I'd like four things: the window, the order of the steps, Monday's dry run, and the rollback question Morgan's bringing. Bram's here as the platform reviewer.
+[14:01] Bram Oyelaran: I took this one myself rather than passing it to Hamza. The index step needs a lint suppression, and I'd rather approve that with the whole plan in front of me than in a comment on a pull request.
+[14:02] Morgan Abernethy: Can I ask the naive question first? Why does ext_ref have to go? It's ugly, but it works.
+[14:02] Lena Okafor: It works by guessing. It holds a batch reference on some lines and a payout reference on others, and the matcher decides which one it's looking at from the prefix. Every time a writer doesn't follow the prefix convention, we get a break that isn't a real break.
+[14:02] Kwabena Stroud: And the acquiring bank business two weeks ago was a cousin of the same problem. Not the same bug, but the same family. We keep reading meaning out of strings.
+[14:03] Morgan Abernethy: And most of those lines are written by Payouts.
+[14:03] Lena Okafor: payout-gateway writes the payout lines and the returns, and settlement-batcher writes the batch lines when it renders a file. So both of your services have to change how they write. That's why you're here, and why you're sitting with us next week.
+[14:03] Morgan Abernethy: OK. Window first, then.
+[14:03] Kwabena Stroud: Window first. I copied the ticket from CHG-2291, as everyone does, and that included its window. Tuesday the twentieth, half past nine to one.
+[14:04] Morgan Abernethy: Half past nine to one is a problem now. Since Tuesday, settlement-batcher closes the last same-day EUR file at 13:30 Paris time, which is half past twelve here. The half hour before that close is the busiest of the day for payout journals.
+[14:04] Kwabena Stroud: Ah. I wrote that window before your buffer went live.
+[14:04] Morgan Abernethy: So I'd want the expand and both of our releases done by twelve, half an hour before the EUR close. Nothing half finished while the last same-day files go out.
+[14:05] Lena Okafor: The expand itself is tiny. Two ALTER statements adding nullable columns. CHG-2291's expand was a whole partitioned table plus the dual writes, and even that was finished at ten past eleven.
+[14:05] Bram Oyelaran: A nullable column with no default is a catalogue change in PostgreSQL. Seconds, if it gets its lock.
+[14:05] Lena Okafor: If it gets its lock. With the two-second lock timeout and Shipwright's retries, a few minutes at worst.
+[14:05] Kwabena Stroud: So it's the Payouts releases that set the length.
+[14:06] Morgan Abernethy: Two of them, each with a thirty-minute canary. If they go in parallel after the expand, we'd be done by quarter past eleven on a good day.
+[14:06] Bram Oyelaran: In parallel? Two services changing how they write the same table, at the same moment?
+[14:06] Morgan Abernethy: Fair. If something looked odd, we wouldn't know which one did it. One after the other, then. payout-gateway first, it's the bigger writer, then settlement-batcher. That's tight for twelve if we start at half past nine.
+[14:06] Kwabena Stroud: Then start at nine. The window opens at nine.
+[14:07] Bram Oyelaran: Nine's fine. The migration belongs to a release that's already in staging, so a manual apply at nine is allowed, and the pipeline doesn't mind either way.
+[14:07] Kwabena Stroud: Nine to twelve, then. I'll change the ticket.
+[14:07] Morgan Abernethy: And if we're not done by twelve?
+[14:07] Kwabena Stroud: Then whatever isn't done waits until after the close. settlement-batcher at half past one, say. Nothing in this plan is worth racing the close for.
+[14:08] Lena Okafor: Can we write that into the ticket as a rule rather than a hope? Nothing starts after quarter to twelve.
+[14:08] Kwabena Stroud: Yes. Good. Reviewers like rules.
+[14:08] Bram Oyelaran: Reviewers love rules. And the contract? The ticket just says December.
+[14:08] Kwabena Stroud: Tuesday the 8th of December. After the November freeze and well before the December one. Dropping ext_ref needs nothing running to read or write it, so the releases that stop using it go out first, and those I want out before the freeze.
+[14:09] Bram Oyelaran: Good. I'd have said no to anything inside the freeze, so that saves us a conversation.
+[14:09] Morgan Abernethy: Why not the contract before the freeze as well? It seems a shame to leave it hanging for six weeks.
+[14:09] Kwabena Stroud: Because the November peak is the best test the new columns will ever get. If the matcher's happy on them through the last Friday of November, I'll drop the old column without a second thought. If it isn't, I want the old column still there.
+[14:09] Lena Okafor: Same reason CHG-2291 left two months between its halves.
+[14:10] Morgan Abernethy: OK, that's convincing.
+[14:10] Kwabena Stroud: Order of the steps. Lena, you wrote them, you walk us through.
+[14:10] Lena Okafor: OK. One, Tuesday at nine, ledger 9.31.0 with migration 0212, which adds batch_ref and payout_ref, both nullable, no default, lock timeout set. Nothing reads or writes them yet.
+[14:10] Lena Okafor: Two, payout-gateway 4.41, which writes ext_ref exactly as now and fills the new columns as well. Three, the settlement-batcher release that does the same for the batch lines.
+[14:11] Lena Okafor: Four, Wednesday and Thursday mornings, the backfill. Batched, partition by partition, newest first, splitting each existing ext_ref into the right column by its prefix. Five, the indexes, after the backfill. Six, Tuesday the twenty-seventh, recon-daily starts reading the new columns, behind a flag, sb.ledger.recon-ref-columns.
+[14:11] Lena Okafor: Then in November, seven, both of your services stop writing ext_ref, and a ledger release removes the old read path and the flag. And eight, on the 8th of December, the drop.
+[14:12] Morgan Abernethy: Why do our writes go before the backfill? I'd have guessed the other way round. Fill the past, then start writing.
+[14:12] Lena Okafor: Because the backfill can only see rows that exist when it reads them. If the backfill ran first, every row written in between would have nothing in the new columns, and we'd need a second backfill to catch them, and then a third for the rows written during the second.
+[14:12] Morgan Abernethy: Ah. So with our writes first, the backfill only ever has to deal with the past.
+[14:12] Lena Okafor: Exactly. Once 4.41 is at a hundred per cent, every new row is complete. The backfill closes the gap behind it, and the gap never grows.
+[14:13] Kwabena Stroud: That's expand then contract doing its job. Old code and new code both happy at every step, and nothing dropped in the release that stops using it.
+[14:13] Bram Oyelaran: Newest first, why?
+[14:13] Lena Okafor: Because the recent months are what the matcher and the month-end actually touch. If the backfill runs slow and we have to stop on Thursday, I'd rather the old years were the bit left over. They can finish the week after.
+[14:13] Bram Oyelaran: Fine. And the batches pause on replication lag, like everything else?
+[14:14] Lena Okafor: Over thirty seconds, Shipwright pauses between batches, yes. CHG-2291's copy paused a handful of times and never for long.
+[14:14] Morgan Abernethy: How many rows are we talking about?
+[14:14] Lena Okafor: About one point nine billion in all. But most of the old partitions are small. The last two years are most of it.
+[14:14] Morgan Abernethy: And rows whose prefix is neither?
+[14:14] Lena Okafor: Left empty, and listed. There are about four thousand, all from a bulk import in 2018. We decide what happens to them before December, because the drop takes ext_ref with it.
+[14:15] Kwabena Stroud: My guess is they get copied into a small archive table and nobody ever looks at them again. But we decide that, not the drop.
+[14:15] Bram Oyelaran: Right. The indexes. That's my bit.
+[14:15] Lena Okafor: Yes. The table's partitioned by month, since CHG-2291. PostgreSQL won't build an index concurrently on a partitioned parent. So we create the parent's index on the parent only, which builds nothing and starts out invalid, then build each partition's index concurrently, then attach them one by one. When the last one's attached, the parent's index becomes valid on its own.
+[14:16] Morgan Abernethy: How many partitions?
+[14:16] Lena Okafor: A hundred and eighteen, counting the three created ahead of time.
+[14:16] Morgan Abernethy: That's a lot of attaching.
+[14:16] Lena Okafor: It's a script. Shipwright runs each concurrent build outside a transaction, as it does for any concurrent index. The attaches themselves are quick.
+[14:16] Bram Oyelaran: And the linter flags the first statement, the index on the parent only, because it's a CREATE INDEX without CONCURRENTLY on a table that exists. Which is right of the linter in general, and wrong in this one case, because that statement builds nothing.
+[14:17] Morgan Abernethy: So, a suppression.
+[14:17] Bram Oyelaran: A suppression, with the reason on the statement, and I approve it. I'm not teaching the rule an exception for partitioned tables. Same as I said about the columns nobody had ever read: once a rule has exceptions built in, people stop trusting its findings.
+[14:17] Kwabena Stroud: We'd rather have the suppression anyway. It leaves a sentence in the file saying why, which beats a rule quietly letting it through.
+[14:17] Bram Oyelaran: Agreed. Put the partition count in the reason as well, so whoever reads it in two years knows why it's a script and not one statement.
+[14:18] Lena Okafor: Will do.
+[14:18] Morgan Abernethy: And the indexes come after the backfill, not before, so the backfill isn't maintaining them as it goes?
+[14:18] Lena Okafor: Yes. And nothing reads the new columns until the twenty-seventh, so there's no hurry.
+[14:18] Kwabena Stroud: Verification, same pattern as CHG-2291. Every hour during the dual writes, we count new rows where ext_ref is set but the new columns are empty. That should be zero from the moment 4.41 is at a hundred per cent. And during the backfill, the same count per partition, falling.
+[14:19] Morgan Abernethy: Can that count go on a panel? I'd like to watch it from our side as well.
+[14:19] Lena Okafor: It'll be on the migration panel in Lantern. I'll send you the link.
+#+end_quote
+
+XQ: Our writes go before the backfill. Two releases, payout-gateway first, nothing starting after quarter to twelve. Dry run is Monday: write our side of it today.
+
+#+begin_quote
+[14:19] Kwabena Stroud: Monday's dry run. Lena.
+[14:19] Lena Okafor: Staging gets refreshed on Sunday evening, so the dry run has to be Monday, not before. Anything I set up this week is gone by Monday morning.
+[14:20] Bram Oyelaran: And please don't plan anything across Sunday evening. I say this to someone every single week.
+[14:20] Lena Okafor: I won't. Monday from eight, I generate synthetic rows at production size for the three newest partitions. Staging's seed data is far too small to time anything, and we can't copy production rows in, so it's synthetic, with the same shape and the same mix of prefixes.
+[14:20] Morgan Abernethy: How big?
+[14:20] Lena Okafor: A hundred and forty million synthetic rows, which is about September's size. It takes about two hours to generate, so we start the sequence around ten.
+[14:21] Kwabena Stroud: And then the whole sequence, in order. The expand, both Payouts releases, the backfill on those partitions, the index on one of them, the flag, and a recon-daily run against a statement from the bank simulator.
+[14:21] Lena Okafor: And then the down migration, and the up again, to prove both work and that the up can safely be run twice. The checklist says the down must have run in staging, and I want to see it with my own eyes.
+[14:21] Morgan Abernethy: On our side, I'd like a returned payout in the run. Returns are where payout_ref matters most, and they're the easiest thing to forget in a test.
+[14:22] Lena Okafor: Can the simulator do a return?
+[14:22] Morgan Abernethy: It can, with a return reason code. Léa used it for the return journal fix last year. I'll write the Payouts part of the plan today, with the return in it, and put it in #team-payouts so Dara can check it while I'm sitting with you.
+[14:22] Kwabena Stroud: Good. What did the timings look like last week? You tried one partition.
+[14:22] Lena Okafor: On one September-sized synthetic partition, the backfill took about forty minutes and the index build took eleven. Production has more going on, and the lag pauses, so I'd double both for planning.
+[14:23] Morgan Abernethy: So the recent partitions, the big ones, take Wednesday morning, and the rest Thursday.
+[14:23] Lena Okafor: That's the plan. The old ones are tiny.
+[14:23] Bram Oyelaran: One request. Switchboard values in staging aren't reset by the refresh. When you've tested the recon flag on Monday, turn it off again, or the next person running recon-daily in staging gets the new read path without knowing.
+[14:23] Lena Okafor: Yes. I'll put it on the checklist, last line.
+[14:24] Kwabena Stroud: And if the dry run fails?
+[14:24] Lena Okafor: Then we don't go on Tuesday. Thursday at the earliest, after a second dry run that passes. Not Tuesday with a fix we've only tested in our heads.
+[14:24] Kwabena Stroud: Agreed. And it has to fail on something real to count. If the simulator falls over, we rerun it, we don't postpone.
+[14:24] Morgan Abernethy: Who calls it? Pass or fail.
+[14:24] Kwabena Stroud: Me, by four o'clock on Monday. I'll post it in #team-ledger and #team-payouts.
+[14:25] Morgan Abernethy: Four works. I've got an interview at two, so I'll read it straight after.
+[14:25] Kwabena Stroud: Right. The rollback question. Morgan, you sent the page last night, and I've read it.
+[14:25] Morgan Abernethy: Thanks. So, for Bram's sake. Payouts are spiking a guarded button in the operations console that runs the payout-gateway rollback runbook in order: pause the scheduler, drain, roll back, and then stop for a human. Rail two is yours. The button never crosses a ledger schema migration. It runs the same check the runbook does, shipwright migrate ledger --status, and if a ledger migration ran after the target release was built, it stops and tells you to page Ledger.
+[14:26] Bram Oyelaran: Sensible.
+[14:26] Kwabena Stroud: I'm happy with rail two as far as it goes. Let me give you the concrete case, because next week is it. Once recon-daily reads the new columns, suppose someone rolls payout-gateway back to 4.40, which doesn't fill them. From then on every payout line has nothing in batch_ref or payout_ref, and the next night's run raises an LDG-4102 for every batch of the day. Hundreds of breaks, every one a false alarm, with the real ones hidden among them.
+[14:26] Morgan Abernethy: That's exactly the case I had in mind.
+[14:27] Kwabena Stroud: Yes, but look at when it bites. Not on Tuesday, when 0212 runs. Rolling back to 4.40 on Wednesday is harmless: the old release just doesn't fill the new columns, nothing reads them yet, and the backfill catches up. It bites from the twenty-seventh, when the flag flips. And a flag isn't a migration. Your check wouldn't see it.
+[14:27] Morgan Abernethy: Hmm. Because migrate --status only knows about migrations.
+[14:27] Kwabena Stroud: Right. CHG-2291 was the same: two flags did the real work, the dual writes and the switch of reads. So my addition is this. Before it rolls back, the button also checks the change history of Ledger's Switchboard flags, and stops if any of them changed after the target release was built.
+[14:28] Bram Oyelaran: Shipwright can't help you there, it knows nothing about flags. But Switchboard keeps every flip since the kill switch work, who and when and why. The button can read that directly.
+[14:28] Morgan Abernethy: Dara's already reading the flip history for rail seven, the kill switch one. So it's the same call with a different filter.
+[14:28] Kwabena Stroud: Good. Second, smaller thing. Don't say "page Ledger". Say the ledger rota in Klaxon. Out of hours the page reaches my phone as well, so someone will answer, but only if it goes to the rota and not to whichever person someone happens to remember.
+[14:29] Morgan Abernethy: Fair. I'll change the wording.
+[14:29] Bram Oyelaran: Before anyone asks: should Shipwright do this check for every rollback, not just the button? Probably, one day. Not this quarter. If the button proves the check is right and nobody hates it, Platform can look at putting it into shipwright rollback next year.
+[14:29] Kwabena Stroud: I'd take that.
+[14:29] Morgan Abernethy: So with those two changes, would you sign off rail two?
+[14:30] Kwabena Stroud: Send me the page with both in it and I'll sign it. Next week is fine, you'll be two desks away.
+[14:30] Morgan Abernethy: Done.
+[14:30] Kwabena Stroud: And for next week itself, button or no button. From the moment the flag flips on the twenty-seventh, nobody rolls payout-gateway or settlement-batcher back past the dual-write releases without someone from Ledger on the call. Before the flip, the runbook as normal, but a line in #team-ledger first, please.
+[14:30] Morgan Abernethy: I'll tell the payments on-call. Next week the payments rota is Payments Core, so they need telling more than one of you would.
+[14:31] Lena Okafor: Tell them why, not just the rule. People keep the rules they understand.
+[14:31] Morgan Abernethy: I'll give them the hundreds-of-breaks version. That one tends to stick.
+[14:31] Kwabena Stroud: Who must be in the room on Tuesday. Lena runs the migration. I'm there as the approver, I decide on any back-out, and the ticket will say so by name. Morgan runs the two Payouts releases. Bram, who from Platform?
+[14:31] Bram Oyelaran: Hamza, on hand in #team-platform from nine. He knows the suppression and the concurrent builds. And if anyone says the words down migration, I want to be called, not messaged.
+[14:32] Kwabena Stroud: Called, not messaged. Noted.
+[14:32] Bram Oyelaran: I mean it. A down migration needs my approval on a ticket and your team present, and I'd rather be there for the decision than read about it afterwards.
+[14:32] Lena Okafor: The back-out plan doesn't use one, though. If 0212 misbehaves, the columns sit there empty and harmless, and we stop and roll forward.
+[14:32] Kwabena Stroud: Yes. The back-out plan for each step says what gets switched off and by whom, the way CHG-2291's did. For the expand, nothing to switch off: the columns stay and we stop. For the Payouts releases, roll back to 4.40 and the previous settlement-batcher, which is safe until the flag. For the flag, flip it back.
+[14:33] Morgan Abernethy: And Finance? Does Arjun need to know?
+[14:33] Kwabena Stroud: He's in the People field as informed, the same as for CHG-2291. Nothing here touches the books, but the reconciliation is Finance's evidence at month-end, so he hears before the flag flips.
+[14:33] Bram Oyelaran: Then once the ticket has the new window, the rule about quarter to twelve, Hamza's name and your back-out decision, I'll approve it. Tomorrow morning, if it's updated tonight.
+[14:33] Kwabena Stroud: Tonight.
+[14:34] Kwabena Stroud: Actions. Me: the ticket, with the window, the rule, the people, the back-out by name and Arjun informed. Lena: the dry run on Monday with the synthetic data, the timings, and the flag off afterwards. Bram: the approval, the suppression, and Hamza. Morgan?
+[14:34] Morgan Abernethy: The Payouts side of the dry run, written today, with a return in it. 4.41 and the settlement-batcher release ready for Tuesday. The guard rails page with the flag history and the Klaxon wording, back to you for sign-off. And briefing next week's payments on-call.
+[14:34] Lena Okafor: And bring coffee on Tuesday.
+[14:34] Morgan Abernethy: And bring coffee on Tuesday. Thanks, all.
+[14:35] Kwabena Stroud: Thanks. See you on Monday.
+#+end_quote

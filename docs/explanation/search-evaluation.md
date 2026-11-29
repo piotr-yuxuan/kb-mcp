@@ -126,7 +126,11 @@ golden questions (`sandbox/golden.yaml`), each with:
 
 There are 32 identifier, 34 keyword and 39 paraphrase questions; 90 in English, 15 in
 French. `spikes/golden_refs.py` turns them into a golden file that `eval` reads, with
-each document named as the mirror holds it.
+each document named as the mirror holds it. The sandbox's work log, `sandbox/worklog/`,
+has 18 more, already in that format, by document id, in the group `worklog` and one of
+`worklog-transcript` (12, answered word for word by a transcript), `worklog-meeting` (4,
+by a meeting's summary) and `worklog-day` (2, by a day's own notes); a mirror with that
+work log as its source measures them beside the others.
 
 For every question, in each mode, `eval` ranks it through `Library.ranked`, the code
 that ranks agents' `search`, and keeps the first 30 documents, the first ten for the

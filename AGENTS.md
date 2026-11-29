@@ -3,8 +3,9 @@
 An offline mirror of Confluence, Jira Cloud and a work log, served to coding agents over
 MCP. The repository is meant to become public: never commit an employer's name, a site
 URL other than the sandbox's, identifiers or content. Fixtures come only from the sandbox
-site; `sandbox/corpus/` and `sandbox/jira/` are the fixtures of a fictional company,
-never this project's docs.
+site or are invented for it, as `tests/fixtures/worklog/` and `sandbox/worklog/` are,
+never from a real site or employer; `sandbox/corpus/`, `sandbox/jira/` and
+`sandbox/worklog/` are the fixtures of a fictional company, never this project's docs.
 
 ## Workflow
 
