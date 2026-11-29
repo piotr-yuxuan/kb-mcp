@@ -383,7 +383,7 @@ def passages(
     else UNIT of it about the place, by ``around``, then cut to whole lines where a line
     break falls in the half that the cut shortens.
     """
-    chunks = ranked.nearest
+    chunks = ranked.matched
     embedded = reader.embedded()
     quoted = CHUNKERS[embedded.chunking].quoted if embedded else None
     found = []

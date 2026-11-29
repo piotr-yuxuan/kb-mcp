@@ -455,8 +455,8 @@ relevance, and nothing of how it is shown.
 
 **Composes.** Tools show rankings as hits (see [tool](#tool)). Embedding the query
 and reranking are calls to services; a reranker reads each candidate's title, heading
-and the text about its best place. `ask` quotes a document's best chunk, kept by the
-ranking, whenever meaning found it. The evaluation scores rankings (MRR@10, Section@10).
+and the text about its best place. `ask`'s first hit, quoted by words, may add a quote
+of its best chunk, kept by the ranking. The evaluation scores rankings (MRR@10, Section@10).
 
 **In the code.** [`Ranking`](../../src/kb_mcp/mcp/app/tools.py), which holds the
 documents' paths and its mode, `mode`, a
@@ -500,10 +500,10 @@ A **passage** is what a tool shows of one ranked document: a section's number, i
 heading and some of its text, made as the answer is written and never stored. `search`
 shows a snippet of the section that placed the document: the opening of the chunk that
 matched, else lines about the words matched, else the body's opening. `ask` shows a
-quote, verbatim: what the chunking quotes of the document's best chunk by meaning, which
-may lie in another section than the one that placed it, else a bounded part of its best
-section by words about its best place; and the first hit of an answer's first page may
-add a second quote, of its best place by words. A **hit** is one
+quote, verbatim: what the chunking quotes of the chunk that placed the document, else a
+bounded part of its best section by words about its best place; and the first hit of an
+answer's first page may add a second quote, of its other candidate: its best place by
+words, or what the chunking quotes of its best chunk by meaning. A **hit** is one
 ranked document as `search` or `ask` shows it: its passage, and, by relevance, how the
 ranking found it; a hit whose place stands for twins names them, a bounded number, then
 how many more. An answer on a ranking that judges, whose first document is not a

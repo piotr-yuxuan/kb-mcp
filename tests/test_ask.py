@@ -585,17 +585,6 @@ def hybrid(tmp_path_factory: TempPathFactory) -> Library:
     return fused(tmp_path_factory.mktemp("fused"))
 
 
-def test_hybrid_quotes_a_document_by_its_chunk_when_meaning_found_it(hybrid: Library) -> None:
-    """Words rank the notes first, meaning third: quoted by their plan, their best chunk.
-
-    The hit names the plan's section, which did not place them.
-    """
-    hits = hits_of(hybrid.ask(QUESTION))
-    notes = next(hit for hit in hits if hit.title == "Mixed notes")
-    assert notes.found == "words #1 (2), meaning #3"
-    assert (notes.section, notes.heading, notes.passage) == (3, "Plan", PLAN)
-
-
 def test_a_document_meaning_did_not_find_is_quoted_by_words(tmp_path: Path) -> None:
     """A hundred and five decoys are nearer by meaning: the crossings, found by words alone.
 
