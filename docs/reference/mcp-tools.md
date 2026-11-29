@@ -34,7 +34,7 @@ one per text, the best first, in one layout:
 
 ```text
 <n>. <ref> | section <s>[: <heading>] | <title>
-[<found> | ]updated <day>[ | <facts>][ | in <breadcrumb>][ | <roles>]
+[<found> | ]updated <day>[ | <facts>][ | in <breadcrumb>][ | same text: <refs>][ | <roles>]
 <passage>
 ```
 
@@ -66,6 +66,9 @@ section's heading line leaves the heading off the first line, which then reads
   selects), `author <name>`, and `creator <name>` when an issue's creator is named
   otherwise than its author, such as `Bug | Done | assignee Ada Example | author Bo
   Sample`.
+- `same text: <refs>`: for a document shown for its text, the refs of its twins, which
+  the ranking does not show again, in rank order, three at most, then `and <n> more`,
+  such as `same text: confluence:196846, confluence:196847, confluence:196848 and 2 more`.
 - `<roles>`: with the filter `person`, that person's roles there, as `search` says.
 - `<passage>`: `search`'s snippet of the section, on one line, 300 characters at most;
   `ask`'s quote, verbatim, over its lines.
