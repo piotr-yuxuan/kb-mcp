@@ -21,7 +21,7 @@ import json
 import re
 import socket
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 from socketserver import ThreadingMixIn
@@ -37,6 +37,8 @@ from kb_mcp.search.adapters.model_api import Endpoint, endpoint
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+
+    from _pytest.monkeypatch import MonkeyPatch
 
     from kb_mcp.search.adapters.embedding import ApiEmbedder
 
@@ -60,6 +62,7 @@ CONCEPTS = (
 AXES = {word: axis for axis, concept in enumerate(CONCEPTS) for word in concept}
 OTHER_AXIS = 14
 DIGEST = "d1" * 32
+LISTENED_S = 10
 
 
 def vector(text: str) -> list[float]:
@@ -281,3 +284,31 @@ def nothing_listening() -> Iterator[str]:
         yield f"http://127.0.0.1:{port}/v1"
     finally:
         REACHABLE.discard(port)
+
+
+@contextmanager
+def proxied(monkeypatch: MonkeyPatch) -> Iterator[list[bytes]]:
+    """Stand a listener here for the environment's proxy; give what it was asked.
+
+    No address is exempt from the proxy; the listener waits ``LISTENED_S`` at most.
+    """
+    asked: list[bytes] = []
+    for name in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(name, raising=False)
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        server.settimeout(LISTENED_S)
+        port = server.getsockname()[1]
+        REACHABLE.add(port)
+
+        def listen() -> None:
+            with suppress(TimeoutError), server.accept()[0] as connection:
+                asked.append(connection.recv(1024))
+
+        thread = threading.Thread(target=listen, daemon=True)
+        thread.start()
+        monkeypatch.setenv("HTTPS_PROXY", f"http://127.0.0.1:{port}")
+        try:
+            yield asked
+            thread.join(timeout=LISTENED_S)
+        finally:
+            REACHABLE.discard(port)
