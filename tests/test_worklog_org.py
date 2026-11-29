@@ -78,17 +78,34 @@ def todo(text: str, modified: datetime = MODIFIED) -> OrgText:
     return OrgText(path=PurePosixPath("todo.org"), text=text, modified=modified)
 
 
+def archived(text: str) -> OrgText:
+    """Return ``todo.org_archive`` holding ``text``."""
+    return OrgText(path=PurePosixPath("todo.org_archive"), text=text, modified=MODIFIED)
+
+
 def transcript(path: str, text: str = "Words.\n", modified: datetime = MODIFIED) -> OrgText:
     """Return a transcript at ``transcripts/<path>``."""
     return OrgText(path=PurePosixPath("transcripts", path), text=text, modified=modified)
 
 
+def meeting_file(path: str, text: str = "Words.\n") -> OrgText:
+    """Return a meeting's file, a transcript at ``meetings/<path>``."""
+    return OrgText(path=PurePosixPath("meetings", path), text=text, modified=MODIFIED)
+
+
 def transcribed(
     org_texts: list[OrgText], *, archives: bool = True
 ) -> tuple[list[WorklogDocument], list[str]]:
-    """Return the transcripts of ``sources``, every one read, and the warnings on their ids."""
+    """Return the transcripts of ``org_texts``, every one read, and the warnings on their ids."""
     ids, warnings = transcript_ids([each.path for each in org_texts], archives=archives)
     return transcripts(org_texts, ids, archives=archives), warnings
+
+
+def read_journal(
+    text: str, archive: OrgText | None = None, *, archives: bool = True
+) -> list[WorklogDocument]:
+    """Return the documents of a ``todo.org`` holding ``text``, and of ``archive``, linking none."""
+    return journal(todo(text), archive, archives=archives, transcripts={})[0]
 
 
 def by_path(documents: list[WorklogDocument]) -> dict[PurePosixPath, str]:
@@ -98,10 +115,7 @@ def by_path(documents: list[WorklogDocument]) -> dict[PurePosixPath, str]:
 
 def one(text: str) -> dict[str, str]:
     """Return each entry's id by title, for a todo.org declaring TODO WAITING | DONE."""
-    return {
-        each.title: each.id
-        for each in journal(todo(DECLARED + text), None, archives=True, transcripts={})[0]
-    }
+    return {each.title: each.id for each in read_journal(DECLARED + text)}
 
 
 @pytest.mark.parametrize(
@@ -655,22 +669,14 @@ def test_entry_ids_follow_id_then_created_then_title() -> None:
 
 def test_same_titled_entries_are_numbered_in_reading_order() -> None:
     """The second and third of one title take -2 and -3; distinct :CREATED: tell apart."""
-    found, _ = journal(
-        todo("* Retro\none\n* Retro\ntwo\n* Retro\nthree\n"),
-        OrgText(path=PurePosixPath("todo.org_archive"), text="* Retro\nfour\n", modified=MODIFIED),
-        archives=True,
-        transcripts={},
+    found = read_journal(
+        "* Retro\none\n* Retro\ntwo\n* Retro\nthree\n", archived("* Retro\nfour\n")
     )
     base = f"e-{sha('Retro')}"
     assert [each.id for each in found] == [base, f"{base}-2", f"{base}-3", f"{base}-4"]
-    dated, _ = journal(
-        todo(
-            "* Retro\n:PROPERTIES:\n:CREATED: [2026-10-02 Fri]\n:END:\n"
-            "* Retro\n:PROPERTIES:\n:CREATED: [2026-10-09 Fri]\n:END:\n"
-        ),
-        None,
-        archives=True,
-        transcripts={},
+    dated = read_journal(
+        "* Retro\n:PROPERTIES:\n:CREATED: [2026-10-02 Fri]\n:END:\n"
+        "* Retro\n:PROPERTIES:\n:CREATED: [2026-10-09 Fri]\n:END:\n"
     )
     assert all(ENTRY_ID.fullmatch(each.id) for each in dated)  # neither numbered
     assert dated[0].id != dated[1].id
@@ -723,15 +729,9 @@ def test_a_renamed_entry_keeps_its_id_only_with_an_id_property() -> None:
 def test_an_entry_describes_its_title_status_labels_and_file() -> None:
     """Keyword as status, else current; its tags, the file's, ARCHIVE if archived."""
     parent = DECLARED + "#+FILETAGS: :work:\n"
-    found, _ = journal(
-        todo(parent + "* WAITING [#A] Review [1/3] :review:work:\n* Old :ARCHIVE:\n* Plain\n"),
-        OrgText(
-            path=PurePosixPath("todo.org_archive"),
-            text="* WAITING Vendor :vendor:\n",
-            modified=MODIFIED,
-        ),
-        archives=True,
-        transcripts={},
+    found = read_journal(
+        parent + "* WAITING [#A] Review [1/3] :review:work:\n* Old :ARCHIVE:\n* Plain\n",
+        archived("* WAITING Vendor :vendor:\n"),
     )
     assert [
         (each.title, each.status, each.labels, each.breadcrumb, each.type) for each in found
@@ -745,11 +745,8 @@ def test_an_entry_describes_its_title_status_labels_and_file() -> None:
 
 def test_without_archives_the_archive_file_and_archived_entries_are_left_out() -> None:
     """The archive file's entries and those tagged ARCHIVE; arch:nil for the rest."""
-    found, _ = journal(
-        todo("* Old :ARCHIVE:\n* Kept\n** Gone :ARCHIVE:\n"),
-        OrgText(path=PurePosixPath("todo.org_archive"), text="* Vendor\n", modified=MODIFIED),
-        archives=False,
-        transcripts={},
+    found = read_journal(
+        "* Old :ARCHIVE:\n* Kept\n** Gone :ARCHIVE:\n", archived("* Vendor\n"), archives=False
     )
     assert [each.title for each in found] == ["Kept"]
     assert "#+OPTIONS: arch:nil " in found[0].text
@@ -773,7 +770,7 @@ def test_entry_events_stop_at_the_file_time_in_its_own_zone() -> None:
 
 def test_an_undated_entry_dates_from_its_file_and_its_earlier_creation() -> None:
     """Updated is the file's time; created the existing file's, else that time too."""
-    (found,), _ = journal(todo("* Undated\n"), None, archives=True, transcripts={})
+    (found,) = read_journal("* Undated\n")
     earlier = datetime(2026, 10, 1, tzinfo=UTC)
     assert found.dates(None) == (MODIFIED, MODIFIED)
     assert found.dates(earlier) == (earlier, MODIFIED)
@@ -818,7 +815,7 @@ def test_transcript_ids_name_the_day_and_the_name_else_a_slug_else_a_digest(
     (the user, 2026-10-29, plan 044).
     """
     (found,), warnings = transcribed(
-        [OrgText(path=PurePosixPath(path), text="", modified=MODIFIED)], archives=True
+        [OrgText(path=PurePosixPath(path), text="", modified=MODIFIED)]
     )
     assert (found.id, warnings) == (expected, [])
     assert WORKLOG_ID.fullmatch(found.id)
@@ -827,17 +824,7 @@ def test_transcript_ids_name_the_day_and_the_name_else_a_slug_else_a_digest(
 def test_one_day_s_first_file_in_both_folders_takes_two_ids() -> None:
     """meetings/<day>/1.org and transcripts/current/<day>/1.org: distinct, no warning."""
     found, warnings = transcribed(
-        [
-            OrgText(
-                path=PurePosixPath("meetings/2026-10-27 Tue/1.org"), text="", modified=MODIFIED
-            ),
-            OrgText(
-                path=PurePosixPath("transcripts/current/2026-10-27 Tue/1.org"),
-                text="",
-                modified=MODIFIED,
-            ),
-        ],
-        archives=True,
+        [meeting_file("2026-10-27 Tue/1.org", ""), transcript("current/2026-10-27 Tue/1.org", "")]
     )
     assert ([each.id for each in found], warnings) == (
         ["t-20261027-meeting-1", "t-20261027-1"],
@@ -849,7 +836,7 @@ def test_a_copy_keeps_the_id_and_the_other_takes_its_whole_path() -> None:
     """The first in path order keeps it; one warning names both files."""
     copy = "archive/2026/2026-10/2026-10-20 Tue/1.org"
     original = "current/2026-10-20 Tue/1.org"
-    found, warnings = transcribed([transcript(original), transcript(copy)], archives=True)
+    found, warnings = transcribed([transcript(original), transcript(copy)])
     assert [(str(each.file.path), each.id) for each in found] == [
         (f"transcripts/{copy}", "t-20261020-1"),
         (f"transcripts/{original}", f"t-{sha(f'/transcripts/{original}')}"),
@@ -905,12 +892,7 @@ def test_only_an_org_file_under_the_two_folders_takes_an_id() -> None:
 def test_a_whole_path_digest_is_never_another_file_s_digest() -> None:
     """Written from the root, /transcripts/..., with a / that no name holds."""
     found, warnings = transcribed(
-        [
-            transcript("aa/a.org"),
-            transcript("misc/a.org"),
-            transcript("F/transcripts/misc/a.org"),
-        ],
-        archives=True,
+        [transcript("aa/a.org"), transcript("misc/a.org"), transcript("F/transcripts/misc/a.org")]
     )
     assert {str(each.file.path): each.id for each in found} == {
         "transcripts/aa/a.org": f"t-{sha('a.org')}",
@@ -930,7 +912,7 @@ def test_archiving_one_of_two_files_of_one_id_never_hands_it_the_other_s() -> No
     archived = "archive/2026/2026-10/vendor-b/notes.org"
     for other in (vendor_b, archived):
         for paths in ([vendor_a, other], [other, vendor_a]):
-            found, warnings = transcribed([transcript(path) for path in paths], archives=True)
+            found, warnings = transcribed([transcript(path) for path in paths])
             ids = {each.file.path.parts[-2]: each.id for each in found}
             assert ids == {
                 "vendor-a": f"t-{sha('notes.org')}",
@@ -942,8 +924,7 @@ def test_archiving_one_of_two_files_of_one_id_never_hands_it_the_other_s() -> No
 def test_two_undated_files_of_one_name_get_distinct_ids() -> None:
     """The digest below the first folder is shared; the second takes its whole path's."""
     found, warnings = transcribed(
-        [transcript("misc/a.org"), transcript("other/a.org"), transcript("a.org")],
-        archives=True,
+        [transcript("misc/a.org"), transcript("other/a.org"), transcript("a.org")]
     )
     assert len({each.id for each in found}) == len(found)
     assert len(warnings) == len(found) - 1
@@ -962,7 +943,7 @@ def test_a_transcript_title_is_its_title_else_heading_else_day_and_name(
     path: str, text: str, title: str
 ) -> None:
     """#+TITLE; else its first heading's title, keywords its own; else Transcript, day, name."""
-    (found,), _ = transcribed([transcript(path, text)], archives=True)
+    (found,), _ = transcribed([transcript(path, text)])
     assert found.title == title
 
 
@@ -972,8 +953,7 @@ def test_a_transcript_describes_its_status_labels_folders_and_day() -> None:
         [
             transcript("archive/2026/2026-09/2026-09-15 Tue/1.org", "#+FILETAGS: :a:\n"),
             transcript("misc/a.org", "Said on [2026-10-01 Thu 10:00], then [2026-10-03 Sat].\n"),
-        ],
-        archives=True,
+        ]
     )
     folders = ("transcripts", "archive", "2026", "2026-09", "2026-09-15 Tue")
     assert [(each.status, each.labels, each.breadcrumb) for each in found] == [
@@ -1294,7 +1274,7 @@ def test_a_dated_transcript_is_its_day_whatever_its_turns_and_timestamps(text: s
     events, which date nothing either.
     """
     saved = TUESDAY + timedelta(days=1)
-    (found,), _ = transcribed([transcript("2026-10-27 Tue/1.org", text, saved)], archives=True)
+    (found,), _ = transcribed([transcript("2026-10-27 Tue/1.org", text, saved)])
     assert found.dates(None) == (TUESDAY, TUESDAY)
 
 
@@ -1308,8 +1288,7 @@ def test_a_transcript_names_its_speakers_and_a_dated_one_is_its_day() -> None:
         [
             transcript("current/2026-10-27 Tue/1.org", QUOTED),
             transcript("misc/a.org", "[09:31] Alex: Said on [2026-10-01 Thu 10:00].\n"),
-        ],
-        archives=True,
+        ]
     )
     assert [(each.people, each.dates(None)) for each in found] == [
         (("Alex Example", "You", "Unverified", "Sam Sample"), (TUESDAY, TUESDAY)),
@@ -1336,11 +1315,6 @@ SAMPLE = (
 CONDENSED = "From <2026-10-05 Mon> to <2026-10-09 Fri> (summary)"
 
 
-def archived(text: str) -> OrgText:
-    """Return ``todo.org_archive`` holding ``text``."""
-    return OrgText(path=PurePosixPath("todo.org_archive"), text=text, modified=MODIFIED)
-
-
 def body(document: WorklogDocument) -> list[str]:
     """Return the lines that pandoc converts for a document, without the settings before them."""
     return [line for line in document.text.splitlines() if not line.startswith("#+")]
@@ -1351,16 +1325,7 @@ def test_the_plan_s_sample_is_a_day_a_meeting_and_a_range() -> None:
 
     Each begins at level 1.
     """
-    (record,), _ = transcribed(
-        [
-            OrgText(
-                path=PurePosixPath("meetings/2026-10-27 Tue/1.org"),
-                text="Words.\n",
-                modified=MODIFIED,
-            )
-        ],
-        archives=True,
-    )
+    (record,), _ = transcribed([meeting_file("2026-10-27 Tue/1.org")])
     found, _ = journal(todo(DECLARED + SAMPLE), None, archives=True, transcripts=by_path([record]))
     assert [(each.type, each.id, each.title, each.breadcrumb) for each in found] == [
         ("entry", f"e-{sha(CONDENSED)}", CONDENSED, ("todo.org", "Entries")),
@@ -1406,22 +1371,15 @@ def test_the_journal_s_own_lines_are_an_entry_only_when_they_hold_text(
     own: str, entries: list[str]
 ) -> None:
     """Whatever the journal's title; blank lines, a planning line and a drawer make none."""
-    found, _ = journal(
-        todo(f"* Notes\n{own}\n** <2026-10-27 Tue>\n"), None, archives=True, transcripts={}
-    )
+    found = read_journal(f"* Notes\n{own}\n** <2026-10-27 Tue>\n")
     assert [each.title for each in found if each.type == "entry"] == entries
     assert [each.id for each in found if each.type == "day"] == ["d-20261027"]
 
 
 def test_a_day_is_a_date_alone_at_level_one_or_two() -> None:
     """A date at level 1 is a day; a timestamp with a time, or inactive, makes no journal."""
-    found, _ = journal(
-        todo(
-            "* <2026-10-26 Mon>\nAlone.\n* Notes\n** <2026-10-27 Tue 10:00>\n** [2026-10-28 Wed]\n"
-        ),
-        None,
-        archives=True,
-        transcripts={},
+    found = read_journal(
+        "* <2026-10-26 Mon>\nAlone.\n* Notes\n** <2026-10-27 Tue 10:00>\n** [2026-10-28 Wed]\n"
     )
     assert [(each.type, each.title, each.breadcrumb) for each in found] == [
         ("entry", "Notes", ("todo.org",)),
@@ -1434,20 +1392,16 @@ def test_a_meeting_is_a_child_of_a_day_with_a_meeting_s_property() -> None:
 
     So does an archived heading with a meeting's property whose path runs below the day.
     """
-    found, _ = journal(
-        todo(
-            DECLARED + "* Entries\n** <2026-10-27 Tue>\n"
-            "*** Linked\n:PROPERTIES:\n:MEETING: [[./x.org]]\n:END:\n"
-            "*** Named\n:PROPERTIES:\n:PARTICIPANTS: Sam\n:END:\n"
-            "*** TODO Task\n:PROPERTIES:\n:ID: 6f1c\n:END:\n"
-            "**** Deeper\n:PROPERTIES:\n:PARTICIPANTS: Kim\n:END:\n"
-        ),
+    found = read_journal(
+        DECLARED + "* Entries\n** <2026-10-27 Tue>\n"
+        "*** Linked\n:PROPERTIES:\n:MEETING: [[./x.org]]\n:END:\n"
+        "*** Named\n:PROPERTIES:\n:PARTICIPANTS: Sam\n:END:\n"
+        "*** TODO Task\n:PROPERTIES:\n:ID: 6f1c\n:END:\n"
+        "**** Deeper\n:PROPERTIES:\n:PARTICIPANTS: Kim\n:END:\n",
         archived(
             "* Call\n:PROPERTIES:\n:PARTICIPANTS: Kim\n"
             ":ARCHIVE_OLPATH: Entries/<2026-10-27 Tue>/Notes\n:END:\n"
         ),
-        archives=True,
-        transcripts={},
     )
     assert [each.title for each in found] == ["<2026-10-27 Tue>", "Linked", "Named"]
     assert [line for line in body(found[0]) if line.startswith("*")] == [
@@ -1462,16 +1416,11 @@ def test_a_meeting_is_a_child_of_a_day_with_a_meeting_s_property() -> None:
 
 def test_days_meetings_and_entries_take_the_tags_of_the_headings_above_them() -> None:
     """As org inherits tags: the journal's, then the day's, then its own; not a child's."""
-    found, _ = journal(
-        todo(
-            "* Entries :work:\n** <2026-10-28 Wed> :offsite:\n"
-            "*** Weekly sync :sync:\n:PROPERTIES:\n:PARTICIPANTS: Sam\n:END:\n"
-            "**** Notes :private:\n"
-            f"** {CONDENSED} :condensed:\n"
-        ),
-        None,
-        archives=True,
-        transcripts={},
+    found = read_journal(
+        "* Entries :work:\n** <2026-10-28 Wed> :offsite:\n"
+        "*** Weekly sync :sync:\n:PROPERTIES:\n:PARTICIPANTS: Sam\n:END:\n"
+        "**** Notes :private:\n"
+        f"** {CONDENSED} :condensed:\n"
     )
     assert [(each.type, each.labels) for each in found] == [
         ("entry", ("work", "condensed")),
@@ -1485,16 +1434,14 @@ def test_a_day_takes_the_labels_of_each_of_its_headings_each_from_its_file() -> 
 
     A meeting archived alone takes the archive file's, as org gives a heading its file's.
     """
-    found, _ = journal(
-        todo("#+FILETAGS: :work:\n* Entries\n** <2026-10-28 Wed> :offsite:\n"),
+    found = read_journal(
+        "#+FILETAGS: :work:\n* Entries\n** <2026-10-28 Wed> :offsite:\n",
         archived(
             "#+FILETAGS: :old:\n* <2026-10-28 Wed> :late:\n"
             ":PROPERTIES:\n:ARCHIVE_OLPATH: Entries\n:END:\n"
             "* Weekly sync\n"
             ":PROPERTIES:\n:PARTICIPANTS: Sam\n:ARCHIVE_OLPATH: Entries/<2026-10-28 Wed>\n:END:\n"
         ),
-        archives=True,
-        transcripts={},
     )
     assert [(each.type, each.labels) for each in found] == [
         ("day", ("offsite", "work", "late", "old", "ARCHIVE")),
@@ -1528,8 +1475,7 @@ def test_same_titled_meetings_are_numbered_in_the_journal_s_order(
         value = ":PARTICIPANTS: Sam" if path is None else f":MEETING: [[./transcripts/{path}]]"
         lines += ["*** Stand-up", ":PROPERTIES:", value, ":END:"]
     read, _ = transcribed(
-        [transcript(RETRO, "[16:00] Alex: Late.\n"), transcript(KICK_OFF, "[08:00] Sam: Early.\n")],
-        archives=True,
+        [transcript(RETRO, "[16:00] Alex: Late.\n"), transcript(KICK_OFF, "[08:00] Sam: Early.\n")]
     )
     found, _ = journal(todo("\n".join(lines)), None, archives=True, transcripts=by_path(read))
     assert [(each.id, each.links) for each in found if each.type == "meeting"] == [
@@ -1538,6 +1484,21 @@ def test_same_titled_meetings_are_numbered_in_the_journal_s_order(
             ["m-20261027-stand-up", "m-20261027-stand-up--2"], linked, strict=True
         )
     ]
+
+
+def stand_up(
+    value: str, transcripts: dict[PurePosixPath, str]
+) -> tuple[list[WorklogDocument], list[str]]:
+    """Return the journal of a day with one Stand-up, ``value`` its :MEETING:, and the unlinked."""
+    return journal(
+        todo(
+            "* Entries\n** <2026-10-27 Tue>\n*** Stand-up\n"
+            f":PROPERTIES:\n:MEETING: {value}\n:END:\n"
+        ),
+        None,
+        archives=True,
+        transcripts=transcripts,
+    )
 
 
 @pytest.mark.parametrize(
@@ -1573,16 +1534,8 @@ def test_a_meeting_links_to_the_transcript_read_that_its_property_names(
     the meeting is its day, whatever its transcript's first turn: "it's usually enough
     to have the day" (the user, 2026-10-29, plan 044).
     """
-    (record,), _ = transcribed([transcript("2026-10-27 Tue/1.org", TURN_AT_9_31)], archives=True)
-    found, named = journal(
-        todo(
-            "* Entries\n** <2026-10-27 Tue>\n*** Stand-up\n"
-            f":PROPERTIES:\n:MEETING: {value}\n:END:\n"
-        ),
-        None,
-        archives=True,
-        transcripts=by_path([record]),
-    )
+    (record,), _ = transcribed([transcript("2026-10-27 Tue/1.org", TURN_AT_9_31)])
+    found, named = stand_up(value, by_path([record]))
     (meeting,) = [each for each in found if each.type == "meeting"]
     if unlinked is None:
         assert (meeting.links, named) == ((("transcript", record.id),), [])
@@ -1615,17 +1568,9 @@ def test_a_link_to_a_transcript_moved_under_archive_reaches_it_by_its_id(
     2026-10-29, plan 044).
     """
     (record,), _ = transcribed(
-        [transcript("archive/2026/2026-10/2026-10-27 Tue/1.org", TURN_AT_9_31)], archives=True
+        [transcript("archive/2026/2026-10/2026-10-27 Tue/1.org", TURN_AT_9_31)]
     )
-    found, named = journal(
-        todo(
-            "* Entries\n** <2026-10-27 Tue>\n*** Stand-up\n"
-            f":PROPERTIES:\n:MEETING: {value}\n:END:\n"
-        ),
-        None,
-        archives=True,
-        transcripts=by_path([record]),
-    )
+    found, named = stand_up(value, by_path([record]))
     (meeting,) = [each for each in found if each.type == "meeting"]
     if unlinked is None:
         assert (meeting.links, named) == ((("transcript", record.id),), [])
@@ -1649,15 +1594,7 @@ def test_a_meeting_links_the_transcript_found_read_or_not(value: str) -> None:
     """
     found = PurePosixPath("transcripts/current/2026-10-27 Tue/1.org")
     ids, _ = transcript_ids([found], archives=True)
-    documents, named = journal(
-        todo(
-            "* Entries\n** <2026-10-27 Tue>\n*** Stand-up\n"
-            f":PROPERTIES:\n:MEETING: {value}\n:END:\n"
-        ),
-        None,
-        archives=True,
-        transcripts=ids,
-    )
+    documents, named = stand_up(value, ids)
     (meeting,) = [each for each in documents if each.type == "meeting"]
     assert (meeting.links, named) == ((("transcript", "t-20261027-1"),), [])
 
@@ -1667,7 +1604,7 @@ def test_a_meeting_linking_another_day_s_transcript_is_at_its_own_day() -> None:
 
     Each meeting is its day: "it's usually enough to have the day" (the user, plan 044).
     """
-    (record,), _ = transcribed([transcript("2026-10-21 Wed/1.org", TURN_AT_9_31)], archives=True)
+    (record,), _ = transcribed([transcript("2026-10-21 Wed/1.org", TURN_AT_9_31)])
     text = "".join(
         f"** {day}\n*** Weekly sync\n:PROPERTIES:\n"
         ":MEETING: [[./transcripts/2026-10-21 Wed/1.org]]\n:END:\n"
@@ -1724,17 +1661,7 @@ def test_a_file_not_read_holds_back_every_document_for_the_journal_s_alone(
     other, links and all: "I do not see why one faulty could hold back other meetings"
     (the user, 2026-10-29, plan 044).
     """
-    read, _ = transcribed(
-        [
-            OrgText(
-                path=PurePosixPath("meetings/2026-10-27 Tue/1.org"),
-                text="Words.\n",
-                modified=MODIFIED,
-            ),
-            transcript("misc/alone.org"),
-        ],
-        archives=True,
-    )
+    read, _ = transcribed([meeting_file("2026-10-27 Tue/1.org"), transcript("misc/alone.org")])
     found, _ = journal(todo(DECLARED + SAMPLE), None, archives=True, transcripts=by_path(read))
     documents = [*found, *linked_back(read, found)]
     assert [each.type for each in documents] == [
@@ -1784,9 +1711,7 @@ def test_the_work_log_s_relations_are_among_the_front_matter_s() -> None:
 
 def test_a_transcript_links_back_to_each_meeting_that_links_to_it() -> None:
     """By summary, in the meetings' order; a transcript that no meeting names, to none."""
-    read, _ = transcribed(
-        [transcript("2026-10-27 Tue/1.org"), transcript("2026-10-27 Tue/2.org")], archives=True
-    )
+    read, _ = transcribed([transcript("2026-10-27 Tue/1.org"), transcript("2026-10-27 Tue/2.org")])
     lines = ["* Entries", "** <2026-10-27 Tue>"]
     for title in ("Stand-up", "Retro"):
         value = "[[./transcripts/2026-10-27 Tue/1.org]]"
@@ -1819,7 +1744,7 @@ ARCHIVED = (
 
 def test_archived_headings_join_their_day_or_the_meeting_their_path_names() -> None:
     """A meeting alone is one of its day; else the meeting named next, else the day, at level 2."""
-    found, _ = journal(todo(DECLARED + JOINED), archived(ARCHIVED), archives=True, transcripts={})
+    found = read_journal(DECLARED + JOINED, archived(ARCHIVED))
     assert [(each.type, each.id, each.labels) for each in found] == [
         ("day", "d-20261027", ()),
         ("meeting", "m-20261027-stand-up", ()),
@@ -1880,12 +1805,7 @@ FROM_SLASHED = "".join(
 
 def test_an_archived_task_joins_the_meeting_whose_title_its_path_holds_as_org_writes_it() -> None:
     """Across the / that org writes unescaped, the longest title of the day that begins it."""
-    found, _ = journal(
-        todo(f"* Entries\n** <2026-10-27 Tue>\n{SLASHED}"),
-        archived(FROM_SLASHED),
-        archives=True,
-        transcripts={},
-    )
+    found = read_journal(f"* Entries\n** <2026-10-27 Tue>\n{SLASHED}", archived(FROM_SLASHED))
     held = {
         each.title: [line for line in body(each) if not line.startswith(":")][1:] for each in found
     }
@@ -1908,7 +1828,7 @@ def test_an_archived_task_joins_the_meeting_whose_title_its_path_holds_as_org_wr
 
 def test_a_day_that_archived_headings_alone_name_takes_its_title_from_their_path() -> None:
     """Archived, from the archive file, its journal the path's part before it."""
-    found, _ = journal(todo(""), archived(ARCHIVED), archives=True, transcripts={})
+    found = read_journal("", archived(ARCHIVED))
     day = found[0]
     assert (day.id, day.title, day.breadcrumb, day.labels) == (
         "d-20261027",
@@ -1927,10 +1847,10 @@ def test_without_archives_archived_days_and_meetings_are_left_out() -> None:
         "** <2026-10-27 Tue>\n*** Kept\n:PROPERTIES:\n:PARTICIPANTS: Sam\n:END:\n"
         "*** Gone :ARCHIVE:\n:PROPERTIES:\n:PARTICIPANTS: Kim\n:END:\n"
     )
-    kept, _ = journal(todo(text), archived(ARCHIVED), archives=False, transcripts={})
+    kept = read_journal(text, archived(ARCHIVED), archives=False)
     assert [each.id for each in kept] == ["d-20261027", "m-20261027-kept"]
     assert "#+OPTIONS: arch:nil " in kept[0].text
-    every, _ = journal(todo(text), archived(ARCHIVED), archives=True, transcripts={})
+    every = read_journal(text, archived(ARCHIVED))
     assert [(each.id, each.labels) for each in every] == [
         ("d-20261026", ("ARCHIVE",)),
         ("m-20261026-old", ("ARCHIVE",)),

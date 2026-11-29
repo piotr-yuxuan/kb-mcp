@@ -16,7 +16,6 @@ import hashlib
 import json
 import shutil
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -39,19 +38,23 @@ from tests.test_prepare_worklog import (
     DOCUMENTS,
     FIXTURE,
     LATER,
+    MIRROR,
     MODIFIED,
     NOT_UTF8,
     UNLINKED_MEETING,
+    MirrorFile,
+    base_mirror,
+    dated,
     former,
     settle,
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from kb_mcp.kernel.records import Outcome
     from kb_mcp.sources.worklog.fetch.domain.copies import Copies
 
-# The mirror that the branch's base wrote from the fixture, as of MODIFIED.
-MIRROR = Path(__file__).parent / "fixtures" / "worklog_mirror"
 # When an undated entry was first seen, before the fixture's time.
 SEEN = datetime(2026, 9, 1, 12, 0, tzinfo=UTC)
 # When each fetch's read begins.
@@ -299,20 +302,13 @@ def test_the_fetcher_says_each_problem_and_what_it_held_back(fetch: Fetch) -> No
     ]
 
 
-def mirrored(docs: Path, *, change: bool = False) -> dict[str, tuple[datetime, datetime]]:
-    """Copy the base's mirror into ``docs``, in plan 058's front matter if ``change``.
+def mirrored(docs: Path) -> dict[str, tuple[datetime, datetime]]:
+    """Copy the base's mirror into ``docs``.
 
     Give each document's created and updated dates, by id, as that mirror holds them.
     """
-    dates: dict[str, tuple[datetime, datetime]] = {}
-    for path in sorted(MIRROR.rglob("*.md")):
-        target = docs / path.relative_to(MIRROR)
-        target.parent.mkdir(parents=True, exist_ok=True)
-        text = path.read_text("utf-8")
-        target.write_text(former(text) if change else text, "utf-8")
-        matter, _ = load(text, path.name)
-        dates[matter.id] = (matter.created, matter.updated)
-    return dates
+    base = base_mirror(docs)
+    return dated([MirrorFile(path, *load(text, path)) for path, text in base.items()])
 
 
 @pytest.mark.parametrize("change", [False, True], ids=["today's", "plan 058's"])
