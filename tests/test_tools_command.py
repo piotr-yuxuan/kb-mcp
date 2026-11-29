@@ -264,7 +264,7 @@ def test_filters_are_the_tools_and_refused_in_its_words(
     with pytest.raises(SystemExit) as parsed:
         main(["search", "kafka", "--filter", "scope", *settings])
     assert parsed.value.code == ExitStatus.REFUSED
-    assert "KEY=VALUE" in capsys.readouterr().err
+    assert "'scope' has no '=': write KEY=VALUE" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
