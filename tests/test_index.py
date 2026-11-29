@@ -2511,13 +2511,13 @@ def test_no_alias_file_nor_one_of_a_comment_alone_means_an_empty_list(
     A file of a comment alone holds no alias, so that it means the same.
     """
     write(data / "docs", page("196845", "Kafka"), BODY)
-    aliases = f"{META} WHERE name = 'aliases'"
+    aliases_row = f"{META} WHERE name = 'aliases'"
     empty = [("aliases", hashlib.sha256(b"[]").hexdigest())]
     assert index(data, capsys)[0] == 0
-    assert rows_of(data / "index.sqlite", aliases) == empty
+    assert rows_of(data / "index.sqlite", aliases_row) == empty
     (data / "aliases.toml").write_text("# Nobody yet.\n", encoding="utf-8")
     assert index(data, capsys)[0] == 0
-    assert rows_of(data / "index.sqlite", aliases) == empty
+    assert rows_of(data / "index.sqlite", aliases_row) == empty
 
 
 # Each refusal of the alias file, as the data layout lists them, and what its reason says
