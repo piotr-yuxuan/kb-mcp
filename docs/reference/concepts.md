@@ -443,10 +443,14 @@ and reranking are calls to services; a reranker reads each candidate's title, he
 and the text about its best place. The evaluation scores rankings (MRR@10, Section@10).
 
 **In the code.** [`Ranking`](../../src/kb_mcp/mcp/app/tools.py), which holds the
-documents' paths; for those that meaning placed, the chunk that matched
-([`Matched`](../../src/kb_mcp/search/domain/search.py)); and, by relevance, each place
-by words with its count of searched words, `by_words`, each place by meaning,
-`by_meaning`, and the searched words of a ranking that judges, `searched`;
+documents' paths and its mode, `mode`, a
+[`SearchMode`](../../src/kb_mcp/config/settings.py); for those that meaning placed, the
+chunk that matched ([`Matched`](../../src/kb_mcp/search/domain/search.py)); and, by
+relevance, each place by words with its count of searched words, `by_words`, a word
+counting for a document only where its scores keep it among that word's best
+([`PER_EXPRESSION`](../../src/kb_mcp/search/adapters/sqlite_index.py), 5,000); each
+place by meaning, `by_meaning`; and the number of searched words, `searched`, 0 in a
+ranking that judges none;
 [`ranking`](../../src/kb_mcp/mcp/app/tools.py),
 [`reranked`](../../src/kb_mcp/mcp/app/tools.py) and
 [`Reader.recent`](../../src/kb_mcp/search/adapters/sqlite_index.py); its count, written
@@ -455,8 +459,7 @@ by [`found`](../../src/kb_mcp/mcp/app/responses.py); a strong match, judged by
 [`strong`](../../src/kb_mcp/search/domain/search.py) and its
 [`STRONG_PLACE`](../../src/kb_mcp/search/domain/search.py), and the line of a weak first
 page, [`NO_STRONG`](../../src/kb_mcp/mcp/app/responses.py), which
-[`notes`](../../src/kb_mcp/mcp/app/responses.py) writes; its mode,
-[`SearchMode`](../../src/kb_mcp/config/settings.py).
+[`notes`](../../src/kb_mcp/mcp/app/responses.py) writes.
 
 **Home.** `SearchMode`.
 

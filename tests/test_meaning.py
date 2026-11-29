@@ -34,6 +34,7 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
 
     from kb_mcp.config.settings import SearchMode
+    from kb_mcp.mcp.app.tools import SearchFilters
     from kb_mcp.search.adapters.embedding import Embedder
     from kb_mcp.search.domain.indexes import SearchReader
     from kb_mcp.search.domain.search import Sort
@@ -158,6 +159,22 @@ def test_a_filter_applies_before_the_nearest_are_cut(data: Path) -> None:
 def test_an_issue_key_comes_first_in_every_mode(data: Path, mode: SearchMode) -> None:
     """Identifiers pin their documents, whatever ranks the rest."""
     assert titles(library(data, mode).search("PROJ-7 vacation lunch"))[0] == "Kafka upgrade"
+
+
+def test_meaning_that_finds_the_document_named_alone_still_says_so(data: Path) -> None:
+    """In the issue's project, meaning finds it alone: a search by meaning all the same.
+
+    By meaning alone, the header counts it named and the nearest, none, and its hit is
+    named; fused, the header names each search.
+    """
+    filters: SearchFilters = {"scope": "project:PROJ"}
+    semantic = library(data, "semantic").search("PROJ-7 vacation lunch", filters=filters)
+    assert header_of(semantic)[0] == "Found: 1 named, the nearest 0 by meaning"
+    assert [hit.found for hit in hits_of(semantic)] == ["named"]
+    hybrid = library(data, "hybrid").search("PROJ-7 vacation lunch", filters=filters)
+    fused = r"Found: 1 named, 0 by words \(\d+ searched\), the nearest 0 by meaning"
+    assert re.fullmatch(fused, header_of(hybrid)[0])
+    assert [hit.found for hit in hits_of(hybrid)] == ["named"]
 
 
 @pytest.mark.parametrize("mode", ["lexical", "semantic", "hybrid"])
