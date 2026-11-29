@@ -1,12 +1,4 @@
-"""Confluence's and Jira's preparer: one source's documents written into the mirror.
-
-Both connectors name this module, a ``Preparer``: ``prepare`` reads from the connector of
-the source that a run is for the document types that it converts, and the source whose rows
-of the cache of conversions it reads, finds pandoc, then writes the documents of those
-classes alone, among those of every source of its site that this module prepares, keeping
-the attached files that any source's files link; a dry run leaves the mirror as it is, and
-says that it counts nothing. ``prepare_source`` writes them and says what it could not.
-"""
+"""Confluence's and Jira's preparer: one source's documents written into the mirror."""
 
 from __future__ import annotations
 
@@ -36,8 +28,7 @@ NOT_COUNTED = "not counted: a dry run of this source converts nothing, and canno
 def prepared_here(run: SourceRun) -> tuple[dict[str, Classes], dict[str, str | None]]:
     """Give each source that this module prepares its document classes, then its site, by name.
 
-    The run's source among them. Those of its site are placed and linked together; every
-    one's files may link the attached files that they all keep in one folder.
+    The run's source among them.
     """
     prepared = [each for each in run.sources if __name__ in each.connector.preparers]
     return (
@@ -56,10 +47,7 @@ def prepared_here(run: SourceRun) -> tuple[dict[str, Classes], dict[str, str | N
 def preflight(run: SourceRun) -> str | None:
     """Refuse a connector whose scope types are not a space's or a project's, by name.
 
-    Each holds all of its document types: a prepare removes the files of all of them,
-    those of a type that it did not build too. A site of two sources of pages is refused
-    too, naming them: the pages are placed by one listing of the site's spaces. The raw
-    store is read as it is, whatever it holds.
+    A site of two sources of pages is refused too, naming them.
     """
     unknown = [
         each.name for each in run.source.connector.scope_types if each not in (SPACE, PROJECT)
@@ -78,11 +66,6 @@ def prepare(run: SourceRun) -> Outcome[AtlassianCounts]:
     """Prepare the document types of the run's source, unless a dry run, with the pandoc found now.
 
     A dry run ends not run, with no counts, and a warning that says why.
-
-    Pandoc gone from PATH since the run began fails the prepare, which writes nothing:
-    a problem by pandoc and an error, ``prepare.pandoc_missing``. The site is the
-    source's, so that links to its pages resolve and addresses are absolute, among the
-    documents of its site's sources.
     """
     if run.dry_run:
         return Outcome(
@@ -106,15 +89,8 @@ def prepare_source(
 ) -> Outcome[AtlassianCounts]:
     """Prepare a source's documents from the raw store, among those of ``sources``; say why not.
 
-    ``sources`` gives each Atlassian source's document classes by its name, and ``sites``
-    its site, as ``prepare_atlassian`` takes them. The data
-    folder's cache of pandoc's conversions is open for this mirror alone, on the rows of
-    ``source``; a cache of the former layout is adopted for each source of ``sources``.
-    What it could not mirror is a warning, ``prepare.not_mirrored``, by the source whose
-    prepare found it, its place and the reason, never its content, as is
-    that the source then removed none of its files, ``prepare.nothing_removed``. What it
-    could not read of another source is a warning of its outcome, said alike, since its
-    own files may then link around that source's document, and fails nothing of its own.
+    The data folder's cache of pandoc's conversions is open for this mirror alone, on the
+    rows of ``source``.
     """
     log = structlog.get_logger()
     with conversions.opened(
