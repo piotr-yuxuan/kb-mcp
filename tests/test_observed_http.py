@@ -23,8 +23,9 @@ from structlog.testing import capture_logs
 from kb_mcp.kernel.names import EMBEDDINGS
 from kb_mcp.search.adapters.embedding import (
     DOCUMENTS,
-    SINGLE,
+    ApiEmbedder,
     EmbeddingRefusedError,
+    Prefixes,
     connect,
     embeddings,
 )
@@ -36,7 +37,7 @@ from kb_mcp.sources.atlassian.fetch.adapters.http import (
     SiteClient,
     SiteError,
 )
-from tests.endpoint import REACHABLE, URL, Scripted, scripted
+from tests.endpoint import DIGEST, DIMENSIONS, REACHABLE, URL, Scripted, scripted
 from tests.test_fetching import PICTURE, SITE, FakeSite
 
 if TYPE_CHECKING:
@@ -328,10 +329,11 @@ def test_an_embedding_is_a_client_span_by_the_genai_conventions_holding_its_atte
 def test_an_embedding_that_fails_is_an_error_typed_as_its_exception(telemetry: InMemory) -> None:
     """Refused, its text sent back with 400: the class qualified by its module; its POST's, 400."""
     opened = scripted(Scripted(statuses=[400]))
+    embedder = ApiEmbedder(opened, "tiny", DIGEST, DIMENSIONS, Prefixes(query="", document=""))
     with opened, pytest.raises(EmbeddingRefusedError):
-        embeddings(opened, "tiny", ["undo"], SINGLE)
+        embedder.query("undo")
     refused, embedding = telemetry.spans.get_finished_spans()
-    failed = "kb_mcp.search.adapters.embedding.EmbeddingRefusedError"
+    failed = f"{EmbeddingRefusedError.__module__}.{EmbeddingRefusedError.__qualname__}"
     assert dict(embedding.attributes or {}) == {**EMBEDDING, "error.type": failed}
     assert embedding.status.status_code == StatusCode.ERROR
     assert dict(refused.attributes or {})["error.type"] == "400"

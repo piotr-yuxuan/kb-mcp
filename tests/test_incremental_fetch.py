@@ -17,7 +17,7 @@ from kb_mcp.cli.main import main
 from kb_mcp.kernel.records import Problem
 from kb_mcp.mirror.conversions import PandocError
 from kb_mcp.search.adapters.sqlite_index import reading
-from kb_mcp.search.app.indexing import build_index, updated
+from kb_mcp.search.app.indexing import Indexing, build_index, update_index
 from kb_mcp.sources.atlassian.declared import JIRA
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore, StoredSnapshot
@@ -1927,7 +1927,17 @@ def test_a_folder_stays_a_container_when_its_space_s_pages_first_failed(
     def prepared_and_indexed() -> list[tuple[int, int]]:
         prepared_sources(RawStore(chosen.raw, "confluence"), chosen.docs, SITE, identity)
         if index.exists():
-            updated(index, chosen.docs, {}, FIRST, None)
+            indexing = Indexing(
+                docs=chosen.docs,
+                index=index,
+                vectors=chosen.vectors,
+                evaluation_indexes=chosen.evaluation_indexes,
+                aliases=chosen.aliases,
+                model=chosen.model,
+                chunking=chosen.chunking,
+                endpoint=None,
+            )
+            assert update_index(indexing, FIRST).counts is not None
         else:
             build_index(chosen.docs, index, FIRST)
         with reading(index) as reader:

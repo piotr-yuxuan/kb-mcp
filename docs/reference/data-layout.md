@@ -25,10 +25,10 @@ no location and is not for commands.
 | `<data>/copies/` | `copies` | `fetch`, of a work log (060) | `prepare`, of a work log (060) |
 | `<data>/docs/` | `docs` | `prepare` (005) | agents, and `index` (006); `embed`, for the files' digests alone (035) |
 | `<data>/conversions.sqlite` | `conversions` | `prepare` (039) | `prepare` (039) |
-| `<data>/index.sqlite` | `index` | `index` (006), `embed` (031) | the MCP server (006), `embed`'s prune (023), `index` and `embed`, which update it (035) |
+| `<data>/index.sqlite` | `index` | `index` (006), `embed` (031) | the MCP server (006), `embed`'s prune (023), `index` and `embed`, which update it (035), [below](#the-indexs-tables) |
 | `<data>/index.sqlite.lock` | `index`, by `vector_cache.lock_of` | `index`, `embed` (035) | `index`, `embed` (035), [below](#updates) |
 | `<data>/aliases.toml` | `aliases` | the user (043) | `index` (043), [below](#the-alias-file) |
-| `<data>/vectors.sqlite` | `vectors` | `embed`, `eval`, `eval-rerank` (011) | `embed`, `eval`, `eval-rerank` (011) |
+| `<data>/vectors.sqlite` | `vectors` | `embed`, `eval`, `eval-rerank` (011) | `embed`, `eval`, `eval-rerank` (011), [below](#the-vector-cache) |
 | `<data>/vectors.sqlite.lock` | `vectors`, by `vector_cache.lock_of` | `embed`, `eval`, `eval-rerank` (023) | `embed`, `eval`, `eval-rerank` (023) |
 | `<data>/eval/` | `evaluations` | the user, `eval`, `eval-rerank` (011); its `logs/`, `scripts/evaluate.py` | `eval`, `eval-rerank` (011); its indexes, `embed` (023); its results, `scripts/evaluate.py` |
 | `<data>/session/` | `session` | `login`, a `fetch` whose site renews its cookies (004) | a run signed in by the saved session (004, 015) |
@@ -1081,6 +1081,142 @@ lacks, naming `index`, then `embed`. The MCP server opens it read-only, never wr
 and reopens it when the file is replaced; it searches by meaning with the model that the
 index names, and only while the endpoint's fingerprint for it is the index's.
 
+### The index's tables
+
+`search.adapters.sqlite_index` alone writes and reads `index.sqlite`. At schema 10 its
+schema, as `sqlite_master` lists it, is the tables, indexes and view below, with the
+tables of FTS5's own that hold the words of `section_words`, each named after it
+(`section_words_config`, `section_words_data`, `section_words_docsize` and
+`section_words_idx`), and the indexes that SQLite makes for each primary key other than
+a rowid and each `UNIQUE` constraint. A column is given by its name and what it holds;
+its declared type and whether it may be null, only where its table says so. A time is
+ISO 8601 in UTC, to the second, with its offset (`2026-10-20T21:52:41+00:00`), so that
+times sort as text; a list is JSON. The paragraph above tells how the tables came to be
+as they are.
+
+`meta`, one row a name: `name`, the primary key, and `value`, text, never null, as
+[the meta rows](#the-indexs-meta-rows) give them.
+
+`documents`, one row a document of the mirror that the index holds:
+
+| Column | Holds |
+|---|---|
+| `rowid` | the document's number in this file, which `labels`, `people` and `sections` name; an update keeps it for each document that it copies |
+| `path` | its file's path from `<data>/docs/`, written with `/`, unique; the bytes of a name that are not UTF-8 written as ASCII escapes, `\xff` |
+| `digest` | the SHA-256, in hex, of its file's bytes |
+| `source`, `type`, `id`, `key`, `title`, `scope`, `status`, `subtype`, `parent`, `version`, `revision`, `url` | the keys of [the front matter](#the-markdown-mirror) of those names, each null where the front matter says `null`; `source` and `id` unique together |
+| `labels`, `breadcrumb` | the front matter's lists, as JSON |
+| `people` | the front matter's people, as a JSON list of objects of four keys, `role`, `name`, `identity`, null without one, and `at`, a list of times, empty but for a commenter |
+| `links` | the front matter's links, as a JSON list of objects of two keys, `relation` and `document` |
+| `created`, `updated` | the front matter's times |
+| `length` | the characters of its body, below its front matter, which its sections hold end to end; 0 for a container |
+| `first_section`, `last_section` | the rowids of its first and its last section in `sections`, which run consecutively between them; for a container, which has no section, `last_section` is one less than `first_section` |
+
+`types`, one row a document type of a source, as its source's file of the mirror says
+([a source's file](#a-sources-file)): `source` and `type`, the primary key together, and
+`roles`, the roles that the type's documents take, a JSON list, empty for a container.
+
+`scopes`, one row a scope of a source whose as-of time that file knows: `source` and
+`scope`, written as the front matter writes a scope, the primary key together, and
+`as_of`, the time.
+
+`skipped`, one row a file of the mirror that the index could not take: `path`, the
+primary key, written as `documents.path`; `digest`, as `documents.digest`, null for a
+file that could not be read; and `reason`, why, which holds no content of the file.
+
+`labels`, one row a label of a document: `document`, a rowid of `documents`, and
+`label`.
+
+`people`, one row a mention of a document (a role, a name and its identity), and a
+commenter's one a comment:
+
+| Column | Holds |
+|---|---|
+| `document` | a rowid of `documents` |
+| `role` | one of the roles of [people](#people) |
+| `name` | the name as the source writes it |
+| `identity` | `<issuer>:<value>`, as the front matter writes it; null without one |
+| `at` | the comment's time for a commenter; null for every other role |
+| `person` | the id in `persons` of the person whom the mention joined, which the join gives before the build commits ([persons](#persons)) |
+
+`persons`, one row a person: `id`, the primary key, `p-` and 16 hex digits, and `name`,
+the name by which the person is served.
+
+`person_names`, one row a spelling of a person: `person`, an id of `persons`; `name`, the
+spelling as a source writes it; `key`, the name's key (`search.domain.people.name_key`),
+without its part in brackets; and `joined`, how the spelling joined the person,
+`identity`, `alias`, `attendance` or `name`.
+
+`sections`, one row a section of a document's body:
+
+| Column | Holds |
+|---|---|
+| `rowid` | the section's number in this file, which `section_words` and `chunks` name |
+| `document` | a rowid of `documents` |
+| `number` | its number in its document, from 1 |
+| `start` | the offset, in characters, of its first character in the document's body |
+| `head` | its heading line, with its line break; empty for the text before the first heading |
+| `title`, `labels`, `breadcrumb` | on the document's first section alone, its title, its labels joined by spaces and its breadcrumb joined by ` / `, so that FTS5 counts a document's words once; empty on the others |
+| `heading` | the heading's words; empty for the text before the first heading, and on the first section when they are the document's title, which `title` holds already |
+| `body` | the text below the heading line, up to the next heading line |
+
+A section's `head` then its `body` are its text as the body holds it, and a document's
+sections in order are its body.
+
+`section_words` is the FTS5 table of the words: its columns `title`, `labels`,
+`breadcrumb`, `heading` and `body`, those of `sections` by name, whose rows are its
+content (`content = 'sections'`, `content_rowid = 'rowid'`), so that it holds the words
+alone. Its tokenizer is `unicode61 remove_diacritics 2`: words are runs of letters and
+digits, their case folded and their accents removed, those of a letter of several
+accents too, and no stemmer runs. Each section added adds its words; an update first has
+it `rebuild` its words from the sections copied; each write ends by `optimize`.
+
+`chunks`, one row a chunk with a vector:
+
+| Column | Holds |
+|---|---|
+| `rowid` | the chunk's number in this file |
+| `section` | the rowid of the section that holds the chunk's middle |
+| `start`, `end` | its range in the document's body, in characters, which may cross sections |
+| `key` | the key of its vector in the vector cache ([below](#the-vector-cache)), which only the prune reads |
+| `vector` | its vector, as the vector cache holds it |
+
+A chunk of `sections`, as of each chunking that cuts as it does
+([the chunkings](../explanation/chunking.md#the-four-chunkings)), ends at the last blank
+line that its limit holds: a line of nothing, or of spaces and tabs alone, as a blank
+line of CommonMark is.
+
+SQLite's indexes, each by its columns in order: `documents_key` on `documents (key)`,
+`documents_id` on `documents (id)`, `people_role_name` on `people (role, name)`,
+`people_person_role` on `people (person, role)`, `person_names_key` on
+`person_names (key)` and `sections_document` on `sections (document, number)`.
+
+The view `typed` is each row of `documents`, every column, then `type_roles`, the `roles`
+of `types` of the document's source and type, and `as_of`, the `as_of` of `scopes` of its
+source and scope, each null when the source's file names neither. Every read of a
+document's front matter goes through it.
+
+### The index's meta rows
+
+| Name | Value |
+|---|---|
+| `schema` | `10`, the one schema that this version writes and reads; an index of another is refused, [above](#the-index) |
+| `built_at` | when `index` last wrote the index, the moment its unit began, a time; `embed` keeps it |
+| `skipped` | how many files the index skipped, its rows of `skipped`, in decimal |
+| `words` | the `search.domain.search.WORDS` of the code that cut the sections, `1` |
+| `aliases` | the SHA-256, in hex, of what the alias file means, its lines as a JSON list of pairs, each a name then its value, in the file's order; with no file, of an empty list |
+| `sources` | the SHA-256, in hex, of the JSON of what the sources' files of the mirror say, by source, the names in order |
+| `build` | 32 hex digits, random, which each write of `index` or `embed` makes anew |
+| `model` | the embedding model's name, as the setting `model` gives it; empty without a model |
+| `fingerprint` | the embedding's fingerprint, 64 hex digits ([below](#the-vector-cache)); empty without a model |
+| `dimensions` | the length of each vector, in decimal; empty without a model |
+| `chunking` | how the chunks were cut, one of `kernel.names.CHUNKINGS`; empty without a model |
+
+The last four are the embedding's rows, those of `search.domain.search.Embedded`: an
+index that `index` builds whole has them empty, as no `embed` has filled it yet; an
+update copies them from the index in place. Each `embed` that writes the index sets the
+four, with a new `build`, and keeps `built_at`.
+
 ### Updates
 
 `index` (`search.app.indexing.update_index`) reads the alias file first, then digests
@@ -1126,18 +1262,19 @@ with no index, naming `kb-mcp index`, or one at another schema, naming `prepare`
 with one without `words` or of another `words`, "run kb-mcp index first", as its chunks
 would land on other sections; with one damaged, naming `kb-mcp index --rebuild`. It cuts
 each document's body again by this code's sections and the run's chunking, keys each
-chunk by the model's fingerprint, adds the chunks wanted that the index does not hold,
-their vectors from the vector cache, else from the model, and removes those it holds
-that none wants: a chunking or a model changed needs no rule of its own, a chunk of
-another range or key being replaced and an identical one kept. Nothing to add or remove,
-and the same model: nothing is written, `embed.unchanged`. Else a copy of the index, by
-SQLite's backup, beside it, takes the chunks removed and added, each naming its section
-by path and number, the model's meta rows and a new `build`, its `built_at` kept, and is
-renamed into place (`search.adapters.sqlite_index.SqliteIndex.fill`). Between `index`
-and `embed`, a document added or changed has no chunks: search finds it by its words,
-not by its meaning, and `index` counts the documents awaiting vectors, those that the
-index's chunking cuts some text from; a page of white space alone, or of a title alone
-cut by sections, awaits none.
+chunk by the embedding's fingerprint, adds the chunks wanted that the index does not
+hold, their vectors from the vector cache, else from the model, and removes those it
+holds that none wants: a chunking or a model changed needs no rule of its own, a chunk
+of another range or key being replaced and an identical one kept. Nothing to add or
+remove, and the same model: nothing is written, `embed.unchanged`. Else a copy of the
+index, by SQLite's backup, beside it, takes the chunks removed and added, each naming
+its section by path and number, the embedding's meta rows and a new `build`, its
+`built_at` kept, and is renamed into place
+(`search.adapters.sqlite_index.SqliteIndex.fill`). Between `index` and `embed`, a
+document added or changed has no chunks: search finds it by its words, not by its
+meaning, and `index` counts the documents awaiting vectors, those that the index's
+chunking cuts some text from; a page of white space alone, or of a title alone cut by
+sections, awaits none.
 
 `<data>/index.sqlite.lock`, beside the index (`vector_cache.lock_of`), is the writers'
 lock: `index` and `embed` take it exclusive by `flock` from their check that the index
@@ -1213,7 +1350,8 @@ their summaries' persons are known. The join reads the `summary` links that name
 document of the same source, by its id (`search.adapters.sqlite_index.SUMMARY_LINKS`);
 a document so named that has summaries itself, as a file edited by hand may, is no
 summary (`search.domain.people.joined`), and `index.built` names it by its path, in
-`chained`, as does `index`'s JSON, in `report.persons.chained`.
+`chained`, as does `index`'s JSON, in `counts.persons.chained`
+([below](#what-index-and-embed-print)).
 
 | Table or column | Holds |
 |---|---|
@@ -1269,9 +1407,10 @@ quoted for its colon:
   names nobody.
 - A file that is not UTF-8 TOML; a value that is a table or not a string; a name or
   a value of an empty key, such as white space or accents alone, holding a line break
-  or longer than 200 characters; or two names of one key: the build stops before it
-  reads the mirror, `index.not_built` naming the file and, but for a file that is not
-  TOML, the alias; the index in place stays, and the run exits 1.
+  or longer than 200 characters; or two names of one key, which the refusal names,
+  saying to keep one alias: the build stops before it reads the mirror,
+  `index.not_built` naming the file and, but for a file that is not TOML, the alias; the
+  index in place stays, and the run exits 1.
 - An alias whose key no name without an identity holds, or whose value names nobody
   or several persons, changes nothing, and the build warns of it, as
   `index.alias_unused`. Neither warning changes the exit status.
@@ -1288,16 +1427,22 @@ the setting `rerank.url` (by default `http://127.0.0.1:9931/v1`, plan 022). Both
 connect through `search.adapters.model_api`, which refuses an address that is not a
 literal loopback one by the kernel's rule (`kernel.names.refused_endpoint`): for embeddings unless
 the command is given `--allow-remote-embeddings`, for reranking always. Nothing that
-the reranking server answers is stored. A model's fingerprint is the
-SHA-256 of its name, the digest that Ollama lists for it (`/api/tags`, empty from a
-server that lists none), its dimensions, its query and document prefixes, and the
-adapter's format version. `<data>/vectors.sqlite` keeps the vectors embedded, keyed
-by the SHA-256 of that fingerprint and the text, committed in batches; deleting it costs
-no embedding at the next `embed` while the index holds its chunks, each with its vector,
-but a full embedding of the mirror by the model once a whole rebuild of the index has
-dropped them, and of each evaluation's chunks at its next `eval`; it downloads nothing.
-A text that the endpoint refuses has no vector there, and is asked again at the next
-`embed`.
+the reranking server answers is stored. The embedding's fingerprint is the SHA-256 of
+the model's name, the digest that Ollama lists for it (`/api/tags`, empty from a server
+that lists none), its dimensions, the prefixes that its card asks for before a query and
+before each text embedded, and the adapter's format version. `<data>/vectors.sqlite`
+keeps the vectors embedded, keyed by the SHA-256 of that fingerprint and the text,
+committed in batches; deleting it costs no embedding at the next `embed` while the index
+holds its chunks, each with its vector, but a full embedding of the mirror by the model
+once a whole rebuild of the index has dropped them, and of each evaluation's chunks at
+its next `eval`; it downloads nothing. A text that the endpoint refuses has no vector
+there, and is asked again at the next `embed`. A batch that the endpoint refuses is
+asked again a text at a time, a request each; when it refuses each text alone, the
+endpoint fails, not the texts: at once for a batch of several, and for a batch of one
+when the probe, a request of the query `probe`, is refused too. A model whose digest
+changes during a run, as `ollama pull` changes it, gives no vector under the embedding's
+fingerprint, which names the digest of its old weights: the run stops, saying that the
+model changed during this run and to run it again.
 
 After each `embed`, the store is pruned (plan 023) to the vectors that
 `<data>/index.sqlite` and the indexes under `<data>/eval/indexes/` read, by the keys
@@ -1334,6 +1479,110 @@ of its own, given by `--out`, never under `<data>/` unless placed there: its lay
 in [evaluating with agents](../how-to/evaluate-with-agents.md).
 A `<data>/models/` folder left by plan 011 is read by nothing.
 
+### The vector cache
+
+`search.adapters.vector_cache` alone writes and reads `<data>/vectors.sqlite`, whose one
+table is `vectors`: `key`, the primary key, and `vector`, never null. Each run that opens
+the store sets `auto_vacuum = INCREMENTAL`, then `journal_mode = WAL`, so that a store
+that it makes gives the pages freed back, and two runs may use it at once, a write
+waiting for the other's; a store made in another mode keeps it until its first prune
+converts it ([above](#models-and-vectors)).
+
+- **The key** of a vector is the SHA-256, in hex, of the UTF-8 bytes of the embedding's
+  fingerprint, a NUL, then the text embedded: the chunk with the context prefix that its
+  chunking gives it, not the body's text between `chunks.start` and `chunks.end`, and
+  without the prefix that the model's card asks for before each text embedded, which the
+  fingerprint holds. The index's `chunks.key` is that key.
+- **The vector** is the model's vector of that text, asked after the card's prefix,
+  made of unit length, as little-endian float32, four bytes a dimension, with nothing
+  before or after: a vector of 1,024 dimensions is 4,096 bytes. The index's
+  `chunks.vector` holds the same bytes.
+- **The embedding's fingerprint**, the index's meta row `fingerprint`, is the SHA-256, in
+  hex, of the bytes of one JSON object, its keys in this order
+  (`search.adapters.embedding.ApiEmbedder.fingerprint`): `model`, the model's name as the
+  setting `model` writes it, so that `bge-m3` and `bge-m3:latest` have two; `digest`, the
+  digest that Ollama lists for it, two or more joined by `+` in sorted order, or empty
+  from a server that lists none; `dimensions`, a number, the length of its vectors;
+  `query` and `document`, the prefixes that the model's card asks for before a query and
+  before each text embedded, which the card calls a document, each empty when none is
+  known; and `format`, the number `1`, the version of how the adapter turns texts into
+  vectors (`search.adapters.embedding.FORMAT`). The JSON is written as Python's
+  `json.dumps` writes it by default: `, ` between two members, `: ` after a key, no other
+  space outside the strings, and each character outside ASCII written as a `\u` escape.
+  The endpoint's address is not in it.
+
+A model of no known prefixes, such as `bge-m3`, of 1,024 dimensions, is so fingerprinted
+by the SHA-256 of:
+
+```json
+{"model": "bge-m3", "digest": "<digest>", "dimensions": 1024, "query": "", "document": "", "format": 1}
+```
+
+### What `index` and `embed` print
+
+With `--format json`, `index` and `embed` each print one JSON object of five keys, each
+always present: `run`, the run's id, 16 lower-case hex digits ([runs](#runs)); `ending`,
+`done`, `failed` or `interrupted`; `counts`, as below, or null when the run stopped
+before it could build or fill, its one problem saying why; and `problems` and
+`warnings`, each a list of objects of two keys, `where` and `reason`.
+
+`index`'s `counts`:
+
+| Key | Value |
+|---|---|
+| `index` | the index's path |
+| `types` | the documents that the index holds, by type, the most first, then by name |
+| `sections` | the sections that it holds |
+| `chunks`, `embedded`, `characters` | always 0 from `index`, which embeds nothing: the chunks given a vector, the texts that the model embedded and the characters of the texts that the chunks embed, which a whole build by meaning counts (`search.app.indexing.build_index`), as `eval`'s |
+| `persons` | the join's outcome, as below |
+| `copied`, `added`, `replaced`, `removed` | the documents of the index in place that the write copied, those new to it, those that replaced its own, their files changed, and those gone; a whole rebuild copies none, and adds them all |
+| `awaiting` | the documents that await vectors from `embed`: those with no chunk, whose body the index's chunking cuts some text from; null when the index names no model |
+| `unchanged` | true when nothing was written, the index holding the mirror as it is; else false |
+| `rebuilt` | why the index was rebuilt whole, `unavailable`, `another version`, `damaged` or `--rebuild`; else null |
+
+`counts.persons`:
+
+| Key | Value |
+|---|---|
+| `count` | how many persons the documents' people make |
+| `ambiguous` | each name that could be several persons, one a key, in the order of the keys: `name`, as the first of its rows writes it, and `persons`, the ids of those it could be, in no set order |
+| `unused` | each alias that changed nothing: `name`, its name or identity as the alias file writes it; `key`, the name's key, or the identity as written; `target`, its value as the file writes it; `means`, the id of the person that the value names, an object as an entry of `ambiguous` when it names several, or null when it names nobody; and `held`, whether a name without an identity has its key, or a mention its identity. Why it changed nothing is its warning's `reason` |
+| `chained` | the paths of the documents that `summary` links name and that link so themselves, which the join takes for no summary ([persons](#persons)), sorted as text |
+
+A run that writes nothing gives `count` alone, the three lists empty, and no warning;
+each file skipped is still a problem.
+
+`embed`'s `counts`:
+
+| Key | Value |
+|---|---|
+| `index` | the index's path |
+| `model` | the model that embedded, as the setting `model` names it |
+| `chunks` | the chunks that the index holds, once filled |
+| `documents` | the documents that it holds |
+| `skipped` | the files of the mirror that it lacks, which it skipped |
+| `added`, `removed` | the chunks added and removed |
+| `embedded` | the texts that the model embedded in this run, the vector cache lacking them |
+| `found` | the texts of the chunks added that the vector cache held |
+| `unchanged` | true when nothing was written; else false |
+| `pruned` | what the prune of the vector cache that followed did, as below, an object whenever `counts` is one |
+
+`counts.pruned`:
+
+| Key | Value |
+|---|---|
+| `outcome` | what became of the prune, not the unit's outcome: `pruned`; `deferred`, a build or another prune holding the store's lock; `held back`, as [models and vectors](#models-and-vectors) says when; or `failed`, by the store's own error, nothing deleted |
+| `kept` | the vectors left in the store; 0 unless pruned |
+| `kept_for_evaluation` | those of them that the indexes under `<data>/eval/indexes/` alone read; 0 unless pruned |
+| `deleted` | the vectors deleted; 0 unless pruned |
+| `bytes_before`, `bytes_after` | the store's size in bytes, by its pages, its WAL aside, before the prune and after; 0 unless pruned |
+| `seconds` | how long the prune took, to the millisecond |
+| `shrinks` | whether the store gives freed pages back at all, in `INCREMENTAL` mode; false unless pruned |
+| `converted` | whether the prune converted a store made in another mode |
+| `reclaimed` | whether the store gave back the pages that the prune freed; false unless pruned |
+| `reason` | why it did not prune, or why the space stayed in the file; else empty |
+| `file` | the index or the folder that held the prune back, as a path; else null |
+
 ## Evaluation results
 
 Each run of `eval` writes `<data>/eval/results/<UTC time>.json`, and each run of
@@ -1362,7 +1611,7 @@ Each of `indexes`, its measures by mode (`lexical`, `semantic`, `hybrid`):
 
 | Key | Value |
 |---|---|
-| `model`, `chunking`, `fingerprint` | the index's model, its chunking, and the model's fingerprint |
+| `model`, `chunking`, `fingerprint` | the index's model, its chunking, and the embedding's fingerprint |
 | `embedded`, `seconds` | the texts that the model embedded for it in this run, and how long its build took, in seconds |
 | `costs` | `chunks`; `characters`, of the texts that the chunks embed; `tokens`, that the endpoint reported, or null; `bytes`, of the index file; `estimated`, the characters at four a token |
 | `documents` | the documents indexed, counted by source, then by type |
