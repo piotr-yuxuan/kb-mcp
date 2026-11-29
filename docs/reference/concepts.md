@@ -1009,9 +1009,9 @@ A number about a [ranking](#ranking) or about an answer, for one golden question
 many on average: how the ranking answers the question, such as MRR@10 or Section@10, or
 what the answer costs, such as its tokens and E/kT, the evidence that the answers hold
 per thousand of their tokens, a ratio of two sums over the questions that have evidence.
-Section@10, compared across the arms of models, chunkings and modes, averages the questions
-that are aligned: those for which every arm found, within the cutoff, an expected document
-that has evidence, not necessarily the same one.
+Section@10, compared across the [arms](#evaluation) of models, chunkings and modes,
+averages the questions that are aligned: those for which every arm found, within the
+cutoff, an expected document that has evidence, not necessarily the same one.
 An agent's answer is graded alike: found, grounded in its quotes, and its evidence quoted.
 
 - **In the code.** [`Measures`](../../src/kb_mcp/evaluation/measures.py),
@@ -1060,13 +1060,12 @@ the [vector cache](#vector-cache); the **agent run**, one golden question put to
 on one surface, bounded in calls and seconds, known by an id, with its prompt, its calls
 logged, its answer, its report and its judgement; the **results**, the numbers that a run
 of the evaluation keeps: `eval`'s results files, a journal [store](#store), and
-`eval-agents grade`'s `results.json`, in the runs' folder.
+`eval-agents grade`'s `results.json`, in the folder that eval-agents writes.
 
 - **In the code.** [rankings.py](../../src/kb_mcp/evaluation/rankings.py), which runs
   `eval`, by index and by depth, and [agents.py](../../src/kb_mcp/evaluation/agents.py),
   which runs `eval-agents`, over the pure [golden.py](../../src/kb_mcp/evaluation/golden.py)
-  and [measures.py](../../src/kb_mcp/evaluation/measures.py). An `Arm` is a reranking
-  depth's arm; an evaluated index's arms are its modes in `IndexMeasures`.
+  and [measures.py](../../src/kb_mcp/evaluation/measures.py).
 - **Home.** `Costs`, `IndexMeasures`, `Arm`, `Counted`, `EvaluatedIndex`, `Arms`,
   `EvaluationError`, `Asking`, `AgentRun`, `Expected`, `Runs`, `Logged`, `Called`,
   `ServerError`, `Quote`, `AgentAnswer`, `Harness`, `AgentRunOutcome`, `Results`,
