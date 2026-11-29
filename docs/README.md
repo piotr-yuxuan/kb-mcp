@@ -67,6 +67,9 @@ the command and those who change its code, unless it is marked for contributors.
   aspiration or an intended gap.
 - [Entity-relationship views](reference/concepts-er.html): the concepts drawn with their
   relationships and cardinalities, in two views.
+- [The edit gate](reference/edit-gate.md), for contributors: the project hook that checks
+  each edit by Claude Code under `src/kb_mcp/` against the concepts and the names to
+  avoid, its three rules, its messages and exit codes, and its tree mode for CI.
 - [Commands](reference/commands.md): what the command and each subcommand say with
   `--help`, and the exit statuses; generated from the parser.
 - [Settings](reference/settings.md): each setting's key, variable, type, default and

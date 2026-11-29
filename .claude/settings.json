@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && test -x .venv/bin/python && test -f scripts/edit_gate.py \\\n  || { echo \"edit gate: not checked: no .venv/bin/python or scripts/edit_gate.py in $CLAUDE_PROJECT_DIR; run uv sync there\" >&2; exit 1; }\nexec .venv/bin/python -I scripts/edit_gate.py",
+            "timeout": 15,
+            "statusMessage": "Checking the edit against the concepts"
+          }
+        ]
+      }
+    ]
+  }
+}

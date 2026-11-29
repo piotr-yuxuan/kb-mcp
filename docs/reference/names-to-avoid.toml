@@ -1,0 +1,43 @@
+# The names to avoid in src/kb_mcp/: the words that the concepts page or AGENTS.md
+# rules out, and the names that the concepts retired, each with its replacement. Read by
+# scripts/edit_gate.py after each edit and by its tree mode in the tests; its format, and
+# how it changes, are in docs/reference/edit-gate.md.
+
+[[word]]
+stated = '"Identity" is kept for persons.'
+words = [["identity", "identities"], ["document", "documents", "doc", "docs"]]
+repair = "say id for a document's (source, id), as in document_id; identity is kept for persons"
+
+[[word]]
+stated = 'a count of persons is never called "people"'
+words = [["people"], ["count", "counts", "n", "num", "number", "total", "many"]]
+repair = "say persons for a count of persons; people are a document's mentions"
+
+[[word]]
+stated = "an origin's own words to define a concept in general, such as Confluence's node or space tree"
+words = [["space", "spaces"], ["tree", "trees"]]
+allowed = ["sources/*/*"]
+repair = "use the concepts' words, such as scope and document; an origin's own words stay in its connector's package"
+
+[retired]
+Declared = "Source"
+TargetWindow = "FetchWindow"
+Extension = "Coverage"
+"mirror_layout.py" = "FrontMatter"
+mirror_worklog = "prepare_worklog"
+excerpts = "passages"
+passage_of = "snippet_of"
+SUMMARIES = "DETAILS"
+Piece = "Chunk"
+VectorStore = "VectorCache"
+"vector_store.py" = "VectorCache"
+quoted_span = "quoted"
+CopyStoreBusyError = "StoreBusyError"
+default_chunking = "RULES"
+default_reranking = "RULES"
+Depthed = "DefaultRule"
+MRR_LOSS = "DefaultRule"
+GROUP_LOSS = "DefaultRule"
+BarVerdict = "Verdict"
+chosen_to_fetch = "chosen"
+chosen_to_prepare = "chosen"
