@@ -92,9 +92,6 @@ MODULE_COMMAND = (sys.executable, "-m", "kb_mcp")
 OWN = ConfigDict(strict=True, extra="forbid", frozen=True)
 TRACER = trace.get_tracer(__name__)
 METER = metrics.get_meter(__name__)
-# Each call through the bridge, by surface, tool and status; its seconds, its server's
-# start included, and the estimated tokens that it handed over, by surface and tool;
-# each run judged, by surface and outcome.
 CALLED = METER.create_counter(
     "kb_mcp.eval.agent.calls", unit="{call}", description="Calls through the bridge, by status"
 )
