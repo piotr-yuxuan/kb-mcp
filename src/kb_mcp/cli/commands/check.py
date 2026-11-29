@@ -20,10 +20,7 @@ def run(_arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, Loa
 
 
 def text(loaded: Loaded, detail: Detail) -> str:
-    """Write each setting that a layer gave, and its value; in detail, every one and its layer.
-
-    A secret is said to be set or not, never shown.
-    """
+    """Write each setting that a layer gave, and its value; in detail, every one and its layer."""
     lines = []
     for path, kind in loaded.paths.items():
         setting = ".".join(path)

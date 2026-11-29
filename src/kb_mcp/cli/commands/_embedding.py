@@ -1,7 +1,4 @@
-"""What the runs that build the index share, how it is built, and those that embed: the endpoint.
-
-Apart from the entry, so that a run that builds no index loads none of this.
-"""
+"""What the runs that build the index share, how it is built, and those that embed: the endpoint."""
 
 from __future__ import annotations
 
@@ -19,10 +16,7 @@ if TYPE_CHECKING:
 
 
 def open_endpoint(arguments: argparse.Namespace, settings: Settings) -> Endpoint:
-    """Open the setting's embedding endpoint as this run allows; raise SettingsError if not.
-
-    The API key, if any, is the secret setting, which the environment alone gives.
-    """
+    """Open the setting's embedding endpoint as this run allows; raise SettingsError if not."""
     key = settings.embedding_api_key
     return endpoint(
         settings.embedding_url,
