@@ -285,7 +285,7 @@ def hit(
     named = number <= ranked.pinned and (ranked.searched or ranked.mode == "semantic")
     unassigned = "unassigned" if "assignee" in entry.type_roles else ""
     creator = front.creator if front.creator != front.author else ""
-    twins = ranked.twin_refs.get(path, ())
+    twins = ranked.twins.get(path, ())
     more = f" and {len(twins) - TWINS_NAMED} more" if len(twins) > TWINS_NAMED else ""
     said = (
         "named" if named else ", ".join(ways),
