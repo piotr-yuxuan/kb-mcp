@@ -18,17 +18,12 @@ from mcp.shared.exceptions import MCPError
 from mcp_types import INVALID_PARAMS, ToolAnnotations
 from opentelemetry import metrics
 
-from kb_mcp.cli.commands._embedding import open_endpoint
+from kb_mcp.cli.commands._embedding import library_of
 from kb_mcp.config.settings import values_of
-from kb_mcp.kernel.names import PROGRAM, RERANKING, ExitStatus
+from kb_mcp.kernel.names import PROGRAM, ExitStatus
 from kb_mcp.mcp.app.surface import surface
-from kb_mcp.mcp.app.tools import FALLBACKS, Library, UnanswerableError, search_filters, untitled
-from kb_mcp.search.adapters.embedding import connect
-from kb_mcp.search.adapters.model_api import endpoint
-from kb_mcp.search.adapters.reranking import SEARCH, rerank
+from kb_mcp.mcp.app.tools import FALLBACKS, UnanswerableError, search_filters, untitled
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
-from kb_mcp.search.app.meaning import Meaning
-from kb_mcp.search.app.reranking import Reranking
 from kb_mcp.search.domain.indexes import UnavailableIndexError
 
 if TYPE_CHECKING:
@@ -130,18 +125,8 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, None
     """
     settings = loaded.settings
     FALLBACKS.add(0, {"kb_mcp.mode": settings.search_mode})
-    opened = None if settings.search_mode == "lexical" else open_endpoint(arguments, settings)
-    with opened or contextlib.nullcontext(), contextlib.ExitStack() as stack:
-        meaning = None if opened is None else Meaning(functools.partial(connect, opened))
-        reranking = None
-        if settings.rerank.enabled:
-            reranker = stack.enter_context(
-                endpoint(settings.rerank.url, None, RERANKING, remote_allowed=False)
-            )
-            score = functools.partial(rerank, reranker, settings.rerank.model, bounds=SEARCH)
-            reranking = Reranking(score, settings.rerank.depth)
-        index = SqliteIndex(settings.index)
-        library = Library(index, settings.docs, meaning, settings.search_mode, reranking)
+    index = SqliteIndex(settings.index)
+    with library_of(arguments, settings, index) as library:
         offered = surface(library, arguments.tools)
         values = values_of(loaded.settings)
         held: list[str] = []

@@ -504,7 +504,8 @@ echo or a question, as `serve` writes nothing, and its
 [`Command`](../../src/kb_mcp/cli/domain/command.py) is not `traced`: each
 request will be a trace of its own.
 
-[`run`](../../src/kb_mcp/cli/commands/serve.py) opens the endpoint, unless
+[`run`](../../src/kb_mcp/cli/commands/serve.py), through
+[`library_of`](../../src/kb_mcp/cli/commands/_embedding.py), opens the endpoint, unless
 `search_mode = "lexical"`, and gives a
 [`Meaning`](../../src/kb_mcp/search/app/meaning.py) the means to connect,
 without connecting yet. A [`Library`](../../src/kb_mcp/mcp/app/tools.py)
