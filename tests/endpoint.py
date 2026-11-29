@@ -2,13 +2,7 @@
 
 Its model is the tiny model of the tests: words of one concept share an axis, so that a
 query without a word of its target still finds it; every other word, and every mark,
-shares one axis apart. ``Scripted`` answers ``/v1/embeddings`` and ``/api/tags`` for the
-models it is given, records what it is asked, and fails as it is told; it runs behind
-``httpx.MockTransport`` (``scripted``), or behind a server on this machine
-(``serving``) for the commands and the stdio server. Its answers take their shape from
-Ollama's, captured in ``fixtures/ollama``. ``Reranks`` answers ``/v1/rerank`` and
-``/v1/models`` as ``llama-server --reranking`` does, scoring by ``relevance``, its
-answers shaped as those captured in ``fixtures/reranking``; ``reranks`` opens it.
+shares one axis apart.
 
 ``REACHABLE`` holds the ports of this machine that tests have opened: the only places
 that the guard of ``conftest`` lets a test connect to.
