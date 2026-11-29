@@ -1218,20 +1218,24 @@ AGENTS_REFUSALS = [
     ),
     Step(
         prepare("$golden", "$root/fresh"),
-        ("$golden: not a file",),
+        ("name one that exists", "$golden: not a file"),
         events=(("error", "run.refused"),),
     ),
     Step(
         prepare("$root/golden.yaml", "$root/fresh", "--sample", "5"),
         ("--sample: 1 to 4", "the golden file's questions"),
     ),
-    Step(prepare("$root/golden.yaml", "$out"), ("--out: not empty",)),
     Step(
-        prepare("$root/golden.yaml", "$root/home/Dropbox/runs"), ("--out: under a Dropbox folder",)
+        prepare("$root/golden.yaml", "$out"),
+        ("$out; name an empty directory", "--out: not empty"),
+    ),
+    Step(
+        prepare("$root/golden.yaml", "$root/home/Dropbox/runs"),
+        ("$root/home/Dropbox/runs; name a directory elsewhere", "--out: under a Dropbox folder"),
     ),
     Step(
         prepare("$root/golden.yaml", "$root/repository/runs"),
-        ("--out: inside the git working tree",),
+        ("$root/repository/runs; name a directory elsewhere", "--out: inside the git working tree"),
         files={"repository/.git/HEAD": "ref: refs/heads/main\n"},
     ),
     Step(
@@ -1253,9 +1257,13 @@ AGENTS_REFUSALS = [
         seams={"LISTING_S": 0.001},
         unsaid=("Error(",),
     ),
-    Step(("call", "$out", "r999", "search", "{}"), ("run: no such run in runs.json",)),
     Step(
-        ("call", "$root", "$A", "search", "{}"), ("runs.json: missing or not as prepare writes it",)
+        ("call", "$out", "r999", "search", "{}"),
+        ("r999; name one that prompts/ names", "run: no such run in runs.json"),
+    ),
+    Step(
+        ("call", "$root", "$A", "search", "{}"),
+        ("in $root; name the directory", "runs.json: missing or not as prepare writes it"),
     ),
     Step((*CALL, "search", "[1]"), ("JSON: the arguments must be one JSON object",)),
     Step(
