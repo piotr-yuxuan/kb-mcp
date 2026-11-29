@@ -145,14 +145,14 @@ def notes(ranked: Ranking, planned: Plan, *, first: bool) -> str:
     return ranked.note + (DROPPED if planned.dropped else "") + (f"\n{NO_STRONG}" if weak else "")
 
 
-def found(ranked: Ranking, searched: int, total: int, shown: str) -> str:
+def found(ranked: Ranking, words_searched: int, total: int, shown: str) -> str:
     """Write an answer's header: what each search found, then ``shown``, its span and notes.
 
-    ``searched`` counts the query's searched words, none for a listing of ``total``
+    ``words_searched`` counts the query's searched words, none for a listing of ``total``
     documents. A ranking by a date, which places none, counts every document after those
     named as found by words.
     """
-    if not searched:
+    if not words_searched:
         return f"Listed: {total}; {shown}"
     named = f"{ranked.pinned} named, " if ranked.pinned else ""
     nearest = f"the nearest {len(ranked.by_meaning)} by meaning"
@@ -161,7 +161,7 @@ def found(ranked: Ranking, searched: int, total: int, shown: str) -> str:
     least = "" if ranked.whole else "at least "
     count = len(ranked.by_words) if ranked.searched else total - ranked.pinned
     also = f", {nearest}" if ranked.mode == "hybrid" else ""
-    return f"Found: {named}{least}{count} by words ({searched} searched){also}; {shown}"
+    return f"Found: {named}{least}{count} by words ({words_searched} searched){also}; {shown}"
 
 
 def cut(text: str, budget: int) -> int:
@@ -276,8 +276,8 @@ def hit(
     ``passage.text`` as given, whose heading's line, if it opens it, says the heading alone.
     """
     front, path = entry.front, entry.path
-    (place, count), meant = ranked.by_words.get(path, (0, 0)), ranked.by_meaning.get(path)
-    ways = [f"words #{place} ({count})"] if place else []
+    (place, words_found), meant = ranked.by_words.get(path, (0, 0)), ranked.by_meaning.get(path)
+    ways = [f"words #{place} ({words_found})"] if place else []
     ways += [f"meaning #{meant}"] if meant else []
     # The documents named come first; a ranking by a date, which places none, says nothing.
     named = number <= ranked.pinned and (ranked.searched or ranked.mode == "semantic")
