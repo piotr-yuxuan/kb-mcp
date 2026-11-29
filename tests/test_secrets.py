@@ -135,7 +135,8 @@ def test_no_run_at_debug_says_or_leaves_a_secret(
         assert main(["index", "--yes", *options]) == ExitStatus.OK
         assert main(["embed", "--yes", *options]) == ExitStatus.OK
         port = int(url.rpartition(":")[2].partition("/")[0])
-        command = guarded(home, tmp_path / "report.json", [port], ["serve", *options], ENVIRONMENT)
+        given = {"ports": [port], "limit": 1.0, "report": str(tmp_path / "report.json")}
+        command = guarded(home, given, ["serve", *options], ENVIRONMENT)
         with (tmp_path / "serve.err").open("w", encoding="utf-8") as errlog:
             received, _, results = talk(command, [("search", {"query": "fresh page"})], errlog)
     assert any(request.headers.get("authorization") == f"Basic {ENCODED}" for request in by_token)

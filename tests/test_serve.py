@@ -30,7 +30,7 @@ from tests.mirrors import MOMENT, fillers, issue, page, write
 from tests.test_observed import CONTROL, said
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
     from typing import TextIO
 
     from _pytest.capture import CaptureFixture
@@ -78,17 +78,12 @@ def served_over_stdio(home: Path, *allowed: str) -> StdioServerParameters:
 
 
 def guarded(
-    home: Path,
-    report: Path,
-    ports: list[int],
-    arguments: list[str],
-    env: dict[str, str] | None = None,
+    home: Path, given: Mapping[str, object], arguments: list[str], env: dict[str, str] | None = None
 ) -> StdioServerParameters:
-    """Run the command ``arguments`` by ``tests.guarded``: at ``ports`` alone, ``env`` added."""
-    given = {"ports": ports, "limit": 1.0, "report": str(report), "arguments": arguments}
+    """Run the command ``arguments`` by ``tests.guarded`` as ``given`` says, ``env`` added."""
     return StdioServerParameters(
         command=sys.executable,
-        args=["-m", "tests.guarded", json.dumps(given)],
+        args=["-m", "tests.guarded", json.dumps({**given, "arguments": arguments})],
         env={"HOME": str(home), **(env or {})},
         cwd=ROOT,
     )
@@ -256,7 +251,9 @@ def test_stdout_holds_protocol_messages_and_no_socket_opens(home: Path) -> None:
     The transport hands on a line that is not a protocol message as an exception, which
     a client session would only log. The server dies at any use of the network.
     """
-    command = served_over_stdio(home)
+    command = StdioServerParameters(
+        command=sys.executable, args=["-c", GUARDED], env={"HOME": str(home)}
+    )
     calls = [
         ("search", {"query": "kafka"}),
         ("read", {"ref": "196845"}),
@@ -290,7 +287,8 @@ def test_at_debug_stdout_holds_the_protocol_and_the_collector_a_search_s_spans(
                 f'search_mode = "lexical"\n[telemetry]\nendpoint = {json.dumps(endpoint)}\n'
             )
         port = int(endpoint.rpartition(":")[2])
-        command = guarded(home, home / "report.json", [port], ["serve", "-vv"])
+        given = {"ports": [port], "limit": 1.0, "report": str(home / "report.json")}
+        command = guarded(home, given, ["serve", "-vv"])
         main_end, terminal_end = pty.openpty()
         shown = bytearray()
 
