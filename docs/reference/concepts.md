@@ -775,10 +775,10 @@ cache's key, each the SHA-256 of a fingerprint, a NUL and the input. A server th
 no digest of its model leaves the embedding's fingerprint blind to new weights under one
 name. The writers' lock refuses a second writer by
 [`StoreBusyError`](../../src/kb_mcp/kernel/names.py); the data directory's guard refuses
-a place where data could leave the machine by
-[`UnsafeDataDirError`](../../src/kb_mcp/config/load.py).
+a place where data could leave the machine as it refuses a setting, by
+[`load_settings`](../../src/kb_mcp/config/load.py).
 
-**Home.** `Pandoc`, `PandocError`, `StoreBusyError` and `UnsafeDataDirError`.
+**Home.** `Pandoc`, `PandocError` and `StoreBusyError`.
 
 ### service
 
@@ -810,8 +810,8 @@ service; a failing service is skipped for a while rather than called on every qu
 [`RERANKING`](../../src/kb_mcp/kernel/names.py) and
 [`TELEMETRY`](../../src/kb_mcp/kernel/names.py);
 [`refused_endpoint`](../../src/kb_mcp/kernel/names.py), the services' rules, which
-[`rerank_address`](../../src/kb_mcp/config/settings.py) and
-[`telemetry_address`](../../src/kb_mcp/config/settings.py) check too;
+[`local_address`](../../src/kb_mcp/config/settings.py) checks too, for the reranking server
+and, by [`telemetry_address`](../../src/kb_mcp/config/settings.py), telemetry;
 [`loopback`](../../src/kb_mcp/kernel/names.py) and
 [`endpoint_host`](../../src/kb_mcp/kernel/names.py);
 [`QUIET_S`](../../src/kb_mcp/search/app/meaning.py), how long a failing service is
@@ -819,7 +819,7 @@ skipped; the commands `model` and `reranker`; the telemetry exporter
 ([the telemetry reference](telemetry/README.md)),
 [`exporting`](../../src/kb_mcp/observability/telemetry.py).
 
-**Home.** `Service`, `Exported`, `Direct` and `Stopping`.
+**Home.** `Service` and `Exported`.
 
 ## Context vocabulary
 
@@ -1012,14 +1012,14 @@ value.
 
 - **In the code.** [`Settings`](../../src/kb_mcp/config/settings.py), its tables and
   its kinds ([`SettingKind`](../../src/kb_mcp/config/settings.py)),
-  [`Loaded`](../../src/kb_mcp/config/settings.py),
-  [`LayerValue`](../../src/kb_mcp/config/settings.py) and
+  [`Loaded`](../../src/kb_mcp/config/settings.py) and
   [`Ignored`](../../src/kb_mcp/config/settings.py), by
-  [`load_settings`](../../src/kb_mcp/config/load.py); a fetch's options, each an
+  [`load_settings`](../../src/kb_mcp/config/load.py), whose layers
+  [`settings_of`](../../src/kb_mcp/config/settings.py) merges; a fetch's options, each an
   [`Option`](../../src/kb_mcp/sources/declaration.py), which may replace a setting for one
   run.
 - **Home.** `Settings`, `Sources`, `Logs`, `Telemetry`, `Rerank`, `LocalPath`,
-  `SettingKind`, `Loaded`, `LayerValue`, `Ignored`, `SettingsError` and `Option`.
+  `SettingKind`, `Loaded`, `Ignored`, `SettingsError` and `Option`.
 
 ## Mechanics
 
@@ -1033,8 +1033,8 @@ the writer of YAML, and how a run tells of itself.
 | adapter | `Fields` and `RepresentationError` | the strict reader of decoded JSON, and what it refuses |
 | adapter | `Dumper` | the writer of a front matter's YAML: each person and link on one line, times in UTC |
 | telemetry | `ObservedTransport` | each request to another program, as a span, a duration and an event |
-| telemetry | `Task`, `Bar`, `Display` and `Unseen` | a long task's progress, as events, and as bars where a display draws them |
-| telemetry | `Bars`, `TaskBar` and `Remaining` | the bars that Rich draws on a terminal |
+| telemetry | `Task` and `Display` | a long task's progress, as events, and as bars where a display draws them |
+| telemetry | `Bars` and `Remaining` | the bars that Rich draws on a terminal |
 
 ## Kept apart
 

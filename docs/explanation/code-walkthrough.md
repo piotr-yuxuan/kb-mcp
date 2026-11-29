@@ -64,9 +64,9 @@ and calls [`load_settings`](../../src/kb_mcp/config/load.py). Three
 layers, each stronger than the last: the file
 ([`read_settings_file`](../../src/kb_mcp/config/file.py)),
 the environment
-([`environment_entries`](../../src/kb_mcp/config/settings.py)) and
+([`environment_values`](../../src/kb_mcp/config/settings.py)) and
 the flags. [`settings_of`](../../src/kb_mcp/config/settings.py)
-merges their [`LayerValue`](../../src/kb_mcp/config/settings.py) rows,
+merges their values, each a path, a value and its layer,
 weakest first, into one [`Settings`](../../src/kb_mcp/config/settings.py),
 which Pydantic validates, and keeps each value's layer in a
 [`Loaded`](../../src/kb_mcp/config/settings.py). A value refused is
@@ -79,7 +79,7 @@ links followed, and judged by
 git working tree that holds each, if any
 ([`git_root`](../../src/kb_mcp/config/file.py)). Under a
 synchronised folder, or inside a git tree, the run stops with
-[`UnsafeDataDirError`](../../src/kb_mcp/config/load.py), exit 2,
+a [`SettingsError`](../../src/kb_mcp/config/settings.py), exit 2,
 before anything is written.
 
 Then what fetch cannot run with. Its
