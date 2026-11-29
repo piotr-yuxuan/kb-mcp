@@ -78,7 +78,7 @@ with `kb-mcp search "<words>" 2>/dev/null`, read a hit with `kb-mcp read <ref> -
 | Exit status | Means |
 |---|---|
 | 0 | The tool's answer is on standard output |
-| 1 | No index, or one that this version cannot read: run `kb-mcp index` |
+| 1 | No index, or one that cannot be read: the message says which; build it with `kb-mcp index`, or check the file |
 | 2 | Refused, as the tool would refuse the call: a filter that is not one, a source or scope that no document has, a cursor not given by an answer, a value too long, a section that the document lacks; the message, on standard error, says what would do |
 
 `-q` silences the answer too, as it does every command's result.

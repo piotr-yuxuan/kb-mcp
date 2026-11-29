@@ -10,7 +10,7 @@ prints its answer: a ref that names no document is an answer, `Not mirrored`, ex
 | Event | Level | Fields | When |
 |---|---|---|---|
 | `read.refused` | error | | The tool cannot answer as asked, as `serve` would refuse the call: a ref too long, or one that names several documents, a section that the document lacks or a container's, which has no body, an offset outside the section; exit 2. Its message, which says what was wrong and what would do, follows on stderr alone, never in the log file, as it may quote what the run keeps out of it |
-| `read.no_index` | error | `reason` | No index in the data directory, or one that this version cannot read, opened before the call: what to run, `kb-mcp index` first; exit 1 |
+| `read.index_unavailable` | error | `reason` | No index in the data directory, or one that cannot be opened or that this version cannot read, opened before the call: the error's reason, which says what is wrong and what to do, build the index with `kb-mcp index` or check the file; exit 1 |
 
 ## Spans
 

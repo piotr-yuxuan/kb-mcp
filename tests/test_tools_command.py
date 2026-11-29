@@ -311,13 +311,24 @@ def test_a_refusal_s_message_is_on_stderr_alone(
 def test_no_index_exits_1_saying_to_index(
     tmp_path: Path, tool: str, capsys: CaptureFixture[str]
 ) -> None:
-    """No index in the data directory: exit 1, saying to run ``kb-mcp index``, nothing printed."""
-    settings = ["--config", str(tmp_path / "none.toml"), "--data-dir", str(tmp_path / "data")]
+    """No index in the data directory: exit 1, saying to run ``kb-mcp index``, nothing printed.
+
+    A file there that is no index: exit 1 too, its reason saying what is wrong.
+    """
+    data = tmp_path / "data"
+    settings = ["--config", str(tmp_path / "none.toml"), "--data-dir", str(data)]
     assert main([tool, "kafka", *settings]) == ExitStatus.FAILED
     said = capsys.readouterr()
     assert said.out == ""
-    assert f"{tool}.no_index" in said.err
+    assert f"{tool}.index_unavailable" in said.err
     assert "kb-mcp index" in said.err
+    data.mkdir()
+    (data / "index.sqlite").write_text("not a database", encoding="utf-8")
+    assert main([tool, "kafka", *settings]) == ExitStatus.FAILED
+    said = capsys.readouterr()
+    assert said.out == ""
+    assert f"{tool}.index_unavailable" in said.err
+    assert "is not an index that this version reads" in said.err
 
 
 @pytest.mark.parametrize("tool", ["search", "ask"])
