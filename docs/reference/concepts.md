@@ -776,8 +776,8 @@ and a writer whose index another build replaced since it read it starts again.
 
 Durable data outside the data directory is no store, and in no run's purview: a run's
 log file belongs to its run and is kept 30 days in the log folder, each run removing
-older ones; the folder that `eval-agents` writes, which the user names, belongs to the
-evaluation.
+older ones; the folder that `eval-agents` writes, which the user names, and its
+`results.json` belong to the evaluation.
 
 **Composes.** Data flows from copies to derived stores, memos serving the derivations on
 the way. The mirror is the boundary past which no connector is known. It is also the one
@@ -1049,14 +1049,17 @@ kept, or says why there is none, and changes no setting.
 ### evaluation
 
 A measurement of what the program serves against golden questions, comparing arms on the
-same questions under the default rules, its results kept as ids and numbers, never a
-question's text. Its parts: the **arm**, one configuration compared (a search mode over
-an evaluated index, an index of another model or chunking, a reranking depth, or a set of
-tools offered to an agent); the **evaluated index**, built apart from the served
-[index](#index), per model and chunking, from the mirror and the
-[vector cache](#vector-cache); the **agent run**, one golden question put to an agent with
-one set of tools, bounded in calls and seconds, known by an id, with its prompt, its calls
-logged, its answer, its report and its judgement; the **results**.
+same questions, a setting's values under the [default rules](#default-rule) and the tools
+offered to agents by the paired test of their successes, its results kept as ids and
+numbers, never a question's text. Its parts: the **arm**, one configuration compared (a
+search mode over an evaluated index, an index of another model or chunking, a reranking
+depth, or a **surface**, a set of tools offered to an agent); the **evaluated index**,
+built apart from the served [index](#index), per model and chunking, from the mirror and
+the [vector cache](#vector-cache); the **agent run**, one golden question put to an agent
+on one surface, bounded in calls and seconds, known by an id, with its prompt, its calls
+logged, its answer, its report and its judgement; the **results**, the numbers that a run
+of the evaluation keeps: `eval`'s results files, a journal [store](#store), and
+`eval-agents grade`'s `results.json`, in the runs' folder.
 
 - **In the code.** [rankings.py](../../src/kb_mcp/evaluation/rankings.py), which runs
   `eval`, by index and by depth, and [agents.py](../../src/kb_mcp/evaluation/agents.py),
