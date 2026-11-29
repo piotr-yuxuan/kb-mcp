@@ -16,12 +16,10 @@ if TYPE_CHECKING:
 
     from kb_mcp.kernel.names import Level
 
-# What took the place of --site, which is gone.
 SITE_GONE = (
     "gone; each source's site is its setting, sources.<name>.site in the settings file, or"
     " KB_MCP_SOURCES__<NAME>__SITE"
 )
-# The level of each -v given, from none: warning, then info, then debug.
 VERBOSITY: tuple[Level, ...] = ("warning", "info", "debug")
 
 
@@ -75,9 +73,7 @@ class Quiet(argparse.Action):
 def add_output_options(parser: argparse.ArgumentParser, *, result: bool = True) -> None:
     """Add -q, -v and --log-level, which exclude one another, then --format and --detail.
 
-    -q also sets ``quiet``, which leaves a result as text unwritten; a level leaves stdout
-    alone. Without ``result``, --format and --detail are not offered, and take their
-    defaults.
+    Without ``result``, --format and --detail are not offered, and take their defaults.
     """
     parser.set_defaults(level=VERBOSITY[0], quiet=False, format=FORMATS[0], detail=DETAILS[0])
     levels = parser.add_mutually_exclusive_group()
@@ -116,10 +112,7 @@ def add_yes_option(parser: argparse.ArgumentParser) -> None:
 def add_settings_options(
     parser: argparse.ArgumentParser,
 ) -> tuple[tuple[argparse.Action, ...], dict[str, str]]:
-    """Add --config and --data-dir; return their actions, and each flag's setting.
-
-    And --site, hidden and gone: refused, naming the settings that took its place.
-    """
+    """Add --config, --data-dir and a gone --site; give the two's actions, each flag's setting."""
     config = parser.add_argument(
         "--config", type=Path, default=SETTINGS_PATH, help="the settings file"
     )

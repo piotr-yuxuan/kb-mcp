@@ -1,9 +1,4 @@
-"""What a run says on stderr before it acts, and whether it asks first.
-
-Its settings, the values it ignores and its command to copy. Pure: the entry gives it the
-arguments, the settings loaded and the invocation, writes what it returns, and asks the
-question if one follows.
-"""
+"""What a run says on stderr before it acts, and whether it asks first."""
 
 from __future__ import annotations
 
@@ -66,29 +61,20 @@ def before(
 ) -> tuple[str, Then]:
     """Give what a run writes on stderr before it acts, in lines, and what follows.
 
-    A command that writes begins with its name, each setting it reads and
-    its value, in detail its layer too, and why the run does not apply it, by its
-    ``unapplied``, whatever its layer, followed in detail by the entry's own of
-    ``OBSERVING``; then the lines of its ``described``; or, in place of all these and of
-    what the command to copy cannot carry of them, ``instead``, if given, such as what a
-    resume, which runs its run's settings, will do. Every command then says, when
-    telemetry is on, whatever layer turned it on, ``telemetry: on, to <endpoint>
-    (<layer>)``, since a variable that other programs share may have done so unseen,
-    such as in ``serve``, which an agent starts with its own environment; then it
-    gives each value ignored: those that a stronger layer replaced and the variables
-    that name no setting or are empty, as loaded; then, of the values that a layer
-    gave, those that the run does not apply, by its ``unapplied``, and in detail those
-    of the settings that neither the command nor the entry reads, unless ``unapplied``
-    said why; the entry reads each source's ``connector``, by which it composed the
-    settings' model. Each names its setting, if any, and its layer, never its value. A command
-    that writes ends with the command to copy, its paths made ``absolute``, which carries
-    the values that a layer gave and the run applies, or names those it cannot carry.
+    A command that writes begins with its name, each setting it reads and its value, in
+    detail its layer too, and why the run does not apply it, by its ``unapplied``,
+    followed in detail by the entry's own of ``OBSERVING``; then the lines of its
+    ``described``; or, in place of all these and of what the command to copy cannot carry
+    of them, ``instead``, if given, such as what a resume will do. Every command then says
+    whether telemetry is on; then each value ignored: as loaded, then those that the run
+    does not apply, then in detail those of the settings that neither the command nor the
+    entry reads, each source's ``connector`` among the read. A command that writes ends
+    with the command to copy, its paths made ``absolute``.
 
     A command that only reads runs, as does one given --yes, or --dry-run where it takes
-    one. Another asks when stdin and stderr are both terminals, where someone can
-    answer; else it is refused. -q leaves all this out, unless a question follows; at
-    the level error, from -q or --log-level, the values ignored, which are warnings, are
-    left out alike.
+    one. Another asks when stdin and stderr are both terminals; else it is refused. -q
+    leaves all this out, unless a question follows; at the level error, the values
+    ignored are left out alike.
     """
     command: Command = arguments.command
     then: Then
