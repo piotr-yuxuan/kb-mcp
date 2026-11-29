@@ -315,26 +315,33 @@ def test_the_query_the_question_and_the_filters_are_not_logged(
     """Their runs' starts read ``[not logged]`` in their places, a mirror's queries being private.
 
     A filter is left out whole, given spaced from its option or after an ``=``; a ref
-    is logged.
+    is logged. A query that a later argument repeats, or ends after an ``=``, is left
+    out too, as is that argument.
     """
     settings = mirror.settings("lexical")
     filters = ["--filter", "scope=space:ENG", "--filter=source=confluence"]
     assert main(["search", "kafka", *filters, *settings]) == 0
     assert main(["ask", "kafka upgrade", *settings]) == 0
     assert main(["read", "PROJ-7", *settings]) == 0
+    assert main(["search", "ENG", "--filter", "scope=ENG", *settings]) == 0
+    assert main(["search", "3", "--limit", "3", *settings]) == 0
     logs = scratch_home / ".local" / "state" / "kb-mcp" / "log"
-    starts = {
-        path.name.partition("-")[0]: json.loads(line)["arguments"]
+    starts = [
+        json.loads(line)["arguments"]
         for path in logs.glob("*.jsonl")
         for line in path.read_text("utf-8").splitlines()
         if '"run.start"' in line
-    }
+    ]
     hidden = "[not logged]"
-    assert starts == {
-        "search": ["search", hidden, "--filter", hidden, hidden, *settings],
-        "ask": ["ask", hidden, *settings],
-        "read": ["read", "PROJ-7", *settings],
-    }
+    assert sorted(starts) == sorted(
+        [
+            ["search", hidden, "--filter", hidden, hidden, *settings],
+            ["ask", hidden, *settings],
+            ["read", "PROJ-7", *settings],
+            ["search", hidden, "--filter", hidden, *settings],
+            ["search", hidden, "--limit", hidden, *settings],
+        ]
+    )
 
 
 def recorded(tool: str, mirror: Mirror, telemetry: InMemory, root: Path) -> Emitted:
