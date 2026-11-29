@@ -489,7 +489,7 @@ documents, given once by [`settle`](../../src/kb_mcp/search/domain/search.py) an
 [`TWIN_FLOOR`](../../src/kb_mcp/search/domain/search.py), which
 [`Writer.add`](../../src/kb_mcp/search/adapters/sqlite_index.py) stores in the column
 `documents.twin_key`, and its status, which
-[`WordsReader.settling`](../../src/kb_mcp/search/domain/indexes.py) reads; and each
+[`Reader.settling`](../../src/kb_mcp/search/adapters/sqlite_index.py) reads; and each
 document shown for a text with its twins' refs, `Ranking.twins`, and its best-ranked
 twin's places, which [`ranking`](../../src/kb_mcp/mcp/app/tools.py) trades with its own.
 

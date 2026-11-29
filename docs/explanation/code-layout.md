@@ -66,18 +66,16 @@ Some choices are not obvious:
   declaration names, and whether a run may be resumed. What the commands choose and say is
   pure, in `cli/domain/sources.py`, so that their declarations stay light, and reads the
   registry that the entry is given, so that it names no source.
-- **The index is two interfaces**, declared as protocols in `search/domain/indexes.py`:
-  `WordsIndex`, the documents by their words, and `VectorIndex`, their chunks by their
-  vectors, each opening one use by `reading()` and changing all or nothing, by `update`
-  and `fill`, with `SearchIndex`, the two together, which a search reads in one use.
-  They name domain types alone, so contract C holds, and
-  `tests/test_index_contract.py` holds every backend to their docstrings. Callers type
-  against them: the use cases, `Meaning`, `Library` and the evaluation. The one backend,
-  `search.adapters.sqlite_index.SqliteIndex`, is made where the index's path is
-  resolved: the use cases of `index` and `embed`, `cli/commands/serve.py`, and the
-  evaluation's `rankings.py` and `agents.py`; a second backend would add a setting
-  there. The handle is an argument, never a record's field, as Pydantic cannot build a
-  field typed by a protocol: no dataclass joins [the table below](#records) for it.
+- **The index is two interfaces**, in `search/adapters/sqlite_index.py`: `SqliteIndex`,
+  the documents by their words and their chunks by their vectors, opening one use by
+  `reading()` and changing all or nothing, by `update` and `fill`, and `Reader`, the
+  reads of one use, words and vectors together. `tests/test_index_contract.py` holds
+  them to their docstrings. Callers type against them: the use cases, `Meaning`,
+  `Library` and the evaluation. The one index, with no protocol for a second backend,
+  is made where its path is resolved: the use cases of `index` and `embed`,
+  `cli/commands/serve.py`, and the evaluation's `rankings.py` and `agents.py`; a second
+  backend would add a setting there, and its protocols. The handle is an argument, never
+  a record's field: no dataclass joins [the table below](#records) for it.
 - **The MCP SDK is known to two modules**: `cli/commands/serve.py`, which registers the
   methods of `mcp.app.tools.Library` as tools, with what `mcp.app.surface` composes, and
   `evaluation/agents.py`, the client through which `eval-agents` reaches

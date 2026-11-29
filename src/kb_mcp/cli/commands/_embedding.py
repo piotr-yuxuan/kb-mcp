@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
     from kb_mcp.config.settings import Settings
-    from kb_mcp.search.domain.indexes import SearchIndex
+    from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 
 
 def open_endpoint(arguments: argparse.Namespace, settings: Settings) -> Endpoint:
@@ -58,7 +58,7 @@ def indexing_of(settings: Settings, opening: Callable[[], Endpoint] | None) -> I
 
 @contextlib.contextmanager
 def library_of(
-    arguments: argparse.Namespace, settings: Settings, index: SearchIndex
+    arguments: argparse.Namespace, settings: Settings, index: SqliteIndex
 ) -> Iterator[Library]:
     """Give the library over ``index`` that the settings make, its servers open while it is.
 

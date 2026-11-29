@@ -1,7 +1,7 @@
 """The search index: one SQLite file with FTS5, its schema, its build and its queries.
 
-Only this module knows SQL. ``SqliteIndex`` is one file as ``search.domain.indexes``
-declares an index.
+Only this module knows SQL. ``SqliteIndex`` is one file, the one index: callers type
+against it and its ``Reader``.
 """
 
 from __future__ import annotations
@@ -824,9 +824,12 @@ def indexed_document(row: sqlite3.Row) -> IndexedDocument:
 
 
 class Reader:
-    """Queries of one open index.
+    """One use's reads of an open index: its documents, its chunks and their vectors.
 
-    A list is bounded by a limit, or else by what one scope or filter holds.
+    A document is named by its path. Its body is the text after its front matter, cut
+    into sections as ``search.sections`` cuts it, numbered from 1. An expression is what
+    ``search.quote`` writes, and a match such expressions joined with OR. A list is
+    bounded by a limit, or else by what one scope or filter holds.
     """
 
     def __init__(
@@ -852,7 +855,7 @@ class Reader:
     def scores(
         self, expression: str, filters: Filters, *, every: bool = False
     ) -> tuple[dict[str, Score], bool]:
-        """Score each document by its best section for one expression.
+        """Score each document passing the filters by its best section for one expression.
 
         Only the PER_EXPRESSION best documents are kept, unless ``every`` is asked; the
         flag says whether every document that matches is there.
@@ -877,7 +880,7 @@ class Reader:
         """Find the section of a document that best matches, with a snippet of its body.
 
         Sections are judged by their heading and body alone: a match on the title alone
-        gives the first section.
+        gives the first section. None when the document does not match.
         """
         parameters = {**SECTION_WEIGHTS, "match": match, "path": path, "tokens": SNIPPET_TOKENS}
         row = self._connection.execute(PASSAGE, parameters).fetchone()
@@ -894,7 +897,11 @@ class Reader:
         refs: Iterable[str] = (),
         filters: Filters | None = None,
     ) -> list[IndexedDocument]:
-        """Find the documents of these paths and refs, as ``SearchReader`` says, by path."""
+        """Find the documents of these paths and refs, by path.
+
+        A ref is a document's key or id, alone or after its source and a colon, as
+        ``jira:PRB-12``: alone, it finds that key or id in every source.
+        """
         parameters = {
             "paths": json.dumps(list(paths)),
             "refs": json.dumps(list(refs)),
@@ -918,12 +925,17 @@ class Reader:
         ]
 
     def listing(self, filters: Filters) -> list[IndexedDocument]:
-        """List every document that passes the filters, such as those of one scope."""
+        """List every document that passes the filters, such as those of one scope, by path."""
         rows = self._connection.execute(LISTING, {"kept": self.kept(filters)})
         return [indexed_document(row) for row in rows]
 
     def settling(self, paths: Iterable[str]) -> tuple[dict[str, str], set[str]]:
-        """Give the twin keys that two of these documents or more hold, and the archived ones."""
+        """Give, of these documents, what settles their ranking: their twins and the archived.
+
+        Each path whose twin key (``search.twin_key``) another of them holds, with that
+        key; then the paths whose status is archived, without regard to case. An index
+        built before twin keys gives no key.
+        """
         rows = self._connection.execute(SETTLING, {"paths": json.dumps(list(paths))}).fetchall()
         keys = {row["path"]: dict(row).get("twin_key") for row in rows}
         held = Counter(keys.values())
@@ -931,7 +943,7 @@ class Reader:
         return {path: key for path, key in keys.items() if key and held[key] > 1}, archived
 
     def bounds(self, path: str) -> list[tuple[int, int]]:
-        """Give where each section of a document starts and ends, in order."""
+        """Give where each section of a document starts and ends in its body, in order."""
         rows = self._connection.execute(BOUNDS, {"path": path})
         return [(row["start"], row["end"]) for row in rows]
 
@@ -1011,7 +1023,8 @@ class Reader:
         """Say what the index holds of the mirror's files, by path, and what wrote it.
 
         One built before plan 035 records no ``words``, nor its files' digests: an update
-        keeps nothing of it.
+        keeps nothing of it. A table of it that cannot be read raises DamagedIndexError
+        through ``SqliteIndex.reading``.
         """
         meta = dict(self._connection.execute("SELECT name, value FROM meta").fetchall())
         if "words" not in meta:
@@ -1091,7 +1104,7 @@ class Reader:
         """Give the vector cache's keys of the chunks' vectors: what the index reads of it.
 
         An index built by words alone names no vector, and cannot say which vectors a prune
-        must keep: raise UnavailableIndexError.
+        must keep: raise UnavailableIndexError, and a prune then keeps them all.
         """
         model = self._connection.execute("SELECT value FROM meta WHERE name = 'model'").fetchone()
         if not model or not model[0]:
@@ -1129,14 +1142,19 @@ class Reader:
     ) -> dict[str, tuple[Score, Matched]]:
         """Give at most ``depth`` documents passing the filters, nearest a unit vector first.
 
-        Each path comes with its score, then its best chunk.
+        A document is as near as its best chunk, of chunks tied the first by section
+        number and start. Each path comes with its score, the cosine of that chunk, then
+        the chunk. Ties go to the newest update, then the path, before the cut.
         """
         kept = self.kept(filters)
         allowed = None if kept is None else set(json.loads(kept))
         return self._searched(self).nearest(vector, allowed, depth)
 
     def heading(self, path: str, number: int) -> str:
-        """Give the heading of a document's section."""
+        """Give the heading of a document's section; empty when it has no such section.
+
+        Empty too for the first section's heading when it is the document's title.
+        """
         row = self._connection.execute(
             "SELECT s.heading FROM sections s JOIN documents d ON d.rowid = s.document"
             " WHERE d.path = :path AND s.number = :number",
@@ -1209,10 +1227,12 @@ def reading(
 
 
 class SqliteIndex:
-    """One index file, in this process: the words index and the vector index together.
+    """One index file, in this process: the documents by their words, their chunks by vectors.
 
-    It opens a reader per use, by ``reading``, and keeps the vectors of the last build
-    read, so that a search reads them once a build.
+    A use is opened once: ``reading()`` opens one and gives its reader, and no other
+    method opens one, so that all that a call reads comes through one reader. It keeps
+    the vectors of the last build read, so that a search reads them once a build.
+    ``tests/test_index_contract.py`` holds it to these docstrings.
     """
 
     def __init__(self, path: Path) -> None:
@@ -1223,9 +1243,10 @@ class SqliteIndex:
 
     @contextmanager
     def reading(self) -> Iterator[Reader]:
-        """Open one use of the index, as ``reading`` does, its vectors kept here.
+        """Open one use of the index, as ``reading`` does, its vectors kept here; give its reader.
 
-        Raises DamagedIndexError, naming ``kb-mcp index --rebuild``, when a read of the
+        Raises UnavailableIndexError when there is no index, or one this version cannot
+        read, and DamagedIndexError, naming ``kb-mcp index --rebuild``, when a read of the
         use finds a table damaged.
         """
         try:
@@ -1238,11 +1259,16 @@ class SqliteIndex:
             raise DamagedIndexError(message) from None
 
     def update(self, change: Change, expected_build: str | None) -> Outcome[IndexCounts] | None:
-        """Change the index as ``WordsIndex.update`` says: a new file, renamed into place.
+        """Change the index, all of it or none; give what it did, or None if it changed meanwhile.
 
-        Its lock, beside it, is held exclusive from the check of the build until the
-        rename; a table of the index in place found damaged raises DamagedIndexError. A
-        failure leaves the index in place.
+        Unless the change is whole, the index must still be the build ``expected_build``
+        read. A document replaced or removed takes its chunks with it; each copied keeps
+        its own. Of two documents of one source and id, the first by the parts of its path
+        is held, and the other skipped. A new file, renamed into place: its lock, beside
+        it, is held exclusive from the check of the build until the rename. Raises
+        DamagedIndexError when a table of the index in place cannot be read, and
+        TimeoutError when another run's change holds the index too long. A failure leaves
+        the index in place.
         """
         lock = vector_cache.lock_of(self._path)
         with vector_cache.locked(lock, fcntl.LOCK_EX, "index.lock_wait", WRITER):
@@ -1273,11 +1299,15 @@ class SqliteIndex:
         add: Mapping[Chunk, NDArray[np.float32]],
         remove: Collection[Chunk],
     ) -> str | None:
-        """Fill the index's chunks as ``VectorIndex.fill`` says: in a copy, renamed into place.
+        """Add chunks with their vectors and remove others, all or none, naming the model.
 
-        Under its lock, as an update: the copy removes and adds the chunks, each resolving
-        its section to a rowid, and names the model and a new build; the index's time stays
-        its update's.
+        Give the new build, or None when the index is no longer the build
+        ``expected_build`` read. Each chunk names its section by its document's path and
+        number; one that names none is a defect, and raises ValueError. Raises
+        DamagedIndexError and TimeoutError as ``update`` does. In a copy, renamed into
+        place, under its lock, as an update: the copy removes and adds the chunks, each
+        resolving its section to a rowid, and names the model and a new build; the index's
+        time stays its update's.
         """
         lock = vector_cache.lock_of(self._path)
         with vector_cache.locked(lock, fcntl.LOCK_EX, "index.lock_wait", WRITER):
