@@ -22,9 +22,9 @@ from mcp_types import TextContent
 from kb_mcp.cli.main import main
 from kb_mcp.mcp.app.surface import prompts
 from kb_mcp.mcp.app.tools import Library, UnanswerableError
-from kb_mcp.search.app.indexing import build_index
 from tests.answers import built, estimate, parts
-from tests.mirrors import MOMENT, fillers, issue, page, write
+from tests.mirrors import issue, page
+from tests.test_serve import KAFKA, served_home, started
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -41,20 +41,18 @@ ASK_SENTENCES = 240  # characters that name ask in the instructions and search's
 INVALID_PARAMS = -32602
 REFUSED = 2
 NAMES_ASK = re.compile(r"\bask\b")
+# Three scopes keyed PAY: a space, and a project that two sources hold.
+PAYMENTS = [
+    (page("100", "Payments home", scope="space:PAY"), None),
+    (issue("PAY-1", "Payments epic"), None),
+    (replace(issue("PAY-2", "Payments rollout"), source="tracker"), None),
+]
 
 
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
     """Make a scratch home whose settings name a data directory with an index by words."""
-    home, data = tmp_path / "home", tmp_path / "data"
-    (home / ".config" / "kb-mcp").mkdir(parents=True)
-    settings = home / ".config" / "kb-mcp" / "config.toml"
-    settings.write_text(f"data_dir = {json.dumps(str(data))}\n", encoding="utf-8")
-    fillers(data / "docs")
-    write(data / "docs", page("196845", "Kafka retention", scope="space:ENG"))
-    write(data / "docs", issue("PROJ-7", "Kafka upgrade"))
-    build_index(data / "docs", data / "index.sqlite", MOMENT)
-    return home
+    return served_home(tmp_path, "", KAFKA)
 
 
 type Seen = tuple[str, ListToolsResult, ListPromptsResult]
@@ -68,7 +66,7 @@ def seen(home: Path, *options: str, registry: str | None = None) -> Seen:
     """
     found: list[Seen] = []
     entry = "import sys; from kb_mcp.cli.main import main"
-    started = (
+    launcher = (
         ["-m", "kb_mcp"]
         if registry is None
         else ["-c", f"{entry}; {registry}; sys.exit(main(None, REGISTRY))"]
@@ -77,7 +75,7 @@ def seen(home: Path, *options: str, registry: str | None = None) -> Seen:
     async def session() -> None:
         command = StdioServerParameters(
             command=sys.executable,
-            args=[*started, "serve", *options],
+            args=[*launcher, "serve", *options],
             env={"HOME": str(home)},
         )
         async with Client(command) as client:
@@ -94,10 +92,7 @@ def prompted(home: Path, name: str, arguments: dict[str, str]) -> GetPromptResul
     found: list[GetPromptResult | MCPError] = []
 
     async def session() -> None:
-        command = StdioServerParameters(
-            command=sys.executable, args=["-m", "kb_mcp"], env={"HOME": str(home)}
-        )
-        async with Client(command) as client:
+        async with Client(started(home)) as client:
             try:
                 found.append(await client.get_prompt(name, arguments))
             except MCPError as error:
@@ -313,14 +308,7 @@ def test_an_overview_of_several_scopes_is_refused_as_browse_refuses_it(
 
     A key that two scopes hold, or a scope that two sources hold, as browse names them.
     """
-    library = built(
-        tmp_path,
-        [
-            (page("100", "Payments home", scope="space:PAY"), None),
-            (issue("PAY-1", "Payments epic"), None),
-            (replace(issue("PAY-2", "Payments rollout"), source="tracker"), None),
-        ],
-    )
+    library = built(tmp_path, PAYMENTS)
     (overview,) = [each for each in prompts(library) if each.name == "overview"]
     with pytest.raises(UnanswerableError) as refused:
         overview.render(scope)
@@ -332,14 +320,7 @@ def test_an_overview_of_a_scope_that_two_sources_hold_takes_its_source(tmp_path:
 
     A source that holds no such scope is refused, naming it.
     """
-    library = built(
-        tmp_path,
-        [
-            (page("100", "Payments home", scope="space:PAY"), None),
-            (issue("PAY-1", "Payments epic"), None),
-            (replace(issue("PAY-2", "Payments rollout"), source="tracker"), None),
-        ],
-    )
+    library = built(tmp_path, PAYMENTS)
     (overview,) = [each for each in prompts(library) if each.name == "overview"]
     with pytest.raises(UnanswerableError) as refused:
         overview.render("project:PAY")

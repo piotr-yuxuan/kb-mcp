@@ -16,12 +16,9 @@ approves.
 from __future__ import annotations
 
 import json
-import sys
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
-
-from mcp.client.stdio import StdioServerParameters
 
 from kb_mcp.cli.main import parser
 from kb_mcp.config.settings import setting_paths, variable
@@ -29,7 +26,7 @@ from kb_mcp.kernel.names import PROGRAM
 from tests.composed import MODEL
 from tests.reference import README, documented, operations
 from tests.reference_pages import Walked
-from tests.test_serve import talk
+from tests.test_serve import started, talk
 
 if TYPE_CHECKING:
     import argparse
@@ -64,10 +61,7 @@ def offered(home: Path) -> dict[str, list[str]]:
             options += [f"{name} {labels[-1]} {choice}" for choice in action.choices or ()]
         if command.subcommands is not None:
             waiting += command.subcommands.choices.values()
-    server = StdioServerParameters(
-        command=sys.executable, args=["-m", "kb_mcp"], env={"HOME": str(home)}
-    )
-    _, listed, _ = talk(server, [])
+    _, listed, _ = talk(started(home), [])
     tools = []
     for tool in listed["tools"]:
         schema = tool["inputSchema"]
