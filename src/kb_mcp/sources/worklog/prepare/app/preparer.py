@@ -1,11 +1,4 @@
-"""The work log's preparer: what its fetch kept in its copy store, written into the mirror.
-
-The work log's declaration names this module, a ``Preparer``: ``preflight`` refuses
-nothing, as a store missing or that does not read fails the source's unit alone; and
-``prepare`` reads the store, finds pandoc, then writes the mirror through the source's
-rows of the cache of conversions, or in a dry run counts what that would do, and says the
-problems, as the work log's events do.
-"""
+"""The work log's preparer: what its fetch kept in its copy store, written into the mirror."""
 
 from __future__ import annotations
 
@@ -33,15 +26,7 @@ def preflight(_run: SourceRun) -> str | None:
 def prepare(run: SourceRun) -> Outcome[WorklogCounts | WorklogPlanned]:
     """Mirror the work log's copy store, or count what a dry run would, with the pandoc found now.
 
-    A store that no fetch wrote fails the unit, writing nothing, a problem by the copy store
-    that names ``kb-mcp fetch`` and the source; so does one that does not read, naming its
-    file and field; either is an error, ``worklog.store_unread``. Pandoc gone from PATH
-    since the run began, or giving no version, fails it too, writing nothing: a problem by
-    pandoc and an error, ``worklog.pandoc_failed``. The cache's rows of a former layout,
-    should this prepare open it first, become rows of every source configured. Each
-    problem is a warning, ``worklog.problem``, by its place, its reason and what it held
-    back, never content; so is that a run with problems removed nothing,
-    ``worklog.nothing_removed``.
+    A store that no fetch wrote, or that does not read, fails the unit, writing nothing.
     """
     source, settings = run.source.name, run.settings
     reason = f"none yet: `kb-mcp fetch {source}` writes it"
