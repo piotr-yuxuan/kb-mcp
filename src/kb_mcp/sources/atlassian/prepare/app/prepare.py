@@ -38,7 +38,7 @@ from kb_mcp.mirror.files import (
     dumped,
     write_changed,
 )
-from kb_mcp.mirror.markdown import TIME, SourceFile, dump, scope_name
+from kb_mcp.mirror.markdown import TIME, SourceFile, document_id, dump, scope_name
 from kb_mcp.observability.progress import task
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import (
     COVERAGE,
@@ -311,8 +311,10 @@ def link_targets(
             names.setdefault((each.ref, attachment.filename), asset)
             if digest is not None and asset is not None:
                 assets[asset] = store.blob(digest)
-    documents = {each.ref: each.path for each in placed}
-    return LinkTargets(site=site, documents=documents, files=files, names=names), assets
+    documents = {each.ref: document_id(each.source, each.ref) for each in placed}
+    titles = {each.ref: each.document.title for each in placed}
+    links = LinkTargets(site=site, documents=documents, titles=titles, files=files, names=names)
+    return links, assets
 
 
 def document_file(

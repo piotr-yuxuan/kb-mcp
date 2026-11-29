@@ -307,9 +307,12 @@ set of files of its own.
   what answered as gone is every source's, each fetch keeping the others'
   entries as it found them; one damaged fails each fetch that reads it, that source's unit
   alone, and stops no prepare.
-- **Each placing both.** A page links an issue, and an issue a page, through one map of
-  the mirror's documents
-  ([`LinkTargets.documents`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)),
+- **Each placing both.** A page links an issue, and an issue a page, by its ref while
+  the mirror holds it, else by its address on the site, through one map of the mirror's
+  documents to their refs
+  ([`LinkTargets.documents`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py))
+  and one to their titles
+  ([`LinkTargets.titles`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)),
   and both attach files in `docs/assets/`. So each prepare reads the whole raw store and
   places every document, and converts only its own document types
   ([`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py)): pages and blog

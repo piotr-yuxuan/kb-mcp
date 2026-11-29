@@ -197,8 +197,9 @@ then the HTML
 ([`Conversions.markdown`](../../src/kb_mcp/mirror/conversions.py)).
 With `--sandbox`, pandoc reads nothing else, so a conversion kept cannot go stale. What
 else a file depends on is either inside that HTML, which each run builds afresh from the
-store and the settings, such as a link made relative or a user's name, or in the front
-matter, which is written after pandoc. So a run converts only the HTML that it has not
+store and the settings, such as whether a document that it links is mirrored or a
+user's name, or in the front matter, which is written after pandoc. So a run converts
+only the HTML that it has not
 converted before, and writes the same bytes as a run without the cache; reading the
 store and building the HTML are what remain ([the
 trade-offs](trade-offs.md#pandocs-conversions-kept-by-their-input) give the cost).
@@ -483,8 +484,9 @@ anew, then looked up in the cache of conversions by its key
 the edited page's new body is converted, and every other document's, the same string as
 at the last run, is reused. What an edit reaches beyond its own page lies in that HTML
 too, and is converted again where it shows: a new title, in the page's own heading, in
-the space's tree and in each link that leads to its renamed file; a page stored for the
-first time, in the links to it, now relative, and in the tree; a user's name changed in
+the space's tree and in the text of each link that took the page's title, its ref
+staying; a page stored for the first time, in the links to it, which then name it by its
+ref rather than its address, and in the tree; a user's name changed in
 the raw store's users, in the headings of that user's comments. A child's breadcrumb is in
 its front matter, written after pandoc, and costs no conversion. The edited page's old
 conversion is deleted once the files are written, with those of documents gone, unless
