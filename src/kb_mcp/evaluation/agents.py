@@ -240,7 +240,7 @@ class Runs(BaseModel):
         """Give a run by its id, or refuse one that is not there."""
         found = next((run for run in self.runs if run.id == name), None)
         if found is None:
-            message = "run: no such run in runs.json"
+            message = f"run: no such run in runs.json, {name}; name one that prompts/ names"
             raise AgentsError(message)
         return found
 
@@ -263,13 +263,13 @@ def check_out(directory: Path, home: Path) -> None:
     place = directory.resolve()
     problem = unsafe_location(place, home, git_root(place))
     if problem:
-        message = f"--out: {problem}"
+        message = f"--out: {problem}, {directory}; name a directory elsewhere, new or empty"
         raise AgentsError(message)
     if directory.exists() and not directory.is_dir():
         message = f"--out: not a directory, {directory}; name an empty directory, or a new one"
         raise AgentsError(message)
     if directory.exists() and any(directory.iterdir()):
-        message = "--out: not empty"
+        message = f"--out: not empty, {directory}; name an empty directory, or a new one"
         raise AgentsError(message)
 
 
@@ -346,7 +346,10 @@ def readied(directory: Path) -> Runs:
     try:
         return Runs.model_validate_json((directory / "runs.json").read_text(encoding="utf-8"))
     except OSError, ValidationError:
-        message = "runs.json: missing or not as prepare writes it"
+        message = (
+            f"runs.json: missing or not as prepare writes it, in {directory}; name the directory"
+            " that eval-agents prepare wrote"
+        )
         raise AgentsError(message) from None
 
 
