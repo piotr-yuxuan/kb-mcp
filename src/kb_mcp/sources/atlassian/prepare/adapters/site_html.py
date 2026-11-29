@@ -1,7 +1,9 @@
 """The site's rendered HTML, made plain for pandoc: the one module that knows its markup.
 
+Its address patterns are here too, and each kind of markup is one small construct.
 ``normalise`` returns HTML that pandoc writes as Markdown without raw HTML, apart from
-``sub`` and ``sup``: a few tags and attributes, visible text only, and nothing that runs or fetches.
+``sub`` and ``sup``: a few tags and attributes, visible text only, and nothing that runs
+or fetches.
 """
 
 from __future__ import annotations
@@ -491,8 +493,8 @@ class Image(Construct):
     def rewrite(self, element: HtmlElement, context: RenderContext) -> None:
         """Show the image's asset, or its plain text, or link it with its alt text.
 
-        An attachment is named by its data attributes before its address; one without its
-        file is a link that says so.
+        An attachment is named by its data attributes before its address, which names a
+        Jira image by its id; one without its file is a link that says so.
         """
         source = element.get("src", "")
         path = (context.on_site(source) or "").partition("?")[0]
