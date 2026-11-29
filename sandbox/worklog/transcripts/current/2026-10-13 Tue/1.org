@@ -1,0 +1,152 @@
+#+TITLE: Ledger reconciliation review, 13 October
+#+FILETAGS: :ledger:payouts:
+
+XQ: First reconciliation review since my leave. Two questions from the weekly: does anything in reconciliation count settlement files, and did Ledger notice the rebuilt EUR file after Wednesday's parked batch.
+
+#+begin_quote
+[10:00] Kwabena Stroud: Morning, both. I think that's everyone. Morgan, welcome back.
+[10:00] Morgan Abernethy: Thanks. I'm told I missed an exciting fortnight. The Klaxon digests certainly thought so.
+[10:00] Lena Okafor: We didn't miss you. We missed having someone from Payouts in the room to blame.
+[10:00] Morgan Abernethy: Dara tells me she was blamed very competently while I was away.
+[10:00] Kwabena Stroud: She was. Right. Since you missed the last one, this covers the whole fortnight. Four things. The run of LDG-4102 at the turn of the month, which Lena dealt with. Then the start time of recon-daily, which Lena raised in the channel last week. Then the alert. And then Mondays, which keep going wrong in the same way. Morgan, you said you had questions from your weekly?
+[10:01] Morgan Abernethy: Two small ones. I think they fit at the end of the first item, so I'll hold them until then.
+[10:01] Kwabena Stroud: Good. Lena, go.
+[10:01] Lena Okafor: OK. Short version first. From the run on Wednesday the thirtieth to the run on Tuesday the sixth, every credit from the acquiring bank on our statement came up as LDG-4102. Missing settlement line, every single one.
+[10:01] Morgan Abernethy: Every one? Those are the card settlements. The big credits.
+[10:02] Lena Okafor: The big ones, yes. Thirty-eight breaks over five runs. Not many lines, but every one of them six or seven figures, so nowhere near auto-clear, and LedgerReconBreak every business morning.
+[10:02] Kwabena Stroud: And Saturday's run opened a ticket instead of paging, as it's meant to. So four pages and one weekend ticket.
+[10:02] Morgan Abernethy: And the money was there? Just not matched?
+[10:02] Lena Okafor: All there, to the penny. Each credit had its ledger entry waiting, posted from the acquiring bank's settlement report the evening before. The matcher just couldn't pair them, because the reference on the statement line looked like nothing it knew.
+[10:03] Morgan Abernethy: So the reference format changed.
+[10:03] Lena Okafor: They moved to a new settlement platform on Tuesday the twenty-ninth. The reference used to be their batch number and nothing else. Now it's a three-letter scheme code, then the settlement date, then the batch number.
+[10:03] Morgan Abernethy: Hmm. And the pattern only expected the batch number.
+[10:03] Lena Okafor: Only the batch number, anchored at the start. So the whole line fell through to "no ledger entry".
+[10:04] Kwabena Stroud: Which is what the runbook says should happen, by the way. A large credit with a reference we don't recognise: match it by hand and raise a ticket. Nobody's going to talk me into matching those on the amount alone.
+[10:04] Lena Okafor: Nobody tried. Well, Rafe suggested it on the Thursday, as a joke, and I didn't laugh.
+[10:04] Morgan Abernethy: Who had the Ledger rota that week?
+[10:04] Lena Okafor: Me. Lucky me. So every morning I claimed them, checked each one against the acquiring bank's settlement report, matched it by hand with a note, and that was about forty minutes.
+[10:05] Morgan Abernethy: Forty minutes doesn't sound terrible.
+[10:05] Lena Okafor: Forty minutes on top of the ordinary breaks. And the Tuesday was worse, because Monday's statement carried Friday's and the weekend's settlements as well.
+[10:05] Kwabena Stroud: Nothing went to suspense and nothing was escalated. Every one was matched on the day it turned up. I'd like that on the record, because Finance asked.
+[10:05] Morgan Abernethy: And the fix?
+[10:05] Lena Okafor: A new pattern for their references. It reads the scheme code and the date, and matches on the batch number after them. I kept the old pattern beside it for a month in case they switch back, which they've done before. It went out on the Tuesday afternoon, and Wednesday's run had none of them.
+[10:06] Morgan Abernethy: Through the pipeline, I assume, not a config change?
+[10:06] Lena Okafor: Through the pipeline. Tests for the old format and the new one, and one for a reference that's neither, which has to stay a break.
+[10:06] Morgan Abernethy: Good. That last test is the one that matters.
+[10:06] Kwabena Stroud: The part I'm less happy about is how we found out. The acquiring bank did send a notice, on the eleventh of September. It went to the finance mailbox, because Finance holds that contract, and it sat there.
+[10:07] Morgan Abernethy: Ah.
+[10:07] Kwabena Stroud: I spoke to Arjun last Wednesday. No drama, he was apologetic about it. From now on Finance forwards anything from the acquiring bank that mentions files or references to #team-ledger, the same day.
+[10:07] Lena Okafor: Anything with the word "format" in it, basically.
+[10:07] Morgan Abernethy: Did Payments Core know? Their dashboards show the acquiring settlements too.
+[10:07] Kwabena Stroud: Nadia's team heard on the Wednesday, from us. Their side was fine, the money arrived, it was only our matching that cared about the reference.
+[10:08] Morgan Abernethy: Do we have the same gap with our settlement bank? Yusuf holds that relationship. If they changed the statement layout, would anyone in Ledger hear about it before the matcher did?
+[10:08] Kwabena Stroud: Good question. I honestly don't know.
+[10:08] Morgan Abernethy: I'll ask Yusuf. And we've got a call with the bank on Friday about file formats anyway, so I can ask who's on their list for notices like that.
+[10:08] Kwabena Stroud: Please. I'd like Ledger on it, or #team-ledger copied at least.
+[10:08] Lena Okafor: For what it's worth, the new reference is actually better. The date's in it, so a timing difference is obvious from the line itself.
+[10:09] Kwabena Stroud: Noted. One good thing came out of it, then. Morgan, your questions.
+[10:09] Morgan Abernethy: Yes. The first one. Since Thursday, payout-gateway's been running with a lower batch cap, 400 payouts instead of 500, as a trial. Dara's numbers look good. But it means more files from settlement-batcher, maybe ten per cent more at peak. Does anything in reconciliation count files rather than payouts?
+[10:09] Lena Okafor: No. Nothing counts files. The matcher goes line by line. Each batch is one debit line on the statement, matched on its batch reference, and returns come back as credit lines carrying the payout reference. More files is just more lines.
+[10:10] Morgan Abernethy: Dara thought it matched by payout reference.
+[10:10] Lena Okafor: For returns, it does. For the batch debits it's the batch reference. So she's half right, which is better than most people's guess.
+[10:10] Morgan Abernethy: And the run time? More lines, longer run.
+[10:10] Lena Okafor: This morning's run took fourteen minutes. Last Tuesday's, with the acquiring bank mess in it, took seventeen. Both inside the usual range. Ten per cent more lines wouldn't show.
+[10:10] Kwabena Stroud: The only thing that looks at batches as such is the double payment check. Two debit lines with the same batch reference on the same day. Smaller batches don't change that at all.
+[10:11] Morgan Abernethy: Good, that's what I hoped. And the second question is about that check, as it happens. Last Wednesday a EUR batch got parked by the bank's validator, because of a curly apostrophe in a seller's name. Dara fixed settlement-batcher, waited for the desk to confirm the parked file would never be processed, and released the batch. It was cut again and went out in a new file, with a new reference.
+[10:11] Lena Okafor: I saw it in the channel. Thursday's run was clean. The parked file never reached the statement, and the new one matched on its own reference like any other.
+[10:11] Morgan Abernethy: Yes, that's what Dara said. My worry is the case where the parked file wakes up. The desk said it wouldn't, but suppose it did.
+[10:12] Kwabena Stroud: Then you'd have two debits on the statement for the same payouts. Hmm.
+[10:12] Lena Okafor: With two different references.
+[10:12] Morgan Abernethy: Exactly. So the double payment check wouldn't see it. It pairs on the batch reference, and the references differ.
+[10:12] Lena Okafor: It would come up as an LDG-4102 with a reference nobody recognises, and whoever's on the rota would treat it like an odd bank credit and go digging. They'd probably get there quickly, but not as a double payment, and not with Payouts paged.
+[10:13] Kwabena Stroud: That's a gap. A small one, since Dara waited for the desk, but a gap.
+[10:13] Morgan Abernethy: Does the re-cut batch keep the old reference anywhere? If payout-gateway recorded the parked file's reference on the new batch, the check could pair them.
+[10:13] Lena Okafor: I don't know what payout-gateway stores. If it's on the batch record, I can read it.
+[10:13] Morgan Abernethy: I'll find out. If it isn't there, it's a small change on our side.
+[10:14] Kwabena Stroud: Good. Ticket it either way, and put me on it. I'd rather the check knew about re-cuts than rely on the desk being right every time.
+[10:14] Morgan Abernethy: Will do. And one more thing on the parked file, for whoever from Ledger has the payments rota this week. If a file gets parked at night, it's a call to the bank's desk, not a rollback. Dara's put a line in the on-call notes, but I said I'd say it to Ledger as well.
+[10:14] Kwabena Stroud: It's one of ours this week, yes. I'll forward it to them today, with the link to Dara's note.
+#+end_quote
+
+XQ: Nothing counts files: tell Dara. The gap is real: a re-cut batch gets a new reference, so the double payment check cannot pair it with a parked file that wakes up. Check what payout-gateway keeps.
+
+#+begin_quote
+[10:15] Kwabena Stroud: Start time. Lena, it's your proposal.
+[10:15] Lena Okafor: Right. So recon-daily starts at two, UTC. It checks the journals, then it tries to load the statement. If the statement isn't there, it does the journals only and retries the match every hour until eight. And lately the statement's been late a lot. After two on six of the last ten business days.
+[10:15] Morgan Abernethy: How late?
+[10:15] Lena Okafor: Mostly a quarter past or half past. The worst was the first of October, the quarter-end statement, which turned up at twenty to five. So the match ran at five.
+[10:16] Kwabena Stroud: Which is still well before the page.
+[10:16] Lena Okafor: Still before the page, yes. My point is that the first attempt is wasted on most nights now, and the retries make the panel confusing. You get a run that "took" three hours because the match happened at five. So I proposed simply starting at four.
+[10:16] Morgan Abernethy: What does starting later cost us?
+[10:16] Kwabena Stroud: The journal check. That's my objection. An LDG-4091 is a bug, and I want to know about it as early as possible, before the morning deploys start and someone ships on top of it. And the journal check doesn't need the statement at all.
+[10:17] Lena Okafor: We could split them. Journals at two, the statement match at four.
+[10:17] Kwabena Stroud: We could. But that's a bigger change than moving a cron line, and it's the kind that should go past Arjun first. Finance's close calendar assumes the run's results exist by a certain hour.
+[10:17] Morgan Abernethy: Does the clock change matter? The clocks go back on the twenty-fifth.
+[10:17] Lena Okafor: The job runs in UTC, so it doesn't move. The page is at half past seven UK time, so from the twenty-sixth it's half past seven UTC instead of half past six. If anything, the retries get an extra hour before the page in winter.
+[10:18] Morgan Abernethy: So the summer is the tight case.
+[10:18] Lena Okafor: The summer is the tight case. And the summer ends in a fortnight.
+[10:18] Kwabena Stroud: OK. Here's what I'd like. We keep two o'clock for now. Lena, can you put the statement's arrival time on the panel, one dot per business day, so we can look at a month of it instead of arguing from ten days?
+[10:18] Lena Okafor: Easy. The run already logs it, it just isn't on the panel.
+[10:18] Kwabena Stroud: And Morgan, since you're talking to the bank on Friday anyway, could you ask whether anything changed on their side at the end of September? Six late nights out of ten isn't nothing.
+[10:19] Morgan Abernethy: I'll add it to the list. I can guess at the quarter-end one, but the rest is odd. Their operations desk told Yusuf in the summer that the statement comes "after their end of day", which isn't a time.
+[10:19] Lena Okafor: And if it's still late most nights in a month, I'd like the split back on the table.
+[10:19] Kwabena Stroud: Yes. At the review on the tenth of November.
+[10:19] Lena Okafor: Fine. I can live with that.
+[10:19] Kwabena Stroud: The alert, then. Lena, you've got numbers again.
+[10:20] Lena Okafor: I always have numbers. In the fortnight, LedgerReconBreak paged on seven of the ten business days. Four of those were the acquiring bank, so set them aside. Of the other three, two were for less than fifty pounds in total.
+[10:20] Morgan Abernethy: What were they?
+[10:20] Lena Okafor: Friday the ninth, six pounds ten of bank charges in three lines. And Wednesday the seventh, a returned payout of thirty-two pounds and some pence. Both paged the rota at half past seven, and both took about five minutes to deal with.
+[10:20] Kwabena Stroud: And the third?
+[10:21] Lena Okafor: Tuesday the twenty-ninth, a bit over eighteen hundred pounds, a bank fee and two returns together. That one deserved a page, or at least I wouldn't argue about it.
+[10:21] Morgan Abernethy: So you want a minimum before it pages.
+[10:21] Lena Okafor: Sort of. My proposal is a ticket instead of a page below fifty pounds, with three exceptions that always page: any LDG-4091, anything flagged as a possible double payment, and a statement still missing after the last retry.
+[10:21] Kwabena Stroud: Before anyone says it, the five pounds is Finance's. Arjun signed off auto-clear at five pounds per run, not per break, and that stays exactly as it is. This isn't about the books.
+[10:22] Lena Okafor: No. Small breaks still get worked the same day, and they still age and escalate on the same clock. It only changes how the rota hears about them.
+[10:22] Morgan Abernethy: Can I push on the returned payout, though? Thirty-two pounds is small for Ledger. For Payouts it's a seller who wasn't paid. Below fifty or not, we'd want to know that morning, not whenever someone gets round to a ticket.
+[10:22] Lena Okafor: Hmm. Fair. Then returns copy #team-payouts, whatever the amount. A ticket at half past seven is still the same morning.
+[10:23] Morgan Abernethy: That works. A page for thirty-two pounds was never the right tool anyway. A message in our channel is better, because whoever has the payouts pager actually reads it.
+[10:23] Kwabena Stroud: I'm broadly for it. But I'd like Arjun to see it before it goes live, because it does change how fast a small break gets looked at, and Finance care about the speed as well as the amount.
+[10:23] Lena Okafor: Of course.
+[10:23] Kwabena Stroud: And nothing changes before the October close, and not during the migration week. One change at a time on the ledger.
+[10:24] Lena Okafor: So November at the earliest. I'll write it up properly, with the fortnight's numbers.
+[10:24] Morgan Abernethy: Send it to me as well? I'd like Dara to see the returns part, she knows the return journals better than anyone.
+[10:24] Lena Okafor: Will do.
+[10:24] Kwabena Stroud: Right. Mondays.
+[10:24] Lena Okafor: Do we have to?
+[10:24] Kwabena Stroud: We do. Yesterday, again. Saturday's run found five breaks on Friday's statement, so it opened the weekend ticket, as designed. And the ticket sat untouched until after lunch.
+[10:25] Morgan Abernethy: Who had it?
+[10:25] Kwabena Stroud: That's exactly the problem. The ticket says Monday's rota picks it up first. The hand-over is at ten. So the person coming off thought it belonged to whoever was coming on, and the person coming on thought it was the last bit of the weekend's work.
+[10:25] Lena Okafor: And both of them were busy with something that looked more urgent, so nobody asked.
+[10:25] Morgan Abernethy: Anything in it that mattered?
+[10:26] Lena Okafor: A returned payout of four hundred and twelve pounds, which is your lot, and four bank lines. Nothing dangerous. But the return sat for half a day longer than it needed to.
+[10:26] Morgan Abernethy: Hmm. That's the kind of return a seller rings Support about.
+[10:26] Kwabena Stroud: So here's what I'd suggest. The weekend ticket belongs to the outgoing person on the Ledger rota. They're on until ten anyway, they know what happened on Friday, and they work it from eight until the hand-over. Anything left gets handed over by name, break by break, not as "the weekend ticket".
+[10:27] Lena Okafor: I'd go for that. The outgoing person also knows which of Friday's breaks are already half explained.
+[10:27] Morgan Abernethy: And the payout lines? Returns, missing statements. Those usually need us anyway.
+[10:27] Kwabena Stroud: That's what I wanted to ask you. Would Payouts send someone?
+[10:27] Morgan Abernethy: I think the same logic works on our side. The outgoing payouts on-call. They know which batches had trouble at the end of the week, and they're on until ten as well. Fifteen minutes would do it.
+[10:28] Lena Okafor: Quarter past nine, then. That leaves time to post corrections before the hand-over.
+[10:28] Kwabena Stroud: Quarter past nine on Mondays, on the Ledger channel's call. I'll put it in the team calendar.
+[10:28] Morgan Abernethy: I should check with Yusuf, but I can't see him objecting. It's fifteen minutes, and it saves us chasing returns on a Tuesday.
+[10:28] Lena Okafor: Who's your outgoing on-call next Monday?
+[10:29] Morgan Abernethy: Me, as it happens. I take the payouts pager from Dara tomorrow at noon and keep it until the Monday hand-over. So I'll do the first one, and I'll be sitting with you anyway for the migration.
+[10:29] Kwabena Stroud: Perfect. You can show us how it's done.
+[10:29] Morgan Abernethy: Or how not to. Either is useful.
+[10:29] Lena Okafor: Does the suspense review move too? It's at eleven on Mondays.
+[10:30] Kwabena Stroud: No, leave it at eleven. That's the whole team, and it's a different job, going through what's sitting in suspense, not new breaks. If the triage puts anything into suspense at half past nine, it's on the list at eleven.
+[10:30] Lena Okafor: OK.
+[10:30] Morgan Abernethy: One small thing on Mondays, while we're there. When a statement's still missing at eight, the ticket goes to Payouts. Yusuf asked a while ago for #team-payouts to be copied. Does that happen now?
+[10:30] Lena Okafor: It does. Since the summer. You'd see it in your channel with the account, the currency and the date.
+[10:31] Morgan Abernethy: Good. I've never actually seen one, which I suppose is good news.
+[10:31] Kwabena Stroud: Long may it last. Anything else from either of you before the actions?
+[10:31] Lena Okafor: Just the calendar. The migration planning is on Thursday, and I'd rather not do this review on the same morning the reads switch over. That's the twenty-seventh, if it all goes to plan.
+[10:31] Kwabena Stroud: Fair. I'll move the next review to the Wednesday, the twenty-eighth, just this once. Morgan, you're coming on Thursday?
+[10:32] Morgan Abernethy: Yes. I'll bring the guard rails page for the rollback button. There's one rail that's really yours to agree to, the ledger migration one.
+[10:32] Kwabena Stroud: Good. Send it the evening before, so I've read it before we're in the room.
+[10:32] Morgan Abernethy: Will do.
+[10:32] Kwabena Stroud: Actions, then. Lena: the arrival time on the panel, and the alert proposal written up for Arjun, with returns copying Payouts. Me: Arjun, the Monday triage in the calendar, forwarding the parked file note, and moving the next review. Morgan?
+[10:33] Morgan Abernethy: Tell Dara nothing counts files. Find out whether payout-gateway keeps the parked file's reference on a re-cut batch, and ticket it with you on it. Ask the bank on Friday about the late statements and who gets their format notices. And the first Monday triage, next week.
+[10:33] Lena Okafor: And send the guard rails page.
+[10:33] Morgan Abernethy: And send the guard rails page. Thanks, both.
+[10:33] Kwabena Stroud: Thanks. A short one today, for once.
+#+end_quote

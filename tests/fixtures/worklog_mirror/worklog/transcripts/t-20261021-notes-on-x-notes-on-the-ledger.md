@@ -26,4 +26,5 @@ breadcrumb:
 #+EXCLUDE_TAGS:
 #+OPTIONS: arch:t d:t p:t H:6 ^:nil -:nil
 * Notes on the ledger
+** Transcript: Kim
 Kim: the ledger migration waits on the schema owner.

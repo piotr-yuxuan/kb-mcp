@@ -54,7 +54,7 @@ MEETING_FILE = "meeting-"
 # The folder of each that holds archived transcripts.
 ARCHIVED = "archive"
 ORG = ".org"
-# A document's revision: the digest of what pandoc converts, as ``digest`` gives it.
+# A document's revision: the digest of the text that the fetch kept, as ``digest`` gives it.
 WORKLOG_REVISION = re.compile(r"[0-9a-f]{16}")
 # The roles that each type of the work log's documents takes: a meeting's participants
 # and a transcript's speakers; an entry and a day name nobody.
@@ -93,8 +93,10 @@ OPENING = "(["
 CLOSING = ")]"
 # A turn of a transcript: an optional [time], which dates nothing, and a blank, then its
 # speaker's name, of at most 64 characters, beginning with a letter and holding no colon
-# or bracket, then ": ".
-TURN = re.compile(r"[ \t]*(?:\[[^\[\]]*\][ \t]+)?([^\W\d_][^:\[\]]{0,63}?)[ \t]*: ")
+# or bracket, then ": ". The H:MM or HH:MM that begins the brackets is its time.
+TURN = re.compile(
+    r"[ \t]*(?:\[([0-9]{1,2}:[0-9]{2})?[^\[\]]*\][ \t]+)?([^\W\d_][^:\[\]]{0,63}?)[ \t]*: "
+)
 # Org's planning and clock lines, which read as turns.
 NOT_SPEAKERS = frozenset({"SCHEDULED", "DEADLINE", "CLOSED", "CLOCK"})
 
@@ -122,7 +124,7 @@ class OrgText(Record):
 
 
 class WorklogDocument(Record):
-    """One document of the work log: what the mirror says of it, and what pandoc converts.
+    """One document of the work log: what the mirror says of it, and the text kept of it.
 
     ``people`` names its participants as written; ``links`` holds each relation to another
     document of the work log and that document's id, such as a meeting's ``transcript``
@@ -137,7 +139,7 @@ class WorklogDocument(Record):
     breadcrumb: tuple[str, ...]
     people: tuple[str, ...]
     links: tuple[tuple[str, str], ...]
-    text: str  # pandoc's input
+    text: str  # the org text that determines what pandoc reads
     events: tuple[datetime, ...]
     day: datetime | None  # a day's, a meeting's or a dated transcript's, at midnight UTC
     file: OrgText
@@ -600,19 +602,48 @@ def days_and_meetings(
     return found, unlinked
 
 
+class Turn(Record):
+    """A turn of a transcript's speech: a line of speech with those after it up to the next turn.
+
+    Its ``speaker`` is the name that ``TURN`` reads on its first line, none of
+    ``NOT_SPEAKERS``, and its ``time``, the ``H:MM`` or ``HH:MM`` that begins its
+    brackets, as written, or None; a line before any turn is a turn that has neither.
+    """
+
+    speaker: str | None
+    time: str | None
+    lines: tuple[str, ...]
+
+
+def turns(lines: Iterable[str]) -> list[Turn]:
+    """Cut lines of speech into turns, in order, each line before the first a turn alone.
+
+    The turns' lines, in order, are the lines given.
+    """
+    found: list[tuple[str | None, str | None, list[str]]] = []  # speaker, time, lines
+    for line in lines:
+        match = TURN.match(line)
+        speaker = match[2] if match and match[2] not in NOT_SPEAKERS else None
+        if speaker is not None or not found or found[-1][0] is None:
+            found.append((speaker, match[1] if match and speaker else None, [line]))
+        else:
+            found[-1][2].append(line)
+    return [Turn(speaker=speaker, time=time, lines=tuple(each)) for speaker, time, each in found]
+
+
 def speakers(lines: Sequence[str]) -> tuple[str, ...]:
     """Return the speakers of a transcript's turns, in order of first speech, each once.
 
-    Turns are read inside the quote blocks when there is any, the notes outside them being
-    the user's, else on every line. A turn's line holds an optional ``[time]``, passed
-    over, and a blank, then a name of at most 64 characters that begins with a letter and
-    holds no colon or bracket, then ``: ``, blanks before the colon not being the name's.
-    The name is none of org's planning and clock keywords, such as ``DEADLINE``, and is
-    kept as written.
+    Turns are read in the stretches of ``org.speech``: inside the quote blocks when there
+    is any, the notes outside them being the user's, else on every line of text. A turn's
+    line holds an optional ``[time]``, passed over, and a blank, then a name of at most 64
+    characters that begins with a letter and holds no colon or bracket, then ``: ``,
+    blanks before the colon not being the name's. The name is none of org's planning and
+    clock keywords, such as ``DEADLINE``, and is kept as written.
     """
-    inside = org.quoted(lines)
-    matches = [TURN.match(line) for line in (lines if inside is None else inside)]
-    return tuple(dict.fromkeys(each[1] for each in matches if each and each[1] not in NOT_SPEAKERS))
+    _, stretches = org.speech(lines)
+    found = (each.speaker for stretch in stretches for each in turns(lines[i] for i in stretch))
+    return tuple(dict.fromkeys(each for each in found if each))
 
 
 def named_day(path: PurePosixPath) -> tuple[str, datetime] | None:

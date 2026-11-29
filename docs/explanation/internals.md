@@ -239,8 +239,8 @@ transcript
 ([`transcripts`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py)), each
 with an id that org's own edits leave alone. The fetch keeps each document whole in the
 source's copy store ([`CopyStore`](../../src/kb_mcp/sources/worklog/fetch/adapters/copy_store.py)):
-the properties of its front matter, and the text that pandoc converts, whose digest
-alone is its revision
+the properties of its front matter, and the org text that determines what pandoc reads,
+whose digest alone is its revision
 ([`WorklogCopy.revision`](../../src/kb_mcp/sources/worklog/fetch/domain/copies.py)). A
 document whose revision holds keeps its stored dates, but a day, a meeting or a dated
 transcript, dated afresh by its day; another takes its own, an undated one keeping its
@@ -255,8 +255,11 @@ them before it reads: a document that its first read takes keeps them as its sto
 dates, its text read then taken as theirs.
 
 [`prepare_worklog`](../../src/kb_mcp/sources/worklog/prepare/app/prepare.py), the work
-log's unit of `prepare`, reads that store alone. It converts each document's text
-through the source's rows of the cache of conversions
+log's unit of `prepare`, reads that store alone. It converts each document's text, a
+transcript's once
+[`headed`](../../src/kb_mcp/sources/worklog/prepare/domain/turn_groups.py) has put a
+heading before each of its turn groups and its notes, in a copy that the store never
+holds, through the source's rows of the cache of conversions
 ([`Conversions.markdown`](../../src/kb_mcp/mirror/conversions.py)), keyed by
 pandoc's version and arguments
 ([`Pandoc.org_converter`](../../src/kb_mcp/mirror/conversions.py)) and the text,

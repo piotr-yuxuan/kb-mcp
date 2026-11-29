@@ -1,0 +1,370 @@
+#+TITLE: Payouts weekly, 12 October
+#+FILETAGS: :payouts:
+
+XQ: First weekly after two weeks off. Want the batch trial numbers and the story of Wednesday's stuck EUR batch before I take the pager from Dara.
+
+#+begin_quote
+[11:00] Yusuf Achterberg: Right, it's eleven, let's start. Oskar's dialling in from Paris, I can see him in the waiting room. There he is.
+[11:00] Oskar Ngata: Morning, all. Sorry, the Wi-Fi on our floor is sulking again, so if I freeze, carry on without me.
+[11:00] Yusuf Achterberg: We will. And welcome back, Morgan. How was the time off?
+[11:00] Morgan Abernethy: Really good, thanks. Properly offline for the first time in a year. I spent the morning on a hundred and forty unread messages, most of them Klaxon digests, so I know roughly what went off but not why.
+[11:00] Dara Quist: The why is mostly me. Sorry in advance.
+[11:01] Morgan Abernethy: I saw your name a lot. I assumed that was a good sign.
+[11:01] Dara Quist: Did you turn the digests off while you were away?
+[11:01] Morgan Abernethy: I set a filter, which saved me from them for two weeks and then delivered every one of them at once this morning. Lesson learnt.
+[11:01] Yusuf Achterberg: It was. OK, the agenda. Batch sizes first, because Dara's been running the trial since Thursday and I want Morgan's eyes on it. Then the stuck batch from Wednesday, the EUR buffer that goes live tomorrow, Oskar's rollback idea, the pager hand-over, and a word on hiring at the end. Sprint planning is after lunch, at two, so anything that turns into a ticket, park it for then.
+[11:02] Oskar Ngata: Can I have more than five minutes for the rollback idea? I'd like to actually get to the guard rails this time, not just the problem statement again.
+[11:02] Yusuf Achterberg: You can have fifteen. If we get through the rest quickly, twenty.
+[11:02] Oskar Ngata: Then I'll be quiet until then.
+[11:02] Yusuf Achterberg: That'll be the day. Dara, go.
+[11:02] Dara Quist: OK. Quick background for Morgan. After the September month-end, when acknowledgement times went a bit silly, we wanted to know whether the bank is slower on big files or just slower at busy moments. From our side those two look exactly the same.
+[11:03] Morgan Abernethy: Because the big files and the busy moments are the same files.
+[11:03] Dara Quist: Exactly that. So the cap from 4.12 is still 500 payouts a batch, but 4.40 added a Switchboard flag that can lower it and never raise it, sb.payout-gateway.batch-cap. And since Thursday morning we've been running batches of 400 payouts for every marketplace, GBP and EUR both.
+[11:03] Morgan Abernethy: Thursday the eighth?
+[11:03] Dara Quist: Yes, flipped at ten past nine, before the first busy cycle. No deploy, and the reason's written on the flag, so it's in the audit log if anyone asks why.
+[11:04] Morgan Abernethy: And the scheduler reads it every cycle? Or does it need a restart?
+[11:04] Dara Quist: Every cycle. It reads the flag when it cuts, so a change applies from the next quarter-hour. No restart, which, given what restarts do to us, was the whole point of building it that way.
+[11:04] Morgan Abernethy: Good. And what are we measuring, exactly? Acknowledgement time per file?
+[11:04] Dara Quist: Time from submission to the bank's acknowledgement, per batch. Then the stuck batch ratio, and how many batches each cycle sends. I've put all three on a new row at the bottom of "payout-gateway overview", under the queue panels.
+[11:05] Yusuf Achterberg: Share your screen, it's easier than describing graphs.
+[11:05] Dara Quist: One second. Can you see Lantern?
+[11:05] Oskar Ngata: Yes. Tiny, but yes.
+[11:05] Dara Quist: Let me zoom. So, business hours only, Thursday and Friday, against the same two days the week before. Median acknowledgement went from 66 seconds to 44. The p95 went from three minutes fifty to two minutes twenty. And batches per cycle went up, as you'd expect, from 58 on average to 64.
+[11:06] Morgan Abernethy: Hmm. That's a bigger gain than I'd have guessed.
+[11:06] Dara Quist: Me too, honestly. I ran the query three times.
+[11:06] Morgan Abernethy: My worry is the week before. The first days of October are always quiet, the marketplaces have all paid out at month-end and the bank has nothing much else to do. If the bank had a quiet fortnight, we'd see faster acknowledgements whatever we did with the cap.
+[11:06] Dara Quist: I thought of that. I also compared with the same weekdays in mid-September, the 17th and the 18th, which were ordinary days. The median there was 61 seconds. So we're still well under.
+[11:07] Morgan Abernethy: OK, that's better. Did you leave the weekend out?
+[11:07] Dara Quist: Yes. At weekends the bank only holds the files until Monday, and the acknowledgements come back in a few seconds because nothing's really being processed. It flatters everything.
+[11:07] Morgan Abernethy: Good. Then I'm mostly convinced, but two days is two days.
+[11:07] Morgan Abernethy: And I'd like it hour by hour, not one median for the day. The bank's slow hour is just before lunch, and if the gain is all in that hour, that tells us something different from a gain spread across the day.
+[11:08] Dara Quist: I have it by hour, I just didn't want to show you twenty-four lines. The gain is biggest between eleven and one, yes, but it's there in every busy hour.
+[11:08] Morgan Abernethy: Good. That's the chart I'd put in the write-up.
+[11:08] Yusuf Achterberg: Agreed. Is it the same for both currencies?
+[11:08] Dara Quist: No, and that's the other interesting bit. EUR gained more. The EUR median went from 74 seconds to 46, GBP from 58 to 43. My guess is that the SEPA validation on their side does more work per payout, so a big EUR file is slower than a big GBP file.
+[11:09] Morgan Abernethy: So if we end up keeping it for one currency only, it's EUR.
+[11:09] Dara Quist: Possibly. I'd rather keep one number for both if we can. It's one less thing to explain at three in the morning.
+[11:09] Morgan Abernethy: Fair. I'm not suggesting it yet, just noting it.
+[11:09] Yusuf Achterberg: What does the biggest cycle look like?
+[11:09] Dara Quist: Friday at 16:45 was the biggest, 124 batches. That's the end-of-day burst. The week before, the same cycle was 113 at 500.
+[11:09] Oskar Ngata: Sorry, naive question. If we cut the batches smaller, don't we just send more of them, and doesn't the bank then have the same amount of work?
+[11:10] Dara Quist: Not quite, and that's why it's interesting. Only the big marketplaces fill a batch. Most batches in a cycle are small, a marketplace with forty sellers paid in that quarter of an hour, say. About a third of the batches in a busy cycle are full. So the cap only changes those.
+[11:10] Morgan Abernethy: So the file count at peak goes up by much less than a quarter. Something like ten per cent, if a third are full.
+[11:10] Dara Quist: Roughly, yes. Ten, eleven per cent. Which matches 113 to 124, more or less.
+[11:11] Oskar Ngata: And the full ones are the ones the bank chews on longest.
+[11:11] Dara Quist: That's the theory. It looks like their validation isn't linear in the size of the file. Above some size it slows down more than you'd expect.
+[11:11] Oskar Ngata: Does the bank charge us per file? Because if it does, ten per cent more files is a conversation with Finance.
+[11:11] Yusuf Achterberg: Per payout, not per file. I checked that with Arjun's team when 4.12 went in and we went from a handful of big files to lots of capped ones.
+[11:12] Oskar Ngata: Good. Then I have no opinion, which is rare.
+[11:12] Yusuf Achterberg: Which brings me to the bank. I had the action from the September sync to check peak volumes with the operations desk, and I finally got a straight answer on Friday. They're comfortable with up to 180 files in one cycle. Above that they want a day's notice, so they can put someone on it.
+[11:12] Morgan Abernethy: And what was our biggest cycle last November?
+[11:12] Yusuf Achterberg: About 140, on the last Friday of the month.
+[11:12] Morgan Abernethy: So add ten per cent for the smaller cap and some growth on top, and we're around 160 at worst. Inside it, but not by a lot.
+[11:13] Dara Quist: And EUR has grown a lot since last November. That's where most of the growth is, and EUR is where the cap bites hardest.
+[11:13] Yusuf Achterberg: Yes. I'd still call that inside. I'll ask the desk whether they want a heads-up for the month-end Fridays anyway. It costs us one email.
+[11:13] Morgan Abernethy: Did the load test say anything? The one against the slow bank stub.
+[11:13] Dara Quist: I ran it on Friday afternoon in staging, at 400, with the stub answering slowly and throttling the way it has since the June review. Two and a half times normal peak, no retry storm, and the outbound request rate stayed well under the alert. Nothing interesting, which is what you want from a load test.
+[11:14] Morgan Abernethy: Good. One thing nobody's mentioned. More files means more file references from settlement-batcher. Does anything in reconciliation count files rather than payouts?
+[11:14] Dara Quist: I don't think so. The nightly run matches by payout reference, not by file.
+[11:14] Morgan Abernethy: I'll check with Ledger tomorrow anyway, I'm at their reconciliation review. I'd rather hear it from them than assume it.
+[11:15] Yusuf Achterberg: Good. So what do we decide?
+[11:15] Dara Quist: I'd like to keep it at 400 for another two weeks, to the end of the sprint, and decide at the weekly after next with ten business days of data instead of two.
+[11:15] Morgan Abernethy: Fine by me. I'd add a tripwire, though. If any business day's stuck batch ratio goes over half a per cent, we flip it back to 500 the same day and look at it afterwards.
+[11:15] Dara Quist: Half a per cent of batches across the day, not per cycle?
+[11:15] Morgan Abernethy: Across the business day. Per cycle is far too noisy, one stuck batch in a small cycle is already two per cent.
+[11:16] Dara Quist: OK. I'll put a line on the panel so it's obvious.
+[11:16] Yusuf Achterberg: And Morgan, can you write the comparison up properly? Dara's done the work, but I'd like a second pair of hands on the method before we make 400 the default.
+[11:16] Morgan Abernethy: Yes. Business hours only, weekends out, both currencies separately, and a comparison against September as well as the week before. I'll have it for the weekly after next.
+[11:16] Oskar Ngata: Does any of this change anything for sellers? That's my only question.
+[11:17] Dara Quist: Only near the cut-offs. If the 15:15 GBP file is acknowledged a minute faster, that's a minute more room before 15:30.
+[11:17] Oskar Ngata: That's a nice line for the help text one day. Not today.
+[11:17] Yusuf Achterberg: Not today. OK, the stuck batch. Dara.
+#+end_quote
+
+XQ: 400 looks right, but rule out the bank's quiet fortnight properly: the mid-September comparison helps, and EUR gained more than GBP. Write-up for the weekly after next.
+
+#+begin_quote
+[11:17] Dara Quist: Right. Wednesday, the seventh. The 14:15 cycle, a EUR batch for one of the French marketplaces, 312 payouts. It went to the bank at about quarter past and nothing came back. PGW-5021 at 14:25, on the dot.
+[11:17] Morgan Abernethy: Did it page?
+[11:17] Dara Quist: No. One stuck batch out of sixty-odd doesn't get near the trigger, the ratio's over two cycles. And there'd been no deploy, so the trigger didn't apply anyway. I saw it because the stuck batch notice goes to the team channel.
+[11:18] Morgan Abernethy: OK. And the 400 cap had nothing to do with it? That started the day after.
+[11:18] Dara Quist: Nothing at all. It was a batch of 312, under either cap, and it was the Wednesday.
+[11:18] Yusuf Achterberg: What did the bank say?
+[11:18] Dara Quist: So I rang the operations desk at about twenty to three. First they said they had nothing from us at all, which was alarming for about a minute. Then the analyst found it. Their validator had parked the file. Not rejected, not accepted, just parked, which is why we never got an acknowledgement or a refusal.
+[11:19] Morgan Abernethy: Parked why?
+[11:19] Dara Quist: Because of a curly apostrophe in a seller's trading name. The typographic one, not the straight one on the keyboard. It's outside the SEPA character set, and their validator won't touch a file with one in it.
+[11:19] Morgan Abernethy: Oh, no. But settlement-batcher has a replacement table for exactly that, doesn't it?
+[11:19] Dara Quist: It does, for letters. It turns accented letters into plain ones, an e with an acute into a plain e and so on, which is what ENG-4 needed for the French names. Nobody put punctuation in it. The straight apostrophe is allowed in SEPA, so there was never a reason to think about the curly one.
+[11:20] Oskar Ngata: How does a curly apostrophe even get there? Someone typed it on a phone?
+[11:20] Dara Quist: Probably a phone, or the marketplace's own onboarding form tidying up the punctuation. It came to us through merchant-api like any other name. Nobody did anything wrong, as such.
+[11:20] Morgan Abernethy: How did you find which payout it was? The analyst can't have read you three hundred names.
+[11:21] Dara Quist: They gave me the line number in the file. settlement-batcher keeps the rendered files for a week, so I opened that one, found the line, and ran pgw-admin payouts show on the payout to see the seller. One payout, one seller, one character.
+[11:21] Oskar Ngata: One character, three hundred and twelve payouts. I'm going to put that on a slide one day.
+[11:21] Dara Quist: Please don't name the marketplace on it.
+[11:21] Oskar Ngata: I wouldn't dare.
+[11:21] Morgan Abernethy: And settlement-batcher's own validation didn't catch it?
+[11:22] Dara Quist: The EUR validation checks the IBAN and the length of the name, 70 characters, and that's all. Not the character set. GBP has its own sanitiser from years ago, which strips anything it doesn't know.
+[11:22] Morgan Abernethy: Strips it silently? That's a different problem, but I'd like to know.
+[11:22] Dara Quist: Silently, I think. Let's not open that now, or we'll be here till two.
+[11:22] Yusuf Achterberg: So how did you get it out?
+[11:22] Dara Quist: A config-only release of settlement-batcher, adding the curly quotes, single and double, to the replacement table. It went out at half past three, inside the deploy window, just. Then the desk confirmed the parked file would never be processed, so I released the batch back to the queue at 15:40. It was cut again in the 15:45 cycle and acknowledged at 15:47.
+[11:23] Morgan Abernethy: So that's, what, an hour and twenty-two minutes from the alert to the acknowledgement.
+[11:23] Dara Quist: About that, yes. Most of it was finding out what had happened. The fix itself was ten minutes, and the release another fifteen.
+[11:23] Morgan Abernethy: And you waited for the desk to confirm before releasing it. Good.
+[11:24] Dara Quist: Of course. A parked file that wakes up later, with a rebuilt file going through as well, is exactly the double payment the runbook is about. I made the analyst say it twice.
+[11:24] Oskar Ngata: And sellers? Did anyone notice?
+[11:24] Dara Quist: No. 14:15 is after the EUR cut-off anyway, so those payouts were always going to settle on Thursday. They settled on Thursday. No Harbour tickets, I checked with Support on Thursday morning.
+[11:24] Oskar Ngata: Do we need to tell the marketplace about the seller's name?
+[11:24] Dara Quist: I don't think so. The name is perfectly valid on their side, it's our job to turn it into something the rail accepts. If we start asking marketplaces to fix punctuation, we'll be doing it for ever.
+[11:25] Oskar Ngata: Fine by me. One fewer email.
+[11:25] Yusuf Achterberg: You didn't declare anything?
+[11:25] Dara Quist: No. No merchant impact, so it would have been a SEV4 at most, and a SEV4 is a ticket, not an incident. It's in my hand-over notes and in the team channel.
+[11:25] Yusuf Achterberg: That's the right call. I'd have done the same.
+[11:25] Morgan Abernethy: Does reconciliation see anything odd? The rebuilt file has a new reference.
+[11:26] Dara Quist: It shouldn't. The parked file was never paid, so it's not on the bank's statement, and the rebuilt one matches by payout reference like any other. The nightly run on Thursday was clean.
+[11:26] Morgan Abernethy: I'll mention it tomorrow at the review anyway, in case Ledger saw the reference change and wondered.
+[11:26] Yusuf Achterberg: Do. Kwabena likes hearing about these before they turn into a break rather than after.
+[11:26] Morgan Abernethy: What I don't like is that the next one could arrive at quarter to one, and then it's a cut-off miss for a whole file. Three hundred sellers paid a day late because of one character.
+[11:27] Dara Quist: Yes. That's the ticket I want. Two parts. A proper transliteration for anything outside the SEPA set, not a table we add to every time something new turns up. And a check that refuses to put a payout with a bad character into a file at all, so the one payout waits and gets logged instead of taking the whole batch down with it.
+[11:27] Morgan Abernethy: Waits how? We don't have a per-payout hold.
+[11:27] Dara Quist: No, not a hold, holds are Risk's. I meant left out of the file and left in the queue, with an error we can see on the panel.
+[11:28] Morgan Abernethy: OK, yes. Left in the queue is fine, as long as it's visible somewhere and doesn't sit there for ever. And with the transliteration in place it should be rare.
+[11:28] Yusuf Achterberg: Put it to sprint planning this afternoon. I think it goes in this sprint, before the November peak and well before the freeze.
+[11:28] Dara Quist: Will do.
+[11:28] Morgan Abernethy: And I'd like a second ticket, smaller, to look at what the GBP sanitiser actually strips. If it strips apostrophes, a seller called O'Brien is being paid as OBrien, which the bank probably doesn't care about, but I'd like to know.
+[11:29] Yusuf Achterberg: Fine. Low priority, yours.
+[11:29] Oskar Ngata: For what it's worth, the bank told us in the spring that name mismatches don't stop a payment on the domestic rail. It's the account details that count.
+[11:29] Morgan Abernethy: Good to know. Then it really is low priority.
+[11:29] Yusuf Achterberg: Dara, did the analyst say anything about how they'll handle it in future? Parking a file silently isn't great on their side either.
+[11:29] Dara Quist: The analyst said the bank would rather reject files like that outright than park them, which would at least give us a refusal to alert on. Nobody knew when.
+[11:30] Yusuf Achterberg: Put it on the list for Friday's file format call. Morgan, you're on that call too.
+[11:30] Morgan Abernethy: Yes, I saw the invitation.
+[11:30] Dara Quist: Last thing: the runbook held up. I didn't restart anything, I didn't resubmit anything, I rang the desk. It's boring, and boring is good.
+[11:30] Yusuf Achterberg: Boring is very good. Right, the EUR buffer.
+#+end_quote
+
+XQ: GBP sanitiser: find out whether it drops apostrophes silently. The real risk is the next parked file landing before the EUR cut-off, not after it. Add reject-not-park to Friday's list.
+
+#+begin_quote
+[11:30] Yusuf Achterberg: So, for Morgan mostly. The buffer we agreed at the payments sync on the first of September goes live tomorrow. The change ticket, CHG-2307, was approved on Friday afternoon. From tomorrow, settlement-batcher closes the last same-day EUR file at 13:30 Paris time, half an hour before the bank's 14:00.
+[11:31] Morgan Abernethy: Tomorrow being a Tuesday, as planned.
+[11:31] Yusuf Achterberg: As planned. Whole team in, a normal business day. The release goes out at half past nine. It's config only, a new close time for EUR in cutoffs.yaml and nothing else.
+[11:31] Morgan Abernethy: Who's running it in the Change Register? It needs a name on it.
+[11:31] Yusuf Achterberg: Me, with Dara as the second. The ticket has the rollback plan written out, which is just the previous release of the config, and the check we do at the first close.
+[11:32] Dara Quist: And the time we'd give up and roll back. If the first close hasn't happened by 13:35 Paris time, we roll back, and the 13:45 file goes as it always has.
+[11:32] Morgan Abernethy: Five minutes. That's tight, but there's no point waiting longer, the next file is at 13:45 either way.
+[11:32] Morgan Abernethy: And the first close is at 12:30 our time.
+[11:32] Yusuf Achterberg: Yes. I'd like you with me for that one, if you can. Fresh eyes, and you haven't been staring at it for six weeks like I have.
+[11:33] Morgan Abernethy: Yes, I'll be there. I've got the Ledger review tomorrow, but not over lunch.
+[11:33] Dara Quist: I've added an annotation on the overview for the close, so you'll see the moment the last same-day file goes. No page, as agreed in September. If the close is late, it's a line on a graph, not a Klaxon.
+[11:33] Morgan Abernethy: Right, because missing our own close isn't missing the bank's.
+[11:33] Dara Quist: Exactly.
+[11:33] Yusuf Achterberg: And if something's wrong with it, we roll back the config release. It's the previous cutoffs.yaml, nothing else changes, the batches don't care.
+[11:34] Morgan Abernethy: What does "wrong" look like? I'd like to know before half twelve tomorrow, not during.
+[11:34] Yusuf Achterberg: Two things. Either the close doesn't happen, and a file goes out at 13:45 Paris time as if nothing had changed. Or it closes at the wrong time, an hour out, because someone typed a zone wrong. Either way the files still go and nothing's lost. We roll back the config and look at it calmly.
+[11:34] Dara Quist: The hour-out case is the one I worried about, with the clock change at the end of the month.
+[11:35] Morgan Abernethy: It shouldn't matter. The close is configured in Europe/Paris with the zone written out, and the UK and France change their clocks on the same weekend. So it's 13:30 in Paris and 12:30 in London on both sides of the change.
+[11:35] Dara Quist: That's what the page says, yes. I didn't want to trust the page, so we ran staging with the clock pushed a week past the change, and the close stayed at 13:30 Paris time.
+[11:35] Morgan Abernethy: Good. That's the test I'd have asked for.
+[11:35] Yusuf Achterberg: I'll say a word about it at the payments sync tomorrow morning, but the sync is at half ten and the close is at half twelve, so the first real numbers go to next week's sync.
+[11:36] Morgan Abernethy: And to Nadia directly, I'd guess. She'll want to know on the day.
+[11:36] Yusuf Achterberg: A line in the channel after the close, yes. She reads the channel more closely than she lets on.
+[11:36] Yusuf Achterberg: Oskar, the merchant side.
+[11:36] Oskar Ngata: Yes. The help text in Merchant Hub is ready and goes live with the release tomorrow morning. Support have updated their payout delay answers. And Inès asked for the French wording to give the time the French way, 13 h 30, heure de Paris, rather than a conversion to UK time, which honestly nobody in France wants to read.
+[11:37] Morgan Abernethy: Fair enough.
+[11:37] Oskar Ngata: The bit I want everyone to have in their heads is the cost. On an average day, about six per cent of a day's EUR payouts reach the scheduler between 13:30 and 14:00 Paris time. From tomorrow, those wait for the first file of the next business day.
+[11:37] Morgan Abernethy: Some of which would have missed anyway.
+[11:37] Oskar Ngata: Some, yes. One day in August missed outright, and five more were inside the last ten minutes. But on a good day those payouts used to make it, and now they won't. That's the trade we chose.
+[11:38] Yusuf Achterberg: And we chose it knowing that. A whole file missing is worse than a few payouts waiting predictably.
+[11:38] Oskar Ngata: I agree. I'm just saying it out loud, so that nobody's surprised when a marketplace rings.
+[11:38] Dara Quist: Has one rung already?
+[11:38] Oskar Ngata: One. The big homeware marketplace runs its seller payouts once a day at 13:40 Paris time, so from tomorrow their whole daily run would land after our close. I spoke to them on Thursday. They're moving their daily run to one o'clock Paris time from Wednesday.
+[11:39] Morgan Abernethy: From Wednesday, not tomorrow?
+[11:39] Oskar Ngata: Their own release cycle. So tomorrow, their run settles the next business day. They know, and they've told their sellers.
+[11:39] Morgan Abernethy: OK. Then tomorrow's numbers will look worse than a normal day.
+[11:39] Oskar Ngata: Yes, keep that in mind when you look at them. A spike tomorrow is that marketplace, not the buffer misbehaving.
+[11:39] Yusuf Achterberg: Good point. Morgan, put that in whatever note you write tomorrow.
+[11:39] Morgan Abernethy: Will do. What about held payouts? Say a new-seller hold ends at 13:35 Paris time.
+[11:40] Dara Quist: Same rule as anything else. Released payouts join the next batch as if they'd just been created, so after the close they wait for the next business day. The holds page says the cut-off decides from the moment of release, and the close is just an earlier cut-off, for us.
+[11:40] Morgan Abernethy: OK. Support should know that one too, it's exactly the kind of question a marketplace asks.
+[11:40] Oskar Ngata: It's in their answers. I went through the wording with Femi's team last week.
+[11:40] Dara Quist: Do we change anything for GBP? I lost track while Morgan was away.
+[11:41] Yusuf Achterberg: No. I showed the September GBP numbers at the payments sync last Tuesday. The 15:15 file was accepted by 15:22 at the very latest, on the month-end Friday, and usually by 15:18. That's eight minutes of room on the worst day. Nobody thought that justified a buffer.
+[11:41] Morgan Abernethy: Until the November peak.
+[11:41] Yusuf Achterberg: We'll look again after the peak. If November is bad, we talk about it in the new year, not in the freeze.
+[11:41] Dara Quist: While we're on calendars. Finance send next year's bank holidays in November, and settlement-batcher refuses to start without the coming year. Can we have a ticket for loading them, so it doesn't become a December surprise?
+[11:42] Yusuf Achterberg: Yes, put it to sprint planning. It's ten minutes of work, but it has to ship before the freeze or it needs an exception.
+[11:42] Oskar Ngata: Has that ever actually happened? The missing year?
+[11:42] Yusuf Achterberg: Never. The short-notice bank holiday happened once, and the calendar-only release went fine. I'd like the missing year to stay a thing that's never happened.
+[11:42] Morgan Abernethy: One more on the buffer. Who tells #inc-payments if tomorrow's close does something odd? Dara's on the pager, but I'll be the one watching.
+[11:43] Dara Quist: You tell the team channel, and if it's bad enough to roll back, I'm there anyway. It doesn't need the incident channel unless sellers are affected.
+[11:43] Yusuf Achterberg: Yes. Team channel first. Right, I think that's the buffer. Oskar, your fifteen minutes.
+#+end_quote
+
+XQ: Tomorrow at 12:30 UK time with Yusuf. Expect a bump in next-day EUR from the homeware marketplace; don't read it as the buffer failing.
+
+#+begin_quote
+[11:43] Oskar Ngata: Thank you. So, for anyone who hasn't read it lately, the idea in Product Discovery is a guarded button in the operations console that runs the payout-gateway rollback runbook in order: pause the scheduler, drain, roll back, resume. With the runbook's checks, and stopping for a human if the drain doesn't clear.
+[11:44] Oskar Ngata: The reason is the page. In the three payout incidents of the last year, the page alone cost between 12 and 25 minutes before anyone touched the release. I'd like a decision today on whether we spike it before the freeze.
+[11:44] Morgan Abernethy: Can I be annoying first?
+[11:44] Oskar Ngata: You always are. Go on.
+[11:44] Morgan Abernethy: Most of the runbook's time isn't the page, it's the drain. Twenty to forty minutes, most of it waiting for in-flight batches to come back. A button doesn't make the bank acknowledge any faster. So we'd save the 12 to 25 minutes and still sit through the drain.
+[11:45] Oskar Ngata: Yes, and I'd take 12 to 25 minutes. That's a cycle and a half of payouts not going out.
+[11:45] Morgan Abernethy: Fair. My real worry is different. A button makes rolling back feel cheap. And the most common reason payouts go wrong isn't a release at all, it's the bank. Someone presses the button at three in the morning when the bank's slow, the rollback goes back to a release that was fine, and we've added a deploy to an incident for nothing.
+[11:46] Dara Quist: The runbook already says that, though. If nothing's been deployed in the last 24 hours, a rollback has nothing to go back to.
+[11:46] Morgan Abernethy: It says it. A tired person at three in the morning doesn't always read it. A button can enforce it.
+[11:46] Oskar Ngata: So that's a guard rail, not an objection.
+[11:46] Morgan Abernethy: That's a guard rail. OK, I'll stop being annoying and start listing them.
+[11:46] Yusuf Achterberg: Before the list. Who are the "payout operators" in the idea? I've had that question three times this month.
+[11:47] Oskar Ngata: When I wrote it, I meant whoever's handling the incident. In practice, the payments on-call.
+[11:47] Yusuf Achterberg: Then let's say so. Not Support, not Finance, not anyone who happens to have console access. The payments on-call, or a Payouts engineer.
+[11:47] Oskar Ngata: Agreed. I'll change the wording on the idea today.
+[11:47] Dara Quist: And that's actually the case for it, isn't it? The payments on-call is already allowed to run the runbook alone. But at three in the morning it's often a Payments Core or a Ledger engineer who's never touched payout-gateway, and they page us, and our rota is best effort out of hours.
+[11:48] Morgan Abernethy: Yes. That's where the 12 to 25 minutes really goes. Waiting for one of us to wake up and find a laptop.
+[11:48] Oskar Ngata: That's my whole point. Thank you, Dara.
+[11:48] Yusuf Achterberg: OK. Morgan, the list.
+[11:48] Morgan Abernethy: One. The button is greyed out if nothing has been deployed to payout-gateway in the last 24 hours, with a line saying why and a link to the part of the runbook about when rolling back won't help.
+[11:48] Dara Quist: Yes. Easy, too, Shipwright knows when the last deploy was.
+[11:49] Morgan Abernethy: Two. It never crosses a ledger schema migration. It runs the same check the runbook does, shipwright migrate ledger --status, and if a ledger migration ran after the target release was built, it stops and tells you to page Ledger.
+[11:49] Yusuf Achterberg: That one Kwabena's team has to agree to, not us. It's their journals that get misfiled.
+[11:49] Morgan Abernethy: Agreed, and I'm in the migration planning with Kwabena on Thursday, so I'll raise it there. Three. It stops for a human at the drain if in-flight batches don't clear. That's in the idea already. I'd add that it posts the drain output in the incident channel as it goes, line by line, so nobody has to ask what's happening.
+[11:50] Dara Quist: That's easy, the drain already prints it.
+[11:50] Morgan Abernethy: Four. It refuses any target below 4.13. That's the retry storm.
+[11:50] Oskar Ngata: Is that still a real risk? 4.13 was well over a year ago.
+[11:50] Morgan Abernethy: It's a guard rail that costs one line of code. The day someone types 4.12 by mistake, I want it there.
+[11:50] Oskar Ngata: Fine.
+[11:50] Morgan Abernethy: Five. The target is the release that ran before the last deploy, filled in for you. You can change it, but anything more than one release back needs a Payouts engineer on the call. Going back two or three releases is where the migration check gets interesting, and I'd rather a human from the team was there.
+[11:51] Yusuf Achterberg: I like that one.
+[11:51] Dara Quist: How would the console know a Payouts engineer is on the call?
+[11:51] Morgan Abernethy: It wouldn't. It would ask for a second person, and the second person has to be in the Payouts group. Which brings me to six, the one I'm least sure about. Out of hours, who presses and who approves.
+[11:51] Oskar Ngata: That's the open question on the idea. I left it open on purpose.
+[11:52] Yusuf Achterberg: My view. In business hours, a Payouts engineer or the payments on-call presses it, no second person needed, because one of us is around anyway. Out of hours, the payments on-call presses it, and someone else approves in the console: the IC, or the payments secondary if there is no IC.
+[11:52] Morgan Abernethy: And never the same person. The approver can't be the presser, even if they happen to be on both rotas that week.
+[11:52] Dara Quist: Approval in the console, then, not "someone said yes in chat".
+[11:53] Yusuf Achterberg: Yes. In the console, recorded. A yes in chat isn't an approval, the same way a swap in chat isn't a swap.
+[11:53] Oskar Ngata: OK. I'm writing that down exactly as you said it.
+[11:53] Morgan Abernethy: Seven. If the kill switch is already flipped by someone else, the button refuses, and shows who flipped it and the reason on the switch. Two people running the runbook in parallel is how drains get interrupted. The runbook says that too.
+[11:53] Dara Quist: Switchboard keeps the flip history since the kill switch work, so that's just a read.
+[11:53] Oskar Ngata: Can I add one? Cut-offs. I'd like it to refuse within fifteen minutes of a cut-off. If you start a drain at 15:20, you miss the GBP cut-off for everything in the queue.
+[11:54] Morgan Abernethy: I'd push back on that. The runbook says the opposite, deliberately. If a cut-off is close, finish properly. A day's delay is recoverable. Paying a few thousand sellers twice isn't, not for weeks.
+[11:54] Oskar Ngata: I'm not saying pay them twice. I'm saying wait.
+[11:54] Morgan Abernethy: But waiting with a bad release running is how you get more stuck batches. If the release is the cause, every cycle you wait makes the queue bigger. I'd rather it warned, loudly, and posted in #inc-payments that a cut-off will be missed, so Support can get ready. Then the human decides.
+[11:55] Dara Quist: I'm with Morgan. A refusal near the cut-off is exactly when people start looking for a way round the button.
+[11:55] Oskar Ngata: OK. Warn, not refuse. I can live with that, as long as the warning names the currency and the time.
+[11:55] Morgan Abernethy: Yes. It should say the GBP cut-off is at 15:30 UK time and eight minutes away, or whatever it is. Not just "cut-off soon".
+[11:55] Dara Quist: Can I add one that isn't on anyone's list? The resume. The runbook says check, then flip the switch back to live, then watch two cycles. I don't want the button flipping it back on its own.
+[11:56] Morgan Abernethy: No, definitely not. Eight, then. The button stops after the rollback with the scheduler still paused, shows the output of pgw-admin status, and a human flips the switch back in Switchboard.
+[11:56] Oskar Ngata: Doesn't that put the slow part back in? Someone has to be awake to flip it.
+[11:56] Morgan Abernethy: Someone is awake, they've just pressed the button. The point is that they look at the status first: the target release, nothing in flight, the scheduler still paused. If the button resumes for them, nobody looks.
+[11:57] Yusuf Achterberg: Agreed. And then it reminds them to watch two cycles on the overview, thirty minutes, and says what good looks like. The stuck ratio near zero, the queue falling with each cycle.
+[11:57] Dara Quist: I can put those two panels straight onto the button's page, so they don't have to go and find the dashboard at three in the morning.
+[11:57] Oskar Ngata: That's nice. That's the kind of thing that makes it a product and not a script.
+[11:57] Morgan Abernethy: And how does the button actually run things? Does it shell out to Shipwright with someone's credentials, or does it have its own?
+[11:58] Dara Quist: That's the first thing the spike has to answer. My instinct is its own service identity in Shipwright, allowed to do exactly four things to payout-gateway and nothing else: flip the one kill switch, drain, roll back, and read the status. Every action logged under the person who pressed, not under the service.
+[11:58] Morgan Abernethy: Yes. If the audit log says "the console did it", we've lost something important.
+[11:58] Yusuf Achterberg: Security will want to look at that identity. Better to ask them at the start than at the end.
+[11:59] Dara Quist: I'll put it on the guard rails page as an open question for them. With a link, not a meeting.
+[11:59] Oskar Ngata: Do we tell Beacon anything from the button? An automatic status update?
+[11:59] Morgan Abernethy: No. Status updates belong to the IC and the communications lead. The button posts in the incident channel, and people decide what goes on Beacon.
+[11:59] Oskar Ngata: Fine. I withdraw that one before anyone writes it down.
+[11:59] Oskar Ngata: One more push on the operators, though, and then I'll stop. Support's third tier sometimes sees a payout problem before anyone is paged, because merchants ring them first. Could a T3 lead at least press pause?
+[12:00] Yusuf Achterberg: No. Pausing the scheduler is a decision about every seller on every marketplace, and it moves cut-offs. If Support see it first, they page the payments on-call, which is what the escalation playbook already says, and the on-call presses.
+[12:00] Dara Quist: And the pause on its own is just a flip in Switchboard. The payments on-call can do that in thirty seconds today. The button isn't really about the pause, it's about the drain and the rollback done in the right order.
+[12:01] Oskar Ngata: OK. Payments on-call or a Payouts engineer. I'm convinced, and I'll say so on the idea.
+[12:01] Yusuf Achterberg: And the other open question on the idea, the generic page? Reverting a bad release.
+[12:01] Oskar Ngata: I'd say it sits beside it. That page doesn't cover payout-gateway anyway, it sends you to our runbook.
+[12:01] Yusuf Achterberg: Beside it, then. The button is for payout-gateway and nothing else. I don't want it turning into the company's rollback button by stealth.
+[12:01] Dara Quist: No. Platform would have opinions, and they'd be right.
+[12:02] Oskar Ngata: How would we know the spike worked? I'd like something I can measure.
+[12:02] Dara Quist: In staging, with the slow bank stub, each guard rail gets a scripted scenario: a deploy older than a day, a ledger migration in range, a drain that won't clear, a kill switch already flipped, and so on. Each one has to stop the button with the right message.
+[12:02] Oskar Ngata: And for the page itself? The 12 to 25 minutes.
+[12:02] Morgan Abernethy: That we only find out at a game day. If someone from Payments Core, who's never touched payout-gateway, can get to a paused scheduler in under five minutes with the button, it's worth building.
+[12:03] Oskar Ngata: I'll take that.
+[12:03] Yusuf Achterberg: Site Reliability want another game day after the freeze anyway. If the spike goes well, we ask Lukas for a payouts scenario in it, run by someone from outside the team.
+[12:03] Oskar Ngata: Then that's the measure I'll put on the idea. A paused scheduler in under five minutes, by someone who isn't in Payouts.
+[12:03] Yusuf Achterberg: So. Decision. Dara, can you own a two-week spike, with Morgan reviewing? Guard rails written down first, on one page, before any code, and we don't build anything until Kwabena's team has signed off the migration check.
+[12:04] Dara Quist: Yes. Two weeks from tomorrow.
+[12:04] Morgan Abernethy: I'll review. And I'll take the page to Kwabena on Thursday, so the Ledger part isn't waiting for a meeting slot.
+[12:04] Oskar Ngata: Thank you, all. That's further than we've got in a year.
+[12:04] Yusuf Achterberg: Don't get used to it. Hand-over.
+#+end_quote
+
+XQ: Guard rails one to eight, plus Oskar's cut-off warning. Out-of-hours approval in the console, never by the person who presses. Guard rails page to Kwabena on Thursday.
+
+#+begin_quote
+[12:04] Dara Quist: OK. So I had the pager last week, and I've had it again since ten this morning because of the swap. Morgan takes it from me on Wednesday at noon and keeps it until the Monday hand-over. The swap's in Klaxon, agreed on Friday, so it's real.
+[12:05] Morgan Abernethy: Confirmed, I accepted it this morning. Why noon, by the way? I've forgotten.
+[12:05] Dara Quist: I'm moving flat on Thursday, and Wednesday afternoon is the van.
+[12:05] Morgan Abernethy: Ah. Good luck with the stairs.
+[12:05] Dara Quist: Fourth floor, no lift. Thanks. Last week, then. One stuck batch, the one we just talked about. PayoutQueueBacklog fired twice on Friday, at the 16:45 and the 17:00 cycles, the end-of-day burst, and resolved within a cycle both times. Noted in the channel, nothing else done, as the runbook says.
+[12:06] Morgan Abernethy: Both on the Friday, with the 400 cap on. That goes in the write-up.
+[12:06] Dara Quist: Good point, yes. Kill switches: none flipped. Flags: just the batch cap, by hand, with the reason on it. Nothing silenced in Lantern, except one thing you need to know about.
+[12:06] Morgan Abernethy: Go on.
+[12:06] Dara Quist: The bank's doing planned maintenance on its status service tomorrow evening. During it, our follow-up queries back off and then catch up, and the outbound request rate alert would fire for nothing. So I've silenced that one alert from tomorrow at six in the evening. The silence ends on Wednesday at six in the evening, a full day, in case their maintenance overruns.
+[12:07] Morgan Abernethy: So it's still on when I take the pager. OK. What's the threshold on that alert now? It was set after the June review, and I've a feeling it changed.
+[12:07] Dara Quist: It did, in the summer. Five times the normal morning rate for ten minutes. Normal is about 150 requests a minute, so it fires at 750.
+[12:07] Morgan Abernethy: And the catch-up after their maintenance goes over that?
+[12:07] Dara Quist: Last time they did this, in April, it went to about 900 for a quarter of an hour, and the alert woke someone up at nine in the evening for nothing. Hence the silence.
+[12:08] Dara Quist: Still on. If their maintenance isn't obviously over by Wednesday evening, extend it, but write why on the silence. Silences that outlive their reason are on the checklist for a reason.
+[12:08] Yusuf Achterberg: Change tickets for the week?
+[12:08] Dara Quist: Just CHG-2307, the buffer, tomorrow. Nothing else for Payouts. No pir-action tickets due this week either.
+[12:08] Yusuf Achterberg: And the payments rota? Who's primary this week?
+[12:09] Dara Quist: Someone from Ledger this week, then Payments Core. I checked, so that nobody's surprised by a Payouts page landing on a Ledger phone.
+[12:09] Morgan Abernethy: If it's Ledger this week, I'll mention the curly apostrophe to whoever it is tomorrow. If a file gets parked at night, the payments on-call should know it's a call to the bank's desk and not a rollback.
+[12:09] Dara Quist: Good idea. I'll add a line to the on-call notes in the channel as well.
+[12:09] Morgan Abernethy: And I'm getting a new laptop on Wednesday morning, the old one's battery is done. I'll do the access check after the swap, Shipwright, Switchboard and Lantern, before I take the pager.
+[12:10] Dara Quist: The read-only pgw-admin status is enough for Shipwright. If that works, the rest usually does.
+[12:10] Morgan Abernethy: And the test page through silent mode. I always forget that one after a new setup.
+[12:10] Yusuf Achterberg: One more for Morgan. Nadia wants someone from Payouts at the card-auth post-incident review on Wednesday, since we all sit on the same payments rota. Can you go? I've got a clash.
+[12:10] Morgan Abernethy: Yes, I'll go.
+[12:10] Yusuf Achterberg: Thanks. OK, hiring, and then we're done.
+#+end_quote
+
+XQ: The silence on the outbound request rate alert is still on when I take over; look at it on Wednesday evening. New laptop first, access check, then the pager.
+
+#+begin_quote
+[12:11] Yusuf Achterberg: The senior role has been open since the third of August, so ten weeks now. We have two candidates at the final stage. I'd like Morgan for the system design interview with the first one. It's Monday the 19th at two.
+[12:11] Morgan Abernethy: Monday the 19th is the week I'm sitting with Ledger for the migration. But two o'clock is fine, I'll book a room.
+[12:11] Yusuf Achterberg: Thanks. Dara and I do the coding and the values interviews. Oskar, could you do the working-with-product one for the second candidate?
+[12:11] Oskar Ngata: Yes, send me the slot. In person or video?
+[12:12] Yusuf Achterberg: Video for that one, the candidate's in Bristol.
+[12:12] Morgan Abernethy: Which system design question are we using? Not the cut-off one, I hope. Half of it is just knowing our cut-offs.
+[12:12] Yusuf Achterberg: The scheduler one. Design something that pays out in batches to a slow, unreliable bank. No Quillmoor specifics, and the interesting part is what they do when the bank stops answering.
+[12:12] Morgan Abernethy: Good. That's the one where you find out who says "retry" and stops there.
+[12:12] Yusuf Achterberg: And whether they ask what the bank's acknowledgement actually promises. The good ones always ask that before they draw anything.
+[12:13] Oskar Ngata: What level is it? Senior, like Morgan?
+[12:13] Yusuf Achterberg: Senior. Someone who's sent payments to a real bank before, ideally on a rail with cut-offs, and who'll join the payouts rota after the usual two weeks of shadowing.
+[12:13] Morgan Abernethy: Two weeks of shadowing after they join, plus whatever notice they have. So realistically not on the rota before the new year.
+[12:13] Yusuf Achterberg: Realistically not, no. Both have a month's notice, as far as I know, and then there's onboarding.
+[12:14] Dara Quist: So the hire doesn't fix the next two months.
+[12:14] Yusuf Achterberg: The hire fixes next year. Jonah coming back fixes the next two months.
+[12:14] Dara Quist: Is the second candidate the person I referred?
+[12:14] Yusuf Achterberg: No, yours didn't apply in the end.
+[12:14] Dara Quist: There goes my two thousand pounds.
+[12:14] Oskar Ngata: Ha.
+[12:14] Dara Quist: Seriously, though. The sooner we hire the better, because the rota is a problem. With Jonah on parental leave for six weeks, there are five of us on the payouts rota, and I've just done two weeks back to back.
+[12:15] Morgan Abernethy: Partly my fault, I was away.
+[12:15] Dara Quist: It's nobody's fault. It's arithmetic. Five people can't do one week in six.
+[12:15] Morgan Abernethy: The policy's quite clear about it, though. A rota that drops below six tells Lukas, and Site Reliability lends a secondary until the team recovers. We haven't told Lukas.
+[12:15] Yusuf Achterberg: I know what the policy says.
+[12:15] Morgan Abernethy: I'm not trying to make a point in front of everyone. I just think we should.
+[12:15] Yusuf Achterberg: I know. I'm not sure it's the right fix for our rota in particular, and I don't want to do it in the weekly. Morgan, can we take it on our one-to-one on Wednesday?
+[12:16] Morgan Abernethy: Yes, fine.
+[12:16] Oskar Ngata: I'll pretend I didn't hear any of that.
+[12:16] Dara Quist: You can hear it. You can also offer to carry a pager.
+[12:16] Oskar Ngata: I'd be a terrible on-call. I'd page you.
+[12:16] Oskar Ngata: Before the actions, can I have thirty seconds of any other business? It's related to something Dara said earlier.
+[12:16] Yusuf Achterberg: Thirty seconds.
+[12:16] Oskar Ngata: Per-payout holds. Dara said we don't have them, which is true, and Risk asked me again last week whether they're coming. The request's been open since the spring.
+[12:17] Dara Quist: They'd have helped on Wednesday, to be fair. One payout held, the other 311 gone.
+[12:17] Morgan Abernethy: They'd have helped, but they're Risk's tool, not ours. I wouldn't want us holding payouts to work around our own file bugs. The transliteration is the right fix for Wednesday.
+[12:17] Yusuf Achterberg: Agreed. Oskar, tell Risk honestly: not this quarter, and not before the freeze. If they want it for the new year, it needs a proper brief, and Risk owning the decision side of it.
+[12:18] Oskar Ngata: That's what I expected. Thank you, that was my thirty seconds.
+[12:18] Yusuf Achterberg: OK. Let me read back the actions, and then we can all get lunch before planning. Dara: keep the cap at 400, add the half a per cent tripwire to the panel, ticket the transliteration and the file check for planning, and own the rollback spike. Morgan: the write-up for the weekly after next, check with Ledger tomorrow that nothing counts files, watch the close with me tomorrow, take the guard rails to Kwabena on Thursday, the pager on Wednesday, the card-auth review, and the interview.
+[12:19] Morgan Abernethy: That's quite a week for a first week back.
+[12:19] Yusuf Achterberg: Noted. Also for Wednesday. Oskar: the wording on the idea, and the homeware marketplace's run moving on Wednesday. Me: the heads-up to the bank's desk for the month-end Fridays, the calendar ticket, reject-not-park for Friday's call, and Lukas, after Wednesday.
+[12:19] Oskar Ngata: Got it.
+[12:19] Dara Quist: And the GBP sanitiser ticket, low priority, Morgan's.
+[12:19] Morgan Abernethy: Mine, yes. Thanks, all.
+[12:19] Yusuf Achterberg: Thanks, everyone. See you at two.
+#+end_quote

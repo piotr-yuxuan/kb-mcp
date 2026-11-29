@@ -1,7 +1,8 @@
 # Sandbox corpus: the world bible
 
 This folder holds a fictional company's wiki and engineering tickets, seeded into the
-sandbox site to evaluate search.
+sandbox site to evaluate search, and the work log of one of its engineers, which the
+work log connector reads from this folder.
 Everything here is invented. This file is the single reference for the facts that
 pages, tickets and golden questions share: write against it, and change it first when
 a shared fact changes.
@@ -11,6 +12,10 @@ a shared fact changes.
 - `jira/eng/<epic>.yaml`: the tickets of the Jira project `ENG`, one file per epic.
 - `jira/ideas/<name>.md`: the Jira Product Discovery ideas of the project `PRB`.
 - `golden.yaml`: the golden questions.
+- `worklog/`: the work log of Morgan Abernethy, a Payouts engineer: `todo.org`, the
+  journal of 12 to 16 October 2026, its six meetings and their summaries, and the
+  meetings' transcripts under `transcripts/` and `meetings/`; `worklog/golden.yaml`, its
+  18 golden questions, in `eval`'s own format, by document id.
 - `seed_corpus.py`: seeds the sandbox, or checks it with `--check`.
 
 ## Writing rules

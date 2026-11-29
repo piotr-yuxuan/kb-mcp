@@ -25,4 +25,5 @@ breadcrumb:
 #+EXCLUDE_TAGS:
 #+OPTIONS: arch:t d:t p:t H:6 ^:nil -:nil
 * WAITING Notes
+** Transcript: Kim
 Kim: one word only this transcript holds: zanzibarite.
