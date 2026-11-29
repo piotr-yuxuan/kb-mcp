@@ -54,7 +54,8 @@ class Reranking:
     def reorder(self, query: str, texts: Sequence[str]) -> Reordered:
         """Order the texts by their relevance to the query, the highest first, ties as given.
 
-        The request is made outside the lock, which guards only the failure remembered.
+        The request is made outside the lock, which guards only the failure remembered. A
+        failure is warned of once: the next ones within QUIET_S seconds are quiet.
         """
         with self._lock:
             reason, until = self._failure
