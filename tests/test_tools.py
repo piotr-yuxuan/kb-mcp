@@ -2352,32 +2352,68 @@ def test_a_hit_names_its_twins_in_rank_order_three_at_most(tmp_path: Path) -> No
         assert hit.about == f"same text: confluence:501, confluence:502, confluence:503{more}"
 
 
-def test_a_folded_text_keeps_its_best_twin_s_places(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("mode", "query"),
+    [
+        ("lexical", "zookeeper brokers"),
+        ("hybrid", "zookeeper brokers"),
+        ("semantic", "zookeeper brokers"),
+        ("hybrid", "zookeeper"),
+        ("semantic", "zookeeper"),
+    ],
+)
+def test_a_folded_text_keeps_its_best_twin_s_places(
+    tmp_path: Path, mode: SearchMode, query: str
+) -> None:
     """A current twin shows its text at its archived twin's place, found as that one was.
 
-    The archived page holds both words, in its title and its text, and ranks first; its
-    current twin holds one, and ranks second. Shown first, the text is a strong match.
+    The archived page, the newer, holds zookeeper in its title, and ranks first; its
+    current twin does not: by words, it holds brokers alone, and by zookeeper alone only
+    meaning finds it. Beside a mirror where the current page's text differs by one
+    character, so that nothing folds, the hit shows the archived page's places in each
+    search, and none other, at its place in ``Library.ranked``; the header's counts are
+    those of that mirror, since they are taken before the folding.
     """
-    archived = page("500", "Zookeeper", author=None, status="archived")
+    model = None if mode == "lexical" else "tiny"
     current = page("501", "Copy of the runbook", author=None)
-    library = built(
-        tmp_path,
-        [(archived, f"# Zookeeper{TWIN_TEXT}"), (current, f"# Copy of the runbook{TWIN_TEXT}")],
-    )
-    for answer in (library.search("zookeeper brokers"), library.ask("zookeeper brokers")):
-        (hit,) = hits_of(answer)
-        assert (hit.ref, hit.found) == ("confluence:501", "words #1 (2)")
+    built_as = {}
+    for status, tail in (("current", "."), ("archived", "")):
+        newer = page("500", "Zookeeper", author=None, status=status, updated=NEWER)
+        documents = [
+            (newer, f"# Zookeeper{TWIN_TEXT}"),
+            (current, f"# Copy of the runbook{TWIN_TEXT}{tail}"),
+        ]
+        built_as[status] = built(tmp_path / status, documents, model=model, mode=mode)
+    apart, library = built_as["current"], built_as["archived"]
+    unfolded = apart.search(query, limit=20)
+    assert refs(unfolded).index("500") < refs(unfolded).index("501")
+    places = {hit.ref: hit.found for hit in hits_of(unfolded)}
+    for answer in (library.search(query, limit=20), library.ask(query)):
+        (hit,) = [each for each in hits_of(answer) if each.ref.endswith(("500", "501"))]
+        assert (hit.ref, hit.found) == ("confluence:501", places["confluence:500"])
         assert hit.about == "same text: confluence:500"
         assert NO_STRONG not in answer
+    assert header_of(library.search(query, limit=20))[0] == header_of(unfolded)[0]
+    shown = [each.ref for each in library.ranked(query, mode, limit=20)[0]]
+    unshown = [each.ref for each in apart.ranked(query, mode, limit=20)[0]]
+    assert shown.index("confluence:501") == unshown.index("confluence:500")
 
 
-def test_an_archived_strong_match_stays_above_weaker_ones(tmp_path: Path) -> None:
-    """An archived page holding both words stays first: the pages after it hold one."""
+@pytest.mark.parametrize("mode", ["lexical", "hybrid"])
+def test_an_archived_strong_match_stays_above_weaker_ones(tmp_path: Path, mode: SearchMode) -> None:
+    """An archived page holding both words stays first: the pages after it hold one.
+
+    Those pages are older than any other, so that meaning, which ties every page here,
+    places them last: no search places them within its first three, and none is strong.
+    """
     pages = [(page("601", "Kafka retention", status="archived"), "# Kafka retention\n\nKafka.\n")]
+    old = MOMENT - timedelta(days=3650)
     pages += [
-        (page(str(610 + n), f"Kafka notes {n}"), f"# Kafka notes {n}\n\nKafka.\n") for n in range(4)
+        (page(str(610 + n), f"Kafka notes {n}", updated=old), f"# Kafka notes {n}\n\nKafka.\n")
+        for n in range(4)
     ]
-    assert refs(built(tmp_path, pages).search("kafka retention"))[0] == "601"
+    library = built(tmp_path, pages, model=None if mode == "lexical" else "tiny", mode=mode)
+    assert refs(library.search("kafka retention"))[0] == "601"
 
 
 def test_documents_named_keep_their_places_twins_and_archived_alike(tmp_path: Path) -> None:
@@ -2427,12 +2463,19 @@ def test_the_evaluation_ranks_as_search_settles(tmp_path: Path) -> None:
 
 
 def test_a_date_order_leaves_archived_documents_in_place(tmp_path: Path) -> None:
-    """By relevance an archived page moves three places down; by a date it keeps its place."""
+    """By relevance an archived page moves three places down; by a date it keeps its place.
+
+    By a date too, twins share one place, whose hit names the other.
+    """
     newest = page("601", "Kafka", status="ARCHIVED", updated=NEWER)
-    pages = [(newest, "# Kafka\n\nKafka kafka kafka.\n")]
+    pages = [(newest, "# Kafka\n\nKafka kafka kafka.\n"), *twins(2)]
     pages += [
         (page(str(610 + n), f"Kafka notes {n}"), f"# Kafka notes {n}\n\nKafka.\n") for n in range(4)
     ]
     library = built(tmp_path, pages)
-    assert refs(library.search("kafka", sort="updated"))[0] == "601"
+    by_date = library.search("kafka", sort="updated", limit=20)
+    assert refs(by_date)[0] == "601"
+    (hit,) = [each for each in hits_of(by_date) if each.ref.endswith(("500", "501"))]
+    other = ({"confluence:500", "confluence:501"} - {hit.ref}).pop()
+    assert hit.about == f"same text: {other}"
     assert refs(library.search("kafka"))[3] == "601"
