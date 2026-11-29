@@ -71,6 +71,23 @@ def served_over_stdio(home: Path, *allowed: str) -> StdioServerParameters:
     )
 
 
+def guarded(
+    home: Path,
+    report: Path,
+    ports: list[int],
+    arguments: list[str],
+    env: dict[str, str] | None = None,
+) -> StdioServerParameters:
+    """Run the command ``arguments`` by ``tests.guarded``: at ``ports`` alone, ``env`` added."""
+    given = {"ports": ports, "limit": 1.0, "report": str(report), "arguments": arguments}
+    return StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "tests.guarded", json.dumps(given)],
+        env={"HOME": str(home), **(env or {})},
+        cwd=ROOT,
+    )
+
+
 @pytest.fixture
 def home(tmp_path: Path) -> Path:
     """Make a scratch home whose settings name a data directory with an index.
@@ -259,13 +276,7 @@ def test_at_debug_stdout_holds_the_protocol_and_the_collector_a_search_s_spans(
                 f'search_mode = "lexical"\n[telemetry]\nendpoint = {json.dumps(endpoint)}\n'
             )
         port = int(endpoint.rpartition(":")[2])
-        given = {"ports": [port], "limit": 1.0, "report": str(home / "report.json")}
-        command = StdioServerParameters(
-            command=sys.executable,
-            args=["-m", "tests.guarded", json.dumps({**given, "arguments": ["serve", "-vv"]})],
-            env={"HOME": str(home)},
-            cwd=ROOT,
-        )
+        command = guarded(home, home / "report.json", [port], ["serve", "-vv"])
         main_end, terminal_end = pty.openpty()
         shown = bytearray()
 

@@ -17,14 +17,11 @@ from __future__ import annotations
 
 import base64
 import json
-import sys
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import TYPE_CHECKING, override
 
 import pytest
-from mcp.client.stdio import StdioServerParameters
 
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.names import ExitStatus
@@ -41,14 +38,15 @@ from tests.test_api_token import (
 )
 from tests.test_fetching import SITE, FakeSite
 from tests.test_observed import said
-from tests.test_serve import talk
+from tests.test_serve import guarded, talk
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     import httpx
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
 
-ROOT = Path(__file__).parents[1]
 ADDRESS = "tests@example.invalid"
 SENTINEL = "token-sentinel-2b7d"
 ENCODED = base64.b64encode(f"{ADDRESS}:{SENTINEL}".encode()).decode()
@@ -137,13 +135,7 @@ def test_no_run_at_debug_says_or_leaves_a_secret(
         assert main(["index", "--yes", *options]) == ExitStatus.OK
         assert main(["embed", "--yes", *options]) == ExitStatus.OK
         port = int(url.rpartition(":")[2].partition("/")[0])
-        given = {"ports": [port], "limit": 1.0, "report": str(tmp_path / "report.json")}
-        command = StdioServerParameters(
-            command=sys.executable,
-            args=["-m", "tests.guarded", json.dumps({**given, "arguments": ["serve", *options]})],
-            env={"HOME": str(home), **ENVIRONMENT},
-            cwd=ROOT,
-        )
+        command = guarded(home, tmp_path / "report.json", [port], ["serve", *options], ENVIRONMENT)
         with (tmp_path / "serve.err").open("w", encoding="utf-8") as errlog:
             received, _, results = talk(command, [("search", {"query": "fresh page"})], errlog)
     assert any(request.headers.get("authorization") == f"Basic {ENCODED}" for request in by_token)
