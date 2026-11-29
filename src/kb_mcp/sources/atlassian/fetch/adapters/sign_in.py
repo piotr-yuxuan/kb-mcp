@@ -16,17 +16,8 @@ from pydantic import Field
 
 from kb_mcp.config.settings import variable
 from kb_mcp.kernel.records import Record
-from kb_mcp.sources.atlassian.fetch.adapters import http
+from kb_mcp.sources.atlassian.fetch.adapters import http, session_file
 from kb_mcp.sources.atlassian.fetch.adapters.http import SignInNeededError
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import (
-    COOKIES,
-    adopt_former_session,
-    folder_of,
-    for_site,
-    kept_why,
-    read_cookies,
-    write_cookies,
-)
 
 if TYPE_CHECKING:
     import httpx
@@ -76,15 +67,18 @@ class SavedSession(Record):
         The session kept before is this site's while ``kept_why`` judges it so and the site
         has no cookies of its own; never another site's.
         """
-        own, former = self.folder / COOKIES, self.folder.parent / COOKIES
-        if not own.exists() and kept_why(former.parent, self.source, self.sites) is None:
+        own, former = self.folder / session_file.COOKIES, self.folder.parent / session_file.COOKIES
+        if (
+            not own.exists()
+            and session_file.kept_why(former.parent, self.source, self.sites) is None
+        ):
             return former
         return own
 
     def client(self) -> httpx.Client:
         """Return a client carrying the saved cookies; raise SignInNeededError if none are."""
         try:
-            cookies = read_cookies(self.cookies())
+            cookies = session_file.read_cookies(self.cookies())
         except OSError, ValueError:
             raise SignInNeededError from None
         return http.client(self.site, cookies)
@@ -96,11 +90,11 @@ class SavedSession(Record):
         as when its move failed, stays whole for the next run to move.
         """
         host = urlsplit(self.site).hostname or ""
-        write_cookies(self.cookies(), for_site(http.jar(client), host))
+        session_file.write_cookies(self.cookies(), session_file.for_site(http.jar(client), host))
 
     def adopt_former(self) -> None:
         """Move the session kept before sessions were a site's into this site's folder."""
-        adopt_former_session(self.folder.parent, self.source, self.sites)
+        session_file.adopt_former_session(self.folder.parent, self.source, self.sites)
 
 
 class ApiToken(Record):
@@ -151,7 +145,7 @@ def choose_sign_in(settings: Settings, source: str) -> SignIn:
     if token is None:
         again = f"run kb-mcp login {source}"
         site = str(table.site)
-        folder = folder_of(settings.session, site)
+        folder = session_file.folder_of(settings.session, site)
         sites = {**sites_of(settings), source: site}
         return SavedSession(site=site, folder=folder, again=again, source=source, sites=sites)
     pair = f"{table.email or ''}:{token.get_secret_value()}"
