@@ -66,7 +66,7 @@ def seen(home: Path, *options: str, registry: str | None = None) -> Seen:
     """
     found: list[Seen] = []
     entry = "import sys; from kb_mcp.cli.main import main"
-    started = (
+    launcher = (
         ["-m", "kb_mcp"]
         if registry is None
         else ["-c", f"{entry}; {registry}; sys.exit(main(None, REGISTRY))"]
@@ -75,7 +75,7 @@ def seen(home: Path, *options: str, registry: str | None = None) -> Seen:
     async def session() -> None:
         command = StdioServerParameters(
             command=sys.executable,
-            args=[*started, "serve", *options],
+            args=[*launcher, "serve", *options],
             env={"HOME": str(home)},
         )
         async with Client(command) as client:
