@@ -48,6 +48,8 @@ DROPPED = f" Only the first {MAX_WORDS} words of the query were searched."
 NO_STRONG = (
     "No strong match: rephrase in the words the documents would use, or check the live site."
 )
+# The line between the two quotes of ask's first hit, which passages fills.
+ALSO = "Also section {number}{heading}:"
 SPACES = re.compile(r"\s+")
 # How each name of a person joined them, as a person's answer says it.
 JOINED = {
