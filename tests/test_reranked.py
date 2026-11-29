@@ -458,7 +458,8 @@ def test_rerank_turns_reranking_on_and_says_why_not_when_no_server_answers(
     with nothing_listening() as url:
         home, _ = stdio_root(tmp_path, f"enabled = false\nurl = {json.dumps(url)}\n")
         port = int(url.split(":")[2].split("/")[0])
-        command = guarded(home, tmp_path / "report.json", [port], ["serve", "--rerank"])
+        given = {"ports": [port], "limit": 1, "report": str(tmp_path / "report.json")}
+        command = guarded(home, given, ["serve", "--rerank"])
         calls = [("search", {"query": "kafka"}), ("ask", {"question": "kafka retention"})]
         _, _, results = talk(command, calls)
     for result in results:
@@ -471,7 +472,8 @@ def test_no_rerank_turns_reranking_off_whatever_the_settings_say(tmp_path: Path)
     with nothing_listening() as url:
         home, _ = stdio_root(tmp_path, f"enabled = true\nurl = {json.dumps(url)}\n")
         port = int(url.split(":")[2].split("/")[0])
-        command = guarded(home, tmp_path / "report.json", [port], ["serve", "--no-rerank"])
+        given = {"ports": [port], "limit": 1, "report": str(tmp_path / "report.json")}
+        command = guarded(home, given, ["serve", "--no-rerank"])
         errlog = tmp_path / "stderr.txt"
         with errlog.open("w", encoding="utf-8") as stderr:
             _, _, results = talk(command, [("search", {"query": "kafka"})], stderr)
