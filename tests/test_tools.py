@@ -2327,7 +2327,29 @@ def test_a_search_shows_twins_once_and_names_them(tmp_path: Path) -> None:
     assert len({hit.ref, *named.groups()}) == len(named.groups()) + 1
     assert set(named.groups()) < texts
     assert len(found) == len({hit.ref, "confluence:600"})
-    assert header_of(answer)[1].startswith("1 to 2 below.")
+    # The counts are taken before the folding: the twins that the hit names count.
+    assert header_of(answer) == (
+        "Found: 6 by words (1 searched)",
+        f"1 to 2 below. Index built {MOMENT:%Y-%m-%d %H:%M} UTC.",
+    )
+
+
+def test_a_hit_names_its_twins_in_rank_order_three_at_most(tmp_path: Path) -> None:
+    """Twins of one score rank by their update, newest first, and are named in that order.
+
+    Four documents of one text name three twins and no more; six, three, then "and 2 more".
+    """
+    for count, more in ((4, ""), (6, " and 2 more")):
+        pages = [
+            (
+                page(str(500 + n), "Kafka runbook", author=None, updated=MOMENT - timedelta(n)),
+                f"# Kafka runbook{TWIN_TEXT}",
+            )
+            for n in range(count)
+        ]
+        (hit,) = hits_of(built(tmp_path / str(count), pages).search("kafka"))
+        assert hit.ref == "confluence:500"
+        assert hit.about == f"same text: confluence:501, confluence:502, confluence:503{more}"
 
 
 def test_a_folded_text_keeps_its_best_twin_s_places(tmp_path: Path) -> None:
@@ -2347,6 +2369,48 @@ def test_a_folded_text_keeps_its_best_twin_s_places(tmp_path: Path) -> None:
         assert (hit.ref, hit.found) == ("confluence:501", "words #1 (2)")
         assert hit.about == "same text: confluence:500"
         assert NO_STRONG not in answer
+
+
+def test_an_archived_strong_match_stays_above_weaker_ones(tmp_path: Path) -> None:
+    """An archived page holding both words stays first: the pages after it hold one."""
+    pages = [(page("601", "Kafka retention", status="archived"), "# Kafka retention\n\nKafka.\n")]
+    pages += [
+        (page(str(610 + n), f"Kafka notes {n}"), f"# Kafka notes {n}\n\nKafka.\n") for n in range(4)
+    ]
+    assert refs(built(tmp_path, pages).search("kafka retention"))[0] == "601"
+
+
+def test_documents_named_keep_their_places_twins_and_archived_alike(tmp_path: Path) -> None:
+    """Two twins and an archived page, named by ref: each is a hit, in the order named."""
+    archived = page("601", "Kafka", status="archived")
+    library = built(tmp_path, [*twins(2), (archived, "# Kafka\n\nKafka kafka kafka.\n")])
+    answer = library.search("confluence:601 confluence:501 confluence:500 kafka")
+    assert refs(answer)[:3] == ["601", "501", "500"]
+    assert [hit.found for hit in hits_of(answer)][:3] == ["named"] * 3
+
+
+@pytest.mark.parametrize("mode", ["hybrid", "semantic"])
+def test_a_ranking_by_meaning_settles_as_one_by_words(tmp_path: Path, mode: SearchMode) -> None:
+    """By meaning, alone or fused, twins take one place and an archived page goes lower.
+
+    Every page that the search finds holds kafka, a strong match by words; the archived
+    one, first when current, passes three of them.
+    """
+    pages = [
+        (page(str(610 + n), f"Kafka notes {n}"), f"# Kafka notes {n}\n\nKafka.\n") for n in range(4)
+    ]
+    placed = []
+    for status in ("current", "archived"):
+        kafka = (page("601", "Kafka", status=status), "# Kafka\n\nKafka kafka kafka.\n")
+        library = built(tmp_path / status, [*twins(2), kafka, *pages], model="tiny", mode=mode)
+        answer = library.search("kafka", limit=20)
+        (hit,) = [
+            each for each in hits_of(answer) if each.ref in {"confluence:500", "confluence:501"}
+        ]
+        other = ({"confluence:500", "confluence:501"} - {hit.ref}).pop()
+        assert hit.about.endswith(f"same text: {other}")
+        placed.append(refs(answer).index("601"))
+    assert placed[1] == placed[0] + 3
 
 
 def test_the_evaluation_ranks_as_search_settles(tmp_path: Path) -> None:
