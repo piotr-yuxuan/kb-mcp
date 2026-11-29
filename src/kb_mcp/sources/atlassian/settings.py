@@ -1,8 +1,4 @@
-"""Confluence's and Jira's tables of settings, ``[sources.<name>]`` of each source.
-
-Each source holds its site and its way to sign in, so that two sources of two sites are
-two sources of one connector.
-"""
+"""Confluence's and Jira's tables of settings, ``[sources.<name>]`` of each source."""
 
 from __future__ import annotations
 
@@ -41,8 +37,6 @@ def site_address(value: str) -> str:
 
 SpaceKey = Annotated[str, matching(SPACE_KEY, "a space key, such as ENG or ~5f1a2b")]
 ProjectKey = Annotated[str, matching(PROJECT_KEY, "a project key, such as PLAT")]
-# The settings of a source's sign-in, which each table holds after its scopes: its site,
-# then its account's email and API token, which sign in in place of the saved session.
 SiteSetting = Annotated[
     Annotated[str, AfterValidator(site_address)] | None,
     Field(description="The source's Atlassian site: https://<name>.atlassian.net."),

@@ -1,11 +1,4 @@
-"""Confluence's and Jira's connectors: what each reads of the site, its table and stages.
-
-The raw store keeps each document type, fetched over a period that the options give.
-Each source holds its site and its way to sign in. Both connectors name one fetcher and
-one preparer, which read the scope types and document types of the connector of the
-source that they run for, one login and one doctor's checks, and share their light
-checks: the sign-in's, and the period's.
-"""
+"""Confluence's and Jira's connectors: what each reads of the site, its table and stages."""
 
 from __future__ import annotations
 
@@ -30,8 +23,6 @@ if TYPE_CHECKING:
 
     from kb_mcp.sources.declaration import Source
 
-# A source's settings of its sign-in, by name: its site, then those of a sign-in by API
-# token, its account's email and the token.
 SITE, EMAIL, API_TOKEN = SIGN_IN = ("site", "email", "api_token")
 
 
@@ -66,7 +57,6 @@ def until_at(text: object, start: datetime) -> str:
     return (start if text is None else moment(str(text), start, UNTIL_FLAG)).isoformat()
 
 
-# The options of a fetch's period: from when, until when, and the largest file kept.
 SINCE, UNTIL, MAX_FILE_MB = PERIOD = (
     Option(
         flag=SINCE_FLAG,
@@ -95,8 +85,7 @@ CHECKS = "kb_mcp.sources.atlassian.fetch.app.doctor:checks"
 def period_refused(options: Mapping[str, object]) -> str | None:
     """Refuse a largest file under 1 MB, or an option of the period that does not read.
 
-    ``options`` holds the period's by flag, None when not given. Whether one reads does
-    not depend on when the run starts, so the epoch stands for it.
+    ``options`` holds the period's by flag, None when not given.
     """
     largest = options[MAX_FILE_MB.flag]
     if isinstance(largest, int) and largest < 1:
@@ -122,10 +111,7 @@ def refused(source: Source, settings: Mapping[str, object]) -> str | None:
 def described(
     source: Source, options: Mapping[str, object], settings: Mapping[str, object]
 ) -> tuple[str, ...]:
-    """Say how a source signs in, and where each scope's window starts, by the rule.
-
-    By the API token when one is set, else by the saved session; --since given or not.
-    """
+    """Say how a source signs in, and where each scope's window starts, by the rule."""
     token = settings[source.path(API_TOKEN)] is not None
     by = "an API token" if token else "the session saved by login"
     return (
