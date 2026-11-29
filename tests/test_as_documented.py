@@ -42,11 +42,12 @@ from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder
 from kb_mcp.sources.atlassian.fetch.app import login as login_module
 from kb_mcp.sources.atlassian.fetch.domain.content import Page
 from kb_mcp.sources.worklog.prepare.app import preparer as worklog_preparer
+from tests import reference
 from tests.collector import Collector, collecting
 from tests.composed import MODEL
 from tests.endpoint import URL, Reranks, Scripted, nothing_listening, serving, tiny
 from tests.mirrors import MOMENT, PERSONS, fillers, issue, page, worklog_document, write
-from tests.reference import README, Emitted, documented, operations, undocumented
+from tests.reference import README, Emitted, Traced, documented, operations, undocumented
 from tests.samples import v2_space
 from tests.test_evaluate import GOLDEN
 from tests.test_fetching import SITE, FakeSite
@@ -94,6 +95,35 @@ def test_no_page_repeats_what_the_readme_says_every_command_records() -> None:
         assert set(own.events).isdisjoint(every.events), name
         assert set(own.spans).isdisjoint(every.spans), name
         assert set(own.instruments).isdisjoint(every.instruments), name
+
+
+def test_a_page_may_list_its_root_again_and_no_other_span(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """A page lists its command's root with what its run adds; any other span, once.
+
+    The root, by the command's name, matches the README's ``<command>`` too, but is
+    matched on the page alone; a span that both match, by their patterns, is not listed
+    once.
+    """
+    table = "# A page\n\n## Spans\n\n| Span | Kind | Attributes | What |\n|---|---|---|---|\n"
+    (tmp_path / "README.md").write_text(
+        f"{table}| `<command>` | internal | `kb_mcp.command` | |\n"
+        "| `POST <model>` | client | | |\n",
+        "utf-8",
+    )
+    (tmp_path / "demo.md").write_text(
+        f"{table}| `demo` | internal | `kb_mcp.command`, `kb_mcp.hits` | |\n"
+        "| `POST tiny` | client | | |\n",
+        "utf-8",
+    )
+    monkeypatch.setattr(reference, "PAGES", tmp_path)
+    emitted = Emitted()
+    emitted.spans += [
+        Traced("demo", "internal", frozenset({"kb_mcp.command", "kb_mcp.hits"}), 1, 1, 0, ()),
+        Traced("POST tiny", "client", frozenset(), 1, 2, 1, ()),
+    ]
+    assert undocumented("demo", emitted) == ["span not listed once: POST tiny"]
 
 
 def signed_in(
