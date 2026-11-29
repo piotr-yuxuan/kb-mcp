@@ -16,7 +16,7 @@ import pytest
 import yaml
 
 from kb_mcp.cli.main import main
-from kb_mcp.evaluation.domain.golden import Golden
+from kb_mcp.evaluation.golden import Golden
 from kb_mcp.kernel.names import ExitStatus
 from sandbox.test_corpus import DENIED, EMAIL, WEB_ADDRESS
 

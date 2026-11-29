@@ -190,13 +190,14 @@ def ready(console: Console) -> tuple[Settings, str]:
     """Check the system, kb-mcp's version and the golden file; give the settings and version.
 
     Raises NotReadyError, saying what to do, off macOS, for a kb-mcp older than OLDEST,
-    when ``kb-mcp check`` gives no settings, or without a golden file.
+    whose ``eval --help`` fails or lacks ``--depth``, when ``kb-mcp check`` gives no settings,
+    or without a golden file.
     """
     system = run_command(["uname"], 10).stdout.strip()
     if system != "Darwin":
         message = (
             f"This script runs on macOS alone, and uname says {system or 'nothing'}: elsewhere,"
-            " run kb-mcp eval and kb-mcp eval-rerank yourself, as"
+            " run kb-mcp eval and kb-mcp eval --depth yourself, as"
             " docs/how-to/golden-questions.md and docs/how-to/reranking.md say."
         )
         raise NotReadyError(message)
@@ -207,6 +208,20 @@ def ready(console: Console) -> tuple[Settings, str]:
             f"{version or 'kb-mcp is not on PATH'}: this script needs kb-mcp"
             f" {'.'.join(map(str, OLDEST))} or later. In kb-mcp's checkout, run git pull,"
             " then uv tool install --force ., then this script again."
+        )
+        raise NotReadyError(message)
+    helped = run_command(["kb-mcp", "eval", "--help"], 60)
+    if helped.returncode:
+        message = (
+            f"kb-mcp eval --help failed ({helped.stderr.strip() or helped.returncode}): run it"
+            " yourself to see why, fix that, then run this script again."
+        )
+        raise NotReadyError(message)
+    if "--depth" not in helped.stdout:
+        message = (
+            f"{version}: this kb-mcp has no eval --depth, which the reranking step runs. In"
+            " kb-mcp's checkout, run git pull, then uv tool install --force ., then this"
+            " script again."
         )
         raise NotReadyError(message)
     console.print(version, style="green")
@@ -237,7 +252,8 @@ def ollama_ready(console: Console, url: str, models: list[str], seconds: float) 
     """Make Ollama answer at its address, opening it if silent; pull each model it lacks.
 
     Raises NotReadyError when Ollama does not answer within the seconds given, since every
-    step embeds. A model not pulled is said, and the steps that need it fail.
+    step embeds. A model not pulled is said, and the steps that need it fail; so is an
+    ``ollama`` command not on PATH, with how to install it, and then no model is pulled.
     """
     if not answers(url):
         console.print(f"Ollama does not answer at {url}: opening it.", style="yellow")
@@ -246,6 +262,13 @@ def ollama_ready(console: Console, url: str, models: list[str], seconds: float) 
             message = f"Ollama did not answer at {url} within {seconds:g} s: start it, then again."
             raise NotReadyError(message)
     console.print(f"Ollama answers at {url}.", style="green")
+    if not shutil.which("ollama"):
+        console.print(
+            "ollama is not on PATH, so no model is looked for or pulled: brew install ollama,"
+            " then run this script again; meanwhile, the steps of a model not in Ollama fail.",
+            style="red",
+        )
+        return
     for model in models:
         if run_command(["ollama", "show", model], 60).returncode == 0:
             console.print(f"{model}: in Ollama.", style="green")
@@ -359,7 +382,7 @@ def arms(results: dict) -> dict[str, dict]:
     """Give each arm of a results file by its label, with what the analysis and tables read.
 
     An arm of eval's is an index's mode, named by its model, chunking and mode; one of
-    eval-rerank's, a depth, ``none`` for the order not reranked. A reader of an eval arm's
+    eval --depth's, a depth, ``none`` for the order not reranked. A reader of an eval arm's
     hits reads its search's first answer, then, unless a snippet holds the evidence, each
     hit's section in rank order until one does: it spends, by question, the tokens read,
     or infinity when no hit holds it.
@@ -641,7 +664,8 @@ def main() -> int:
     evaluate = ["kb-mcp", "eval", str(folder / "golden.yaml"), "--detail", "detailed", "--yes"]
     chunkings = [flag for each in options.chunking or CHUNKINGS for flag in ("--chunking", each)]
     compared = [flag for each in models for flag in ("--model", each)]
-    rerank, wait = ["kb-mcp", "eval-rerank", *evaluate[2:]], options.reranker_wait
+    rerank = [*evaluate, *(flag for each in (10, 20, 30, 50) for flag in ("--depth", str(each)))]
+    wait = options.reranker_wait
     unweighed = UNRULED  # as by a kb-mcp older than the embedding model's rule
     if len(models) == 1:
         unweighed = "no verdict: one model measured; name another with --compare"

@@ -1,9 +1,9 @@
-# eval-rerank
+# eval --depth
 
-What `eval-rerank` records, besides what every command does ([README](README.md)). A run
-is one trace: its root `eval-rerank`, the reranking server's list of models, the
-connection to the embedding model, the whole build of its index, as the events below
-list it, then the searches and answers of every question in each arm, as `serve` records
+What `eval --depth` records, besides what every command does ([README](README.md)); the
+page keeps the name of `eval-rerank`, which `eval --depth` replaced. A run is one trace:
+its root `eval`, the reranking server's list of models, the connection to the embedding
+model, the whole build of its index, as the events below list it, then the searches and answers of every question in each arm, as `serve` records
 them, the reranked ones through the reranking server. A question's `search` is timed as
 the server answers it, the attributes that it sets on its call's span kept off the run's
 spans; then it is ranked as deep as the deepest depth, untimed, for Recall@N, and
@@ -18,8 +18,8 @@ once one of the arm is done, by the MRR@10 of those done, such as `depth 30 q12:
 
 | Event | Level | Fields | When |
 |---|---|---|---|
-| `eval.refused` | error | `reason` | The golden file is refused, by the field at fault, or no question of it is left once those whose expected ref names no document of the index are skipped, each named; or the sample is refused: exit 2 |
-| `eval.not_evaluated` | error | `reason` | A model fails, the reranking server does not answer as the run lists its models, or a search falls back to words, which would measure another arm: exit 1. A reranking that fails is no longer one: its question is measured in its order not reranked, and counted |
+| `eval.refused` | error | `reason` | The golden file is refused, by the field at fault, or as not UTF-8, naming it and saying to save it as UTF-8, or for a ref that names several documents, naming it, then the refs to choose from, or no question of it is left once those whose expected ref names no document of the index are skipped, each named; or the sample is refused: exit 2 |
+| `eval.not_evaluated` | error | `reason` | A model fails, a source's file of the mirror does not read, naming it and `kb-mcp prepare`, the build waits for the vector cache's lock past 60 s, naming it and saying to wait for the `kb-mcp embed` or the prune that holds it to end, or to stop it, the reranking server does not answer as the run lists its models, or a search falls back to words, which would measure another arm: exit 1. A reranking that fails is no longer one: its question is measured in its order not reranked, and counted |
 | `index.document` | debug | `path`, `type`, `sections` | A file of the mirror is indexed for the model |
 | `index.built` | info | `documents`, `sections`, `skipped`, `chunks`, `embedded`, `persons` | The model's index is complete, its people joined into persons without aliases |
 | `rerank.request` | debug | `model`, `texts`, `characters`, `tokens` | A reranking: how many texts, how long in all, the tokens that the server counted; never their text |

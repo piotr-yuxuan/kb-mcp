@@ -7,15 +7,16 @@ need, Ollama and the models before the steps, a reranking server before the rera
 shows each run's progress and running results; says in a few lines what each found;
 and packs the logs, the
 results and the analyses into one archive in `~/Downloads`, to keep or to share. It
-runs on macOS alone; elsewhere, run `eval` and `eval-rerank` as
+runs on macOS alone; elsewhere, run `eval` and `eval --depth` as
 [golden questions](golden-questions.md) and [reranking](reranking.md#measure-it) say.
 
 ## What it needs
 
 - **uv**, which runs the script and gives it its one dependency, Rich, for the colours
   and the tables.
-- **kb-mcp 0.1.14 or later**, on the `PATH` of a login shell, installed from your
-  checkout with `uv tool install`. An older one is refused, saying how to upgrade.
+- **kb-mcp 0.1.14 or later, whose `kb-mcp eval --help` lists `--depth`**, on the `PATH`
+  of a login shell, installed from your checkout with `uv tool install`. An older one is
+  refused, saying how to upgrade.
 - **The golden file** at `<data>/eval/golden.yaml`, `<data>` being the setting
   `data_dir`, written as [golden questions](golden-questions.md) says.
 - **Ollama**, the app and its `ollama` command: kb-mcp asks any OpenAI-compatible API for
@@ -57,7 +58,7 @@ red line, and logs the outputs of `kb-mcp doctor --detail detailed` and
 2. **chunking**: `eval` of `sections` and `windows`, or of the chunkings that
    `--chunking` names; the chunking's default rule weighs them against the setting
    `chunking`, which must be among them for a verdict.
-3. **reranking**: `eval-rerank` at depths 10, 20, 30 and 50, whose default rule weighs
+3. **reranking**: `eval --depth` at depths 10, 20, 30 and 50, whose default rule weighs
    them against the order not reranked. A reranking server that answers is left alone;
    else the script starts llama-server at the setting's address with the pinned model,
    waits for it, and stops it once the step ends, however it ends. Ollama stays
@@ -127,7 +128,7 @@ Each run has a stamp, its start in UTC, such as `20261126T093000Z`. Its logs go 
 the version and the outputs of `doctor` and `model check`; `<stamp>-<step>.log`, each
 step's output; and, when the reranking ran, `<stamp>-reranker-check.log` and
 `<stamp>-llama-server.log`, the server's own, when the script started it. The results
-files are those that `eval` and `eval-rerank` write under `<data>/eval/results/`, which
+files are those that `eval` writes, by index and by depth, under `<data>/eval/results/`, which
 [evaluation results](../reference/data-layout.md#evaluation-results) lists.
 
 The archive is `~/Downloads/kb-mcp evals <stamp>.zip`:
@@ -148,7 +149,7 @@ It never holds the golden file, nor a question's text.
 |---|---|
 | 0 | every step that ran succeeded; a step skipped is no failure |
 | 1 | a step failed: its command exited non-zero or wrote no results; the others ran |
-| 2 | it refused to begin, saying what to do: not macOS; kb-mcp missing or older than 0.1.14; `kb-mcp check` gave no settings; no golden file at `<data>/eval/golden.yaml`; or Ollama silent past `--ollama-wait` |
+| 2 | it refused to begin, saying what to do: not macOS; kb-mcp missing, older than 0.1.14 or without `eval --depth`; `kb-mcp check` gave no settings; no golden file at `<data>/eval/golden.yaml`; or Ollama silent past `--ollama-wait` |
 | 128 plus the signal | Control-C, closing the window, or a `TERM`: a llama-server that it started is stopped, and no archive is made |
 
 To upgrade an older kb-mcp, as the refusal says: in kb-mcp's checkout, `git pull`, then

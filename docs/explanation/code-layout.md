@@ -44,7 +44,13 @@ Some choices are not obvious:
   share, in three pure modules. Its `fields` reads JSON already decoded and does no I/O,
   so pure rules may use it; still, only the adapter of a representation reads a response.
 - **`evaluation/` is a context of its own**, above `mcp`, since it measures what agents
-  get through `Library.ranked`; inside `search` it would make a cycle.
+  get through `Library.ranked`; inside `search` it would make a cycle. It holds modules,
+  as [where the layout is going](#where-the-layout-is-going) has it: `golden` and
+  `measures`, pure, which contract L keeps from every effect; `rankings`, which runs
+  `eval`, by index and by depth, and `agents`, which runs `eval-agents`; and its package,
+  which imports nothing and holds the figures that the declarations read. Its commands
+  are declared together, in `cli/options/evaluate.py`, and their runs import no `cli`:
+  `rankings` opens the embedding endpoint itself, through `search`'s `endpoint`.
 - **`site_html.py` is in `sources/atlassian/prepare/adapters/`**, in the package it
   serves, beside its only user, the prepare of Confluence and Jira. It is still an
   adapter: a fix for the real site's HTML goes there.
@@ -66,21 +72,20 @@ Some choices are not obvious:
   `tests/test_index_contract.py` holds every backend to their docstrings. Callers type
   against them: the use cases, `Meaning`, `Library` and the evaluation. The one backend,
   `search.adapters.sqlite_index.SqliteIndex`, is made where the index's path is
-  resolved: the use cases of `index` and `embed`, `cli/commands/serve.py`,
-  `evaluate.py`, `evaluate_agents.py` and `evaluate_reranking.py`, and
-  `evaluation/app/evaluation.py`; a second backend would add a setting there. The handle
-  is an argument, never a record's field, as Pydantic cannot build a field typed by a
-  protocol: no dataclass joins [the table below](#records) for it.
+  resolved: the use cases of `index` and `embed`, `cli/commands/serve.py`, and the
+  evaluation's `rankings.py` and `agents.py`; a second backend would add a setting
+  there. The handle is an argument, never a record's field, as Pydantic cannot build a
+  field typed by a protocol: no dataclass joins [the table below](#records) for it.
 - **The MCP SDK is known to two modules**: `cli/commands/serve.py`, which registers the
   methods of `mcp.app.tools.Library` as tools, with what `mcp.app.surface` composes, and
-  `evaluation/adapters/mcp_client.py`, the client through which `eval-agents` reaches
+  `evaluation/agents.py`, the client through which `eval-agents` reaches
   the server as an agent does.
 
 ## The layers within a context
 
-Each context but `kernel`, `observability`, `config` and `mirror`, which hold modules as
-[where the layout is going](#where-the-layout-is-going) has it, holds the same layers, as
-sub-packages, from the top:
+Each context but `kernel`, `observability`, `config`, `mirror` and `evaluation`, which hold
+modules as [where the layout is going](#where-the-layout-is-going) has it, holds the same
+layers, as sub-packages, from the top:
 
 | Layer | What it holds |
 |---|---|
@@ -95,7 +100,8 @@ A context holds only the layers it needs; `mcp` has only `app`. In `sources/`, e
 stage of a source holds them, as below.
 
 A subcommand is a pair of modules: `cli/options/<name>.py` declares it, and the module
-of `cli/commands/` that its declaration names runs it. `--help`, and shell completion at
+of `cli/commands/` that its declaration names runs it, but the evaluation's, which
+`evaluation.rankings` and `evaluation.agents` run. `--help`, and shell completion at
 every Tab, build the whole parser, so they import every declaration; `main` imports the
 entry and the chosen run, by name, only once the arguments are parsed, and for a run
 that is not observed, such as `completion`'s, which shells run at each start, the run
@@ -152,7 +158,7 @@ and I.
 
 ## The contracts
 
-`pyproject.toml` declares eleven contracts, A to K, each with its letter as its id, so
+`pyproject.toml` declares twelve contracts, A to L, each with its letter as its id, so
 that `uv run lint-imports --contract J` checks one alone; `tests/test_code_layout.py`
 checks the ids, in their order, against this table:
 
@@ -169,10 +175,12 @@ checks the ids, in their order, against this table:
 | I | No source imports another, `sources.atlassian` and `sources.worklog`: a list that a test holds to the packages of the registry's declarations, so a new source's package joins it |
 | J | Within each source, from the top: its declaration, preparing, fetching, its settings: the declaration names the fetcher and preparers by path and imports neither, and preparing may use fetching, never the reverse. It is exhaustive: a source's package holds these alone |
 | K | Only `sources.atlassian` uses lxml and Playwright, so that an extra can hold them later: every other context, the modules beside the sources' packages, `sources.worklog` and `sources.atlassian.settings`, which every command loads by its path, import neither, as `cli` loads what uses them by the declarations' paths. It names every other context, so a new one, or a new source, joins its list, as H's does |
+| L | The evaluation's pure modules, `golden` and `measures`, use neither of its effect modules, `rankings` and `agents`, nor any effect of another context or package of T2's list: the evaluation's own contract of [where the layout is going](#where-the-layout-is-going) |
 
 A orders the contexts, which B, applied per context, does not; C and D carry the order
 of the layers across contexts, which B cannot; I keeps the sources apart, and J the
-stages of each in their order, which A, ordering whole contexts, cannot. All but F count
+stages of each in their order, which A, ordering whole contexts, cannot; L keeps a
+converged context's decisions apart from its effects, as C keeps the layers'. All but F count
 indirect imports too. None sees an import by name, as `main` makes of the entry and the
 run, or of the run alone: a test of `tests/test_cli.py` checks, in a fresh interpreter,
 that `--help` and a completion import none of G's packages. And a contract forbids only
@@ -224,11 +232,11 @@ table is one:
 | `sources.declaration.Option` | G: `--help` imports it |
 | `sources.declaration.ScopeType` | G: `--help` imports it |
 | `sources.declaration.Source` | G: `--help` imports it |
-| `evaluation.app.reranked.Arms` | It holds a live client, the reranker's |
+| `evaluation.rankings.Arms` | It holds a live client, the reranker's |
 | `search.adapters.embedding.ApiEmbedder` | It holds a live client, its `Endpoint` |
 | `search.adapters.model_api.Endpoint` | It holds a live client, httpx's |
 | `sources.atlassian.fetch.app.fetching.Fetching` | It holds the raw store under its lock and the site's client |
-| `evaluation.app.evaluation.EvaluatedIndex` | Pydantic cannot build it: a field is typed by the protocol `Embedder` |
+| `evaluation.rankings.EvaluatedIndex` | Pydantic cannot build it: a field is typed by the protocol `Embedder` |
 | `observability.progress.Task` | Pydantic cannot build it: a field is typed by the protocol `Display` |
 | `search.app.indexing.Embedding` | Pydantic cannot build it: a field is typed by the protocol `Embedder` |
 

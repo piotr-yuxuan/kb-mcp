@@ -4,7 +4,7 @@ The seam is PATH: each run of ``scripts/evaluate.py`` finds there a folder of fa
 alone, which ``tests/fake_programs.py`` plays as the test's plan says, each call noted.
 The addresses that ``kb-mcp check`` gives are this test's servers, or a port where nothing
 listens; the home and the data directory are the test's. The results files that the fake
-``kb-mcp`` writes take the format that ``eval`` and ``eval-rerank`` write, which a test
+``kb-mcp`` writes take the format that ``eval`` writes, by index and by depth, which a test
 compares with real ones, so that a change of the format breaks these tests, not a run.
 """
 
@@ -144,7 +144,7 @@ def eval_results(golden: str = GOLDEN_SHA256, shift: float = 0, day: str = "2026
 
 
 def rerank_results() -> dict:
-    """Give the results of eval-rerank at the default rule's depths; depth 20 is kept."""
+    """Give the results of eval --depth at the default rule's depths; depth 20 is kept."""
     arms = [
         {
             "depth": depth,
@@ -271,7 +271,7 @@ def mac(tmp_path: Path) -> Iterator[Mac]:
                 "statuses": {},
                 "runs": {
                     "eval": [{"results": eval_results()} for _ in range(3)],
-                    "eval-rerank": [{"results": rerank_results()}],
+                    "eval --depth": [{"results": rerank_results()}],
                 },
                 "paged": str(root / "paged"),
                 "download": str(root / "download"),
@@ -369,12 +369,13 @@ def test_the_settings_come_from_kb_mcp_check(
     }
     done = mac.run(*options)
     assert done.returncode == 0, done.stdout + done.stderr
-    evaluations = [each for each in mac.calls("kb-mcp") if each[0] in {"eval", "eval-rerank"}]
+    evaluations = [each for each in mac.calls("kb-mcp") if each[0] == "eval"]
     assert {each[1] for each in evaluations} == {str(elsewhere / "eval" / "golden.yaml")}
-    search_mode, chunking, _, embedding = evaluations
+    search_mode, chunking, depths, embedding = evaluations
     assert given(search_mode, "--chunking") == ["small-to-big"]
     assert given(chunking, "--chunking") == chunkings
     assert given(embedding, "--model") == models
+    assert given(depths, "--depth") == ["10", "20", "30", "50"]
     assert given(embedding, "--chunking") == ["small-to-big"]
     assert [each[1] for each in mac.calls("ollama") if each[0] == "show"] == models
     assert mac.calls("open") == []
@@ -386,7 +387,7 @@ def test_the_settings_come_from_kb_mcp_check(
 
 
 def test_an_older_kb_mcp_is_refused(mac: Mac) -> None:
-    """D10: a kb-mcp older than this plan's release, 0.1.14, is refused, saying how to upgrade."""
+    """D10: a kb-mcp older than 0.1.14, whose results the script reads, is refused, saying how."""
     mac.plan["version"] = "kb-mcp 0.1.13"
     done = mac.run()
     assert done.returncode == REFUSED
@@ -394,6 +395,32 @@ def test_an_older_kb_mcp_is_refused(mac: Mac) -> None:
     assert "kb-mcp 0.1.13" in refusal
     assert "0.1.14 or later" in refusal
     assert "uv tool install --force" in refusal
+    assert mac.calls("kb-mcp") == [["--version"]]
+
+
+def test_a_kb_mcp_without_eval_depth_is_refused(mac: Mac) -> None:
+    """M5: a kb-mcp whose eval has no --depth is refused before any step, saying how to upgrade."""
+    mac.plan["help"] = "usage: kb-mcp eval [--model MODEL] golden\n"
+    done = mac.run()
+    assert done.returncode == REFUSED
+    refusal = said(done.stdout)
+    assert "has no eval --depth" in refusal
+    assert "uv tool install --force" in refusal
+    assert mac.calls("kb-mcp") == [["--version"]]
+    assert [each["arguments"] for each in mac.log() if each["event"] == "help"] == [
+        ["eval", "--help"]
+    ]
+
+
+def test_a_failing_look_at_eval_help_is_refused_with_its_cause(mac: Mac) -> None:
+    """M5: an eval --help that fails is refused with its error, not as a kb-mcp to upgrade."""
+    mac.plan["statuses"]["eval --help"] = 1
+    done = mac.run()
+    assert done.returncode == REFUSED
+    refusal = said(done.stdout)
+    assert "kb-mcp eval --help failed (kb-mcp eval --help: crashed)" in refusal
+    assert "run it yourself to see why" in refusal
+    assert "has no eval --depth" not in refusal
     assert mac.calls("kb-mcp") == [["--version"]]
 
 
@@ -413,6 +440,20 @@ def test_ollama_is_opened_only_when_the_endpoint_is_silent(mac: Mac, *, silent: 
         assert done.returncode == 0, done.stdout + done.stderr
 
 
+def test_a_missing_ollama_is_said_as_such(mac: Mac) -> None:
+    """D5: Ollama answers, but its command is not on PATH: said so, with how to install it.
+
+    No model is said not pulled, for none was asked of a command that is not there.
+    """
+    (mac.root / "bin" / "ollama").unlink()
+    done = mac.run()
+    shown = said(done.stdout)
+    assert "ollama is not on PATH" in shown
+    assert "brew install ollama" in shown
+    assert "not pulled" not in shown
+    assert mac.calls("ollama") == []
+
+
 def test_a_missing_model_is_pulled(mac: Mac) -> None:
     """D10: each model to evaluate that Ollama lacks is pulled, and no other."""
     mac.plan["models"] = [MODELS[0]]
@@ -425,17 +466,16 @@ def test_a_running_reranker_is_left_alone(mac: Mac) -> None:
     done = mac.run()
     assert done.returncode == 0, done.stdout + done.stderr
     assert started_llama_server(mac) == []
-    commands = [each[:2] for each in mac.calls("kb-mcp")]
-    assert ["reranker", "check"] in commands
-    assert commands.index(["reranker", "check"]) < [each[0] for each in commands].index(
-        "eval-rerank"
-    )
+    commands = mac.calls("kb-mcp")
+    assert ["reranker", "check"] in [each[:2] for each in commands]
+    depths = next(at for at, each in enumerate(commands) if "--depth" in each)
+    assert [each[:2] for each in commands].index(["reranker", "check"]) < depths
 
 
 def test_llama_server_starts_only_for_reranking_and_stops_after(mac: Mac) -> None:
     """D10: started with the pinned model at the setting's address, stopped before the next step.
 
-    In order: the chunking's eval, llama-server, its check, eval-rerank, llama-server stopped,
+    In order: the chunking's eval, llama-server, its check, eval --depth, llama-server stopped,
     the embedding model's eval.
     """
     (mac.home / RERANKER).parent.mkdir(parents=True)
@@ -456,9 +496,9 @@ def test_llama_server_starts_only_for_reranking_and_stops_after(mac: Mac) -> Non
         evaluations[1]
         < happened.index("llama-server run -m")
         < happened.index("kb-mcp run reranker")
-        < happened.index("kb-mcp run eval-rerank")
-        < happened.index("llama-server stopped -m")
         < evaluations[2]
+        < happened.index("llama-server stopped -m")
+        < evaluations[3]
     )
 
 
@@ -473,7 +513,7 @@ def test_llama_server_starts_only_for_reranking_and_stops_after(mac: Mac) -> Non
 def test_the_reranking_is_skipped_when_no_reranker_is_ready(mac: Mac, way: str, why: str) -> None:
     """D10: skipped when the reranker cannot start or ``reranker check`` fails, saying why.
 
-    eval-rerank never runs, the other steps do, the run exits 0, and a llama-server started
+    eval --depth never runs, the other steps do, the run exits 0, and a llama-server started
     here is stopped.
     """
     (mac.home / RERANKER).parent.mkdir(parents=True)
@@ -506,7 +546,7 @@ def test_llama_server_stops_on_interruption_and_when_the_window_closes(
     """D10: on INT, TERM or HUP during the reranking, llama-server and the command stop."""
     (mac.home / RERANKER).parent.mkdir(parents=True)
     (mac.home / RERANKER).write_bytes(b"the model")
-    mac.plan["runs"]["eval-rerank"] = [{"hold": True}]
+    mac.plan["runs"]["eval --depth"] = [{"hold": True}]
     with nothing_listening() as url:
         mac.plan["settings"]["rerank"]["url"] = url
         with subprocess.Popen(
@@ -588,8 +628,8 @@ def test_a_failed_step_is_reported_and_the_next_runs(mac: Mac) -> None:
     mac.plan["runs"]["eval"][0] = {"status": 1}
     done = mac.run()
     assert done.returncode == 1
-    commands = [each[0] for each in mac.calls("kb-mcp") if each[0].startswith("eval")]
-    assert commands == ["eval", "eval", "eval-rerank", "eval"]
+    depths = ["--depth" in each for each in mac.calls("kb-mcp") if each[0] == "eval"]
+    assert depths == [False, False, True, False]  # the reranking's eval --depth, third
     assert re.search(r"search-mode\W+failed", done.stdout)
     assert re.search(r"embedding-model\W+ok", done.stdout)
 
@@ -646,12 +686,12 @@ def test_the_embedding_model_step_reports_its_verdict(
 
 
 def test_eval_agents_is_not_run(mac: Mac) -> None:
-    """D10: no eval-agents; --yes is given to eval and eval-rerank alone."""
+    """D10: no eval-agents; --yes is given to eval alone, by index and by depth."""
     mac.run()
     commands = mac.calls("kb-mcp")
     assert not [each for each in commands if "eval-agents" in each]
     for each in commands:
-        assert ("--yes" in each) == (each[0] in {"eval", "eval-rerank"})
+        assert ("--yes" in each) == (each[0] == "eval")
 
 
 def test_the_archive_holds_logs_results_and_analyses_not_the_golden_file(mac: Mac) -> None:
@@ -717,7 +757,7 @@ def test_the_analysis_reads_verdicts_groups_ranks_tokens_and_reader(mac: Mac, da
     """D11, from the results files: verdicts, MRR@10 by the rules of thumb, ranks, tokens.
 
     Then what a reader of the hits spends, and the questions skipped. The results files
-    that the fakes write have the keys of the ones that eval and eval-rerank write here.
+    that the fakes write have the keys of the ones that eval writes here, by index and depth.
     """
     for command, _ in READERS[:2]:
         assert read_by(data, command, GOLDEN) == 0
@@ -810,5 +850,5 @@ def test_it_refuses_off_macos(mac: Mac) -> None:
     refusal = said(done.stdout)
     assert "macOS alone" in refusal
     assert "uname says Linux" in refusal
-    assert "run kb-mcp eval and kb-mcp eval-rerank yourself" in refusal
+    assert "run kb-mcp eval and kb-mcp eval --depth yourself" in refusal
     assert mac.calls("kb-mcp") == []

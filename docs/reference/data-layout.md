@@ -28,9 +28,9 @@ no location and is not for commands.
 | `<data>/index.sqlite` | `index` | `index` (006), `embed` (031) | the MCP server (006), `embed`'s prune (023), `index` and `embed`, which update it (035), [below](#the-indexs-tables) |
 | `<data>/index.sqlite.lock` | `index`, by `vector_cache.lock_of` | `index`, `embed` (035) | `index`, `embed` (035), [below](#updates) |
 | `<data>/aliases.toml` | `aliases` | the user (043) | `index` (043), [below](#the-alias-file) |
-| `<data>/vectors.sqlite` | `vectors` | `embed`, `eval`, `eval-rerank` (011) | `embed`, `eval`, `eval-rerank` (011), [below](#the-vector-cache) |
-| `<data>/vectors.sqlite.lock` | `vectors`, by `vector_cache.lock_of` | `embed`, `eval`, `eval-rerank` (023) | `embed`, `eval`, `eval-rerank` (023) |
-| `<data>/eval/` | `evaluations` | the user, `eval`, `eval-rerank` (011); its `logs/`, `scripts/evaluate.py` | `eval`, `eval-rerank` (011); its indexes, `embed` (023); its results, `scripts/evaluate.py` |
+| `<data>/vectors.sqlite` | `vectors` | `embed`, `eval` (011) | `embed`, `eval` (011), [below](#the-vector-cache) |
+| `<data>/vectors.sqlite.lock` | `vectors`, by `vector_cache.lock_of` | `embed`, `eval` (023) | `embed`, `eval` (023) |
+| `<data>/eval/` | `evaluations` | the user, `eval` (011); its `logs/`, `scripts/evaluate.py` | `eval` (011); its indexes, `embed` (023); its results, `scripts/evaluate.py` |
 | `<data>/session/` | `session` | `login`, a `fetch` whose site renews its cookies (004) | a run signed in by the saved session (004, 015) |
 | `<data>/session/.lock` | `session`, by `adopt_former_session` | `login`, a `fetch` that moves the former session (059) | the same, which leaves the move to a run holding it (059) |
 | `<data>/runs/` | `runs` | each run of `fetch`, `prepare`, `index`, `embed` and `refresh` but a dry run (062); `fetch` before (004) | `refresh --resume` (062), [below](#runs) |
@@ -197,8 +197,9 @@ that reaches back far enough, fills the raw store again, and reads the work log 
 **Some broken files end in a traceback, not a refusal.** A damaged vector cache ends
 `embed` and `eval`; an attached file missing from the raw store ends `prepare`; one
 source's exception ends a `fetch` or `prepare` of several sources, the other sources'
-rows unreported; and a golden file that is not UTF-8 ends `eval`. Each traceback names
-the file, but it reads as a bug would.
+rows unreported. Each traceback names the file, but it reads as a bug would. A golden
+file that is not UTF-8 is refused, exit 2, by `eval`, with or without `--depth`, and `eval-agents
+prepare`, naming it and saying to save it as UTF-8.
 
 ### A space's listings, and users
 
@@ -1610,7 +1611,7 @@ each of those files has one writer; a later index that reads the store does so t
 so takes the store's lock, and adds its files to what the prune follows. Under
 `<data>/eval/`, `indexes/<chunking>/<model>.sqlite` (each `/` and `:` of the name
 written `_`) are the indexes that `eval` builds, one per model and chunking, and
-`results/` holds the numbers of `eval` and `eval-rerank`, which
+`results/` holds the numbers of `eval`, by index and by depth, which
 [evaluation results](#evaluation-results) lists. `eval-agents` writes into a directory
 of its own, given by `--out`, never under `<data>/` unless placed there: its layout is
 in [evaluating with agents](../how-to/evaluate-with-agents.md).
@@ -1723,7 +1724,7 @@ each file skipped is still a problem.
 ## Evaluation results
 
 Each run of `eval` writes `<data>/eval/results/<UTC time>.json`, and each run of
-`eval-rerank` `<data>/eval/results/<UTC time>-rerank.json`: one JSON object each, which
+`eval --depth` `<data>/eval/results/<UTC time>-rerank.json`: one JSON object each, which
 nothing of the program reads back, and which the macOS script and later analyses read.
 They hold ids, numbers and refs, never a question's text nor a document's content: the
 golden questions by their ids, the documents by their refs. Their keys are a contract:
@@ -1786,7 +1787,7 @@ Each of `verdicts`:
 | `spent` | by value measured: the tokens that its index embeds, or a search's 95th percentile in whole milliseconds |
 | `failed` | by challenger: the clauses that it fails, of `gain`, `guards` and `bound` |
 
-`eval-rerank`'s file:
+`eval --depth`'s file:
 
 | Key | Value |
 |---|---|

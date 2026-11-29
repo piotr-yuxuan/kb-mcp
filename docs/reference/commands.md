@@ -29,11 +29,9 @@ positional arguments:
     doctor       check the machine and each sign-in
     embed        give the index's chunks their vectors, then prune the vector cache
     eval         measure search and ask on golden questions, by mode, model and
-                 chunking
+                 chunking, or depth
     eval-agents  evaluate ask through agents: prepare their runs, bridge their calls,
                  grade
-    eval-rerank  measure search reranked at each depth on golden questions, by the
-                 default rule
     fetch        bring what changed in each source into its store
     index        update the search index of the mirror's words to what changed
     login        sign in once, in a Chrome window, for a source or each one configured
@@ -48,14 +46,14 @@ options:
   -h, --help     show this help message and exit
   --version      show the version
 
-The commands that write under the data directory (embed, eval, eval-agents, eval-
-rerank, fetch, index, login, prepare, refresh) first say what they will do, with the
-command to copy, then ask; --yes, or --dry-run where taken, runs them without asking,
-and with no terminal to ask on, they are refused. Exit statuses: 0 done; 1 something
-failed (a document, a file, a check, the endpoint), or the question was declined; 2
-refused before acting: settings, options or input, or no terminal to ask on; 3 sign in
-again: no session saved, it no longer holds, or the site refused the API token; 130
-stopped by Ctrl-C.
+The commands that write under the data directory (embed, eval, eval-agents, fetch,
+index, login, prepare, refresh) first say what they will do, with the command to copy,
+then ask; --yes, or --dry-run where taken, runs them without asking, and with no
+terminal to ask on, they are refused. Exit statuses: 0 done; 1 something failed (a
+document, a file, a check, the endpoint), or the question was declined; 2 refused
+before acting: settings, options or input, or no terminal to ask on; 3 sign in again:
+no session saved, it no longer holds, or the site refused the API token; 130 stopped
+by Ctrl-C.
 ```
 
 ## `check`
@@ -164,6 +162,7 @@ usage: kb-mcp eval [-h] [--config CONFIG] [--data-dir DATA_DIR] [-q | -v |
                    [--detail {short,detailed}] [-y] [--allow-remote-embeddings]
                    [--model MODEL]
                    [--chunking {sections,windows,section-paths,small-to-big}]
+                   [--depth DEPTH] [--sample SAMPLE] [--seed SEED]
                    golden
 
 positional arguments:
@@ -188,14 +187,22 @@ options:
                         setting
   --chunking {sections,windows,section-paths,small-to-big}
                         a chunking to evaluate; by default, every one
+  --depth DEPTH         documents reranked, as one arm, on the setting's model and
+                        chunking, in place of the indexes; the default rule weighs 10,
+                        20, 30, 50
+  --sample SAMPLE       this many questions, chosen by the seed; else all
+  --seed SEED           the sample's seed
 
 With --format json: indexes, each model's and chunking's measures of search and ask by
 mode and group, with its ranks, times and costs, and the documents that it indexed, by
 source and type, and their digest; verdicts, the default rules' verdicts, the search
 mode's for each model and chunking, then the chunking's for each model, then the
 embedding model's for each chunking of two models or more, each arm a model in a mode;
-skipped, the golden questions left out, each with its ref and why; results, the file
-that keeps them.
+with --depth, arms in place of indexes, each depth's measures of search and ask by
+group, with its ranks, times, tokens and Recall@N, and the questions whose reranking
+failed, measured in their order not reranked, depth 0 that order, and verdicts, the
+default rule's on the reranking depth; skipped, the golden questions left out, each
+with its ref and why; results, the file that keeps them.
 ```
 
 ## `eval-agents`
@@ -308,46 +315,6 @@ options:
   --config CONFIG      the settings file
   --data-dir DATA_DIR  the data directory, overriding the settings
   -y, --yes            run without asking first, as a script does
-```
-
-## `eval-rerank`
-
-```text
-usage: kb-mcp eval-rerank [-h] [--config CONFIG] [--data-dir DATA_DIR] [-q | -v |
-                          --log-level {debug,info,warning,error}]
-                          [--format {text,json}] [--detail {short,detailed}] [-y]
-                          [--allow-remote-embeddings] [--depth DEPTH]
-                          [--sample SAMPLE] [--seed SEED]
-                          golden
-
-positional arguments:
-  golden                a YAML file of golden questions
-
-options:
-  -h, --help            show this help message and exit
-  --config CONFIG       the settings file
-  --data-dir DATA_DIR   the data directory, overriding the settings
-  -q                    say errors alone, and write no result as text
-  -v                    the level info, or debug with -vv
-  --log-level {debug,info,warning,error}
-                        say what is of this level or above; warning by default
-  --format {text,json}  write the result as text, or as one JSON document
-  --detail {short,detailed}
-                        write what matters of the result, or all of it
-  -y, --yes             run without asking first, as a script does
-  --allow-remote-embeddings
-                        let this run send the mirror's text to an embedding endpoint
-                        off this machine
-  --depth DEPTH         documents reranked, as one arm; by default 10, 20, 30, 50, the
-                        default rule's family
-  --sample SAMPLE       this many questions, chosen by the seed; else all
-  --seed SEED           the sample's seed
-
-With --format json: arms, each depth's measures of search and ask by group, with its
-ranks, times, tokens and Recall@N, and the questions whose reranking failed, measured
-in their order not reranked, depth 0 that order; verdicts, the default rule's verdict
-on the reranking depth; skipped, the golden questions left out, each with its ref and
-why; results, the file that keeps them.
 ```
 
 ## `fetch`

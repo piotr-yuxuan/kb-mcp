@@ -1,15 +1,7 @@
-"""Evaluating ``ask`` through agents: their prompts, the bridge, their answers, the grading.
+"""``eval-agents``, an effect: agents' runs prepared, their calls bridged, their answers graded.
 
-``prepare`` writes, into a directory of its own, one run per golden question and
-surface, A without ``ask`` and B with, each with its prompt. ``call`` is the bridge that
-a run's agent uses: it starts the server that the run names, makes one tool call, logs
-it and gives the answer. ``answer`` keeps the agent's last call, read strictly, once.
-``judged`` grades a run from its files and the orchestrator's harness file, and
-``concluded`` judges B against A and keeps the results. Nothing here asks.
-
-The directory: ``runs.json``; ``prompts/<run>.md``; ``calls/<run>.jsonl`` and its lock;
-``answers/<run>.json``, an answer accepted, and its refusals counted; the orchestrator's
-``harness/<run>.json``; ``results.json``, of ids and numbers alone.
+An agent run is a golden question on a surface, A without ``ask`` or B with; its calls reach
+the server through the MCP SDK's client over stdio, the evaluation's only use of the SDK.
 """
 
 from __future__ import annotations
@@ -17,39 +9,52 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import json
+import os
 import shlex
+import sys
 import time
 from collections import Counter
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-import numpy as np
+import anyio
 import structlog
+from mcp import Client
+from mcp.client.stdio import StdioServerParameters
+from mcp.shared.exceptions import MCPError
+from mcp_types import TextContent
 from opentelemetry import metrics, trace
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from kb_mcp.config.file import git_root
 from kb_mcp.config.settings import unsafe_location
-from kb_mcp.evaluation.adapters.mcp_client import ServerError, called, listed
-from kb_mcp.evaluation.domain.evaluation import Question
-from kb_mcp.evaluation.domain.grading import (
+from kb_mcp.evaluation import CALL_S, CALLS, HANDED, INPUT, OUTPUT, PAST
+from kb_mcp.evaluation.golden import Question, skipping
+from kb_mcp.evaluation.measures import (
     AgentAnswer,
-    Graded,
-    GradeVerdict,
+    AgentRunOutcome,
     Harness,
+    Results,
+    RunsPrepared,
     ask_verdict,
     grade,
-    refusal,
 )
-from kb_mcp.kernel.names import EMBEDDINGS
-from kb_mcp.kernel.records import Record
+from kb_mcp.evaluation.rankings import golden_of
+from kb_mcp.kernel.names import EMBEDDINGS, TOOLS, ExitStatus, loopback
+from kb_mcp.kernel.records import Record, refused_fields
 from kb_mcp.mcp.app.responses import tokens
+from kb_mcp.mcp.app.tools import Library, UnanswerableError
+from kb_mcp.mirror import markdown
+from kb_mcp.observability.progress import task
+from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    import argparse
+    from collections.abc import Awaitable, Callable, Iterator, Sequence
 
-    from kb_mcp.kernel.names import Tool
+    from kb_mcp.config.settings import Loaded
+    from kb_mcp.kernel.names import Detail, Tool
 
 # What each run's agent is told; its SHA-256 goes with the results.
 PROMPT = """\
@@ -86,6 +91,8 @@ The answer's schema:
 """
 # Seconds that listing a surface's tools may take, its server starting.
 LISTING_S = 60.0
+# The command line that reaches this program, from the agents and for the server.
+MODULE_COMMAND = (sys.executable, "-m", "kb_mcp")
 OWN = ConfigDict(strict=True, extra="forbid", frozen=True)
 TRACER = trace.get_tracer(__name__)
 METER = metrics.get_meter(__name__)
@@ -115,8 +122,78 @@ class AgentsError(Exception):
     """A use of the runs' directory refused; the message says why, never a value given."""
 
 
+class ServerError(Exception):
+    """A server that did not start, or stopped before it answered; the message says how."""
+
+
+class Called(Record):
+    """What a call through the bridge gave: how it went, and the text for the agent."""
+
+    status: str  # answered, refused by the tool, timeout or failed
+    text: str
+
+
+def finished[T](session: Callable[[], Awaitable[T]]) -> T:
+    """Run a session with a server to its end; raise TimeoutError, or ServerError saying why."""
+    failure: BaseException | None = None
+    timed_out = False
+    try:
+        return anyio.run(session)
+    except* TimeoutError:
+        timed_out = True
+    except* (MCPError, OSError) as group:
+        failure = group
+    if timed_out:
+        raise TimeoutError
+    # The task groups of the SDK and of anyio nest the failure; its first is said.
+    while isinstance(failure, BaseExceptionGroup):
+        failure = failure.exceptions[0]
+    message = f"the server did not answer ({type(failure).__name__}: {failure})"
+    raise ServerError(message)
+
+
+def started(server: Sequence[str]) -> Client:
+    """Give a client that starts the server by this command line, with this environment."""
+    command = StdioServerParameters(command=server[0], args=list(server[1:]), env=dict(os.environ))
+    return Client(command)
+
+
+def listed(server: Sequence[str], deadline_s: float) -> tuple[str, list[dict[str, object]]]:
+    """Start the server; give its instructions and tools, each its name, description, schema."""
+
+    async def session() -> tuple[str, list[dict[str, object]]]:
+        with anyio.fail_after(deadline_s):
+            async with started(server) as client:
+                tools = (await client.list_tools()).tools
+                fields = {"name", "description", "input_schema"}
+                dumped = [
+                    tool.model_dump(mode="json", by_alias=True, exclude_none=True, include=fields)
+                    for tool in tools
+                ]
+                return client.instructions or "", dumped
+
+    return finished(session)
+
+
+def called(
+    server: Sequence[str], tool: str, arguments: dict[str, object], deadline_s: float
+) -> Called:
+    """Start the server, call one tool, and give its answer as text, ``answered`` or ``refused``."""
+
+    async def session() -> Called:
+        with anyio.fail_after(deadline_s):
+            async with started(server) as client:
+                result = await client.call_tool(tool, arguments)
+                text = "\n".join(
+                    part.text for part in result.content if isinstance(part, TextContent)
+                )
+                return Called(status="refused" if result.is_error else "answered", text=text)
+
+    return finished(session)
+
+
 class AgentRun(BaseModel):
-    """One run: a question on a surface, its prompt, and the tools of its server."""
+    """One agent run: a question on a surface, its prompt, and the tools of its server."""
 
     model_config = OWN
 
@@ -140,10 +217,7 @@ class Expected(BaseModel):
 
 
 class Runs(BaseModel):
-    """What ``prepare`` wrote: the runs in their order, their bound, what grades them.
-
-    Its questions hold no text, only what grades them.
-    """
+    """What ``prepare`` wrote: the agent runs in order, their bound, what grades them, no text."""
 
     model_config = OWN
 
@@ -160,31 +234,19 @@ class Runs(BaseModel):
     def question(self, name: str) -> Question:
         """Give what grades a question, by its id, as the evaluation's question."""
         given = next(each for each in self.questions if each.id == name)
-        return Question(
-            id=name,
-            text="",
-            expected=given.expected,
-            partial=given.partial,
-            evidence=given.evidence,
-        )
+        return Question(id=name, text="", **given.model_dump(exclude={"id"}))
 
     def run(self, name: str) -> AgentRun:
-        """Give a run by its id, or refuse one that is not there."""
+        """Give an agent run by its id, or refuse one that is not there."""
         found = next((run for run in self.runs if run.id == name), None)
         if found is None:
-            message = "run: no such run in runs.json"
+            message = f"run: no such run in runs.json, {name}; name one that prompts/ names"
             raise AgentsError(message)
         return found
 
 
 class Asking(Record):
-    """What ``prepare`` is given besides the questions: who answers, how, and within what.
-
-    ``program`` is the command line that reaches ``eval-agents``, for the prompts;
-    ``server`` the one that serves, its tools aside, and never the consent to remote
-    embeddings, which ``remote_embeddings`` says the servers need; ``home`` the home
-    directory, for the guard on where the runs' directory may be.
-    """
+    """What ``prepare`` is given besides the questions: who answers, how, and within what."""
 
     model: str
     golden_sha256: str
@@ -196,51 +258,54 @@ class Asking(Record):
     home: Path
 
 
-def chosen(questions: Sequence[Question], sample: int | None, seed: int) -> list[Question]:
-    """Choose ``sample`` questions by the seed, in their order, or every one without it."""
-    if sample is None:
-        return list(questions)
-    if not 0 < sample <= len(questions):
-        message = f"--sample: 1 to {len(questions)}, the golden file's questions"
+def check_out(directory: Path, home: Path) -> None:
+    """Refuse ``directory`` as --out unless it is new or an empty directory, where data may be."""
+    place = directory.resolve()
+    problem = unsafe_location(place, home, git_root(place))
+    if problem:
+        message = f"--out: {problem}, {directory}; name a directory elsewhere, new or empty"
         raise AgentsError(message)
-    picked = np.random.default_rng(seed).choice(len(questions), size=sample, replace=False)
-    return [questions[index] for index in sorted(int(each) for each in picked)]
+    if directory.exists() and not directory.is_dir():
+        message = f"--out: not a directory, {directory}; name an empty directory, or a new one"
+        raise AgentsError(message)
+    if directory.exists() and any(directory.iterdir()):
+        message = f"--out: not empty, {directory}; name an empty directory, or a new one"
+        raise AgentsError(message)
 
 
 def prepare(
     questions: Sequence[Question], directory: Path, asking: Asking, tools: Sequence[Tool]
 ) -> Runs:
-    """Write a run per question and surface, its prompt, and ``runs.json``; give the runs.
+    """Write an agent run per question and surface, its prompt, and ``runs.json``; give them.
 
-    Each question is asked on both surfaces, each surface first for every other one.
-    The directory must be new or empty, and where data may be. Raises AgentsError, and
-    TimeoutError or ServerError when a surface's server lists nothing. ``eval.agent.prepared``
-    says at INFO the runs written.
+    Raises TimeoutError or ServerError when a surface's server lists nothing.
     """
+    check_out(directory, asking.home)
     place = directory.resolve()
-    problem = unsafe_location(place, asking.home, git_root(place))
-    if problem or (directory.exists() and any(directory.iterdir())):
-        message = f"--out: {problem or 'not empty'}"
-        raise AgentsError(message)
     served = {"A": tuple(tool for tool in tools if tool != "ask"), "B": tuple(tools)}
     # prepare's own consent, which its run was refused without, reaches its servers alone.
     consent = [EMBEDDINGS.flag] if asking.remote_embeddings else []
-    said = {
-        name: listed([*asking.server, *consent, "--tools", ",".join(each)], LISTING_S)
-        for name, each in served.items()
-    }
+    try:
+        said = {
+            name: listed([*asking.server, *consent, "--tools", ",".join(each)], LISTING_S)
+            for name, each in served.items()
+        }
+    except TimeoutError:
+        message = f"{LISTING_S:g} s passed"
+        raise TimeoutError(message) from None
     schema = json.dumps(AgentAnswer.model_json_schema(), indent=1)
     (directory / "prompts").mkdir(parents=True)
     runs = []
     for number, question in enumerate(questions):
         for name in ("A", "B") if number % 2 == 0 else ("B", "A"):
             run_id = f"r{len(runs) + 1:03d}"
+            instructions, listing = said[name]
             text = PROMPT.format(
                 calls=asking.calls,
                 seconds=f"{asking.call_s:g}",
                 question=question.text,
-                instructions=said[name].instructions,
-                tools=json.dumps(said[name].tools, indent=1, ensure_ascii=False),
+                instructions=instructions,
+                tools=json.dumps(listing, indent=1, ensure_ascii=False),
                 bridge=shlex.join([*asking.program, "call", str(place), run_id]),
                 answer=shlex.join([*asking.program, "answer", str(place), run_id]),
                 schema=schema,
@@ -267,12 +332,7 @@ def prepare(
         call_s=asking.call_s,
         runs=tuple(runs),
         questions=tuple(
-            Expected(
-                id=question.id,
-                expected=question.expected,
-                partial=question.partial,
-                evidence=dict(question.evidence),
-            )
+            Expected(**question.model_dump(include={"id", "expected", "partial", "evidence"}))
             for question in questions
         ),
     )
@@ -286,15 +346,15 @@ def readied(directory: Path) -> Runs:
     try:
         return Runs.model_validate_json((directory / "runs.json").read_text(encoding="utf-8"))
     except OSError, ValidationError:
-        message = "runs.json: missing or not as prepare writes it"
+        message = (
+            f"runs.json: missing or not as prepare writes it, in {directory}; name the directory"
+            " that eval-agents prepare wrote"
+        )
         raise AgentsError(message) from None
 
 
 class Logged(BaseModel):
-    """A call as the bridge logs it: tool, arguments, tokens answered, seconds, status.
-
-    The tokens are the answer's, estimated as the server's budgets count them.
-    """
+    """A call as the bridge logs it: tool, arguments, the answer's tokens, seconds, status."""
 
     model_config = OWN
 
@@ -306,48 +366,31 @@ class Logged(BaseModel):
 
 
 def logged(directory: Path, run: AgentRun) -> list[Logged]:
-    """Read a run's calls as the bridge logged them; refuse a line not as it writes them."""
+    """Read an agent run's calls as the bridge logged them; refuse a line not as it wrote one."""
     log = directory / "calls" / f"{run.id}.jsonl"
     lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
     try:
         return [Logged.model_validate_json(line) for line in lines]
     except ValidationError as error:
-        message = f"calls/{run.id}.jsonl: {refusal(error)}"
+        message = f"calls/{run.id}.jsonl: {refused_fields(error)}"
         raise AgentsError(message) from None
 
 
 @contextmanager
 def locked(directory: Path, run: AgentRun) -> Iterator[None]:
-    """Hold a run's lock, so that its calls and its answer go one at a time."""
+    """Hold an agent run's lock, so that its calls and its answer go one at a time."""
     (directory / "calls").mkdir(exist_ok=True)
     with (directory / "calls" / f"{run.id}.lock").open("w") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         yield
 
 
-class Called(Record):
-    """What a call through the bridge gave: how it went, and the text for the agent."""
-
-    status: str  # answered, refused by the tool, timeout or failed
-    text: str
-
-
 def call(directory: Path, name: str, tool: str, given: str, *, consented: bool) -> Called:
-    """Make one call of a run: start its server, call the tool, log the call, give its answer.
+    """Make one call of an agent run: start its server, call the tool, log it, give its answer.
 
-    ``consented`` is this call's consent to remote embeddings, which reaches its server
-    alone, and only when the runs need it.
-
-    Refused, before any server starts: a run not there, arguments not one JSON object, a
-    tool not of the run's surface, a call past the run's bound; and, logged so that the
-    run gives no result, runs that hold the consent in their server's command,
-    ``outdated``, and runs that need the consent without it, ``unconsented``. The log
-    line holds the tool, the arguments, the answer's estimated tokens, the seconds and
-    the status.
-
-    The call is the span ``eval.agent.call``, which holds the client's; it is counted by
-    status in ``kb_mcp.eval.agent.calls``, its seconds and tokens measured, and
-    ``eval.agent.call`` says it at INFO, the arguments aside.
+    ``consented``, this call's consent to remote embeddings, reaches its server alone.
+    Refused before any server starts, and logged as ``outdated`` or ``unconsented`` when
+    the runs hold the consent in their server's command, or need it without it.
     """
     runs = readied(directory)
     run = runs.run(name)
@@ -394,10 +437,7 @@ def call(directory: Path, name: str, tool: str, given: str, *, consented: bool) 
         named = {"kb_mcp.surface": run.surface, "gen_ai.tool.name": tool}
         with TRACER.start_as_current_span("eval.agent.call", attributes=named) as span:
             try:
-                answered = called(server, tool, arguments, runs.call_s)
-                done = Called(
-                    status="refused" if answered.refused else "answered", text=answered.text
-                )
+                done = called(server, tool, arguments, runs.call_s)
             except TimeoutError:
                 done = Called(status="timeout", text=f"no answer within {runs.call_s:g} seconds")
             except ServerError as error:
@@ -427,13 +467,7 @@ def call(directory: Path, name: str, tool: str, given: str, *, consented: bool) 
 
 
 def answer(directory: Path, name: str, given: str) -> AgentAnswer:
-    """Keep a run's answer, read strictly, once.
-
-    A refused answer names the field at fault, never its value, and may be sent once
-    more; a second refusal is kept as the agent's failure. A run whose answer is kept,
-    or whose failure is, takes none more. Raises AgentsError. ``eval.agent.answered``
-    says at INFO the answer kept.
-    """
+    """Keep an agent run's answer, read strictly, once; a second refusal is the agent's failure."""
     run = readied(directory).run(name)
     (directory / "answers").mkdir(exist_ok=True)
     kept = directory / "answers" / f"{run.id}.json"
@@ -450,28 +484,11 @@ def answer(directory: Path, name: str, given: str) -> AgentAnswer:
             with refused.open("a", encoding="utf-8") as counted:
                 counted.write("refused\n")
             said = "again: kept as your failure" if times else "send it once more, corrected"
-            message = f"answer refused, {refusal(error)}; {said}"
+            message = f"answer refused, {refused_fields(error)}; {said}"
             raise AgentsError(message) from None
         kept.write_text(accepted.model_dump_json(), encoding="utf-8")
     structlog.get_logger().info("eval.agent.answered", agent_run=run.id)
     return accepted
-
-
-class AgentRunOutcome(Record):
-    """A run judged: success or failure, no result and why, or pending; and its costs."""
-
-    run: str
-    question: str
-    surface: str
-    result: str  # success, failure, no result, pending
-    reason: str  # why it failed, or gave no result
-    calls: dict[str, int]  # by tool
-    handed: int  # estimated tokens handed over
-    seconds: int | float  # the int 0 when no call was logged, as the sum of none is
-    model: str | None  # as the harness reports it
-    model_tokens: int | None
-    graded: Graded | None
-    prompt_sha256: str
 
 
 # The calls' statuses that leave a run without a result, and the reason that it says.
@@ -492,14 +509,10 @@ def judged(
     resolve: Callable[[str], str | None],
     body: Callable[[str], str],
 ) -> AgentRunOutcome:
-    """Judge a run from its harness file, its call log and its answer.
+    """Judge an agent run from its harness file, its call log and its answer.
 
-    Without a harness file, the run is pending. ``failed`` or ``invalid``, or a call
-    that ``BROKEN`` names, gives no result. Returned without an answer accepted is the
-    agent's failure; with one, it is graded. Raises AgentsError for a harness file, a
-    call log or an answer not as written, naming the file and the field.
-    The run is counted by its outcome in ``kb_mcp.eval.agent.runs``, and ``eval.agent.run``
-    says it at DEBUG.
+    Pending without a harness file; no result when it did not return or a call broke;
+    returned without an answer accepted, the agent's failure; else graded.
     """
     harness_file = directory / "harness" / f"{run.id}.json"
     kept = directory / "answers" / f"{run.id}.json"
@@ -519,7 +532,7 @@ def judged(
             else None
         )
     except ValidationError as error:
-        message = f"{named.parent.name}/{named.name}: {refusal(error)}"
+        message = f"{named.parent.name}/{named.name}: {refused_fields(error)}"
         raise AgentsError(message) from None
     calls = logged(directory, run)
     broken = next((BROKEN[each.status] for each in calls if each.status in BROKEN), "")
@@ -565,25 +578,8 @@ def judged(
     return outcome
 
 
-class Results(Record):
-    """The runs judged, B judged against A, and each outcome counted."""
-
-    model: str
-    outcomes: list[AgentRunOutcome]
-    verdict: GradeVerdict
-    counted: dict[str, int]  # runs by result
-    left_out: int  # questions out of the tests, a run of theirs never attempted
-    pairs: int  # questions in the tests, both their runs judged
-    no_result: dict[str, int]  # by surface, the runs attempted without a result: failures
-
-
 def concluded(directory: Path, runs: Runs, outcomes: Sequence[AgentRunOutcome]) -> Results:
-    """Judge B against A on the questions whose both runs were judged; keep the results.
-
-    A run attempted without a result fails its arm; one never attempted leaves the tests.
-    ``results.json`` keeps ids, numbers, the prompts' SHA-256 and the models reported,
-    never a question's text; ``eval.agent.graded`` says at INFO the runs counted, ask's verdict.
-    """
+    """Judge B against A where a question's two agent runs were attempted; keep ``results.json``."""
     by_question: dict[str, dict[str, AgentRunOutcome]] = {}
     for outcome in outcomes:
         by_question.setdefault(outcome.question, {})[outcome.surface] = outcome
@@ -633,3 +629,157 @@ def concluded(directory: Path, runs: Runs, outcomes: Sequence[AgentRunOutcome]) 
         keeps_ask=verdict.keeps_ask,
     )
     return results
+
+
+def prepared(
+    arguments: argparse.Namespace, loaded: Loaded
+) -> tuple[ExitStatus, RunsPrepared | None]:
+    """Write the agent runs' directory, its servers reading the settings as this run did; exit 1."""
+    settings, home = loaded.settings, Path.home().resolve()
+    read = golden_of(arguments, settings, "eval.agent.refused")
+    if read is None:
+        return ExitStatus.REFUSED, None
+    golden, asked, skipped = read
+    try:
+        check_out(arguments.out, home)
+    except OSError as error:
+        structlog.get_logger().error("eval.agent.refused", reason=str(error))
+        return ExitStatus.REFUSED, None
+    if arguments.dry_run:
+        return ExitStatus.OK, RunsPrepared(
+            runs=2 * len(asked), directory=arguments.out, written=False, skipped=skipped
+        )
+    given = ("--data-dir", str(settings.data_dir)) if arguments.data_dir else ()
+    config = arguments.config.expanduser().absolute()
+    asking = Asking(
+        model=arguments.model,
+        golden_sha256=hashlib.sha256(golden.encode()).hexdigest(),
+        program=(*MODULE_COMMAND, "eval-agents"),
+        server=(*MODULE_COMMAND, "serve", "--config", str(config), *given),
+        remote_embeddings=settings.search_mode != "lexical"
+        and not loopback(settings.embedding_url),
+        calls=CALLS,
+        call_s=CALL_S,
+        home=home,
+    )
+    try:
+        runs = prepare(asked, arguments.out, asking, TOOLS)
+    except (TimeoutError, ServerError) as error:
+        reason = (
+            f"a surface's server listed nothing: {error}; check the server with kb-mcp doctor,"
+            " then that kb-mcp serve starts"
+        )
+        structlog.get_logger().error("eval.agent.not_prepared", reason=reason)
+        return ExitStatus.FAILED, None
+    return ExitStatus.OK, RunsPrepared(
+        runs=len(runs.runs), directory=arguments.out, written=True, skipped=skipped
+    )
+
+
+def bridged(arguments: argparse.Namespace, _loaded: Loaded) -> tuple[ExitStatus, Called]:
+    """Make one call of an agent run; exit 1 when the server did not answer."""
+    done = call(
+        arguments.directory,
+        arguments.run,
+        arguments.tool,
+        arguments.arguments,
+        consented=arguments.allow_remote_embeddings,
+    )
+    return ExitStatus.FAILED if done.status in {"timeout", "failed"} else ExitStatus.OK, done
+
+
+def graded(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, Results | None]:
+    """Grade agent runs, refs resolved as ``read`` does, and judge ask; exit 1 past estimates."""
+    settings = loaded.settings
+    library = Library(SqliteIndex(settings.index), settings.docs)
+
+    def body(path: str) -> str:
+        text = (settings.docs / path).read_text(encoding="utf-8", newline="")
+        return markdown.load(text, path)[1]
+
+    runs = readied(arguments.directory)
+    with task("runs", len(runs.runs)) as judging:
+        outcomes = [
+            judged(arguments.directory, run, runs.question(run.question), library.cited, body)
+            for run in judging.each(runs.runs, lambda one: one.id)
+        ]
+    results = concluded(arguments.directory, runs, outcomes)
+    done = [outcome for outcome in outcomes if outcome.result != "pending"]
+    handed = sum(outcome.handed for outcome in done)
+    spent = sum(outcome.model_tokens or 0 for outcome in done)
+    if handed > PAST * HANDED * len(done) or spent > PAST * (INPUT + OUTPUT) * len(done):
+        structlog.get_logger().error(
+            "eval.agent.past_estimates",
+            times=PAST,
+            handed=handed,
+            model_tokens=spent,
+            hint="stop the runs, and set the estimates from these",
+        )
+        return ExitStatus.FAILED, results
+    return ExitStatus.OK, results
+
+
+STEPS: dict[str, Callable[[argparse.Namespace, Loaded], tuple[ExitStatus, object]]] = {
+    "prepare": prepared,
+    "call": bridged,
+    "answer": lambda arguments, _: (
+        ExitStatus.OK,
+        answer(arguments.directory, arguments.run, arguments.answer),
+    ),
+    "grade": graded,
+}
+
+
+def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, object]:
+    """Run the step parsed; exit 2 for a refused directory, run, call, answer or file."""
+    try:
+        return STEPS[arguments.step](arguments, loaded)
+    except (AgentsError, UnanswerableError) as error:
+        structlog.get_logger().error("eval.agent.refused", reason=str(error))
+        return ExitStatus.REFUSED, None
+
+
+def text(result: object, detail: Detail) -> str:
+    """Write a step's result: the runs prepared, a tool's answer alone, an answer kept, a grade."""
+    match result:
+        case RunsPrepared():
+            said = (
+                f"{result.runs} runs prepared in {result.directory}: runs.json, prompts/"
+                if result.written
+                else f"{result.runs} runs would be prepared in {result.directory}"
+            )
+            return "\n".join([said, *skipping(result.skipped), ""])
+        case Results():
+            counted = ", ".join(f"{name} {count}" for name, count in result.counted.items())
+            verdict = {
+                None: "no verdict on ask, since no question is in the tests",
+                True: "ask stays among the default tools",
+                False: "ask leaves the default tools: B's success is lower",
+            }[result.verdict.keeps_ask]
+            failures = ", ".join(f"{side} {count}" for side, count in result.no_result.items())
+            lines = [
+                (
+                    f"runs: {counted or 'none'}; questions in the tests: {result.pairs}; left"
+                    f" out, a run never attempted: {result.left_out}"
+                ),
+                *(
+                    f"{name}, B with ask against A without: {each.difference:+.3f}"
+                    f" [{each.interval[0]:+.3f}, {each.interval[1]:+.3f}], p = {each.pvalue:.4f},"
+                    f" adjusted (Holm) {each.adjusted:.4f}"
+                    for name, each in result.verdict.differences.items()
+                ),
+                f"{verdict}; runs without a result, counted as failures: {failures}",
+            ]
+            lines += [
+                f"{each.run} {each.question} {each.surface}: {each.result}"
+                f"{f' ({each.reason})' if each.reason else ''}; calls: {made or 'none'};"
+                f" {each.handed:,} tokens handed over; {each.seconds:.1f} s"
+                for each in result.outcomes
+                if detail == "detailed"
+                for made in [", ".join(f"{tool} {count}" for tool, count in each.calls.items())]
+            ]
+            return "\n".join([*lines, ""])
+        case Called():
+            return f"{result.text}\n"
+        case _:
+            return "the answer is kept\n"
