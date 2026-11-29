@@ -46,6 +46,9 @@ answer, which its `More:` gives; and out of words said twice, in the filters'
 description, the opening and the work log's sentence. The sentences on hits and on when
 to stop are sent only when `search` or `ask` is served, and `read`'s call only when
 `read` is. `filters` stay on `ask`, so that a question about one space takes one call.
+The schemas carry no titles: Pydantic gives each tool's arguments, each parameter and
+each definition one, which repeats its name and tells a client nothing more, and
+`serve` drops them, about 470 characters a request.
 
 **Answers within a budget, and continued**, plan 006's own practice. Every answer fits 4,000 estimated tokens at
 its defaults, and ends with the call that continues it when cut: an agent never needs
