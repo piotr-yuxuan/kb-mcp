@@ -25,8 +25,9 @@ from kb_mcp.search.app.indexing import Embedding, build_index
 from kb_mcp.search.app.meaning import Meaning
 from kb_mcp.search.domain.search import Sort
 from tests.answers import continuation
-from tests.endpoint import Scripted, connect_scripted, nothing_listening, serving, tiny
+from tests.endpoint import Reranks, Scripted, connect_scripted, nothing_listening, serving, tiny
 from tests.mirrors import LOREM, MOMENT, fillers, issue, page, write
+from tests.reference import Emitted, undocumented
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -35,8 +36,16 @@ if TYPE_CHECKING:
     from _pytest.capture import CaptureFixture
 
     from kb_mcp.config.settings import SearchMode
+    from tests.conftest import InMemory
 
 TOOLS = ("search", "ask", "read")
+# What each command is given in a run that answers, and in one that its tool refuses.
+ANSWERED = {"search": ["lorem vacation"], "ask": ["lorem vacation"], "read": ["PROJ-7"]}
+REFUSED = {
+    "search": ["kafka", "--cursor", "x"],
+    "ask": ["kafka", "--cursor", "x"],
+    "read": ["PROJ-7", "--section", "99"],
+}
 # The parameter of each tool that its command takes as its positional argument.
 POSITIONAL = {"search": "query", "ask": "question", "read": "ref"}
 # Stands for the cursor, or the offset, that the answer to the same call without it ends
@@ -101,15 +110,23 @@ class Mirror:
         write(docs, issue("PROJ-7", "Kafka upgrade"))
         build_index(docs, self.data / "index.sqlite", MOMENT, Embedding(tiny(), self.data / "v.db"))
 
-    def settings(self, mode: SearchMode, url: str | None = None) -> list[str]:
+    def settings(
+        self, mode: SearchMode, url: str | None = None, reranking: str | None = None
+    ) -> list[str]:
         """Write the settings of a run in ``mode`` through the endpoint at ``url``; give options.
 
-        Without ``url``, the endpoint is the tiny model's, served.
+        Without ``url``, the endpoint is the tiny model's, served; reranking through the
+        server at ``reranking``, else none.
         """
         url = url or self.url
+        reranked = (
+            f"rerank.enabled = true\nrerank.url = {json.dumps(reranking)}\nrerank.depth = 4\n"
+            if reranking
+            else "rerank.enabled = false\n"
+        )
         self.config.write_text(
             f'model = "tiny"\nsearch_mode = "{mode}"\nembedding_url = {json.dumps(url)}\n'
-            "rerank.enabled = false\n",  # no reranking server here
+            + reranked,
             encoding="utf-8",
         )
         return ["--config", str(self.config), "--data-dir", str(self.data)]
@@ -254,7 +271,7 @@ def test_a_refusal_of_the_tool_exits_2_with_its_message(
     assert main(line) == ExitStatus.REFUSED
     said = capsys.readouterr()
     assert said.out == ""
-    assert "tool.refused" in said.err
+    assert f"{tool}.refused" in said.err
     assert str(refused.value) in said.err
 
 
@@ -267,7 +284,7 @@ def test_no_index_exits_1_saying_to_index(
     assert main([tool, "kafka", *settings]) == ExitStatus.FAILED
     said = capsys.readouterr()
     assert said.out == ""
-    assert "tool.no_index" in said.err
+    assert f"{tool}.no_index" in said.err
     assert "kb-mcp index" in said.err
 
 
@@ -318,3 +335,40 @@ def test_the_query_the_question_and_the_filters_are_not_logged(
         "ask": ["ask", hidden, *settings],
         "read": ["read", "PROJ-7", *settings],
     }
+
+
+def recorded(tool: str, mirror: Mirror, telemetry: InMemory, root: Path) -> Emitted:
+    """Gather what runs of a command record: by meaning and reranked, then neither answering.
+
+    Then a call that its tool refuses, and a data directory without an index.
+    """
+    emitted = Emitted()
+    for answering in (True, False):
+        with (
+            serving(Scripted()) if answering else nothing_listening() as url,
+            serving(Reranks()) if answering else nothing_listening() as reranking,
+        ):
+            settings = mirror.settings("hybrid", url, reranking)
+            with emitted.gathering(telemetry, tool):
+                assert main([tool, *ANSWERED[tool], *settings]) == ExitStatus.OK
+    with emitted.gathering(telemetry, tool):
+        assert main([tool, *REFUSED[tool], *mirror.settings("lexical")]) == ExitStatus.REFUSED
+    empty = ["--config", str(root / "none.toml"), "--data-dir", str(root / "data")]
+    with emitted.gathering(telemetry, tool):
+        assert main([tool, "x", *empty]) == ExitStatus.FAILED
+    return emitted
+
+
+def test_search_records_as_documented(mirror: Mirror, telemetry: InMemory, tmp_path: Path) -> None:
+    """Its page lists what its runs record, and they record what it lists."""
+    assert undocumented("search", recorded("search", mirror, telemetry, tmp_path)) == []
+
+
+def test_ask_records_as_documented(mirror: Mirror, telemetry: InMemory, tmp_path: Path) -> None:
+    """Its page lists what its runs record, and they record what it lists."""
+    assert undocumented("ask", recorded("ask", mirror, telemetry, tmp_path)) == []
+
+
+def test_read_records_as_documented(mirror: Mirror, telemetry: InMemory, tmp_path: Path) -> None:
+    """Its page lists what its runs record, and they record what it lists."""
+    assert undocumented("read", recorded("read", mirror, telemetry, tmp_path)) == []
