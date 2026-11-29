@@ -64,6 +64,7 @@ if TYPE_CHECKING:
 
     from _pytest.monkeypatch import MonkeyPatch
 
+    from kb_mcp.config.settings import SearchMode
     from kb_mcp.mirror.markdown import FrontMatter
 
 NEWER = MOMENT + timedelta(days=1)
@@ -2143,6 +2144,25 @@ def test_a_document_the_query_names_is_found_named(tmp_path: Path) -> None:
             ("jira:PROJ-77", "named"),
             ("confluence:196845", "words #1 (1)"),
         ]
+
+
+@pytest.mark.parametrize("mode", ["lexical", "semantic"])
+def test_every_document_the_query_names_is_found_named(tmp_path: Path, mode: SearchMode) -> None:
+    """Two issues named: both say so, first, and the header counts both, in each mode.
+
+    By words, the page holding kafka comes next, first of the rest.
+    """
+    documents = [
+        (page("196845", "Kafka"), None),
+        (issue("PROJ-77", "Kafka upgrade"), None),
+        (issue("PROJ-78", "Zoo"), None),
+    ]
+    library = built(tmp_path, documents, model="tiny", mode=mode)
+    for answer in (library.search("PROJ-77 PROJ-78 kafka"), library.ask("PROJ-77 PROJ-78 kafka")):
+        found = [hit.found for hit in hits_of(answer)]
+        assert found[:2] == ["named", "named"]
+        assert found[2] == ("words #1 (1)" if mode == "lexical" else "meaning #1")
+        assert header_of(answer)[0].startswith("Found: 2 named, ")
 
 
 def test_a_document_the_query_names_is_a_strong_match(tmp_path: Path) -> None:
