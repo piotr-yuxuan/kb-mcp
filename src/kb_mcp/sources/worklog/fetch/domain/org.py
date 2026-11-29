@@ -1,12 +1,7 @@
 """Org's syntax, as the work log needs it: no other module knows it.
 
-It reads a file's settings (the keywords it declares, ``#+TITLE``, ``#+FILETAGS``), its
-headings (stars, keyword, priority, ``COMMENT``, title, statistics cookies, tags), its
-outline (a heading's own lines, then its children), a heading's property drawer and
-planning line, timestamps, a day's title, a link to a file, its blocks and drawers, the
-lines that are not text, and a transcript's speech; and it writes what pandoc reads for
-one document, its headings moved to another level. It reads leniently: a line that
-matches no rule is text, and a timestamp that names no real day or time is none.
+It reads leniently: a line that matches no rule is text, and a timestamp that names no
+real day or time is none.
 """
 
 from __future__ import annotations
@@ -114,9 +109,7 @@ class Heading(Record):
     def outline_title(self) -> str:
         """Its text as org writes it in an outline path, such as ``:ARCHIVE_OLPATH:``.
 
-        Filled statistics cookies are left out, ``[1/3]`` or ``[33%]`` but not ``[/]``;
-        then each link is its description, else its target; then it is trimmed. Blanks
-        within stay as written, and a ``/`` within is not escaped.
+        It is trimmed, and blanks within stay as written.
         """
         text = FILLED_COOKIE.sub("", self.text)
         return TEXT_LINK.sub(lambda link: link[2] or link[1], text).strip()
@@ -281,10 +274,8 @@ def read(text: str, inherited: OrgFile | None = None) -> OrgFile:
 def shifted(lines: Sequence[str], level: int = 1) -> list[str]:
     """Return a subtree's lines, its headings moved so that its first is at ``level``.
 
-    Each heading moves by as many levels as the first, so that a subtree, or a heading's
-    own lines and some of its children, keep their shape; no heading may be above the
-    first. Only the stars change: a heading keeps its keyword, priority, ``COMMENT``,
-    title and tags as written, and the other lines are left alone.
+    Each heading moves by as many levels as the first; no heading may be above the first.
+    Only the stars change.
     """
     found = [HEADING.fullmatch(line) for line in lines]
     first = next((stars.end(1) for stars in found if stars), level)
@@ -311,13 +302,7 @@ def timestamps(lines: Iterable[str]) -> list[datetime]:
 
 
 def date_title(title: str) -> datetime | None:
-    """Return the day that a title names, at midnight UTC, or None when it names none.
-
-    A day's title is one active timestamp of a date alone, its day's name optional, such
-    as ``<2026-10-28 Wed>``: a heading's ``title``, or a part of the ``:ARCHIVE_OLPATH:``
-    that org writes when it archives a subtree. A time, a repeater, an inactive
-    timestamp, other words, or a date that is no real day make none.
-    """
+    """Return the day that a title names, at midnight UTC, or None when it names none."""
     match = DAY_TITLE.fullmatch(title)
     if match is not None:
         with contextlib.suppress(ValueError):  # <2026-02-30 Mon> names no day
@@ -328,13 +313,10 @@ def date_title(title: str) -> datetime | None:
 def link_target(value: str, *, bare: bool = True) -> PurePosixPath | None:
     """Return the file that a link names, relative to the folder of the file that holds it.
 
-    The link is as org writes one to a file, ``[[./path]]`` or ``[[file:path][text]]``,
-    or a path alone, after ``file:`` or not; a search after ``::`` is not part of the
-    path. None for a link of another type, such as ``https:``; for an untyped target in
-    brackets that org reads as a search for a heading, ``[[path]]``; and for a path that
-    is absolute, from a home folder (``~``), through ``..``, or empty. Without ``bare``,
-    a path alone names a file only after ``file:`` or ``./``, since any text reads as a
-    path alone, such as ``HTTPS://meet.example.invalid/j/1?pwd=x``.
+    A search after ``::`` is not part of the path. None for a link of another type; for an
+    untyped target in brackets that org reads as a search for a heading, ``[[path]]``; and
+    for a path that is absolute, from a home folder (``~``), through ``..``, or empty.
+    Without ``bare``, a path alone names a file only after ``file:`` or ``./``.
     """
     bracket = BRACKET_LINK.fullmatch(value)
     target = bracket[1] if bracket else value
@@ -352,12 +334,10 @@ def link_target(value: str, *, bare: bool = True) -> PurePosixPath | None:
 def blocks_and_drawers(lines: Sequence[str]) -> list[tuple[int, int, str]]:
     """Return each block and drawer, in order: its opening and closing lines, by index, and name.
 
-    A block runs from a line ``#+begin_<name>`` to the next ``#+end_<name>``, its name in
-    any case, given in lower case; a drawer, from a line ``:<NAME>:`` to the next
-    ``:END:``, its name given as that line, colons included. Each may be indented; one
-    never closed is none, and its lines are text, as org reads them. One within another
-    is given too, after it, but within a block of its name or a drawer within a drawer,
-    which org reads as text, the outer ending at the first closing line.
+    A block's name is given in lower case, a drawer's as its opening line, colons included;
+    each may be indented. One never closed is none, and its lines are text. One within
+    another is given too, after it, but within a block of its name or a drawer
+    within a drawer, which org reads as text, the outer ending at the first closing line.
     """
     found: dict[tuple[int, str | None], tuple[int, str]] = {}  # by closing line and kind
     closing: dict[str | None, int] = {}  # the next closing line, by block name, None a drawer
@@ -373,13 +353,7 @@ def blocks_and_drawers(lines: Sequence[str]) -> list[tuple[int, int, str]]:
 
 
 def speech(lines: Sequence[str]) -> tuple[list[tuple[int, int]], list[list[int]]]:
-    """Return a transcript's quote blocks, then its stretches of speech, by line indices.
-
-    Its quote blocks are those of ``blocks_and_drawers`` within no other quote block, one
-    within a block of another name included, by their opening and closing lines. A stretch
-    is the inside of each when there is any, else the lines of text between two headings;
-    one of blank lines alone is none.
-    """
+    """Return a transcript's quote blocks, then its stretches of speech, by line indices."""
     quotes: list[tuple[int, int]] = []
     for start, end, name in blocks_and_drawers(lines):
         if name == QUOTE and start > (quotes[-1][1] if quotes else -1):
@@ -402,9 +376,8 @@ def pandoc_input(
     """Write what pandoc reads for one document: its settings, then its lines.
 
     The settings are the keywords' ``declarations``, an empty ``#+EXCLUDE_TAGS:`` and the
-    options, archived subtrees kept or left out as ``archives`` says. A line of the
-    document that would override them is left out, and ``COMMENT`` is taken out of each
-    heading, so that pandoc drops neither.
+    options; a line of the document that would override them is left out, and ``COMMENT``
+    is taken out of each heading.
     """
     body: list[str] = []
     for line in lines:

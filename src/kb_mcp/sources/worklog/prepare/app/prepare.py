@@ -1,18 +1,7 @@
 """The work log's prepare: what its fetch kept in its copy store, as Markdown files of the mirror.
 
-It converts each document's text as the store keeps it, a copy of a transcript's once
-``headed`` has put a heading before each of its turn groups and its notes, through the
-source's rows of the cache of conversions, and hands every file to ``files``, which
-writes those that changed and removes, under the source's folder alone, those of
-documents gone. It reads nothing of the work log's folder, and nothing of the mirror but
-what ``files`` compares: deleting the source's folder of the mirror and preparing again
-gives it back, converting nothing. A run that meets a problem, a conversion that failed,
-removes no file, nor does one while a document carried over from the mirror waits for
-its first read, so that its file stays, but the old file of a document written again
-under another path, which no other document of the store could own; each problem says
-what it held back. Building and writing are each a span; each document is counted, and
-each conversion timed, by its document type, as ``docs/reference/telemetry/prepare.md``
-lists them.
+Building and writing are each a span; each document is counted, and each conversion
+timed, by its document type, as ``docs/reference/telemetry/prepare.md`` lists them.
 """
 
 from __future__ import annotations
@@ -28,25 +17,8 @@ from opentelemetry import trace
 
 from kb_mcp.kernel.names import WORKLOG_SCOPE_TYPE
 from kb_mcp.kernel.records import Outcome, Problem, Record
+from kb_mcp.mirror import files, markdown
 from kb_mcp.mirror.conversions import PandocError
-from kb_mcp.mirror.files import (
-    CONVERSION_DURATION,
-    DOCUMENTS,
-    SOURCE_FILE,
-    PrepareCounts,
-    dumped,
-    write_changed,
-)
-from kb_mcp.mirror.markdown import (
-    PARTICIPANT,
-    Link,
-    Mention,
-    SourceFile,
-    document_id,
-    dump,
-    one_line,
-    scope_name,
-)
 from kb_mcp.observability.progress import task
 from kb_mcp.sources.worklog import TRANSCRIPT_TYPE
 from kb_mcp.sources.worklog.fetch.domain.worklog import TYPE_ROLES, WorklogFrontMatter
@@ -59,13 +31,12 @@ if TYPE_CHECKING:
 
     from kb_mcp.kernel.names import Detail
     from kb_mcp.mirror.conversions import Conversions
-    from kb_mcp.mirror.markdown import FrontMatter
     from kb_mcp.sources.worklog.fetch.domain.copies import Copies
 
 TRACER = trace.get_tracer(__name__)
 
 
-class WorklogCounts(PrepareCounts):
+class WorklogCounts(files.PrepareCounts):
     """A prepare's counts, then by each problem's place what keeps its last copy for it."""
 
     held_back: dict[str, str]
@@ -88,31 +59,12 @@ class WorklogPlanned(Record):
 def prepare_worklog(
     copies: Copies, docs: Path, conversions: Conversions, *, source: str
 ) -> Outcome[WorklogCounts]:
-    """Mirror what a work log's copy store holds into the folder of ``docs`` of its ``source``.
-
-    Each document's text, a copy of a transcript's ``headed``, is converted through
-    ``conversions``, the source's rows of the cache; a conversion that fails is a
-    problem by the document's org file and id, never its content, which holds back that
-    id. A link is written only when its other end has a file at its place once the run
-    is done, as ``places`` gives it: one written in it, or one that stays, of a document
-    whose conversion failed, or carried over from the mirror until a read takes it;
-    never a file by its name alone. The source's file beside its documents says the
-    roles that each of its types takes and the store's as-of time, written whenever the
-    store holds a document. A run that found a problem, or whose store holds a carried
-    date, removes no file but the old ones of documents written, as ``retired`` tells
-    them; one that found none deletes the source's conversions that it did not use.
-
-    The task ``work-log documents`` reports each document, by its title; the spans
-    ``worklog.convert`` and ``worklog.write`` hold building the files and writing them.
-    ``worklog.document`` says at DEBUG each document, by its path, id, title and type;
-    ``worklog.end`` at INFO the files written and the conversions. Each document is
-    counted by its outcome and document type, and each conversion timed.
-    """
+    """Mirror what a work log's copy store holds into the folder of ``docs`` of its ``source``."""
     log = structlog.get_logger()
-    scope = scope_name(WORKLOG_SCOPE_TYPE, source)
+    scope = markdown.scope_name(WORKLOG_SCOPE_TYPE, source)
     problems: list[Problem] = []
     held: dict[str, str] = {}
-    ready: dict[PurePosixPath, tuple[FrontMatter, str]] = {}
+    ready: dict[PurePosixPath, tuple[markdown.FrontMatter, str]] = {}
     with (
         TRACER.start_as_current_span("worklog.convert"),
         task("work-log documents", len(copies.documents)) as built,
@@ -128,28 +80,28 @@ def prepare_worklog(
                 where = f"{each.file}, {each.id}"
                 problems.append(Problem(where=where, reason=str(error)))
                 held[where] = each.id
-                DOCUMENTS.add(1, {"kb_mcp.outcome": "failed", **typed})
+                files.DOCUMENTS.add(1, {"kb_mcp.outcome": "failed", **typed})
                 continue
-            CONVERSION_DURATION.record(time.perf_counter() - began, typed)
-            DOCUMENTS.add(1, {"kb_mcp.outcome": "mirrored", **typed})
+            files.CONVERSION_DURATION.record(time.perf_counter() - began, typed)
+            files.DOCUMENTS.add(1, {"kb_mcp.outcome": "mirrored", **typed})
             matter = WorklogFrontMatter(
                 source=source,
                 type=each.type,
                 id=each.id,
                 key=None,
-                title=one_line(each.title),
+                title=markdown.one_line(each.title),
                 scope=scope,
-                status=one_line(each.status),
+                status=markdown.one_line(each.status),
                 subtype=None,
-                labels=tuple(one_line(label) for label in each.labels),
+                labels=tuple(markdown.one_line(label) for label in each.labels),
                 people=tuple(
-                    Mention(role=PARTICIPANT, name=name)
-                    for name in dict.fromkeys(one_line(person) for person in each.people)
+                    markdown.Mention(role=markdown.PARTICIPANT, name=name)
+                    for name in dict.fromkeys(markdown.one_line(person) for person in each.people)
                     if name
                 ),
                 parent=None,
                 links=tuple(
-                    Link(relation=relation, document=document_id(source, other))
+                    markdown.Link(relation=relation, document=markdown.document_id(source, other))
                     for relation, other in each.links
                 ),
                 created=each.created,
@@ -157,7 +109,7 @@ def prepare_worklog(
                 version=None,
                 revision=each.revision,
                 url=None,
-                breadcrumb=tuple(one_line(part) for part in each.breadcrumb),
+                breadcrumb=tuple(markdown.one_line(part) for part in each.breadcrumb),
             )
             path = worklog_path(source, each.type, each.id, each.title)
             ready[path] = (matter, body)
@@ -169,14 +121,12 @@ def prepare_worklog(
     found = worklog_owned(docs, source)
     placed = places(copies, source)
     remove = not problems and not copies.migrated
-    # Unless the run removes what it does not write, the files that go are the old ones of
-    # documents written; any other stays. A link's other end is a document whose place
-    # holds a file once the run is done.
     old = retired(found - placed.keys(), known, written)
     left = ready.keys() | (set() if remove else found - old)
-    ends = {document_id(source, each) for path, each in placed.items() if path in left}
+    # A link's other end is a document whose place holds a file once the run is done.
+    ends = {markdown.document_id(source, each) for path, each in placed.items() if path in left}
     wanted: dict[PurePosixPath, bytes | Path] = {
-        path: dump(
+        path: markdown.dump(
             copy.replace(
                 matter, links=tuple(link for link in matter.links if link.document in ends)
             ),
@@ -188,11 +138,11 @@ def prepare_worklog(
         # The source's file beside its documents: the roles that each of its types takes,
         # and its one scope's as-of time, the moment of the last read without a problem.
         as_of = {} if copies.as_of is None else {scope: copies.as_of.astimezone(UTC)}
-        wanted[PurePosixPath(source, SOURCE_FILE)] = dumped(
-            SourceFile(roles=TYPE_ROLES, as_of=as_of)
+        wanted[PurePosixPath(source, files.SOURCE_FILE)] = files.dumped(
+            markdown.SourceFile(roles=TYPE_ROLES, as_of=as_of)
         )
     with TRACER.start_as_current_span("worklog.write"):
-        changes = write_changed(docs, wanted, lambda _: found, remove=remove, retired=old)
+        changes = files.write_changed(docs, wanted, lambda _: found, remove=remove, retired=old)
         pruned = 0 if problems else conversions.drop_unused()
     log.info(
         "worklog.end",
@@ -218,14 +168,7 @@ def prepare_worklog(
 
 
 def plan_worklog(copies: Copies, docs: Path, *, source: str) -> Outcome[WorklogPlanned]:
-    """Say what preparing what a work log's copy store holds would do, writing nothing.
-
-    It ends not run. A file is to remove when no document of the store has its path,
-    unless the store holds a carried date, as a run would then keep it, but the old file
-    of a document of the store, as ``retired`` tells it; what pandoc would convert is not
-    counted, nor so what a conversion that fails would keep. ``worklog.end`` says at INFO
-    what a run would do.
-    """
+    """Say what preparing what a work log's copy store holds would do, writing nothing."""
     wanted = {
         worklog_path(source, each.type, each.id, each.title) for each in copies.documents.values()
     }

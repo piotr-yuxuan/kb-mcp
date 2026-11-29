@@ -61,6 +61,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from kb_mcp.mirror.markdown import FrontMatter
+    from kb_mcp.sources.worklog.fetch.domain.copies import Copies
 
 FIXTURE = Path(__file__).parent / "fixtures" / "worklog"
 # The mirror that the branch's base wrote from the fixture, as of MODIFIED, with a pandoc
@@ -185,6 +186,19 @@ class MirrorFile:
     body: str
 
 
+def prepared(copies: Copies, data: Path, pandoc: Pandoc) -> Outcome[WorklogCounts]:
+    """Prepare ``copies`` into the mirror of the data folder ``data``, through its cache."""
+    converter = pandoc.org_converter()
+    with conversions.opened(
+        data / "conversions.sqlite",
+        lambda: converter,
+        pandoc.org_markdown,
+        source="worklog",
+        adopted=(),
+    ) as cache:
+        return prepare_worklog(copies, data / "docs", cache, source="worklog")
+
+
 @dataclass
 class Run:
     """The work log's fetch then prepare over a copy of the fixture, in a data folder of its own.
@@ -226,15 +240,7 @@ class Run:
             pandoc = Counting(path=pandoc.path, failing=failing)
         copies = self.store.read()
         assert copies is not None
-        converter = pandoc.org_converter()
-        with conversions.opened(
-            self.data / "conversions.sqlite",
-            lambda: converter,
-            pandoc.org_markdown,
-            source="worklog",
-            adopted=(),
-        ) as cache:
-            outcome = prepare_worklog(copies, self.docs, cache, source="worklog")
+        outcome = prepared(copies, self.data, pandoc)
         self.runs.append(getattr(pandoc, "runs", []))
         return outcome
 
@@ -1550,10 +1556,7 @@ def test_a_meeting_linking_a_new_file_not_read_links_it_once_it_is_read(run: Run
     settle(run.root / new)
     assert run().problems == ()
     pairs = {
-        identifier: [
-            (each.relation, each.document.removeprefix("worklog:"))
-            for each in run.by_id(identifier).matter.links
-        ]
+        identifier: links_of(run.by_id(identifier))
         for identifier in ("m-20261027-retro", "t-20261027-3")
     }
     assert pairs == {
@@ -1717,13 +1720,7 @@ def test_a_linked_meeting_and_its_transcript_name_each_other(run: Run) -> None:
     """
     run()
     pairs = {STANDUP: "t-20261027-1", "m-20261027-vendor-call": "t-20261027-meeting-1"}
-    found = {
-        each.matter.id: [
-            (link.relation, link.document.removeprefix("worklog:")) for link in each.matter.links
-        ]
-        for each in run.files()
-        if each.matter.links
-    }
+    found = {each.matter.id: links_of(each) for each in run.files() if each.matter.links}
     assert found == {
         **{meeting: [("transcript", record)] for meeting, record in pairs.items()},
         **{record: [("summary", meeting)] for meeting, record in pairs.items()},

@@ -1,10 +1,7 @@
 """The work log's documents: what each is, and its id, title, dates and revision.
 
-The journal of ``todo.org`` and ``todo.org_archive`` makes a document of each day and of
-each meeting, and the other top-level headings are entries; a transcript is an org file
-under ``transcripts/`` or ``meetings/``. The rules are those of docs/reference/data-layout.md,
-"The work log", and docs/how-to/work-log.md, "The journal: days and meetings"; org's syntax
-is read by ``org``.
+The rules are those of docs/reference/data-layout.md, "The work log", and
+docs/how-to/work-log.md, "The journal: days and meetings"; org's syntax is read by ``org``.
 """
 
 from __future__ import annotations
@@ -124,12 +121,7 @@ class OrgText(Record):
 
 
 class WorklogDocument(Record):
-    """One document of the work log: what the mirror says of it, and the text kept of it.
-
-    ``people`` names its participants as written; ``links`` holds each relation to another
-    document of the work log and that document's id, such as a meeting's ``transcript``
-    and that transcript's ``summary``.
-    """
+    """One document of the work log: what the mirror says of it, and the text kept of it."""
 
     type: str  # entry, day, meeting or transcript
     id: str
@@ -145,11 +137,7 @@ class WorklogDocument(Record):
     file: OrgText
 
     def dates(self, created: datetime | None) -> tuple[datetime, datetime]:
-        """Return when it was created and last updated.
-
-        Its day, else its earliest and latest events; without any, its file's
-        modification time, created being ``created``, the existing file's, when given.
-        """
+        """Return when it was created and last updated."""
         if self.day is not None:
             return self.day, self.day
         if self.events:
@@ -193,14 +181,7 @@ def worklog_globs(source: str) -> tuple[str, ...]:
 
 
 class PlacedHeading(Record):
-    """A heading of ``todo.org`` or its archive, and the titles above it: org's outline.
-
-    Below the journal, the outline is the journal's title, then for a meeting its day's; at
-    the top of a file, it is what org wrote in ``:ARCHIVE_OLPATH:`` when it archived the
-    heading, else empty. It is ``archived`` when its file is the archive or it, or a
-    heading above it, is tagged ARCHIVE; ``inherited`` are the tags of the headings above
-    it in its file, which org gives it too.
-    """
+    """A heading of ``todo.org`` or its archive, and the titles above it: org's outline."""
 
     subtree: org.Subtree
     outline: tuple[str, ...]
@@ -239,10 +220,7 @@ class PlacedHeading(Record):
 
     @property
     def labels(self) -> list[str]:
-        """Return its labels: the tags above it, its own, its file's, then ARCHIVE if archived.
-
-        As org gives a heading the tags of the headings above it and of ``#+FILETAGS``.
-        """
+        """Return its labels: the tags above it, its own, its file's, then ARCHIVE if archived."""
         return [
             *self.inherited,
             *self.subtree.heading.tags,
@@ -274,10 +252,8 @@ def digest(text: str) -> str:
 def participants(value: str) -> tuple[str, ...]:
     """Return the names that a ``:PARTICIPANTS:`` value gives, in order, each once.
 
-    Names are separated by commas outside brackets, ``()`` or ``[]``, a closing one
-    without its opening one being text, and stripped; each is kept as written, an
-    annotation included, such as ``Kim (not in the header)``. One pass, so that the time
-    grows with the value's length alone.
+    Of the brackets, ``()`` or ``[]``, a closing one without its opening one is text, and
+    each name is stripped. One pass, so that the time grows with the value's length alone.
     """
     names: list[str] = []
     depth, begun = 0, 0  # the brackets open, and where the name being read begins
@@ -294,14 +270,7 @@ def participants(value: str) -> tuple[str, ...]:
 
 
 def meeting_ids(day: datetime, titles: Iterable[str]) -> list[str]:
-    """Return the ids of one day's meetings, given by their titles in the journal's order.
-
-    An id is ``m-``, the day as ``%Y%m%d``, ``-`` and the title's slug, else the first 16
-    hex digits of the title's SHA-256. Of one id, the meetings are numbered from the
-    second, ``--2``, ``--3``, in the order given, never by a time or a file's name. No
-    slug or digest holds ``--``, so that the ids are distinct, and one title's never
-    depend on another's.
-    """
+    """Return the ids of one day's meetings, given by their titles in the journal's order."""
     taken: Counter[str] = Counter()
     found: list[str] = []
     for title in titles:
@@ -312,13 +281,7 @@ def meeting_ids(day: datetime, titles: Iterable[str]) -> list[str]:
 
 
 class Meeting(Record):
-    """A meeting of a day, and the transcript that it links, as ``read`` finds them.
-
-    ``link`` is its ``:MEETING:`` as written; ``file``, the file that it names, from the
-    work log's folder, or None; ``transcript``, the id of that file when found, read or
-    not, else the id that its path gives, as ``read`` says. ``added`` are the lines of
-    the archived headings that join it.
-    """
+    """A meeting of a day, and the transcript that it links, as ``read`` finds them."""
 
     part: PlacedHeading
     link: str
@@ -333,10 +296,7 @@ class Meeting(Record):
         """Read a meeting, its link resolved from the folder of its file.
 
         ``ids`` are the transcripts found, read or not, by their path from the work log's
-        folder, as ``transcript_ids`` gives them; ``known``, those ids. A link to a file
-        under ``transcripts/`` or ``meetings/`` that no transcript found has reaches the
-        id that its path gives, ``transcript_id``'s, when a transcript found has it: a
-        file moved under ``archive/`` keeps its id, and org rewrites no link to it.
+        folder, as ``transcript_ids`` gives them; ``known``, those ids.
         """
         link = part.subtree.properties.get(LINKED, "")
         target = org.link_target(link)
@@ -353,9 +313,7 @@ class Meeting(Record):
 class Day(Record):
     """What one date of the journal gathers, in reading order, ``todo.org`` first.
 
-    ``title``, ``breadcrumb`` and ``first`` (its file and settings) come from its first
-    part, a day's heading or an archived heading that names the day. ``lines`` are what
-    pandoc converts, before the settings; ``meetings``, its meetings.
+    ``title``, ``breadcrumb`` and ``first`` (its file and settings) come from its first part.
     """
 
     model_config = ConfigDict(frozen=False)
@@ -377,17 +335,9 @@ def journal(
 ) -> tuple[list[WorklogDocument], list[str]]:
     """Return the entries, then the days and meetings, of ``todo.org`` and its archive.
 
-    The journal is a top-level heading with a day among its children: its days are days,
-    its other children entries, and its own lines an entry only when they hold text
-    besides its heading's ``preamble``. A top-level heading that is a day, or that
-    ``:ARCHIVE_OLPATH:`` places below one, is the day's, as ``days_and_meetings`` says;
-    every other is an entry. An entry's id is the digest of its ``:ID:``; else of its
-    title and ``:CREATED:``; else of its title, numbered from the second entry of one
-    digest, in reading order, ``todo.org`` first. The archive file takes ``todo.org``'s
-    keywords when it declares none. Without ``archives``, the archive file and the
-    headings tagged ARCHIVE, or below one, are left out. ``transcripts`` are the ids of
-    those found, read or not, by path, which a meeting may link to; each meeting whose
-    ``:MEETING:`` links none is named too, as ``days_and_meetings`` says.
+    The archive file takes ``todo.org``'s keywords when it declares none. ``transcripts``
+    are the ids of those found, read or not, by path, which a meeting may link to; each
+    meeting whose ``:MEETING:`` links none is named too, as ``days_and_meetings`` says.
     """
     files: list[tuple[OrgText, org.OrgFile]] = []
     first = None
@@ -458,29 +408,10 @@ def days_and_meetings(
 ) -> tuple[list[WorklogDocument], list[str]]:
     """Return each day of the journal's parts, then its meetings, by date of first part.
 
-    ``parts`` are those kept, in reading order. One date makes one day, ``d-`` and the
-    date: its headings, each meeting among their children cut to its heading line, then
-    what an archived heading brings that ``:ARCHIVE_OLPATH:`` places below it: a meeting
-    archived alone, its heading line; anything else that names none of its meetings
-    next, or two alike, itself. A meeting is its subtree, then each archived heading
-    whose path after its day begins with the meeting's title as org writes it there, the
-    longest such title of the day, when no other meeting of the day has it. Each
-    document begins at level 1, what joins it at level 2.
-
-    A meeting links to the id of the transcript whose file its ``:MEETING:`` names, from
-    the folder of the file that holds it, or that the file's path gives, as
-    ``Meeting.read`` says, read or not, ``transcripts`` being the ids of those found by
-    path; its id is as ``meeting_ids`` gives it. A day and each of its meetings are
-    dated by that day, whatever a transcript holds. Labels: a meeting's, as
-    ``PlacedHeading.labels`` gives them; a day's, those of each of its headings, else, when
-    it has none, its first heading's file's ``#+FILETAGS`` and ARCHIVE.
-
-    Also returned, in the order of the meetings, each whose ``:MEETING:`` links no
-    transcript: by the file that it names, from the work log's folder, when it is a link
-    in brackets or a path after ``file:`` or ``./`` and that file was not found; else by
-    the meeting's id. Never the link as written, which may hold a meeting room's
-    passcode, as any text reads as a path alone. A meeting without ``:MEETING:`` links
-    nothing and is not among them.
+    ``parts`` are those kept, in reading order. Also returned, in the order of the
+    meetings, each whose ``:MEETING:`` links no transcript, as ``worklog.unlinked`` names
+    it, never by the link as written. A meeting without ``:MEETING:`` links nothing and is
+    not among them.
     """
     known = set(transcripts.values())
     days: dict[datetime, Day] = {}
@@ -603,12 +534,7 @@ def days_and_meetings(
 
 
 class Turn(Record):
-    """A turn of a transcript's speech: a line of speech with those after it up to the next turn.
-
-    Its ``speaker`` is the name that ``TURN`` reads on its first line, none of
-    ``NOT_SPEAKERS``, and its ``time``, the ``H:MM`` or ``HH:MM`` that begins its
-    brackets, as written, or None; a line before any turn is a turn that has neither.
-    """
+    """A turn of a transcript's speech: a line of speech with those after it up to the next turn."""
 
     speaker: str | None
     time: str | None
@@ -632,26 +558,14 @@ def turns(lines: Iterable[str]) -> list[Turn]:
 
 
 def speakers(lines: Sequence[str]) -> tuple[str, ...]:
-    """Return the speakers of a transcript's turns, in order of first speech, each once.
-
-    Turns are read in the stretches of ``org.speech``: inside the quote blocks when there
-    is any, the notes outside them being the user's, else on every line of text. A turn's
-    line holds an optional ``[time]``, passed over, and a blank, then a name of at most 64
-    characters that begins with a letter and holds no colon or bracket, then ``: ``,
-    blanks before the colon not being the name's. The name is none of org's planning and
-    clock keywords, such as ``DEADLINE``, and is kept as written.
-    """
+    """Return the speakers of a transcript's turns, in order of first speech, each once."""
     _, stretches = org.speech(lines)
     found = (each.speaker for stretch in stretches for each in turns(lines[i] for i in stretch))
     return tuple(dict.fromkeys(each for each in found if each))
 
 
 def named_day(path: PurePosixPath) -> tuple[str, datetime] | None:
-    """Return the name that begins with a day, and that day at midnight UTC, or None.
-
-    The name of the folder that holds the transcript at ``path``, else its own less
-    ``.org``.
-    """
+    """Return the name that begins with a day, and that day at midnight UTC, or None."""
     folders = path.parts[1:-1]
     for name in (folders[-1] if folders else "", path.name.removesuffix(ORG)):
         match = DAY.match(name)
@@ -662,15 +576,7 @@ def named_day(path: PurePosixPath) -> tuple[str, datetime] | None:
 
 
 def transcript_id(path: PurePosixPath) -> str:
-    """Return the id that a transcript's path, from the work log's folder, gives it.
-
-    ``t-``, the day that ``named_day`` reads, ``-``, ``meeting-`` for a file under
-    ``meetings/``, then its name less ``.org`` when the id holds to its rule so, else
-    that name's slug, else the first 16 hex digits of its name's SHA-256. Without a day,
-    ``t-`` and the digest of its name, ``meeting-`` before it under ``meetings/``. Of its
-    folders, the first alone, by ``meeting-``, and the day that begins the name of the
-    one that holds it are in it, so that a move under ``archive/`` keeps it.
-    """
+    """Return the id that a transcript's path, from the work log's folder, gives it."""
     own = path.name
     stem = own.removesuffix(ORG)
     named = named_day(path)
@@ -685,10 +591,7 @@ def transcript_id(path: PurePosixPath) -> str:
 
 
 def in_archive(path: PurePosixPath) -> bool:
-    """Say whether a transcript, by its path from the work log's folder, is archived.
-
-    So it is under ``archive/`` in its first folder, ``transcripts/`` or ``meetings/``.
-    """
+    """Say whether a transcript, by its path from the work log's folder, is archived."""
     return path.parts[1:-1][:1] == (ARCHIVED,)
 
 
@@ -697,16 +600,8 @@ def transcript_ids(
 ) -> tuple[dict[PurePosixPath, str], list[OutcomeWarning]]:
     """Return the id of each transcript among ``paths``, read or not, and the warnings.
 
-    A transcript is an ``.org`` file under ``transcripts/`` or ``meetings/``, its id as
-    ``transcript_id`` gives it from its path alone, so that a file not read has one too.
     They come in order of their first folder, the folder that holds them, their name,
-    then their path: of two files of one id, the first keeps it and the other takes the
-    digest of its whole path, written from the work log's root (``/transcripts/...``),
-    and no name holds ``/``, so no other file's digest is the same; a warning names
-    both. So a file moved under ``archive/`` with the folder that holds it never hands
-    its id to the other file, unless both are in folders of one name. That order decides
-    nothing else. Without ``archives``, those under ``transcripts/archive/`` and
-    ``meetings/archive/`` are left out.
+    then their path: of two files of one id, the first keeps it.
     """
     ids: dict[PurePosixPath, str] = {}
     warnings: list[OutcomeWarning] = []
@@ -733,10 +628,7 @@ def transcripts(
     """Return the transcripts read, in the order of ``ids``, each of the id given there.
 
     ``ids`` are ``transcript_ids``'s; an org text of no id there, such as one archived and
-    left out, is passed over. Its people are its ``speakers``; a dated one is its day, as
-    ``named_day`` reads it, whatever its turns and timestamps hold, and an undated one is
-    dated by its events. Without ``archives``, its text is converted without the
-    subtrees tagged ARCHIVE.
+    left out, is passed over.
     """
     read = {each.path: each for each in org_texts}
     found: list[WorklogDocument] = []
@@ -779,8 +671,7 @@ def linked_back(
     """Return the transcripts, each linked back to the documents that link to it.
 
     A transcript gains ``summary`` and a document's id for each of ``documents`` whose
-    ``transcript`` link names it, in their order, after its own links: the journal's
-    meetings, so that each file names the other.
+    ``transcript`` link names it, in their order, after its own links.
     """
     summaries: dict[str, list[tuple[str, str]]] = {}
     for document in documents:
@@ -798,10 +689,8 @@ def writable(
     """Return the documents whose files a run may write, when ``unread`` were not read.
 
     ``unread`` names each file or folder of the work log not read, by its path from the
-    work log's folder. Every document draws on ``todo.org`` and its archive: without
-    either, none is written. Any other file builds its own document alone, which is not
-    among ``documents`` and keeps its last copy; it holds back no other. So no file is
-    written from a part of what it draws on.
+    work log's folder. Any file but ``todo.org`` and its archive builds its own document
+    alone, which is not among ``documents`` and keeps its last copy; it holds back no other.
     """
     return [] if SHARED & set(unread) else list(documents)
 
@@ -810,11 +699,7 @@ def held_back(where: str, ids: Mapping[PurePosixPath, str]) -> str:
     """Return what keeps its last copy when ``where`` was not read, as ``writable`` says.
 
     ``where`` is a file or folder of the work log, by its path from the work log's
-    folder; ``ids``, the transcripts found, as ``transcript_ids`` gives them. Every
-    document for ``todo.org``, its archive, or the work log's folder itself (``.``); the
-    transcript's id for a path that ``ids`` holds, read or not; else the transcripts not
-    read under it, as a problem's path and reason do not tell a folder from a file: a
-    folder's, the files past the bound for its problem, none for an HTML file. So a
-    folder linking out whose name ends in ``.org`` reads as a transcript of its own id.
+    folder; ``ids``, the transcripts found, as ``transcript_ids`` gives them. A folder
+    linking out whose name ends in ``.org`` reads as a transcript of its own id.
     """
     return EVERY_DOCUMENT if where in SHARED else ids.get(PurePosixPath(where), UNDER_IT)
