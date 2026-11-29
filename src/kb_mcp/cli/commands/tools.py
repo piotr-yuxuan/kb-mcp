@@ -27,12 +27,12 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, dict
     """Call the tool of the command's name with the arguments given, the rest its defaults.
 
     The library is the one that ``serve`` makes of the settings, its method called
-    itself, so that nothing of the server is recorded; ``read``'s opens no server, as
-    reading a document neither embeds nor reranks. The index is opened first: none,
-    or one that cannot be read, exits 1, with the error's reason, which says what is wrong
-    and what to do. What the tool cannot
-    answer as asked exits 2, its message on stderr alone, never in the log file, as it
-    may quote a query, a filter's value or a ref. The result: the tool, and its answer.
+    itself, so that nothing of the server is recorded; a command declared without the
+    endpoint's options, as ``cli.options.tools`` says which, opens none. The index is
+    opened first: none, or one that cannot be read, exits 1, with the error's reason,
+    which says what is wrong and what to do. What the tool cannot answer as asked exits
+    2, its message on stderr alone, never in the log file, as it may quote a query, a
+    filter's value or a ref. The result: the tool, and its answer.
     """
     settings = loaded.settings
     tool = arguments.command.name
@@ -48,9 +48,9 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, dict
     if "filters" in given:
         given["filters"] = dict(each.partition("=")[::2] for each in given["filters"])
     opened = (
-        contextlib.nullcontext(Library(index, settings.docs))
-        if tool == "read"
-        else library_of(arguments, settings, index)
+        library_of(arguments, settings, index)
+        if hasattr(arguments, "allow_remote_embeddings")
+        else contextlib.nullcontext(Library(index, settings.docs))
     )
     with opened as library:
         try:
