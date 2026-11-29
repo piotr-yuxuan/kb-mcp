@@ -582,15 +582,19 @@ internals](internals.md#fused) say why ranks, not scores.
 
 For each document of the page of hits asked,
 [`snippet_of`](../../src/kb_mcp/mcp/app/tools.py) chooses the section to
-show, by meaning or by words, as the document was ranked;
-[`call`](../../src/kb_mcp/mcp/app/responses.py) writes the `read(...)` call
-that opens it from `read`'s own signature, so that a call never names a parameter the
-tool lacks; and [`hit`](../../src/kb_mcp/mcp/app/responses.py) writes the
-hit, with the day that it is as of, its scope's. [`page`](../../src/kb_mcp/mcp/app/responses.py)
+show, by meaning or by words, as the document was ranked; and
+[`hit`](../../src/kb_mcp/mcp/app/responses.py), the one writer of the hits of
+`search` and `ask` alike, writes it: its ref and section first, then how the ranking
+found it, then the passage, a snippet here, a quote in `ask`. A hit holds no `read(...)`
+call: its first line gives the ref and the section that `read` takes. The block opens
+with one line of the as-of day of each scope that the hits come from, rather than a day
+on every hit. [`page`](../../src/kb_mcp/mcp/app/responses.py)
 keeps as many hits as fit the budget,
 [`BUDGET`](../../src/kb_mcp/mcp/app/responses.py) estimated tokens
 ([`tokens`](../../src/kb_mcp/mcp/app/responses.py)), and ends a list that it
-cuts with the `search(...)` call that continues it, its cursor from
+cuts with the `search(...)` call that continues it, which
+[`call`](../../src/kb_mcp/mcp/app/responses.py) writes from `search`'s own
+signature, so that a call never names a parameter the tool lacks, its cursor from
 [`cursor_at`](../../src/kb_mcp/mcp/app/tools.py). Last,
 [`answer`](../../src/kb_mcp/mcp/app/responses.py) puts the hits, everything
 copied from the site, inside one `<untrusted-reference-data>` block, whose boundary is the

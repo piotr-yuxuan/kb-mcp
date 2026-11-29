@@ -21,12 +21,12 @@ from typing import TYPE_CHECKING
 import pytest
 from structlog.testing import capture_logs
 
-from kb_mcp.mcp.app.responses import facts
+from kb_mcp.mcp.app.tools import Library
 from kb_mcp.mirror import conversions
 from kb_mcp.mirror.conversions import Pandoc, PandocError
 from kb_mcp.mirror.files import source_files, write_changed
 from kb_mcp.mirror.markdown import FrontMatter, Mention, load
-from kb_mcp.search.adapters.sqlite_index import reading
+from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
 from kb_mcp.search.app.indexing import build_index
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
@@ -37,6 +37,7 @@ from kb_mcp.sources.atlassian.fetch.domain.period import EPOCH, Period
 from kb_mcp.sources.atlassian.prepare.app.prepare import prepare_atlassian
 from kb_mcp.sources.atlassian.prepare.app.preparer import prepare_source
 from kb_mcp.sources.worklog.prepare.adapters.owned import worklog_owned
+from tests.answers import hits_of
 from tests.composed import MODEL
 from tests.mirrors import ATLASSIAN, prepared_source
 from tests.samples import (
@@ -359,14 +360,17 @@ def test_an_issue_without_assignee_is_unassigned_and_a_page_is_not(sandbox: Sand
     """Plan 057, criterion 6: by the roles that each type takes, as its prepare wrote them.
 
     PRB-1 has no assignee, and an issue takes one; a page takes none, so says nothing of it.
+    Each is read from its hit, as the query names it.
     """
     sandbox.run()
     build_index(sandbox.docs, sandbox.data / "index.sqlite", FETCHED)
     with reading(sandbox.data / "index.sqlite") as reader:
         issue, leaf = (reader.indexed_documents(refs=[ref])[0] for ref in ("PRB-1", "300"))
     assert "assignee" in issue.type_roles
-    assert facts(issue).split(" | ")[2] == "unassigned"
-    assert "unassigned" not in facts(leaf)
+    library = Library(SqliteIndex(sandbox.data / "index.sqlite"), sandbox.docs)
+    about = {hit.ref: hit.about for hit in hits_of(library.search("PRB-1 300"))}
+    assert about["jira:PRB-1"].split(" | ")[2] == "unassigned"
+    assert "unassigned" not in about["confluence:300"]
     assert leaf.type_roles == ("author", "commenter")
 
 

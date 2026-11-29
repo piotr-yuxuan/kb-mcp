@@ -18,18 +18,30 @@ from kb_mcp.mcp.app.tools import (
     UnanswerableError,
     search_filters,
 )
+from kb_mcp.mirror.files import SOURCE_FILE, dumped
 from kb_mcp.mirror.markdown import ROLES, Link, Mention
 from kb_mcp.search.adapters import sqlite_index
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.indexing import build_index
-from tests.answers import built, continuation, follow, parts
+from tests.answers import (
+    NO_STRONG,
+    built,
+    continuation,
+    follow,
+    header_of,
+    hits_of,
+    parts,
+    person_of,
+)
 from tests.mirrors import (
     CREATED,
+    DECLARED,
     FILLERS,
     LOREM,
     MOMENT,
     PEOPLE,
     PERSONS,
+    fillers,
     issue,
     location,
     page,
@@ -52,24 +64,20 @@ if TYPE_CHECKING:
 
     from _pytest.monkeypatch import MonkeyPatch
 
+    from kb_mcp.config.settings import SearchMode
     from kb_mcp.mirror.markdown import FrontMatter
 
 NEWER = MOMENT + timedelta(days=1)
-# A hit's ref, its source then its key or id, of which the key or id is kept.
-HIT = re.compile(r"^\d+\. .*\n {3}[a-z][a-z0-9]*:(\S+) \|", re.MULTILINE)
-# A hit's key or id, and what ends its second line after the update and as-of times.
-FACTS = re.compile(
-    r"^ {3}[a-z][a-z0-9]*:(\S+) \| \S+ \| updated [^|]* UTC \| as of[^|]* \| (.*)$", re.MULTILINE
-)
-# A hit's key or id, and what its second line says of its as-of time.
-AS_OF = re.compile(
-    r"^ {3}[a-z][a-z0-9]*:(\S+) \| \S+ \| updated [^|]* UTC \| (as of[^|]*) \|", re.MULTILINE
-)
 
 
 def refs(answer: str) -> list[str]:
     """List the keys or ids of a search's hits, in order, each cited after its source."""
-    return HIT.findall(parts(answer)[1])
+    return [hit.ref.partition(":")[2] for hit in hits_of(answer)]
+
+
+def facts(answer: str) -> dict[str, str]:
+    """Give what each hit's second line says after its update's day, by its key or id."""
+    return {hit.ref.partition(":")[2]: hit.about for hit in hits_of(answer)}
 
 
 def test_words_spread_over_sections_rank_their_page_first(tmp_path: Path) -> None:
@@ -129,8 +137,8 @@ def test_an_unaccented_query_finds_an_accented_title(tmp_path: Path) -> None:
 def test_no_query_raises(tmp_path: Path, query: str) -> None:
     """FTS5 syntax in a query is searched as words, or answered with a hint."""
     library = built(tmp_path, [(page("196845", "Kafka NEAR AND OR NOT"), None)])
-    header = parts(library.search(query))[0]
-    assert header.startswith(("Documents found:", "The query has no words"))
+    found, _ = header_of(library.search(query))
+    assert found.startswith(("Found: ", "The query has no words"))
 
 
 def test_a_page_with_many_matching_sections_is_one_hit(tmp_path: Path) -> None:
@@ -140,14 +148,14 @@ def test_a_page_with_many_matching_sections_is_one_hit(tmp_path: Path) -> None:
     library = built(tmp_path, [(page("196845", "Coordination"), body)])
     answer = library.search("zookeeper quorum")
     assert refs(answer) == ["196845"]
-    assert 'section 22 Quorum: read(ref="confluence:196845", section=22)' in answer
+    assert "\n1. confluence:196845 | section 22: Quorum | Coordination\n" in answer
 
 
 def test_a_match_on_the_title_alone_opens_the_first_section(tmp_path: Path) -> None:
     """When no section holds the words, the document opens at its start."""
     body = f"# Grafana dashboards\n\n{LOREM}\n\n## Panels\n\n{LOREM}\n"
     library = built(tmp_path, [(page("196845", "Grafana dashboards"), body)])
-    assert 'section 1: read(ref="confluence:196845", section=1)' in library.search("grafana")
+    assert "\n1. confluence:196845 | section 1 | Grafana dashboards\n" in library.search("grafana")
 
 
 @pytest.mark.parametrize(
@@ -192,7 +200,7 @@ def test_a_ref_as_answers_cite_it_comes_first(tmp_path: Path) -> None:
     )
 
     def cited(query: str) -> list[str]:
-        return re.findall(r"^ {3}(\S+) \|", parts(library.search(query))[1], re.MULTILINE)
+        return [hit.ref for hit in hits_of(library.search(query))]
 
     assert cited("kafka confluence:196900")[0] == "confluence:196900"
     assert cited("kafka worklog:t-20261027-1")[0] == "worklog:t-20261027-1"
@@ -223,8 +231,8 @@ def test_documents_named_come_in_the_order_of_their_first_mention(
             (issue("PRB-13", "Unrelated as well"), None),
         ],
     )
-    answer = parts(library.search(query))[1]
-    assert re.findall(r"^ {3}(\S+) \|", answer, re.MULTILINE)[:3] == [*first, "confluence:196845"]
+    found = [hit.ref for hit in hits_of(library.search(query))]
+    assert found[:3] == [*first, "confluence:196845"]
 
 
 def test_a_query_without_a_colon_reads_no_source(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
@@ -296,17 +304,17 @@ def test_a_capped_expression_keeps_its_best_and_says_at_least(
     library = built(tmp_path, titled + mentioned)
     monkeypatch.setattr(sqlite_index, "PER_EXPRESSION", 3)
     answer = library.search("zeta")
-    assert parts(answer)[0].startswith("Documents found: at least 3;")
+    assert header_of(answer)[0] == "Found: at least 3 by words (1 searched)"
     assert sorted(refs(answer)) == ["197800", "197801", "197802"]
-    assert parts(library.search("zeta", sort="updated"))[0].startswith("Documents found: 8;")
-    assert parts(library.search("zeta", sort="created"))[0].startswith("Documents found: 8;")
+    for sort in ("updated", "created"):
+        assert header_of(library.search("zeta", sort=sort))[0] == "Found: 8 by words (1 searched)"
 
 
 def test_the_best_section_is_judged_without_the_title(tmp_path: Path) -> None:
     """A title word that a later section holds too opens that section, not the first."""
     body = f"# Rollback plan\n\n## Overview\n\n{LOREM}\n\n## Steps\n\nRoll the release back.\n"
     library = built(tmp_path, [(page("196845", "Rollback plan"), body)])
-    assert 'section 3 Steps: read(ref="confluence:196845", section=3)' in library.search(
+    assert "\n1. confluence:196845 | section 3: Steps | Rollback plan\n" in library.search(
         "release rollback"
     )
 
@@ -315,9 +323,7 @@ def test_a_later_heading_like_the_title_stays_a_heading(tmp_path: Path) -> None:
     """Only the first section's heading, the title, is left out of the headings."""
     body = f"# Rollback\n\n{LOREM}\n\n## Rollback\n\nSteps.\n"
     library = built(tmp_path, [(page("196845", "Rollback"), body)])
-    assert 'section 2 Rollback: read(ref="confluence:196845", section=2)' in library.search(
-        "rollback"
-    )
+    assert "\n1. confluence:196845 | section 2: Rollback | Rollback\n" in library.search("rollback")
 
 
 def test_a_page_id_names_confluence_documents_only(tmp_path: Path) -> None:
@@ -343,7 +349,7 @@ def test_a_ref_is_cited_by_its_source_and_read_alone_only_where_unique(tmp_path:
             (issue("PROJ-9", "Kafka task", parent="jira:99999"), None),
         ],
     )
-    found = re.findall(r"^ {3}(\S+) \|", parts(library.search("kafka"))[1], re.MULTILINE)
+    found = [hit.ref for hit in hits_of(library.search("kafka"))]
     assert sorted(found) == ["jira:PROJ-7", "jira:PROJ-8", "jira:PROJ-9", "tracker:PROJ-7"]
     one = parts(library.read("jira:PROJ-8"))[1]
     assert parts(library.read("PROJ-8"))[1] == parts(library.read("10008"))[1] == one
@@ -612,7 +618,7 @@ def test_sorted_by_created_date_newest_first_with_words_or_without(people: Libra
     newest = ["PROJ-3", "PROJ-1", "PROJ-2", "196845"]
     assert refs(people.search(sort="created", limit=4)) == newest
     answer = people.search("broker", sort="created")
-    assert (parts(answer)[0].split(";")[0], refs(answer)) == ("Documents found: 4", newest)
+    assert (header_of(answer)[0], refs(answer)) == ("Found: 4 by words (1 searched)", newest)
     assert refs(people.search("196845 broker", sort="created")) == ["196845", *newest[:3]]
     assert refs(people.search(sort="updated", limit=4)) == ["PROJ-2", "PROJ-3", "PROJ-1", "196845"]
 
@@ -789,17 +795,11 @@ def test_a_name_that_no_document_has_in_its_role_is_refused_with_the_valid_ones(
 
 def test_an_issue_s_hit_names_its_creator_only_when_not_its_author(commented: Library) -> None:
     """After the author, so that the usual issue, filed by its creator, costs nothing more."""
-    assert dict(FACTS.findall(parts(commented.search("broker"))[1])) == {
-        "PROJ-1": (
-            "Task | To Do | assignee A Person | author A Person | creator Another Person"
-            " | created 2026-10-20"
-        ),
-        "PROJ-2": "Task | To Do | unassigned | author Another Person | created 2026-10-20",
-        "PROJ-3": "Task | To Do | unassigned | author A Person | created 2026-10-20",
-        "PROJ-4": (
-            "Task | To Do | unassigned | author Another Person | creator A Person"
-            " | created 2026-10-20"
-        ),
+    assert facts(commented.search("broker")) == {
+        "PROJ-1": "Task | To Do | assignee A Person | author A Person | creator Another Person",
+        "PROJ-2": "Task | To Do | unassigned | author Another Person",
+        "PROJ-3": "Task | To Do | unassigned | author A Person",
+        "PROJ-4": "Task | To Do | unassigned | author Another Person | creator A Person",
     }
 
 
@@ -834,7 +834,7 @@ def test_read_names_ten_people_of_a_role_whole_then_how_many_more(tmp_path: Path
         *(Mention(role="commenter", name=each, at=(CREATED,)) for each in names),
     )
     library = built(tmp_path, [(issue("PROJ-1", "Broker", people=people), None)])
-    assert f"| author {names[0][:59]}… |" in library.search("broker")
+    assert facts(library.search("broker"))["PROJ-1"].endswith(f"| author {names[0][:59]}…")
     shown = "; ".join(f"{each} (1, last 2026-10-25)" for each in names[:10])
     read = parts(library.read("PROJ-1"))[1]
     assert f"\nauthor: {names[0]}\n" in read
@@ -1194,9 +1194,8 @@ def test_a_person_s_answer_opens_with_who_they_are_and_each_hit_ends_with_their_
     alias that would join them. Each hit's line of who and when ends with Robin's roles
     there, a commenter's with the comments' count and the last day.
     """
-    block = parts(persons.search(filters={"person": "Robin Example"}, sort="updated"))[1]
-    header, _, hits = block.partition("\n\n")
-    assert header.splitlines() == [
+    answer = persons.search(filters={"person": "Robin Example"}, sort="updated")
+    assert person_of(answer) == [
         (
             f"Person: Robin Sample, {ROBIN}: participant 4, author 1, commenter 1, creator 1;"
             " worklog 4, jira 2, confluence 1; last updated 2026-10-21."
@@ -1210,7 +1209,7 @@ def test_a_person_s_answer_opens_with_who_they_are_and_each_hit_ends_with_their_
             f' the alias "Robin" = "{ROBIN}" would join them.'
         ),
     ]
-    roles = {ref: facts.rpartition(" | ")[2] for ref, facts in FACTS.findall(hits)}
+    roles = {ref: said.rpartition(" | ")[2] for ref, said in facts(answer).items()}
     assert list(roles.items()) == [
         ("PAY-1", "Robin Sample: creator"),
         ("300001", "Robin Sample: author"),
@@ -1236,9 +1235,9 @@ def test_a_one_word_name_of_an_identity_is_never_shown_as_perhaps_the_same(
         tmp_path,
         [(front, None) for front in (*PERSONS, issue("PAY-3", "Ledger audit", people=(robin,)))],
     )
-    block = parts(library.search(filters={"person": "Robin Example"}, sort="updated"))[1]
-    header = block.partition("\n\n")[0]
-    assert not [line for line in header.splitlines() if line.startswith("Perhaps the same")]
+    lines = person_of(library.search(filters={"person": "Robin Example"}, sort="updated"))
+    assert lines[0].startswith(f"Person: Robin Sample, {ROBIN}: ")
+    assert not [line for line in lines if line.startswith("Perhaps the same")]
     alone = library.search(filters={"person": ROBIN_ALONE}, sort="created")
     assert sorted(refs(alone)) == ["t-20261020-1", "t-20261020-2"]
 
@@ -1267,13 +1266,13 @@ def test_a_speaker_whom_an_identity_holds_is_never_shown_as_perhaps_the_same(
         *extra,
     )
     library = built(tmp_path, [(front, None) for front in documents])
-    block = parts(library.search(filters={"person": "Robin Example"}, sort="updated"))[1]
-    header = block.partition("\n\n")[0]
+    lines = person_of(library.search(filters={"person": "Robin Example"}, sort="updated"))
     offered = [
         line.removeprefix("Perhaps the same, not joined: ").partition(";")[0]
-        for line in header.splitlines()
+        for line in lines
         if line.startswith("Perhaps the same")
     ]
+    assert lines[0].startswith("Person: Robin Example, ")
     assert offered == perhaps
 
 
@@ -1298,10 +1297,9 @@ def test_a_word_that_an_identity_writes_is_never_shown_after_an_alias_moves_it(
     aliases = {"atlassian:acct-0004": "atlassian:acct-0002"}
     build_index(tmp_path / "docs", tmp_path / "index.sqlite", MOMENT, aliases=aliases)
     library = Library(SqliteIndex(tmp_path / "index.sqlite"), tmp_path / "docs")
-    block = parts(library.search(filters={"person": "Robin Example"}, sort="updated"))[1]
-    header = block.partition("\n\n")[0]
-    assert header.startswith("Person: Robin Example, ")
-    assert not [line for line in header.splitlines() if line.startswith("Perhaps the same")]
+    lines = person_of(library.search(filters={"person": "Robin Example"}, sort="updated"))
+    assert lines[0].startswith("Person: Robin Example, ")
+    assert not [line for line in lines if line.startswith("Perhaps the same")]
 
 
 def test_the_alias_suggested_writes_the_word_as_its_person_does(tmp_path: Path) -> None:
@@ -1316,12 +1314,11 @@ def test_the_alias_suggested_writes_the_word_as_its_person_does(tmp_path: Path) 
     aliases = {"Rob": ROBIN_ALONE}
     build_index(tmp_path / "docs", tmp_path / "index.sqlite", MOMENT, aliases=aliases)
     library = Library(SqliteIndex(tmp_path / "index.sqlite"), tmp_path / "docs")
-    alone = parts(library.search(filters={"person": ROBIN_ALONE}, sort="updated"))[1]
-    assert alone.startswith(f"Person: Rob, {ROBIN_ALONE}: ")
-    block = parts(library.search(filters={"person": ROBIN}, sort="updated"))[1]
-    header = block.partition("\n\n")[0]
+    alone = person_of(library.search(filters={"person": ROBIN_ALONE}, sort="updated"))
+    assert alone[0].startswith(f"Person: Rob, {ROBIN_ALONE}: ")
+    lines = person_of(library.search(filters={"person": ROBIN}, sort="updated"))
     suggested = f'the alias "Robin" = "{ROBIN}" would join them.'
-    assert [line for line in header.splitlines() if line.startswith("Perhaps")] == [
+    assert [line for line in lines if line.startswith("Perhaps")] == [
         f"Perhaps the same, not joined: {ROBIN_ALONE}; {suggested}"
     ]
 
@@ -1333,10 +1330,9 @@ def test_a_one_word_name_alone_is_never_shown_as_perhaps_the_same_as_itself(
 
     No alias joins a person to itself.
     """
-    block = parts(persons.search(filters={"person": ALEX}, sort="updated"))[1]
-    header = block.partition("\n\n")[0]
-    assert header.startswith(f"Person: Alex, {ALEX}: ")
-    assert not [line for line in header.splitlines() if line.startswith("Perhaps the same")]
+    lines = person_of(persons.search(filters={"person": ALEX}, sort="updated"))
+    assert lines[0].startswith(f"Person: Alex, {ALEX}: ")
+    assert not [line for line in lines if line.startswith("Perhaps the same")]
 
 
 def test_no_alias_is_suggested_that_would_join_persons_kept_apart(tmp_path: Path) -> None:
@@ -1355,17 +1351,16 @@ def test_no_alias_is_suggested_that_would_join_persons_kept_apart(tmp_path: Path
             (worklog("transcript", "t-20261022-1", "Pairing", "Robin"), None),
         ],
     )
-    block = parts(library.search(filters={"person": "Robin Example"}, sort="updated"))[1]
-    header = block.partition("\n\n")[0]
-    assert header.startswith("Person: Robin Example, ")
-    assert not [line for line in header.splitlines() if line.startswith("Perhaps the same")]
+    lines = person_of(library.search(filters={"person": "Robin Example"}, sort="updated"))
+    assert lines[0].startswith("Person: Robin Example, ")
+    assert not [line for line in lines if line.startswith("Perhaps the same")]
 
 
 def test_a_person_s_roles_on_a_hit_come_in_the_order_of_the_roles(commented: Library) -> None:
     """A Person wrote PROJ-1, is assigned it and commented three times; created PROJ-4."""
     filters = {"person": "a person", "source": "jira"}
-    block = parts(commented.search(filters=filters, sort="created"))[1]
-    assert {ref: facts.rpartition(" | ")[2] for ref, facts in FACTS.findall(block)} == {
+    said = facts(commented.search(filters=filters, sort="created"))
+    assert {ref: about.rpartition(" | ")[2] for ref, about in said.items()} == {
         "PROJ-1": "A Person: author, assignee, commenter 3 (last 2026-10-25)",
         "PROJ-2": "A Person: commenter 1 (last 2026-10-18)",
         "PROJ-3": "A Person: author",
@@ -1375,14 +1370,11 @@ def test_a_person_s_roles_on_a_hit_come_in_the_order_of_the_roles(commented: Lib
 
 def test_a_filter_of_a_role_adds_no_person_to_the_answer(persons: Library) -> None:
     """The person and the roles on hits come with person alone."""
-    block = parts(persons.search(filters={"creator": "Robin Sample"}, sort="updated"))[1]
-    assert dict(FACTS.findall(block)) == {
-        "PAY-1": (
-            "Task | To Do | unassigned | author Sam Sample | creator Robin Sample"
-            " | created 2026-10-20"
-        )
+    answer = persons.search(filters={"creator": "Robin Sample"}, sort="updated")
+    assert facts(answer) == {
+        "PAY-1": "Task | To Do | unassigned | author Sam Sample | creator Robin Sample"
     }
-    assert not block.startswith("Person:")
+    assert person_of(answer) == []
 
 
 def test_no_answer_about_persons_holds_an_account_id(persons: Library) -> None:
@@ -1850,21 +1842,69 @@ def test_browse_needs_a_scope(varied: Library) -> None:
 
 
 def test_each_document_is_served_as_of_its_scope_s_time_else_unknown(varied: Library) -> None:
-    """Plan 057, criterion 3: a hit and a tree give its day, read its time; else unknown.
+    """Plan 057, criterion 3: an answer's as-of line and a tree give its day, read its time.
 
-    The test mirror's source file says space:ENG's as-of time alone, MOMENT's.
+    Else unknown. The test mirror's source file says space:ENG's as-of time alone,
+    MOMENT's; each search keeps to one source, so that no day holds two scopes.
     """
-    hits = parts(varied.search("kafka"))[1]
-    assert dict(AS_OF.findall(hits)) == {
-        "196845": "as of 2026-10-20",
-        "196846": "as of: unknown",
-        "PROJ-7": "as of: unknown",
-        "PROJ-8": "as of: unknown",
-    }
+    pages = parts(varied.search("kafka", filters={"source": "confluence"}))[1]
+    assert pages.startswith("As of: 2026-10-20 for space:ENG; unknown for space:OPS.\n\n")
+    issues = parts(varied.search("kafka", filters={"source": "jira"}))[1]
+    assert issues.startswith("As of: unknown for project:PROJ.\n\n")
     assert "\nas of: 2026-10-20 21:52 UTC\n" in parts(varied.read("196845"))[1]
     assert "\nas of: unknown\n" in parts(varied.read("PROJ-7"))[1]
     assert ", as of 2026-10-20)" in varied.browse(scope="space:ENG")
     assert ", as of: unknown)" in varied.browse(scope="project:PROJ")
+
+
+def test_the_block_opens_with_each_scope_s_as_of_day(tmp_path: Path) -> None:
+    """One line, then a blank one: the oldest day first, unknown last, each scope by name.
+
+    The scopes of the hits shown alone. The test mirror's source files say space:ENG's
+    as-of time, MOMENT's; project:PROJ's is two days older here; space:OPS's is unknown.
+    """
+    docs = tmp_path / "docs"
+    fillers(docs)
+    for front in (
+        page("196845", "Kafka runbook"),
+        page("196846", "Kafka design", scope="space:OPS"),
+        issue("PROJ-7", "Kafka upgrade"),
+    ):
+        write(docs, front)
+    older = replace(DECLARED["jira"], as_of={"project:PROJ": MOMENT - timedelta(days=2)})
+    (docs / "jira" / SOURCE_FILE).write_bytes(dumped(older))
+    build_index(docs, tmp_path / "index.sqlite", MOMENT)
+    library = Library(SqliteIndex(tmp_path / "index.sqlite"), docs)
+    opening = "As of: 2026-10-18 for project:PROJ; 2026-10-20 for space:ENG; unknown for space:OPS."
+    assert parts(library.search("kafka"))[1].startswith(f"{opening}\n\n1. ")
+    assert parts(library.search("kafka", filters={"scope": "space:ENG"}))[1].startswith(
+        "As of: 2026-10-20 for space:ENG.\n\n1. "
+    )
+
+
+def test_the_as_of_line_names_the_scopes_of_the_hits_shown_alone(tmp_path: Path) -> None:
+    """A page that its budget cuts: the scope of a hit left out goes unnamed.
+
+    Pages of both words in space:ENG, then one in space:OPS, older, so last. Above the
+    defaults, the budget is the ceiling, which the pages of ENG fill before OPS's: their
+    titles, headings, authors and breadcrumbs of accented letters, one estimated token
+    each, and long sections.
+    """
+    title, heading, long = "Gamma notes " + "é" * 200, "Notes " + "é" * 200, "é" * 60
+    text = f"# {title}\n\n## {heading}\n\n" + "gamma notes " * 150 + "\n"
+    said = {"author": long, "breadcrumb": (long,)}
+    documents = [(page(str(196900 + number), title, **said), text) for number in range(18)]
+    older = MOMENT - timedelta(days=1)
+    ops = page("196999", title, scope="space:OPS", updated=older, **said)
+    library = built(tmp_path, [*documents, (ops, text)])
+    for answer in (
+        library.ask("gamma notes", max_passages=20),
+        library.search("gamma notes", limit=50),
+    ):
+        assert header_of(answer)[0] == "Found: 19 by words (2 searched)"
+        assert continuation(answer) is not None
+        assert "confluence:196999" not in [hit.ref for hit in hits_of(answer)]
+        assert parts(answer)[1].startswith("As of: 2026-10-20 for space:ENG.\n\n1. ")
 
 
 def test_status_says_what_the_index_holds(varied: Library) -> None:
@@ -1957,15 +1997,40 @@ def test_what_changed_pages_through_every_document_once(varied: Library) -> None
     answer: str | None = varied.search(sort="updated")
     headers, found = [], []
     while answer is not None:
-        headers.append(parts(answer)[0])
+        headers.append(header_of(answer))
         found += refs(answer)
         answer = follow(varied, answer)
     every = FILLERS + 4  # the fillers, and the four documents of the fixture
     assert len(found) == len(set(found)) == every
     assert headers[:2] == [
-        f"Documents found: {every}; 1 to 8 below. Index built 2026-10-20 21:52 UTC.\n",
-        f"Documents found: {every}; 9 to 16 below. Index built 2026-10-20 21:52 UTC.\n",
+        (f"Listed: {every}", "1 to 8 below. Index built 2026-10-20 21:52 UTC."),
+        (f"Listed: {every}", "9 to 16 below. Index built 2026-10-20 21:52 UTC."),
     ]
+
+
+def test_the_header_counts_the_documents_each_way_found(tmp_path: Path) -> None:
+    """By words, with the words searched; named first; a listing, the documents it lists.
+
+    Then the span shown and when the index was built. The issue named holds no word of
+    the query, and the fillers none: they are titled Lorem 0 to Lorem 29, so 77 is no word
+    of theirs.
+    """
+    documents = [
+        (page("196845", "Kafka"), "# Kafka\n\n## Retention\n\nSeven days of retention.\n"),
+        (page("196846", "Kafka design"), None),
+        (issue("PROJ-77", "Unrelated"), None),
+    ]
+    library = built(tmp_path, documents)
+    assert header_of(library.search("kafka retention")) == (
+        "Found: 2 by words (2 searched)",
+        "1 to 2 below. Index built 2026-10-20 21:52 UTC.",
+    )
+    assert header_of(library.search("PROJ-77 kafka"))[0].startswith("Found: 1 named, 2 by words (")
+    # By a date, the issue named is counted once, among those named.
+    dated = library.search("PROJ-77 kafka", sort="updated")
+    assert header_of(dated)[0].startswith("Found: 1 named, 2 by words (")
+    listed = library.search(filters={"source": "jira"}, sort="updated")
+    assert header_of(listed) == ("Listed: 1", "1 to 1 below. Index built 2026-10-20 21:52 UTC.")
 
 
 @pytest.mark.parametrize("parent", ["999999", "PROJ-7", "196846"])
@@ -1990,15 +2055,178 @@ def test_hits_show_a_status_other_than_current(varied: Library) -> None:
     assert "| Task | Done |" in answer
 
 
-def test_each_hit_ends_its_second_line_with_who_and_when(people: Library) -> None:
-    """An issue's type, status, assignee, author and created day; a page's author and day."""
-    assert dict(FACTS.findall(parts(people.search("broker"))[1])) == {
-        "PROJ-1": "Bug | Done | assignee Ada Example | author Bo Sample | created 2026-10-25",
-        "PROJ-2": (
-            "Task | To Do | assignee Hélène Example | author Ada Example | created 2026-10-22"
-        ),
-        "PROJ-3": "Story | To Do | assignee Ada Example | author A Person | created 2026-10-25",
-        "196845": "author Bo Sample | created 2026-10-21",
+def test_a_hit_opens_with_its_ref_and_section_then_its_heading_and_title(tmp_path: Path) -> None:
+    """Its place, ref, section and heading, then its title; a blank line before the next hit.
+
+    The page's third section holds the word that its title lacks; the issue's first, its
+    title's section, has no heading of its own. A snippet is one line, after the second.
+    """
+    body = f"# Rollback plan\n\n## Overview\n\n{LOREM}\n\n## Steps\n\nRoll the release back.\n"
+    documents = [(page("196845", "Rollback plan"), body), (issue("PROJ-7", "Release notes"), None)]
+    answer = built(tmp_path, documents).search("release rollback")
+    shown = [(hit.place, hit.ref, hit.section, hit.heading, hit.title) for hit in hits_of(answer)]
+    assert shown == [
+        (1, "confluence:196845", 3, "Steps", "Rollback plan"),
+        (2, "jira:PROJ-7", 1, None, "Release notes"),
+    ]
+    block = parts(answer)[1]
+    assert "\n\n1. confluence:196845 | section 3: Steps | Rollback plan\n" in block
+    assert "\nRoll the release back.\n\n2. jira:PROJ-7 | section 1 | Release notes\n" in block
+
+
+def test_a_hit_without_a_passage_ends_at_its_second_line(tmp_path: Path) -> None:
+    """A page of its title alone has no snippet: one blank line, then the next hit."""
+    documents = [
+        (page("196845", "Falcon"), "# Falcon\n"),
+        (page("196846", "Falcon notes"), "# Falcon notes\n\nfalcon here\n"),
+    ]
+    answer = built(tmp_path, documents).search("falcon")
+    block = parts(answer)[1]
+    assert [(hit.ref, hit.passage) for hit in hits_of(answer)][:1] == [("confluence:196845", "")]
+    assert "\n\n\n" not in block
+    assert "author A Person\n\n2. confluence:196846 | section " in block
+
+
+def test_a_hit_carries_no_path_call_created_day_nor_as_of_day(tmp_path: Path) -> None:
+    """D2, in search's hits and in ask's: of its times, the day of its update alone.
+
+    Read's front matter gives the path, the address, the time of day and the created day;
+    the block's as-of line, which opens it, the scope's day.
+    """
+    url = "https://example.atlassian.net/wiki/x/1"
+    fronts = [
+        page("196845", "Kafka runbook", url=url, created=MOMENT - timedelta(days=3)),
+        issue("PROJ-7", "Kafka upgrade"),
+    ]
+    library = built(tmp_path, [(front, None) for front in fronts])
+    left_out = [*map(location, fronts), url, "read(", "created", "2026-10-17", "as of", "UTC"]
+    for answer in (library.search("kafka"), library.ask("kafka")):
+        assert sorted((hit.ref, hit.updated) for hit in hits_of(answer)) == [
+            ("confluence:196845", "2026-10-20"),
+            ("jira:PROJ-7", "2026-10-20"),
+        ]
+        shown = parts(answer)[1].partition("\n\n")[2]
+        assert [each for each in left_out if each in shown] == []
+
+
+def test_a_hit_by_words_gives_its_place_and_the_words_that_found_it(tmp_path: Path) -> None:
+    """Its place from 1 by words, and how many searched words found it, in search and ask.
+
+    The page holds both words of the query, the other its title's one. A ranking by a
+    date judges none: its hits say nothing of how they were found, not even of the issue
+    that the query names.
+    """
+    documents = [
+        (page("196845", "Kafka"), "# Kafka\n\n## Retention\n\nSeven days of retention.\n"),
+        (page("196846", "Kafka design"), None),
+        (issue("PROJ-77", "Unrelated"), None),
+    ]
+    library = built(tmp_path, documents)
+    expected = [("confluence:196845", "words #1 (2)"), ("confluence:196846", "words #2 (1)")]
+    for answer in (library.search("kafka retention"), library.ask("kafka retention")):
+        assert [(hit.ref, hit.found) for hit in hits_of(answer)] == expected
+    dated = hits_of(library.search("kafka retention", sort="updated"))
+    assert [hit.found for hit in dated] == [None, None]
+    named = hits_of(library.search("PROJ-77 kafka", sort="updated"))
+    assert [(hit.ref, hit.found) for hit in named[:1]] == [("jira:PROJ-77", None)]
+    assert {hit.found for hit in named} == {None}
+
+
+def test_a_document_the_query_names_is_found_named(tmp_path: Path) -> None:
+    """Named, though words find it too; the places by words leave it out, from 1.
+
+    The page holds one searched word, kafka; the fillers, Lorem 0 to Lorem 29, none.
+    """
+    documents = [(page("196845", "Kafka"), None), (issue("PROJ-77", "Kafka upgrade"), None)]
+    library = built(tmp_path, documents)
+    for answer in (library.search("PROJ-77 kafka"), library.ask("PROJ-77 kafka")):
+        assert [(hit.ref, hit.found) for hit in hits_of(answer)] == [
+            ("jira:PROJ-77", "named"),
+            ("confluence:196845", "words #1 (1)"),
+        ]
+
+
+@pytest.mark.parametrize("mode", ["lexical", "semantic"])
+def test_every_document_the_query_names_is_found_named(tmp_path: Path, mode: SearchMode) -> None:
+    """Two issues named: both say so, first, and the header counts both, in each mode.
+
+    By words, the page holding kafka comes next, first of the rest.
+    """
+    documents = [
+        (page("196845", "Kafka"), None),
+        (issue("PROJ-77", "Kafka upgrade"), None),
+        (issue("PROJ-78", "Zoo"), None),
+    ]
+    library = built(tmp_path, documents, model="tiny", mode=mode)
+    for answer in (library.search("PROJ-77 PROJ-78 kafka"), library.ask("PROJ-77 PROJ-78 kafka")):
+        found = [hit.found for hit in hits_of(answer)]
+        assert found[:2] == ["named", "named"]
+        assert found[2] == ("words #1 (1)" if mode == "lexical" else "meaning #1")
+        assert header_of(answer)[0].startswith("Found: 2 named, ")
+
+
+def test_a_document_the_query_names_is_a_strong_match(tmp_path: Path) -> None:
+    """Named, though no other word of the query finds it: no line, in search and ask.
+
+    The issue holds none of the query's words; the fillers, Lorem 0 to Lorem 29, none.
+    """
+    documents = [(page("196845", "Kafka"), None), (issue("PROJ-77", "Unrelated"), None)]
+    library = built(tmp_path, documents)
+    for answer in (library.search("PROJ-77 kafka"), library.ask("PROJ-77 kafka")):
+        assert [hit.found for hit in hits_of(answer)][:1] == ["named"]
+        assert NO_STRONG not in answer
+
+
+def test_no_strong_match_ends_the_first_page_s_header_when_the_first_document_is_weak(
+    tmp_path: Path,
+) -> None:
+    """By words, in search and ask: no document holds both words, so the first is weak.
+
+    Every searched word finds the first of a one-word query, a strong match: no line. A
+    page that a cursor continues says nothing. The fillers hold neither word.
+    """
+    documents = [
+        (page("196845", "Kafka"), None),
+        (page("196846", "Kafka design"), None),
+        (page("196847", "Retention"), None),
+    ]
+    library = built(tmp_path, documents)
+    for weak in (library.search("kafka retention"), library.ask("kafka retention")):
+        assert header_of(weak)[0] == "Found: 3 by words (2 searched)"
+        assert parts(weak)[0].endswith(f"\n{NO_STRONG}\n")
+        assert weak.count(NO_STRONG) == 1
+    for strong in (library.search("kafka"), library.ask("kafka")):
+        assert NO_STRONG not in strong
+    first = library.search("kafka retention", limit=1)
+    assert parts(first)[0].endswith(f"\n{NO_STRONG}\n")
+    assert NO_STRONG not in (follow(library, first) or "")
+
+
+def test_a_judged_ranking_with_no_document_says_no_strong_match(tmp_path: Path) -> None:
+    """No document holds the word: search's and ask's header, then the line, after the notes."""
+    library = built(tmp_path, [])
+    built_at = "Index built 2026-10-20 21:52 UTC."
+    for answer in (library.search("zebra"), library.ask("zebra")):
+        assert answer.splitlines() == [
+            f"Found: 0 by words (1 searched); none from 1. {built_at}",
+            NO_STRONG,
+        ]
+    eleven = " ".join(f"word{number}" for number in range(11))
+    cut = "Only the first 10 words of the query were searched."
+    for answer in (library.search(eleven), library.ask(eleven)):
+        assert answer.splitlines() == [
+            f"Found: 0 by words (10 searched); none from 1. {built_at} {cut}",
+            NO_STRONG,
+        ]
+
+
+def test_each_hit_ends_its_second_line_with_who(people: Library) -> None:
+    """An issue's type, status, assignee and author; a page's author; no created day."""
+    assert facts(people.search("broker")) == {
+        "PROJ-1": "Bug | Done | assignee Ada Example | author Bo Sample",
+        "PROJ-2": "Task | To Do | assignee Hélène Example | author Ada Example",
+        "PROJ-3": "Story | To Do | assignee Ada Example | author A Person",
+        "196845": "author Bo Sample",
     }
 
 
@@ -2008,9 +2236,18 @@ def test_a_hit_cuts_each_name_type_and_status_at_60_characters(tmp_path: Path) -
     front = issue("PROJ-1", "Broker", subtype=long, status=long, assignee=long, author=long)
     library = built(tmp_path, [(front, None)])
     cut = f"{long[:59]}…"
-    assert dict(FACTS.findall(parts(library.search("broker"))[1])) == {
-        "PROJ-1": f"{cut} | {cut} | assignee {cut} | author {cut} | created 2026-10-20"
+    assert facts(library.search("broker")) == {
+        "PROJ-1": f"{cut} | {cut} | assignee {cut} | author {cut}"
     }
+
+
+def test_a_hit_cuts_its_breadcrumb_at_60_characters(tmp_path: Path) -> None:
+    """The ancestors' titles joined by " / ", cut as labels are, in search's hit and ask's."""
+    crumbs = ("Engineering handbook", "Platform teams and their services", "Streams")
+    library = built(tmp_path, [(page("196845", "Kafka", breadcrumb=crumbs), None)])
+    cut = f"{' / '.join(crumbs)[:59]}…"
+    for answer in (library.search("kafka"), library.ask("kafka")):
+        assert facts(answer) == {"196845": f"author A Person | in {cut}"}
 
 
 def test_an_issue_without_assignee_says_so_and_a_work_log_entry_its_status(
@@ -2028,9 +2265,9 @@ def test_an_issue_without_assignee_says_so_and_a_work_log_entry_its_status(
         created=MOMENT - timedelta(days=2),
     )
     library = built(tmp_path, [(issue("PROJ-8", "Broker rollback"), None), (entry, None)])
-    assert dict(FACTS.findall(parts(library.search("broker"))[1])) == {
-        "PROJ-8": "Task | To Do | unassigned | author A Person | created 2026-10-20",
-        "e-0123456789abcdef-2": "WAITING | created 2026-10-18",
+    assert facts(library.search("broker")) == {
+        "PROJ-8": "Task | To Do | unassigned | author A Person",
+        "e-0123456789abcdef-2": "WAITING",
     }
 
 

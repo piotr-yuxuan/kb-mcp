@@ -32,7 +32,7 @@ from kb_mcp.mirror.markdown import load
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.registry import SOURCES
-from tests.answers import parts
+from tests.answers import header_of, hits_of, parts
 from tests.mirrors import page, write
 from tests.test_cli import RUNS_PACKAGES
 from tests.test_worklog_served import refs
@@ -172,9 +172,8 @@ def test_prepare_writes_under_its_folder_alone_and_search_finds_a_note(
 ) -> None:
     """Each note is a file of ``docs/memo/``, and another source's stays as it was.
 
-    Search finds the note by a word that it alone holds, and the path that its hit shows
-    opens it: the server looks up a ref for Confluence's and the work log's documents
-    alone (``ENTRIES``), until a plan composes its words for sources from the declarations.
+    Search finds the note by a word that it alone holds, and the ref that its hit shows
+    opens it, which names one of the files made.
     """
     data = config.parent / "data"
     write(data / "docs", page("196845", "Kafka"))
@@ -190,10 +189,9 @@ def test_prepare_writes_under_its_folder_alone_and_search_finds_a_note(
     assert len(made) == len(["orchard", "rota"])
     assert all(path.parts[0] == "memo" and len(path.parts) == len(["memo", "x"]) for path in made)
     served = Library(SqliteIndex(data / "index.sqlite"), data / "docs")
-    assert len(refs(served.search(WORD))) == 1
-    _, hits, _ = parts(served.search(WORD))
-    (found,) = [path.as_posix() for path in made if path.as_posix() in hits]
-    _, read, _ = parts(served.read(found))
+    (hit,) = hits_of(served.search(WORD))
+    assert served.resolve(hit.ref) in {path.as_posix() for path in made}
+    _, read, _ = parts(served.read(hit.ref))
     assert WORD in read
 
 
@@ -235,7 +233,8 @@ def test_a_note_removed_takes_its_file_with_it(
     assert files_of(data / "docs") == {
         path: held for path, held in before.items() if WORD.encode() not in held[0]
     }
-    assert refs(Library(SqliteIndex(data / "index.sqlite"), data / "docs").search(WORD)) == []
+    answer = Library(SqliteIndex(data / "index.sqlite"), data / "docs").search(WORD)
+    assert (header_of(answer)[0], refs(answer)) == ("Found: 0 by words (1 searched)", [])
 
 
 def test_a_dry_run_writes_nothing(

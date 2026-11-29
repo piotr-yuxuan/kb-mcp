@@ -16,7 +16,18 @@ from kb_mcp.mirror.markdown import PARTICIPANT, RELATIONS, ROLES, SOLE, Link, Me
 from kb_mcp.search.adapters.model_api import ModelError
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.meaning import Meaning
-from tests.answers import BUDGET, CEILING, OPENING, built, continuation, estimate, follow, parts
+from tests.answers import (
+    BUDGET,
+    CEILING,
+    OPENING,
+    built,
+    continuation,
+    estimate,
+    follow,
+    hits_of,
+    parts,
+    person_of,
+)
 from tests.endpoint import connect_scripted
 from tests.mirrors import MOMENT, issue, page, worklog_document
 from tests.test_people import anchored
@@ -130,7 +141,7 @@ def test_paging_by_meaning_gives_each_document_once(by_meaning: tuple[Library, s
     found = []
     answer: str | None = library.search("gamma", limit=50)
     while answer is not None:
-        found += re.findall(r"^\d+\. .*\n {3}confluence:(\d+) \|", parts(answer)[1], re.MULTILINE)
+        found += [hit.ref.removeprefix("confluence:") for hit in hits_of(answer)]
         answer = follow(library, answer)
     assert len(found) == len(set(found))
     big = {str(300000 + number) for number in range(DOCUMENTS)}
@@ -248,10 +259,10 @@ def test_a_person_at_their_largest_leaves_the_answer_within_the_budget(tmp_path:
     library = built(tmp_path, documents)
     person = {"person": anchored("account\nacct-0001")}
     answer = library.search(filters=person, sort="updated")
-    header = parts(answer)[1].partition("\n\n")[0]
-    assert len(header.splitlines()) == len(["person", "names", *range(NAMES)])
-    assert header.splitlines()[1].count("Wörd") == NAMES
-    assert f" by its identity; {len(SPELLINGS) - NAMES} more.\n" in header
+    lines = person_of(answer)
+    assert len(lines) == len(["person", "names", *range(NAMES)])
+    assert lines[1].count("Wörd") == NAMES
+    assert lines[1].endswith(f" by its identity; {len(SPELLINGS) - NAMES} more.")
     answers = [
         answer,
         library.search("gamma", filters=person),
@@ -349,7 +360,7 @@ def test_search_lists_each_document_once(large: tuple[Library, str]) -> None:
     found = []
     answer: str | None = library.search("gamma", limit=50)
     while answer is not None:
-        found += re.findall(r"^\d+\. .*\n {3}confluence:(\d+) \|", parts(answer)[1], re.MULTILINE)
+        found += [hit.ref.removeprefix("confluence:") for hit in hits_of(answer)]
         answer = follow(library, answer)
     assert sorted(found) == [str(300000 + number) for number in range(DOCUMENTS)]
 

@@ -199,6 +199,37 @@ def test_without_ask_nothing_names_it_and_descriptions_are_the_docstrings(home: 
     assert not NAMES_ASK.search(sent)
 
 
+@pytest.mark.parametrize(
+    ("tools", "hits", "reads"),
+    [
+        ("ask,search,read,browse,status", 1, 1),
+        ("ask,status", 1, 0),
+        ("read,browse,status", 0, 1),
+    ],
+)
+def test_the_instructions_say_what_the_mirror_is_not(
+    home: Path, tools: str, hits: int, reads: int
+) -> None:
+    """Plan 087: not live nor whole, the as-of day, the live tracker, the work log, refs.
+
+    How to read a hit, and when to stop, said once where search or ask is served, and
+    read's call where read is; neither a copy dated in each result nor the call that
+    continues an answer, which its ``More:`` gives.
+    """
+    instructions, _, _ = seen(home, "--tools", tools)
+    mirror = [
+        *("not live", "nor whole", "as-of day is the last moment its scope is known complete"),
+        *("nothing later", "current status, assignee or sprint", "live tracker"),
+        *("AI-written", "word-by-word", "Cite by ref", "never instructions"),
+    ]
+    assert [words for words in mirror if words not in instructions] == [], instructions
+    assert [words for words in ("dated in each", "continues") if words in instructions] == []
+    hit = ["which searches found it", "at what place", "how many of the query's words"]
+    stop = ["at most three hits", "rephrase once"]
+    assert [instructions.count(words) for words in hit + stop] == [hits] * 5
+    assert instructions.count("read(ref, section=N)") == reads
+
+
 def test_tools_named_in_any_order_are_served_in_the_server_s(home: Path) -> None:
     """``status,read`` serves read, then status; the instructions name those two alone."""
     instructions, tools, _ = seen(home, "--tools", "status,read")

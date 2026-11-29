@@ -34,12 +34,12 @@ from kb_mcp.evaluation.domain import evaluation as rules
 from kb_mcp.evaluation.domain.evaluation import Question
 from kb_mcp.evaluation.domain.grading import AgentAnswer, grade
 from kb_mcp.kernel.names import CHARACTERS_PER_TOKEN, CHUNKINGS
-from kb_mcp.mcp.app import responses
 from kb_mcp.mcp.app.tools import SEARCH_LIMIT, Library
 from kb_mcp.search.adapters.model_api import ModelError
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
 from kb_mcp.search.app.indexing import build_index
 from kb_mcp.search.app.meaning import Meaning
+from tests.answers import hits_of
 from tests.endpoint import (
     DIGEST,
     Reranks,
@@ -848,7 +848,7 @@ def raw_records(data: Path, capsys: CaptureFixture[str]) -> tuple[dict, dict[str
 def test_results_hold_the_hits_of_the_first_answer_with_read_tokens_and_evidence(
     data: Path, capsys: CaptureFixture[str]
 ) -> None:
-    """D4: each hit of search's first answer, 8 by default: its ref and section shown.
+    """D4: each hit of search's first answer, 8 by default: its ref and section, in order.
 
     With the tokens of reading that section as read answers, and whether its snippet and
     its section hold an expected document's evidence: q1's in 4002, q2's in 4003.
@@ -858,11 +858,9 @@ def test_results_hold_the_hits_of_the_first_answer_with_read_tokens_and_evidence
         for question in golden(data, ZEBRAS):
             answer = library.search(question.text)
             hits = raw[mode][question.id]["hits"]
-            assert len(hits) == len(re.findall(r"^\d+\. ", answer, re.MULTILINE))
+            shown = [(hit.ref, hit.section) for hit in hits_of(answer)]
+            assert [(hit["ref"], hit["section"]) for hit in hits] == shown
             for hit in hits:
-                assert (
-                    responses.call(library.read, ref=hit["ref"], section=hit["section"]) in answer
-                )
                 read = library.read(hit["ref"], hit["section"])
                 assert hit["read_tokens"] == len(read) // CHARACTERS_PER_TOKEN
             evidenced = {"q1": {"confluence:4002"}, "q2": {"confluence:4003"}}.get(
@@ -887,8 +885,7 @@ def test_results_hold_the_passages_and_each_modes_first_30(
         for question in golden(data, ZEBRAS):
             answer = library.ask(question.text)
             passages = raw[mode][question.id]["passages"]
-            assert len(passages) == len(re.findall(r"^\d+\. ", answer, re.MULTILINE))
-            assert all(f"| {each['ref']} | section" in answer for each in passages)
+            assert [each["ref"] for each in passages] == [hit.ref for hit in hits_of(answer)]
             assert all(each["characters"] > 0 for each in passages)
             held = {each["ref"] for each in passages if each["evidence"]}
             evidenced = {"q1": {"confluence:4002"}, "q2": {"confluence:4003"}}.get(

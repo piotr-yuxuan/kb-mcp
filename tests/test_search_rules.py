@@ -19,6 +19,7 @@ from kb_mcp.search.domain.search import (
     quote,
     rank,
     sections,
+    strong,
     tree_key,
     tree_order,
 )
@@ -423,6 +424,28 @@ def test_fusion_ties_go_to_the_newest_then_the_path() -> None:
     """Equal shares: the document updated last comes first, then by path."""
     updated = {"a": MOMENT, "b": MOMENT + timedelta(days=1), "c": MOMENT}
     assert fuse([["a"], ["b"], ["c"]], updated) == ["b", "a", "c"]
+
+
+@pytest.mark.parametrize(
+    ("named", "found", "by_words", "by_meaning", "expected"),
+    [
+        (True, 0, 0, 0, True),  # named, though no search placed it
+        (False, 3, 40, 0, True),  # every searched word found it, however low
+        (False, 2, 1, 0, False),  # first by words, but not every word
+        (False, 1, 3, 3, True),  # both searches within their first three
+        (False, 1, 4, 1, False),  # fourth by words
+        (False, 1, 1, 4, False),  # fourth by meaning
+        (False, 0, 0, 1, False),  # first by meaning alone: no word found it
+    ],
+)
+def test_strong_is_named_every_word_or_first_three_of_both(
+    found: int, by_words: int, by_meaning: int, *, named: bool, expected: bool
+) -> None:
+    """The concepts' strong match, for three searched words; a place counts from 1, 0 for none."""
+    judged = strong(
+        named=named, words_found=found, searched=3, by_words=by_words, by_meaning=by_meaning
+    )
+    assert judged is expected
 
 
 def test_each_chunk_is_embedded_with_its_title_and_heading() -> None:
