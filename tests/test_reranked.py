@@ -4,11 +4,9 @@ from __future__ import annotations
 
 import json
 import re
-import sys
 from typing import TYPE_CHECKING
 
 import pytest
-from mcp.client.stdio import StdioServerParameters
 from opentelemetry import trace
 
 from kb_mcp.cli.main import main
@@ -24,7 +22,7 @@ from tests.answers import NO_STRONG, built, continuation, follow, header_of, hit
 from tests.endpoint import Reranks, nothing_listening, relevance, serving
 from tests.mirrors import MOMENT, fillers, issue, location, page, write
 from tests.test_meaning import Ordered
-from tests.test_serve import ROOT, served_over_stdio, talk
+from tests.test_serve import guarded, served_over_stdio, talk
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -465,17 +463,7 @@ def test_rerank_turns_reranking_on_and_says_why_not_when_no_server_answers(
     with nothing_listening() as url:
         home, _ = stdio_root(tmp_path, f"enabled = false\nurl = {json.dumps(url)}\n")
         port = int(url.split(":")[2].split("/")[0])
-        given = {"ports": [port], "limit": 1, "report": str(tmp_path / "report.json")}
-        command = StdioServerParameters(
-            command=sys.executable,
-            args=[
-                "-m",
-                "tests.guarded",
-                json.dumps({**given, "arguments": ["serve", "--rerank"]}),
-            ],
-            env={"HOME": str(home)},
-            cwd=ROOT,
-        )
+        command = guarded(home, tmp_path / "report.json", [port], ["serve", "--rerank"])
         calls = [("search", {"query": "kafka"}), ("ask", {"question": "kafka retention"})]
         _, _, results = talk(command, calls)
     for result in results:
@@ -488,17 +476,7 @@ def test_no_rerank_turns_reranking_off_whatever_the_settings_say(tmp_path: Path)
     with nothing_listening() as url:
         home, _ = stdio_root(tmp_path, f"enabled = true\nurl = {json.dumps(url)}\n")
         port = int(url.split(":")[2].split("/")[0])
-        given = {"ports": [port], "limit": 1, "report": str(tmp_path / "report.json")}
-        command = StdioServerParameters(
-            command=sys.executable,
-            args=[
-                "-m",
-                "tests.guarded",
-                json.dumps({**given, "arguments": ["serve", "--no-rerank"]}),
-            ],
-            env={"HOME": str(home)},
-            cwd=ROOT,
-        )
+        command = guarded(home, tmp_path / "report.json", [port], ["serve", "--no-rerank"])
         errlog = tmp_path / "stderr.txt"
         with errlog.open("w", encoding="utf-8") as stderr:
             _, _, results = talk(command, [("search", {"query": "kafka"})], stderr)
