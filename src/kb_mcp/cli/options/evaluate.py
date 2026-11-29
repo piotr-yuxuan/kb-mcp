@@ -62,8 +62,8 @@ def refused(arguments: argparse.Namespace, settings: Mapping[str, object]) -> st
     if arguments.depth and (arguments.model or arguments.chunking):
         flag = "--model" if arguments.model else "--chunking"
         return (
-            f"{flag}: not with --depth, which measures the depths on the setting's model and"
-            f" chunking; drop {flag}, or set the setting {flag[2:]} for the run"
+            f"{flag}: not with --depth, which measures on the setting's model and chunking; drop"
+            f" {flag}, or set {flag[2:]} in the settings file, or KB_MCP_{flag[2:].upper()}"
         )
     if not arguments.depth and (arguments.sample or arguments.seed != evaluation.SAMPLE_SEED):
         flag = "--sample" if arguments.sample else "--seed"
