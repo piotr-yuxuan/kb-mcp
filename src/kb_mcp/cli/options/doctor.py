@@ -16,7 +16,10 @@ if TYPE_CHECKING:
 
 
 def checked(arguments: argparse.Namespace, settings: Mapping[str, object]) -> tuple[Source, ...]:
-    """Give the sources whose sign-in ``doctor`` checks: each in use whose connector checks."""
+    """Give the sources whose sign-in ``doctor`` checks: each in use whose connector checks.
+
+    One is in use when its first setting, what it covers, or its location is set.
+    """
     return tuple(
         each
         for each in arguments.sources
