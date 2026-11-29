@@ -162,7 +162,11 @@ class Planned(Record):
 
 
 class Progress(Record):
-    """An invocation's units as they end; ``taken``, those it runs; ``acting``, the one at work."""
+    """An invocation's units as they end; ``taken``, those it runs; ``acting``, the one at work.
+
+    ``own`` is the invocation's own ending, if any: interrupted, or failed by an error that no
+    unit caught; ``write`` is given every unit's last entry, in their order, as each ends.
+    """
 
     model_config = ConfigDict(frozen=False)
 
@@ -297,7 +301,10 @@ def resume_said(
     last: Mapping[Unit, Ending],
     refused: Mapping[str, str],
 ) -> str:
-    """Say what a resume will do: its units done, those that it runs, those ``refused`` stops."""
+    """Say what a resume will do: its units done, those that it runs, those ``refused`` stops.
+
+    A unit after a fetch done runs whatever ``refused`` says of that fetch's source.
+    """
     chosen = attempted(units, last)
     done = [unit.name for unit in units if unit not in chosen]
     runs = [f"{unit.name} ({last.get(unit, 'none yet')})" for unit in units if unit in chosen]
