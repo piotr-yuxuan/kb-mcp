@@ -687,7 +687,7 @@ def table(measured: Sequence[IndexMeasures], detail: Detail = "detailed") -> str
             median_s, tail_s = of_index.times[mode]
             for group in grouped(of_index.groups[mode], detail):
                 each = of_index.groups[mode][group]
-                section = "n/a" if each.section is None else f"{each.section:.3f}"
+                section = shown(each.section)
                 lines.append(
                     f"| {mode} | {group} | {each.recall:.3f} | {each.reciprocal_rank:.3f} |"
                     f" {each.ndcg:.3f} | {each.success:.3f} | {section} | {each.tokens:,.0f} |"
@@ -698,14 +698,18 @@ def table(measured: Sequence[IndexMeasures], detail: Detail = "detailed") -> str
             median_s, tail_s = of_index.ask_times[mode]
             for group in grouped(of_index.asked_groups[mode], detail):
                 each = of_index.asked_groups[mode][group]
-                evidence = "n/a" if each.evidence is None else f"{each.evidence:.3f}"
-                per_kilotoken = "n/a" if each.per_kilotoken is None else f"{each.per_kilotoken:.3f}"
+                evidence, per_kilotoken = shown(each.evidence), shown(each.per_kilotoken)
                 lines.append(
                     f"| {mode} | {group} | {each.found:.3f} | {evidence} | {each.tokens:,.0f} |"
                     f" {per_kilotoken} | {median_s * 1000:.0f} ms | {tail_s * 1000:.0f} ms |"
                 )
         lines.append("")
     return "\n".join(lines)
+
+
+def shown(value: float | None) -> str:
+    """Write a measure to three places, or n/a where no question has one."""
+    return "n/a" if value is None else f"{value:.3f}"
 
 
 def grouped(groups: Mapping[str, object], detail: Detail) -> list[str]:

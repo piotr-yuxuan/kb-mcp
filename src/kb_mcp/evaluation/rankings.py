@@ -45,6 +45,7 @@ from kb_mcp.evaluation.measures import (
     percentile,
     quoting,
     reciprocal_ranks,
+    shown,
     table,
     verdict,
 )
@@ -702,8 +703,7 @@ def text(result: IndexesEvaluated | DepthsEvaluated, detail: Detail) -> str:
     lines = [f"## Reranking, {result.mode} mode", "", DEPTH_HEADER, DEPTH_DIVIDER]
     for arm, group in itertools.product(result.arms, grouped(plain.groups, detail)):
         each, asked = arm.groups[group], arm.asked[group]
-        section = "n/a" if each.section is None else f"{each.section:.3f}"
-        evidence = "n/a" if asked.evidence is None else f"{asked.evidence:.3f}"
+        section, evidence = shown(each.section), shown(asked.evidence)
         tokens = "n/a" if arm.tokens is None else f"{arm.tokens:,}"
         median_s, tail_s = arm.times
         lines.append(
