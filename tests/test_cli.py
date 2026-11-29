@@ -109,14 +109,18 @@ SITE_VARIABLE = "KB_MCP_SOURCES__JIRA__SITE"
 SUBCOMMANDS = parser(Declaring).subcommands
 # What a subcommand needs besides its options to be parsed: its positional arguments.
 POSITIONALS = {
+    "ask": ["why"],
     "login": ["jira"],
     "eval": ["golden.yaml"],
     "eval-agents": ["grade", "runs"],
     "model": ["check"],
+    "read": ["PROJ-7"],
     "reranker": ["check"],
 }
 # The subcommands whose output is their own, by plan 015: the protocol, a script.
 OWN_OUTPUT = {"serve", "completion"}
+# The subcommands of the tools, whose answer has one form, by plan 092: --format, no --detail.
+ONE_FORM = {"ask", "read", "search"}
 # The subcommands that write under the data directory, and so ask first, by plan 015.
 WRITING = {
     "embed",
@@ -559,7 +563,7 @@ def test_the_level_options_exclude_one_another(
     assert "not allowed with argument" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("name", sorted(set(SUBCOMMANDS) - OWN_OUTPUT))
+@pytest.mark.parametrize("name", sorted(set(SUBCOMMANDS) - OWN_OUTPUT - ONE_FORM))
 def test_every_subcommand_with_a_result_takes_its_format_and_detail(name: str) -> None:
     """Text and short by default; JSON and detailed when asked."""
     positionals = POSITIONALS.get(name, [])
@@ -567,6 +571,20 @@ def test_every_subcommand_with_a_result_takes_its_format_and_detail(name: str) -
     assert (defaults.format, defaults.detail) == ("text", "short")
     asked = parser().parse_args([name, "--format", "json", "--detail", "detailed", *positionals])
     assert (asked.format, asked.detail) == ("json", "detailed")
+
+
+@pytest.mark.parametrize("name", sorted(ONE_FORM))
+def test_the_tools_subcommands_take_a_format_and_no_detail(
+    name: str, capsys: CaptureFixture[str]
+) -> None:
+    """Text by default, JSON when asked; --detail refused, as their answer has one form."""
+    positionals = POSITIONALS.get(name, [])
+    assert parser().parse_args([name, *positionals]).format == "text"
+    assert parser().parse_args([name, "--format", "json", *positionals]).format == "json"
+    with pytest.raises(SystemExit) as stopped:
+        parser().parse_args([name, "--detail=detailed", *positionals])
+    assert stopped.value.code == BAD_SETTINGS
+    assert "unrecognized arguments: --detail=detailed" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("name", sorted(OWN_OUTPUT))
