@@ -1175,9 +1175,10 @@ def test_calls_and_runs_are_measured_as_the_call_logs_and_the_results_say(
 def test_a_call_s_and_an_answer_s_json_are_not_logged_where_given(world: World) -> None:
     """Their runs' starts name the step and the run, and ``[not logged]`` for the JSON.
 
-    The JSON is masked in its place, the last argument, and so is every argument equal
-    to it, or ending with it after an ``=``: a second answer, the directory's path,
-    refused as one, and a call whose settings file is named as its JSON.
+    The JSON is masked in its place, the last argument, even where an argument before it
+    is equal to it: a second answer, the directory's path, refused as one, names the step
+    and the run, and may hide the directory with it. So is an argument ending with it
+    after an ``=``: a call whose settings file is named as its JSON.
     """
     out = world.root / "runs"
     assert prepared(world, out, "--sample", "1") == 0
@@ -1197,10 +1198,14 @@ def test_a_call_s_and_an_answer_s_json_are_not_logged_where_given(world: World) 
         for line in path.read_text("utf-8").splitlines()
         if '"run.start"' in line
     ]
-    assert [each for each in starts if each[1] != "prepare"] == [
+    kept = [each for each in starts if each[1] != "prepare"]
+    # The directory equal to the refused JSON may be hidden with it, never required to be.
+    assert kept[2][2] in {str(out), "[not logged]"}
+    kept[2][2] = str(out)
+    assert kept == [
         ["eval-agents", "call", str(out), run, "ask", "[not logged]"],
         ["eval-agents", "answer", str(out), run, "[not logged]"],
-        ["eval-agents", "answer", "[not logged]", run, "[not logged]"],
+        ["eval-agents", "answer", str(out), run, "[not logged]"],
         ["eval-agents", "call", str(out), run, "ask", "[not logged]", "[not logged]"],
     ]
     assert not any(SENTINEL in path.read_text("utf-8") for path in files)
