@@ -44,7 +44,7 @@ stage chooses, and the reranker reorders the first `rerank.depth` documents it f
 - **The first ranking sets the ceiling.** A document that the first ranking puts past the
   depth is never scored, so reranking cannot bring it into the first ten. Recall@N, the
   share of the expected documents within the first ranking's first N, is the most that
-  reranking N documents can reach; `eval-rerank` reports it for each depth measured.
+  reranking N documents can reach; `eval --depth` reports it for each depth measured.
 - **Documents named stay first.** A question naming `ENG-123`, or a page's id, wants
   that document: it stays first, as plan 006 put it, and is not scored. Plan 018 found
   identifiers the weak point of a model by meaning, and the reranker is a model too.
@@ -91,7 +91,7 @@ Off, the default, the server is never asked.
 ## The default rule, fixed before the run
 
 "Data-driven inspires me confidence", the user said: the defaults follow a rule
-written before any measure. `eval-rerank` applies the reranking depth's default rule
+written before any measure. `eval --depth` applies the reranking depth's default rule
 ([the default rules](search-evaluation.md#the-default-rules)) to the depths that it
 measures: its control is the order not reranked, its family the depths 10, 20, 30 and
 50. A depth qualifies if:
@@ -114,7 +114,7 @@ results, so its verdict is now advice: whether to turn it on on the machine meas
 Values compare as reported: means to three decimals, a group's loss as the difference of
 its two means so shown, p-values to four decimals, times in whole milliseconds. A loss
 of 0.050 qualifies, 0.051 does not; a group that the golden questions do not name has no
-loss to show, and `eval-rerank` says `n/a`.
+loss to show, and `eval --depth` says `n/a`.
 
 A question whose reranking fails, the server not answering, refusing the request or
 answering what does not parse, keeps its order not reranked in that arm, as a search
@@ -182,7 +182,7 @@ benchmarking candidates here:
   Qwen's run, 0.6367 in Hugging Face's), but does about eight times the work per token:
   even 10 documents would take some 7 to 13 seconds on a laptop's GPU, past the 5.
   Within the bound, the best is the 0.6B.
-- **Changing it** costs a server command and a setting, and a run of `eval-rerank`,
+- **Changing it** costs a server command and a setting, and a run of `eval --depth`,
   since the rule's verdict belongs to a model; nothing stored depends on the reranker.
 
 ## Why a server of its own

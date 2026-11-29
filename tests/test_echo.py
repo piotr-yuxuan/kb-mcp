@@ -50,7 +50,12 @@ SECRETS = {CREDENTIAL: "token-sentinel-4d1c", KEY: "key-sentinel-9a7e"}
 UNKNOWN = "KB_MCP_UNKNOWN"
 WAIT = 30  # seconds for the server to answer and stop
 # The modules that run the commands that write, by plan 015.
-WRITING = ("evaluate", "index", "login", "sources")
+WRITING = (
+    "kb_mcp.evaluation.rankings",
+    "kb_mcp.cli.commands.index",
+    "kb_mcp.cli.commands.login",
+    "kb_mcp.cli.commands.sources",
+)
 # Each command that writes, with options of its own, as given on its command line.
 OWN_OPTIONS = {
     "fetch": ["--space", "ENG", "--space", "OPS", "--since", "7d", "--max-file-mb", "5"],
@@ -83,7 +88,7 @@ def runs(monkeypatch: MonkeyPatch) -> list[tuple[argparse.Namespace, Loaded]]:
         return 0, None
 
     for module in WRITING:
-        monkeypatch.setattr(importlib.import_module(f"kb_mcp.cli.commands.{module}"), "run", run)
+        monkeypatch.setattr(importlib.import_module(module), "run", run)
     return recorded
 
 
@@ -247,9 +252,26 @@ def test_eval_of_two_models_applies_the_setting_as_the_control(
     err = capsys.readouterr().err
     assert "ignored: model" not in err
     assert "\n  model: tiny [config.toml]\n" in err
-    assert "not applied" not in err
+    marked = [line.split(":")[0].strip() for line in err.splitlines() if "not applied" in line]
+    assert set(marked) <= {"rerank.url", "rerank.model"}
     assert main([*given, "--model", "other:1b", "--model", "other:1b"]) == 0
     assert "ignored: model (config.toml): replaced by --model\n" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("runs")
+def test_eval_applies_the_reranker_s_settings_only_with_a_depth(
+    home: Path, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+) -> None:
+    """M5: without --depth, rerank.url and rerank.model are read but not applied, said so."""
+    monkeypatch.chdir(home)
+    (home / "golden.yaml").write_text("", "utf-8")
+    given = ["eval", "--yes", "golden.yaml", "--config", str(home / "none.toml")]
+    assert main(given) == 0
+    marked = [line for line in capsys.readouterr().err.splitlines() if "not applied" in line]
+    assert [line.split(":")[0].strip() for line in marked] == ["rerank.url", "rerank.model"]
+    assert all(line.endswith("(not applied: read only with --depth)") for line in marked)
+    assert main([*given, "--depth", "10"]) == 0
+    assert "not applied" not in capsys.readouterr().err
 
 
 @pytest.mark.usefixtures("runs")

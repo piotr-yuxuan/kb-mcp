@@ -1,24 +1,28 @@
-"""Reranking measured: plan 022's bar on hand-built numbers, and eval-rerank end to end."""
+"""Reranking measured: plan 022's bar on hand-built numbers, and eval --depth end to end."""
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
+import re
 from statistics import fmean
+from string import Template
 from typing import TYPE_CHECKING
 
 import pytest
 
 from kb_mcp.cli.main import main
 from kb_mcp.config.settings import Settings
-from kb_mcp.evaluation.app import reranked as measuring
-from kb_mcp.evaluation.app.evaluation import EvaluatedIndex, evaluate, read_golden
-from kb_mcp.evaluation.app.reranked import Counted
-from kb_mcp.evaluation.domain import evaluation as rules
-from kb_mcp.evaluation.domain.evaluation import RULES, Measures, Question, Verdict, verdict
+from kb_mcp.evaluation import measures as rules
+from kb_mcp.evaluation import rankings as measuring
+from kb_mcp.evaluation.golden import Question, read_golden
+from kb_mcp.evaluation.measures import RULES, Measures, Verdict, verdict
+from kb_mcp.evaluation.rankings import Counted, EvaluatedIndex, evaluate
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.mcp.app.tools import Library
 from kb_mcp.observability.progress import drawn
+from kb_mcp.search.adapters import vector_cache
 from kb_mcp.search.adapters.reranking import Reranked, RerankError
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.meaning import Meaning
@@ -30,9 +34,23 @@ from tests.endpoint import (
     serving,
     tiny,
 )
-from tests.mirrors import MOMENT
+from tests.mirrors import MOMENT, page, write
 from tests.reference import Emitted, undocumented
-from tests.test_evaluate import GOLDEN, READERS, data, golden, read_by, ticking
+from tests.test_evaluate import (
+    GOLDEN,
+    GOLDEN_MISSING,
+    GOLDEN_REFUSALS,
+    MEASURED_NOTHING,
+    READERS,
+    REFUSED_OPTIONS,
+    Refusal,
+    data,
+    golden,
+    read_by,
+    refused_by,
+    ticking,
+)
+from tests.test_observed import said
 from tests.test_progress import Recorded
 
 if TYPE_CHECKING:
@@ -42,7 +60,7 @@ if TYPE_CHECKING:
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
 
-    from kb_mcp.evaluation.domain.evaluation import Quoted
+    from kb_mcp.evaluation.measures import Quoted
     from tests.conftest import InMemory
 
 __all__ = ["data"]  # the fixture of test_evaluate, used here
@@ -261,7 +279,7 @@ def test_a_failed_reranking_keeps_the_plain_order_and_is_counted(data: Path) -> 
         return Reranked(scores=[float(place) for place in range(len(texts))], tokens=len(texts))
 
     settings = Settings(data_dir=data, model="tiny", search_mode="hybrid")
-    arms = measuring.Arms("hybrid", (2,), Counted(score), MOMENT)
+    arms = measuring.Arms("hybrid", (2,), score, MOMENT)
     index = EvaluatedIndex(tiny(), "windows")
     _, (plain, reranked) = measuring.measured(index, settings, questions, arms, ticking())
     assert (plain.failed, reranked.failed) == (0, 1)
@@ -272,7 +290,7 @@ def test_a_failed_reranking_keeps_the_plain_order_and_is_counted(data: Path) -> 
 
 
 def evaluated(data: Path, url: str, rerank_url: str, *more: str) -> int:
-    """Run eval-rerank on the golden file, by meaning and words, at depths 2 and 3."""
+    """Run eval --depth on the golden file, by meaning and words, at depths 2 and 3."""
     golden = data / "golden.yaml"
     golden.write_text(GOLDEN, encoding="utf-8")
     config = data.parent / "config.toml"
@@ -282,7 +300,7 @@ def evaluated(data: Path, url: str, rerank_url: str, *more: str) -> int:
         encoding="utf-8",
     )
     options = ["--config", str(config), "--data-dir", str(data), "--depth", "2", "--depth", "3"]
-    return main(["eval-rerank", "--yes", str(golden), *options, *more])
+    return main(["eval", "--yes", str(golden), *options, *more])
 
 
 def test_each_depth_asks_once_a_question_and_the_results_keep_no_question(
@@ -311,6 +329,74 @@ def test_each_depth_asks_once_a_question_and_the_results_keep_no_question(
     assert [verdict["kept"] for verdict in record["verdicts"]] == [None]
     assert record["sample"] is None
     assert all(each["tokens"] for each in record["arms"][1:])
+
+
+def test_each_depth_sends_its_own_requests(data: Path, capsys: CaptureFixture[str]) -> None:
+    """D5: by words, every ranking is shorter than 20, so depths 20 and 30 send the same texts.
+
+    A second page on reverting a release gives q2 two documents to rerank. Each depth sends
+    the same texts, in the same order, and its tokens are those of its own requests.
+    """
+    write(data / "docs", page("4004", "Again"), "revert the release\n")
+    golden = data / "golden.yaml"
+    golden.write_text(GOLDEN, encoding="utf-8")
+    config = data.parent / "config.toml"
+    answers = Reranks()
+    with serving(Scripted()) as url, serving(answers) as rerank_url:
+        config.write_text(
+            f'model = "tiny"\nembedding_url = "{url}"\nsearch_mode = "lexical"\n'
+            f'[rerank]\nurl = "{rerank_url}"\n',
+            encoding="utf-8",
+        )
+        options = ["--config", str(config), "--data-dir", str(data), "--format", "json"]
+        depths = ["--depth", "20", "--depth", "30"]
+        assert main(["eval", "--yes", str(golden), *options, *depths]) == 0
+    arms = json.loads(capsys.readouterr().out)["arms"]
+    sent = [(each["query"], each["documents"]) for each in answers.asked]
+    half = len(sent) // 2
+    assert sent
+    assert sent[:half] == sent[half:]
+    assert [each["depth"] for each in arms] == [0, 20, 30]
+    assert arms[1]["tokens"] == arms[2]["tokens"] > 0
+
+
+# What eval-rerank printed of GOLDEN at depths 2 and 3, by meaning and words, before
+# eval --depth took its place (M5): its times and its results file's stamp aside.
+RERANKED = """## Reranking, hybrid mode
+
+| Depth | Group | Recall@10 | MRR@10 | nDCG@10 | Success@1 | Section@10 | Found@ask \
+| Evidence@ask | Tokens | Search, median | Search, 95th |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| none | all | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 0 | <ms> | <ms> |
+| 2 | all | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 115 | <ms> | <ms> |
+| 3 | all | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 1.000 | 242 | <ms> | <ms> |
+
+Recall of the order not reranked: @2 1.000, @3 1.000
+
+Reranking depth, by the default rule: no verdict, since no challenger of its family was run.
+  10, 20, 30, 50: not run, so cannot qualify
+Results: <data>/eval/results/<stamp>-rerank.json
+"""
+
+
+def test_eval_depth_measures_as_eval_rerank_did(data: Path, capsys: CaptureFixture[str]) -> None:
+    """M5: eval --depth prints the table, the verdict and the results file that eval-rerank did."""
+    with serving(Scripted()) as url, serving(Reranks()) as rerank_url:
+        assert evaluated(data, url, rerank_url) == 0
+    out = re.sub(r"\d+ ms", "<ms>", capsys.readouterr().out.replace(str(data), "<data>"))
+    assert re.sub(r"\d{8}T\d{6}Z", "<stamp>", out) == RERANKED
+
+
+def test_eval_rerank_is_refused_naming_eval_depth(data: Path, capsys: CaptureFixture[str]) -> None:
+    """M5: the former command exits 2, saying what took its place and the command to run."""
+    config = str(data.parent / "none.toml")
+    with pytest.raises(SystemExit) as refused:
+        main(["eval-rerank", "--yes", str(data / "golden.yaml"), "--config", config])
+    assert refused.value.code == ExitStatus.REFUSED
+    assert (
+        "eval-rerank is now eval --depth: run kb-mcp eval <golden> --depth 10 --depth 20"
+        " --depth 30 --depth 50\n"
+    ) in capsys.readouterr().err
 
 
 def test_rerank_results_hold_the_digest_costs_and_fingerprint(data: Path) -> None:
@@ -349,6 +435,15 @@ def test_a_sample_measures_that_many_questions_the_same_at_each_depth(
     [results] = (data / "eval" / "results").glob("*-rerank.json")
     record = json.loads(results.read_text(encoding="utf-8"))
     assert record["sample"] == {"questions": 2, "seed": 5}
+
+
+def test_a_sample_without_a_seed_keeps_the_fixed_seed(data: Path) -> None:
+    """--sample alone: the results keep the fixed seed that chose it, 11, not null."""
+    with serving(Scripted()) as url, serving(Reranks()) as rerank_url:
+        assert evaluated(data, url, rerank_url, "--sample", str(SAMPLE)) == 0
+    [results] = (data / "eval" / "results").glob("*-rerank.json")
+    record = json.loads(results.read_text(encoding="utf-8"))
+    assert record["sample"] == {"questions": SAMPLE, "seed": 11}
 
 
 def test_a_sample_larger_than_the_golden_file_is_refused_before_any_request(data: Path) -> None:
@@ -501,8 +596,11 @@ def eval_arms(data: Path, clock: Callable[[], float]) -> ByArm:
 def rerank_arms(data: Path, clock: Callable[[], float]) -> ByArm:
     """Measure GOLDEN at depth 2, in hybrid mode; give each arm's measures and times."""
     settings = Settings(data_dir=data, model="tiny", search_mode="hybrid")
-    scores = Counted(lambda _query, texts: Reranked(scores=[0.0] * len(texts), tokens=None))
-    arms = measuring.Arms("hybrid", (2,), scores, MOMENT)
+
+    def score(_query: str, texts: Sequence[str]) -> Reranked:
+        return Reranked(scores=[0.0] * len(texts), tokens=None)
+
+    arms = measuring.Arms("hybrid", (2,), score, MOMENT)
     index = EvaluatedIndex(tiny(), "windows")
     _, found = measuring.measured(index, settings, golden(data), arms, clock)
     return [(arm.per, {}, arm.times) for arm in found]
@@ -584,23 +682,140 @@ def test_eval_rerank_records_as_documented(telemetry: InMemory, data: Path) -> N
     with (
         serving(Scripted()) as url,
         serving(Reranks()) as rerank_url,
-        emitted.gathering(telemetry, "eval-rerank"),
+        emitted.gathering(telemetry, "eval"),
     ):
         assert evaluated(data, url, rerank_url) == 0
     with (
         serving(Scripted()) as url,
         serving(Reranks(statuses=[400])) as rerank_url,
-        emitted.gathering(telemetry, "eval-rerank"),
+        emitted.gathering(telemetry, "eval"),
     ):
         assert evaluated(data, url, rerank_url) == 0
     with (
         serving(Scripted()) as url,
         nothing_listening() as rerank_url,
-        emitted.gathering(telemetry, "eval-rerank"),
+        emitted.gathering(telemetry, "eval"),
     ):
         assert evaluated(data, url, rerank_url) == ExitStatus.FAILED
     (data / "golden.yaml").write_text("[]", encoding="utf-8")
-    with emitted.gathering(telemetry, "eval-rerank"):
-        refused = ["eval-rerank", "--yes", str(data / "golden.yaml")]
+    with emitted.gathering(telemetry, "eval"):
+        refused = ["eval", "--yes", "--depth", "2", str(data / "golden.yaml")]
         assert main([*refused, "--data-dir", str(data)]) == ExitStatus.REFUSED
-    assert undocumented("eval-rerank", emitted) == []
+    assert undocumented("eval-rerank", emitted, root="eval") == []
+
+
+# What each cause of a run that measures nothing says: the file and its remedy, or what to do.
+NOT_EVALUATED = {
+    "source": "confluence/_source.json: not JSON; `kb-mcp prepare` writes it again",
+    "lock": "wait for the kb-mcp embed or the prune that holds it to end, or stop it",
+}
+
+
+@pytest.mark.parametrize(
+    ("command", "cause"),
+    [(READERS[1][0], "source"), (READERS[1][0], "lock"), (READERS[0][0], "lock")],
+)
+def test_eval_rerank_refuses_a_damaged_source_or_a_held_cache(
+    data: Path,
+    capsys: CaptureFixture[str],
+    monkeypatch: MonkeyPatch,
+    command: list[str],
+    cause: str,
+) -> None:
+    """D5: as eval, exit 1 and eval.not_evaluated, saying what to do; no results written.
+
+    A source's file of the mirror that does not read is named, with ``kb-mcp prepare``; the
+    vector cache's lock, held by a prune past the wait, is named with what to do, in both
+    commands.
+    """
+    monkeypatch.setattr(vector_cache, "WAIT_S", 0)
+    if cause == "source":
+        (data / "docs" / "confluence" / "_source.json").write_text("{not json", encoding="utf-8")
+    store = data / "vectors.sqlite"
+    with vector_cache.exclusive(store) if cause == "lock" else contextlib.nullcontext():
+        assert read_by(data, command, GOLDEN) == ExitStatus.FAILED
+    err = capsys.readouterr().err
+    assert ("error", "eval.not_evaluated") in said(err)
+    assert NOT_EVALUATED[cause] in err
+    assert not (data / "eval" / "results").exists()
+
+
+# What eval --depth refuses, cannot do, or cannot rule on, beside the golden files refused.
+RERANK_REFUSALS = [
+    *(Refusal(said, golden) for golden, said in GOLDEN_REFUSALS),
+    Refusal(("$golden: not a file",), GOLDEN_MISSING, events=REFUSED_OPTIONS),
+    Refusal(("--sample: 1 to 3", "the golden file's questions"), given=("--sample", "4")),
+    Refusal(
+        ("depth 0, q2: Ranked by words alone",),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        answers=Scripted(refused={"revert release"}),
+    ),
+    Refusal(
+        ("no answer from the embedding endpoint", "is it running?", "ollama serve"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        answers=None,
+    ),
+    Refusal(
+        ("no answer from the reranking server", "is it running?", "llama-server"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        reranks=None,
+    ),
+    Refusal(
+        ("confluence/_source.json: not JSON", "kb-mcp prepare"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        damaged={"confluence/_source.json": "{not json"},
+    ),
+    Refusal(
+        ("vectors.sqlite.lock", "wait for the kb-mcp embed or the prune that holds it to end"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        locked=True,
+    ),
+    Refusal(
+        ("Reranking depth", "no verdict", "no challenger of its family was run"),
+        status=ExitStatus.OK,
+        events=(),
+    ),
+    Refusal(
+        ("Reranking depth", "no verdict", "the reranking failed on more than 5% of the questions"),
+        status=ExitStatus.OK,
+        events=(),
+        reranks=Reranks(statuses=[400]),
+    ),
+    *(
+        Refusal(
+            (
+                f"in the settings file, or KB_MCP_{flag[2:].upper()}",
+                f"{flag}: not with --depth",
+                "the setting's model and chunking",
+                f"drop {flag}",
+            ),
+            events=REFUSED_OPTIONS,
+            given=(flag, value),
+        )
+        for flag, value in [("--model", "tiny"), ("--chunking", "windows")]
+    ),
+]
+
+
+@pytest.mark.parametrize("case", RERANK_REFUSALS, ids=lambda case: case.said[-1])
+def test_eval_rerank_refusals_keep_their_substance(
+    data: Path, capsys: CaptureFixture[str], monkeypatch: MonkeyPatch, case: Refusal
+) -> None:
+    """R7: each says what was wrong and where, the value or the valid ones, what to do.
+
+    Refused, exit 2, or unable to measure, exit 1, it writes no results; the default rule
+    without a verdict says why, and the run goes on to its results. Depth 2 alone.
+    """
+    monkeypatch.setattr(vector_cache, "WAIT_S", 0)
+    assert refused_by(data, READERS[1][0], case) == case.status
+    out, err = capsys.readouterr()
+    golden = {"golden": str(data / "golden.yaml")}
+    expected = [Template(each).substitute(golden) for each in case.said]
+    assert [each for each in expected if each not in out + err] == []
+    assert set(case.events) <= set(said(err))
+    assert (data / "eval" / "results").exists() is (case.status == ExitStatus.OK)

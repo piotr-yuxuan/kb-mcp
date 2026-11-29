@@ -2,39 +2,39 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
 from collections import Counter
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from itertools import count
 from pathlib import Path
-from typing import TYPE_CHECKING
+from string import Template
+from typing import TYPE_CHECKING, override
 
+import httpx
 import pytest
 import yaml
 from structlog.testing import capture_logs
 
 from kb_mcp.cli.main import main
 from kb_mcp.config.settings import Settings
-from kb_mcp.evaluation.app import evaluation
-from kb_mcp.evaluation.app.evaluation import (
-    ASK_HEADER,
-    HEADER,
+from kb_mcp.evaluation import measures as rules
+from kb_mcp.evaluation import rankings
+from kb_mcp.evaluation.golden import GoldenError, Question, read_golden
+from kb_mcp.evaluation.measures import ASK_HEADER, HEADER, AgentAnswer, grade, table
+from kb_mcp.evaluation.rankings import (
     EvaluatedIndex,
     EvaluationError,
-    GoldenError,
     evaluate,
-    read_golden,
     record,
-    table,
     verdicts,
 )
-from kb_mcp.evaluation.domain import evaluation as rules
-from kb_mcp.evaluation.domain.evaluation import Question
-from kb_mcp.evaluation.domain.grading import AgentAnswer, grade
-from kb_mcp.kernel.names import CHARACTERS_PER_TOKEN, CHUNKINGS
+from kb_mcp.kernel.names import CHARACTERS_PER_TOKEN, CHUNKINGS, ExitStatus
 from kb_mcp.mcp.app.tools import SEARCH_LIMIT, Library
+from kb_mcp.search.adapters import vector_cache
 from kb_mcp.search.adapters.model_api import ModelError
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
 from kb_mcp.search.app.indexing import build_index
@@ -45,6 +45,7 @@ from tests.endpoint import (
     Reranks,
     Scripted,
     connect_scripted,
+    listed,
     nothing_listening,
     serving,
     tiny,
@@ -54,7 +55,7 @@ from tests.test_cli import logged_as
 from tests.test_observed import said
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
@@ -212,15 +213,22 @@ STALE = GOLDEN + "- {id: q4, question: lost, expected: ['4003', '9999'], partial
 # Each command that reads a golden file, and the results file that it writes, if any.
 READERS = [
     (["eval", "--yes", "--chunking", "windows"], "eval/results/*.json"),
-    (["eval-rerank", "--yes", "--depth", "2"], "eval/results/*-rerank.json"),
+    (["eval", "--yes", "--depth", "2"], "eval/results/*-rerank.json"),
     (["eval-agents", "prepare", "--model", "haiku", "--out", "runs", "--dry-run"], None),
 ]
 
 
 def read_by(data: Path, command: list[str], text: str) -> int:
-    """Run a command on golden questions, with an endpoint of embeddings and a reranker."""
+    """Run a command on golden questions, with an endpoint of embeddings and a reranker.
+
+    It runs beside the data directory, where a relative --out is outside any git tree.
+    """
     (data / "golden.yaml").write_text(text, encoding="utf-8")
-    with serving(Scripted()) as url, serving(Reranks()) as rerank_url:
+    with (
+        contextlib.chdir(data.parent),
+        serving(Scripted()) as url,
+        serving(Reranks()) as rerank_url,
+    ):
         given = options(data, url)
         config = data.parent / "config.toml"
         config.write_text(f'{config.read_text("utf-8")}[rerank]\nurl = "{rerank_url}"\n', "utf-8")
@@ -246,6 +254,269 @@ def test_a_stale_expected_ref_skips_its_question_and_names_it(
     if results:
         [kept] = data.glob(results)
         assert json.loads(kept.read_text("utf-8"))["skipped"] == skipped
+
+
+@pytest.mark.parametrize(("command", "results"), READERS)
+def test_a_golden_file_not_utf8_is_refused(
+    data: Path, capsys: CaptureFixture[str], command: list[str], results: str | None
+) -> None:
+    """D5: exit 2, as any golden file refused, naming the file and saying to save it as UTF-8.
+
+    Its question in Latin-1, as an editor may save it; nothing is evaluated.
+    """
+    golden_file = data / "golden.yaml"
+    golden_file.write_bytes(
+        GOLDEN.replace("vacation lunch", "vacances \u00e0 midi").encode("latin-1")
+    )
+    assert main([*command, str(golden_file), *options(data)]) == REFUSED
+    err = capsys.readouterr().err
+    event = "eval.agent.refused" if results is None else "eval.refused"
+    assert ("error", event) in said(err)
+    assert f"{golden_file}: not UTF-8" in err
+    assert "save it as UTF-8" in err
+    assert not (data / "eval").exists()
+
+
+@pytest.mark.parametrize(("command", "results"), READERS)
+def test_an_ambiguous_golden_ref_names_the_golden_file(
+    data: Path, capsys: CaptureFixture[str], command: list[str], results: str | None
+) -> None:
+    """D5: 10007, a page's id and PROJ-7's, still refuses the run, exit 2, naming the file.
+
+    The golden file comes first, then the refs to choose from; nothing is evaluated.
+    """
+    write(data / "docs", page("10007", "Namesake"), "# Namesake\n\nAnother upgrade.\n")
+    build_index(data / "docs", data / "index.sqlite", MOMENT)
+    assert read_by(data, command, GOLDEN.replace("[PROJ-7]", "['10007']")) == REFUSED
+    err = capsys.readouterr().err
+    event = "eval.agent.refused" if results is None else "eval.refused"
+    assert ("error", event) in said(err)
+    named = re.search(rf"{re.escape(str(data / 'golden.yaml'))}: .*names several documents", err)
+    assert named is not None
+    assert "PROJ-7" in err[named.end() :]
+    assert not (data / "eval").exists()
+
+
+@dataclass(frozen=True)
+class Golden:
+    """A golden file: its text, written in its encoding, or no file at all; the pages it needs.
+
+    The pages are added to the mirror, and the index built again, before it is read.
+    """
+
+    text: str | None
+    encoding: str = "utf-8"
+    pages: tuple[tuple[str, str, str], ...] = ()  # each page's id, title and body
+
+
+# Each golden file that every command refuses, exit 2, and what the refusal says: what was
+# wrong and where, the value or the valid ones, and what to do; $golden is the file's path.
+GOLDEN_REFUSALS: list[tuple[Golden, tuple[str, ...]]] = [
+    (Golden("- [unclosed"), ("not a golden file", "line 1")),
+    (Golden("{id: q1}"), ("golden: expected a list",)),
+    (Golden("- 3"), ("golden[0]: expected an object",)),
+    (Golden("- {id: q1}"), ("golden[0].question: missing", "golden[0].expected: missing")),
+    (Golden("- {id: 1, question: x, expected: ['4002']}"), ("golden[0].id: expected a string",)),
+    (
+        Golden("- {id: q1, question: x, expected: ['4002'], partial: null}"),
+        ("golden[0].partial: expected a list",),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: ['4002'], weight: 2}"),
+        ("golden[0]: unknown field weight",),
+    ),
+    (
+        Golden(f"- {{id: q1, question: {'x' * 501}, expected: ['4002']}}"),
+        ("golden[0]", "question: at most 500 characters"),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: []}"),
+        ("golden[0]", "expected: at least one ref"),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: ['4002'], evidence: {'4003': y}}"),
+        ("golden[0]", "evidence: only for an expected ref"),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: ['4002'], evidence: {'4002': '**'}}"),
+        ("golden[0]", "evidence: a phrase of a word or more"),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: ['4002'], evidence: {4002: a phrase}}"),
+        ("golden[0]", "evidence: refs as text, in quotes"),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: ['4002'], groups: [all]}"),
+        ("golden[0]", 'groups: each once, and not "all"'),
+    ),
+    (Golden("[]"), ("golden: no question, or an id given twice",)),
+    (
+        Golden("- {id: q1, question: x, expected: ['4002']}\n" * 2),
+        ("golden: no question, or an id given twice",),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: ['9999']}"),
+        ("No question left to measure", "q1, for '9999'", "kb-mcp index"),
+    ),
+    (
+        Golden(GOLDEN.replace("vacation lunch", "vacances à midi"), "latin-1"),
+        ("$golden: not UTF-8", "at byte", "save it as UTF-8"),
+    ),
+    (
+        Golden(
+            "- {id: q1, question: x, expected: ['10007']}",
+            pages=(("10007", "Namesake", "# Namesake\n\nAnother upgrade.\n"),),
+        ),
+        ("$golden", '"10007" names several documents', "give one", "PROJ-7"),
+    ),
+]
+# A golden file that is not there, which the command's options refuse before it runs.
+GOLDEN_MISSING = Golden(None)
+REFUSED_OPTIONS = (("error", "run.refused"),)
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """A run that ``eval`` refuses, or cannot make, and what it says, by index or by depth.
+
+    Run on ``golden`` with ``given``: the mirror's files ``damaged``, written so once the
+    index is built, and ``removed``; the endpoint of embeddings answering as ``answers``,
+    the reranking server as ``reranks``, or nothing listening for None; the vector cache's
+    lock held when ``locked``. ``said`` is the substance, as in GOLDEN_REFUSALS, and
+    ``events`` what the run logs.
+    """
+
+    said: tuple[str, ...]
+    golden: Golden = Golden(GOLDEN)
+    status: int = ExitStatus.REFUSED
+    events: tuple[tuple[str, str], ...] = (("error", "eval.refused"),)
+    given: tuple[str, ...] = ()
+    damaged: Mapping[str, str] = field(default_factory=dict)
+    removed: tuple[str, ...] = ()
+    answers: Scripted | None = field(default_factory=Scripted)
+    reranks: Reranks | None = field(default_factory=Reranks)
+    locked: bool = False
+
+
+def refused_by(data: Path, command: list[str], case: Refusal) -> int:
+    """Run a command as a refusal's case says, beside the data directory; give its status."""
+    golden_file = data / "golden.yaml"
+    if case.golden.text is not None:
+        golden_file.write_bytes(case.golden.text.encode(case.golden.encoding))
+    for page_id, title, body in case.golden.pages:
+        write(data / "docs", page(page_id, title), body)
+    build_index(data / "docs", data / "index.sqlite", MOMENT)
+    for name, text in case.damaged.items():
+        (data / "docs" / name).write_text(text, encoding="utf-8")
+    for name in case.removed:
+        (data / "docs" / name).unlink()
+    store = data / "vectors.sqlite"
+    with (
+        contextlib.chdir(data.parent),
+        serving(case.answers) if case.answers else nothing_listening() as url,
+        serving(case.reranks) if case.reranks else nothing_listening() as rerank_url,
+        vector_cache.exclusive(store) if case.locked else contextlib.nullcontext(),
+    ):
+        given = options(data, url)
+        config = data.parent / "config.toml"
+        config.write_text(f'{config.read_text("utf-8")}[rerank]\nurl = "{rerank_url}"\n', "utf-8")
+        return main([*command, str(golden_file), *given, *case.given])
+
+
+# What a run that measures nothing logs, exit 1.
+MEASURED_NOTHING = (("error", "eval.not_evaluated"),)
+WINDOWS = ("--chunking", "windows")
+# What eval refuses, cannot do, or cannot rule on, beside the golden files refused.
+EVAL_REFUSALS = [
+    *(Refusal(said, golden) for golden, said in GOLDEN_REFUSALS),
+    Refusal(("$golden: not a file",), GOLDEN_MISSING, events=REFUSED_OPTIONS),
+    Refusal(
+        ("tiny, semantic: Ranked by words alone",),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        given=WINDOWS,
+        answers=Scripted(refused={"revert release"}),
+    ),
+    Refusal(
+        ("tiny: q2: confluence/ENG/4003-words.md is not in its index", "run embed again"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        given=WINDOWS,
+        removed=("confluence/ENG/4003-words.md",),
+    ),
+    Refusal(
+        ("no answer from the embedding endpoint", "is it running?", "ollama serve"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        given=WINDOWS,
+        answers=None,
+    ),
+    Refusal(
+        ("confluence/_source.json: not JSON", "kb-mcp prepare"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        given=WINDOWS,
+        damaged={"confluence/_source.json": "{not json"},
+    ),
+    Refusal(
+        ("vectors.sqlite.lock", "wait for the kb-mcp embed or the prune that holds it to end"),
+        status=ExitStatus.FAILED,
+        events=MEASURED_NOTHING,
+        given=WINDOWS,
+        locked=True,
+    ),
+    Refusal(
+        ("Chunking for tiny", "no verdict", "its control, windows, was not run"),
+        status=ExitStatus.OK,
+        events=(),
+        given=("--chunking", "sections"),
+    ),
+    Refusal(
+        ("Chunking for tiny", "no verdict", "no challenger of its family was run"),
+        status=ExitStatus.OK,
+        events=(),
+        given=WINDOWS,
+    ),
+    Refusal(
+        ("Chunking for tiny", "no verdict", "no golden question has a measure of Evidence@ask"),
+        golden=Golden(GOLDEN.replace('  evidence: {"4002": "leave for a meal"}\n', "")),
+        status=ExitStatus.OK,
+        events=(),
+        given=("--chunking", "sections", *WINDOWS),
+    ),
+    *(
+        Refusal(
+            (f"{given[0]}: read only with --depth", f"add --depth, or drop {given[0]}"),
+            events=REFUSED_OPTIONS,
+            given=given,
+        )
+        for given in [("--sample", "2"), ("--seed", "5"), ("--seed", "11")]
+    ),
+    Refusal(
+        ("--seed: read only with --sample", "add --sample N, or drop --seed"),
+        events=REFUSED_OPTIONS,
+        given=("--depth", "10", "--seed", "5"),
+    ),
+]
+
+
+@pytest.mark.parametrize("case", EVAL_REFUSALS, ids=lambda case: case.said[-1])
+def test_eval_refusals_keep_their_substance(
+    data: Path, capsys: CaptureFixture[str], monkeypatch: MonkeyPatch, case: Refusal
+) -> None:
+    """R7: each says what was wrong and where, the value or the valid ones, what to do.
+
+    Refused, exit 2, or unable to measure, exit 1, eval writes no results; a default rule
+    without a verdict says why, and the run goes on to its results.
+    """
+    monkeypatch.setattr(vector_cache, "WAIT_S", 0)
+    assert refused_by(data, ["eval", "--yes"], case) == case.status
+    out, err = capsys.readouterr()
+    golden = {"golden": str(data / "golden.yaml")}
+    expected = [Template(each).substitute(golden) for each in case.said]
+    assert [each for each in expected if each not in out + err] == []
+    assert set(case.events) <= set(said(err))
+    assert (data / "eval" / "results").exists() is (case.status == ExitStatus.OK)
 
 
 def test_a_stale_partial_ref_is_dropped(data: Path) -> None:
@@ -662,7 +933,7 @@ def test_a_mode_by_meaning_that_falls_back_is_refused(data: Path, monkeypatch: M
         message = f"{name}: no answer from the embedding endpoint (ConnectError)"
         raise ModelError(message)
 
-    monkeypatch.setattr(evaluation, "Meaning", lambda _connect: Meaning(broken))
+    monkeypatch.setattr(rankings, "Meaning", lambda _connect: Meaning(broken))
     settings = Settings(data_dir=data, model="tiny")
     with pytest.raises(EvaluationError, match="tiny, semantic: Ranked by words alone"):
         evaluate(settings, golden(data), evaluated_indexes(tiny()), ticking(), MOMENT)
@@ -693,7 +964,7 @@ def test_the_first_search_by_meaning_is_not_timed_as_a_query(
         now[0] += 1000.0
         return tiny(model=name)
 
-    monkeypatch.setattr(evaluation, "Meaning", lambda _connect: Meaning(slow))
+    monkeypatch.setattr(rankings, "Meaning", lambda _connect: Meaning(slow))
     settings = Settings(data_dir=data, model="tiny")
     [run] = evaluate(settings, golden(data), evaluated_indexes(tiny()), clock, MOMENT)
     assert all(tail < LOADING for _, tail in run.times.values())
@@ -786,6 +1057,77 @@ def test_section_at_10_reads_the_questions_every_arm_found(
         assert kept["groups"][mode]["all"]["section"] == kept["per"][mode]["q2"]["section"]
         assert kept["groups"][mode]["keyword"]["section"] == kept["per"][mode]["q2"]["section"]
         assert kept["groups"][mode]["paraphrase"]["section"] is None
+
+
+@dataclass
+class Turned(Scripted):
+    """The scripted endpoint, and a model ``blind`` that turns the page titled Words away.
+
+    Its vector of a text holding the word points against the tiny model's, so that by
+    meaning alone it ranks that page last; of any other text, it is the tiny model's.
+    """
+
+    @override
+    def embed(self, request: httpx.Request) -> httpx.Response:
+        """Embed as the tiny model; for blind, turn each text holding the word away."""
+        answered = super().embed(request)
+        asked = json.loads(request.content)
+        if listed(asked["model"]) != listed("blind"):
+            return answered
+        body = answered.json()
+        for each, text in zip(body["data"], asked["input"], strict=True):
+            if "words" in text.lower():
+                each["embedding"] = [-value for value in each["embedding"]]
+        return httpx.Response(answered.status_code, json=body)
+
+
+# q1 expects two documents with evidence: words find 4003 alone, the blind model by meaning
+# 4006 alone. q2 expects 4003, which the blind model by meaning misses.
+TWO_FOUND = """
+- id: q1
+  question: "revert release"
+  expected: ["4003", "4006"]
+  evidence: {"4003": "revert release", "4006": "undo the rollout"}
+- id: q2
+  question: "revert the release"
+  expected: ["4003"]
+  evidence: {"4003": "revert release"}
+"""
+
+
+def test_section_at_10_is_aligned_across_two_indexes(
+    data: Path, capsys: CaptureFixture[str]
+) -> None:
+    """085, E7: a question is aligned when every arm, each index and mode, found one.
+
+    One expected document whose evidence it shows, not necessarily the same: q1 is
+    aligned, though no document is found by every arm; q2, which every arm of tiny's
+    index found, is not, in either index. Section@10 averages q1 alone, in each.
+    """
+    write(data / "docs", page("4006", "Steps"), "Undo the rollout.\n")
+    build_index(data / "docs", data / "index.sqlite", MOMENT)
+    (data / "golden.yaml").write_text(TWO_FOUND, encoding="utf-8")
+    answers = Turned({"tiny:latest": DIGEST, "blind:latest": "b1" * 32})
+    with serving(answers) as url:
+        two = ["--model", "tiny", "--model", "blind", "--chunking", "windows"]
+        assert main(["eval", "--yes", str(data / "golden.yaml"), *options(data, url), *two]) == 0
+    assert "Section@10 reads the questions whose expected document every arm found: 1." in (
+        capsys.readouterr().out.splitlines()
+    )
+    [results] = (data / "eval" / "results").glob("*.json")
+    tiny_index, blind = json.loads(results.read_text("utf-8"))["indexes"]
+    assert (tiny_index["model"], blind["model"]) == ("tiny", "blind")
+    # No document of q1 is found by every arm: words miss 4006, blind by meaning 4003.
+    assert blind["ranks"]["lexical"]["q1"][1] is None
+    assert blind["ranks"]["semantic"]["q1"][0] is None
+    assert blind["ranks"]["semantic"]["q2"] == [None]
+    assert all(tiny_index["ranks"][mode]["q2"] == [1] for mode in MODES)
+    for kept in (tiny_index, blind):
+        assert kept["aligned"] == 1
+        for mode in MODES:
+            assert kept["groups"][mode]["all"]["section"] == kept["per"][mode]["q1"]["section"]
+            assert kept["per"][mode]["q1"]["section"] is not None
+    assert all(tiny_index["per"][mode]["q2"]["section"] is not None for mode in MODES)
 
 
 def test_results_hold_every_measure_per_question(data: Path, capsys: CaptureFixture[str]) -> None:
@@ -936,7 +1278,7 @@ def test_the_digest_changes_with_one_document(
 
 @pytest.mark.parametrize(("command", "results"), READERS[:2])
 def test_counts_by_source_and_type(data: Path, command: list[str], results: str) -> None:
-    """D5: the results of eval and of eval-rerank count the documents indexed, by source and type.
+    """D5: the results of eval, by index and by depth, count the documents, by source and type.
 
     The mirror's fillers and two pages, a post, and two issues.
     """

@@ -206,7 +206,7 @@ After changing the model, the server, its version or `rerank.depth`, to see whet
 reranking still helps and how long it takes here:
 
 ```bash
-kb-mcp eval-rerank ~/kb-mcp/eval/golden.yaml --depth 30 --sample 20
+kb-mcp eval ~/kb-mcp/eval/golden.yaml --depth 30 --sample 20
 ```
 
 It asks 20 questions, chosen by a fixed seed (`--seed` chooses another sample): each
@@ -240,7 +240,7 @@ long measure is the one to decide by.
 To decide, on this machine, whether to turn reranking on, and at which depth:
 
 ```bash
-kb-mcp eval-rerank ~/kb-mcp/eval/golden.yaml
+kb-mcp eval ~/kb-mcp/eval/golden.yaml --depth 10 --depth 20 --depth 30 --depth 50
 ```
 
 Every question, not reranked, then reranked at depths 10, 20, 30 and 50, 110 texts
@@ -313,7 +313,7 @@ the servers readied, and packs their results.
 3. **The short run**, a few minutes: one depth, on a sample of 20 questions.
 
    ```bash
-   kb-mcp eval-rerank ~/kb-mcp/eval/golden.yaml --depth 30 --sample 20 --detail detailed
+   kb-mcp eval ~/kb-mcp/eval/golden.yaml --depth 30 --sample 20 --detail detailed
    ```
 
    It asks before it runs. The first run builds its own index of the mirror under
@@ -327,7 +327,8 @@ the servers readied, and packs their results.
 4. **The long run**, the rule's verdict: every question, at depths 10, 20, 30 and 50.
 
    ```bash
-   kb-mcp eval-rerank ~/kb-mcp/eval/golden.yaml --detail detailed
+   kb-mcp eval ~/kb-mcp/eval/golden.yaml --depth 10 --depth 20 --depth 30 --depth 50 \
+     --detail detailed
    ```
 
    110 texts a question: about 6 to 10 minutes for 30 questions by the estimate, 20 to
@@ -357,7 +358,7 @@ the servers readied, and packs their results.
    ```
 
 6. **What to send back.** The results files under `<data>/eval/results/`, the
-   `<UTC time>-rerank.json` of each `eval-rerank` run and the `<UTC time>.json` of
+   `<UTC time>-rerank.json` of each `eval --depth` run and the `<UTC time>.json` of
    `eval`'s, or the tables that the runs print. They hold the golden file's SHA-256,
    the models, measures, ranks and times, by question id and by group; the documents
    indexed, counted by source and type; the refs of the questions skipped; and, in

@@ -10,16 +10,19 @@ from typing import TYPE_CHECKING
 import pytest
 
 from kb_mcp.config.settings import Settings
-from kb_mcp.evaluation.app.evaluation import Costs, IndexMeasures, verdicts
-from kb_mcp.evaluation.domain import evaluation as rules
-from kb_mcp.evaluation.domain.evaluation import (
+from kb_mcp.evaluation import measures as rules
+from kb_mcp.evaluation.golden import Question, holds
+from kb_mcp.evaluation.measures import (
     RULES,
+    AgentAnswer,
+    Costs,
+    IndexMeasures,
     Measures,
-    Question,
+    Quote,
     Quoted,
     Verdict,
     averages,
-    holds,
+    grade,
     holm,
     measure,
     paired_test,
@@ -27,7 +30,7 @@ from kb_mcp.evaluation.domain.evaluation import (
     quoting,
     verdict,
 )
-from kb_mcp.evaluation.domain.grading import AgentAnswer, Quote, grade
+from kb_mcp.evaluation.rankings import verdicts
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

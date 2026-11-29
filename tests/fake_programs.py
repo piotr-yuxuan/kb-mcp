@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 HOLD_S = 60  # how long a held command waits for the signal that ends it
-EVALUATIONS = ("eval", "eval-rerank")
+EVALUATIONS = ("eval",)
 
 
 class Call(NamedTuple):
@@ -70,6 +70,13 @@ def kb_mcp(call: Call) -> int:
     """Print the version or the settings, or evaluate: write the results that the plan gives."""
     words = call.arguments[:2] if call.arguments[0] in {"model", "reranker"} else call.arguments[:1]
     command = " ".join(words)
+    if "--help" in call.arguments:
+        failed = call.plan["statuses"].get(f"{command} --help", 0)
+        if failed:
+            sys.stderr.write(f"kb-mcp {command} --help: crashed\n")
+        else:
+            sys.stdout.write(call.plan.get("help", f"usage: kb-mcp {command} [--depth DEPTH]\n"))
+        return failed
     if command == "--version":
         sys.stdout.write(f"{call.plan['version']}\n")
     elif command == "check":
@@ -79,8 +86,14 @@ def kb_mcp(call: Call) -> int:
         return call.plan["statuses"].get(command, 0)
     if command not in EVALUATIONS:
         return 0
-    done = sum(each["arguments"][:1] == [command] for each in call.earlier)
-    runs = call.plan["runs"][command]
+    # The plan's runs of the depths are those of "eval --depth", counted apart.
+    depths = "--depth" in call.arguments
+    done = sum(
+        each["arguments"][:1] == [command] and ("--depth" in each["arguments"]) == depths
+        for each in call.earlier
+        if each["event"] != "help"
+    )
+    runs = call.plan["runs"][f"{command}{' --depth' * depths}"]
     run = runs[done] if done < len(runs) else {}
     sys.stdout.write("\x1b[1mquestions\x1b[0m 1/2\r\x1b[2Kquestions 2/2, MRR@10 0.860\n")
     sys.stdout.flush()
@@ -89,7 +102,7 @@ def kb_mcp(call: Call) -> int:
     if "results" in run:
         folder = Path(call.plan["settings"]["data_dir"]) / "eval" / "results"
         folder.mkdir(parents=True, exist_ok=True)
-        name = f"{time.strftime('%Y%m%dT%H%M%S')}{done}Z{'-rerank' * (command == 'eval-rerank')}"
+        name = f"{time.strftime('%Y%m%dT%H%M%S')}{done}Z{'-rerank' * depths}"
         (folder / f"{name}.json").write_text(json.dumps(run["results"]), encoding="utf-8")
     return run.get("status", 0)
 
@@ -169,7 +182,7 @@ def called(plan: dict, calls: Path, program: str, arguments: list[str]) -> int:
     lines = calls.read_text(encoding="utf-8").splitlines() if calls.exists() else []
     earlier = [each for each in map(json.loads, lines) if each["program"] == program]
     call = Call(plan, program, arguments, calls, earlier)
-    call.note("run")
+    call.note("help" if "--help" in arguments else "run")  # a look at the options, not a run
     return PROGRAMS[program](call)
 
 

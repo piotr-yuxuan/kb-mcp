@@ -176,7 +176,7 @@ Evidence is sought as a reader would find it: both texts are read without Markdo
 backslash escapes, emphasis and code marks, and table pipes, links and images as their
 words, in one case and with spaces as one; then the phrase must be there as whole words,
 so that "art the brokers" is not found in "Restart the brokers". One function
-does it ([`holds`](../../src/kb_mcp/evaluation/domain/evaluation.py)) for Section@10,
+does it ([`holds`](../../src/kb_mcp/evaluation/golden.py)) for Section@10,
 Evidence@ask, the records of each hit, and the grading of agents' quotes.
 
 `eval` averages each measure over all questions, and over each group, but Section@10:
@@ -390,7 +390,7 @@ model below was made. A results file written before plan 054 names its evaluated
 ```python
 import json, math, statistics, sys
 
-from kb_mcp.evaluation.domain.evaluation import paired_test
+from kb_mcp.evaluation.measures import paired_test
 
 
 def reciprocal(ranks):  # MRR@10 of one question: 1 over its best rank, else 0
@@ -445,9 +445,9 @@ the owner's bar for the embedding model are now the default rules.
 
 A **default rule** keeps a setting's value unless a challenger, measured on the same
 golden questions, qualifies. There is one per decision, written before the runs, as
-data that `eval` and `eval-rerank` apply
-([`RULES`](../../src/kb_mcp/evaluation/domain/evaluation.py),
-[`verdict`](../../src/kb_mcp/evaluation/domain/evaluation.py)). Each has:
+data that `eval` applies, by index and by depth
+([`RULES`](../../src/kb_mcp/evaluation/measures.py),
+[`verdict`](../../src/kb_mcp/evaluation/measures.py)). Each has:
 
 - a **control**, the value in use, and a **family**, the values that may replace it;
 - a **deciding measure**, on which the rule may ask a **gain**: a challenger must then
@@ -488,7 +488,7 @@ guards and by spending less than the control.
   characters each: three times the control's admits `small-to-big`, which repeats each
   chunk's context, about 2.1 times `sections`', and refuses only a cold build three
   times as long. [Chunking](chunking.md#how-they-are-compared) says more.
-- **The reranking depth's default rule** is applied by `eval-rerank` to the depths that
+- **The reranking depth's default rule** is applied by `eval --depth` to the depths that
   it measures; [reranking](reranking.md#the-default-rule-fixed-before-the-run) says why
   each clause. An arm whose rerankings failed on more than 5% of the questions, measured
   in their order not reranked, gives no verdict.
@@ -570,7 +570,7 @@ Embedding model for windows, by the default rule: qwen3-embedding:0.6b, hybrid s
 answer at the default limit of 8 hits, in each mode, and reports the median and the
 **95th percentile** (by nearest rank: the time that 95 % of searches do not exceed).
 The tail, not the average, is what an agent feels when a search stalls. The first query
-by meaning is run untimed beforehand, since it reads the index's vectors. `eval-rerank`
+by meaning is run untimed beforehand, since it reads the index's vectors. `eval --depth`
 times each search the same way, reranked at its arm's depth, apart from the deeper
 ranking that it reads, untimed, for Recall@N.
 
@@ -856,7 +856,7 @@ p-value, then the questions where meaning alone did better, worse and the same; 
 uv run python - <data>/eval/results/<time>.json <<'EOF'
 import json, sys
 from statistics import fmean
-from kb_mcp.evaluation.domain.evaluation import paired_test
+from kb_mcp.evaluation.measures import paired_test
 indexes = json.load(open(sys.argv[1]))["indexes"]
 ranks = next(run["ranks"] for run in indexes if run["chunking"] == "windows")
 mrr = {
@@ -888,7 +888,8 @@ uv run kb-mcp reranker check --config <missing-file>
 ```
 
 ```bash
-uv run kb-mcp eval-rerank <data>/eval/sandbox.yaml --config <missing-file> --data-dir <data>
+uv run kb-mcp eval <data>/eval/sandbox.yaml --config <missing-file> --data-dir <data> \
+  --depth 10 --depth 20 --depth 30 --depth 50
 ```
 
 It measures the defaults, hybrid search over `windows` with `qwen3-embedding:0.6b`,

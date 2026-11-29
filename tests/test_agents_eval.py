@@ -14,7 +14,8 @@ import re
 import shlex
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from string import Template
 from typing import TYPE_CHECKING, override
 
 import anyio
@@ -23,9 +24,9 @@ from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
 from kb_mcp.cli.main import main
-from kb_mcp.evaluation.adapters.mcp_client import Answered
-from kb_mcp.evaluation.app import agents
-from kb_mcp.evaluation.domain.grading import ask_verdict
+from kb_mcp.evaluation import agents
+from kb_mcp.evaluation.agents import Called
+from kb_mcp.evaluation.measures import ask_verdict
 from kb_mcp.mcp.app.tools import Library
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.indexing import Embedding, build_index
@@ -34,10 +35,11 @@ from tests.answers import estimate, hits_of, parts
 from tests.endpoint import Scripted, connect_scripted, serving, tiny
 from tests.mirrors import MOMENT, fillers, issue, page, write
 from tests.reference import Emitted, undocumented
+from tests.test_evaluate import GOLDEN_MISSING, GOLDEN_REFUSALS, Golden
 from tests.test_observed import said as said_on
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Mapping
     from pathlib import Path
 
     from _pytest.capture import CaptureFixture
@@ -182,6 +184,27 @@ def test_one_seed_gives_the_same_files_and_each_surface_comes_first_half_the_tim
     assert all(QUESTIONS[run["question"]] in (one / run["prompt"]).read_text() for run in runs)
 
 
+def test_a_sample_without_seed_is_chosen_by_the_fixed_seed_11(world: World) -> None:
+    """--sample alone: the fixed seed that eval --depth records, 11, chooses the runs."""
+    fixed, given = world.root / "fixed", world.root / "given"
+    assert prepared(world, fixed, "--sample", "2") == 0
+    assert prepared(world, given, "--sample", "2", "--seed", "11") == 0
+    unhashed = [
+        [{key: value for key, value in run.items() if key != "prompt_sha256"} for run in runs]
+        for runs in (runs_of(fixed), runs_of(given))
+    ]
+    assert unhashed[0] == unhashed[1]
+
+
+def test_a_seed_without_sample_is_refused(world: World, capsys: CaptureFixture[str]) -> None:
+    """R7: --seed alone chooses nothing, so prepare refuses it, exit 2, writing nothing."""
+    assert prepared(world, world.root / "runs", "--seed", "5") == REFUSED
+    err = capsys.readouterr().err
+    assert ("error", "run.refused") in said_on(err)
+    assert "--seed: read only with --sample; add --sample N, or drop --seed" in err
+    assert not (world.root / "runs").exists()
+
+
 def listing(server: list[str], home: Path) -> tuple[str, list[dict[str, object]]]:
     """Ask a server what it lists, as a client: its instructions and tools."""
     found: list[tuple[str, list[dict[str, object]]]] = []
@@ -281,9 +304,9 @@ def test_runs_by_words_need_no_consent_whatever_the_endpoint(
     assert written["remote_embeddings"] is False
     started: list[list[str]] = []
 
-    def recorded(command: list[str], *_: object) -> Answered:
+    def recorded(command: list[str], *_: object) -> Called:
         started.append(command)
-        return Answered(text="an answer", refused=False)
+        return Called(status="answered", text="an answer")
 
     monkeypatch.setattr(agents, "called", recorded)
     run = runs_of(out)[0]
@@ -308,9 +331,9 @@ def test_a_call_of_runs_off_this_machine_needs_its_own_consent(
     assert prepared(world, out, "--sample", "1", "--allow-remote-embeddings") == 0
     started: list[list[str]] = []
 
-    def recorded(server: list[str], *_: object) -> Answered:
+    def recorded(server: list[str], *_: object) -> Called:
         started.append(server)
-        return Answered(text="an answer", refused=False)
+        return Called(status="answered", text="an answer")
 
     monkeypatch.setattr(agents, "called", recorded)
     run = runs_of(out)[0]
@@ -535,6 +558,66 @@ def test_a_directory_not_empty_synced_or_in_a_git_tree_is_refused(
     assert prepared(world, out) == REFUSED
     assert named in capsys.readouterr().err
     assert tree(world.root) == before
+
+
+@pytest.mark.parametrize(
+    ("place", "named", "more"),
+    [
+        ("file", ("--out: not a directory", "name an empty directory"), ()),
+        ("file", ("--out: not a directory", "name an empty directory"), ("--dry-run",)),
+        ("full", ("--out: not empty",), ("--dry-run",)),
+        ("home/Dropbox/runs", ("--out: under a Dropbox folder",), ("--dry-run",)),
+    ],
+)
+def test_prepare_refuses_out_as_a_file_and_the_dry_run_checks_it(
+    world: World,
+    capsys: CaptureFixture[str],
+    place: str,
+    named: tuple[str, ...],
+    more: tuple[str, ...],
+) -> None:
+    """D5: exit 2, eval.agent.refused, a file named as --out, saying to name an empty directory.
+
+    A dry run refuses each --out that the run refuses, and promises no runs.
+    """
+    (world.root / "file").write_text("", "utf-8")
+    (world.root / "full").mkdir()
+    (world.root / "full" / "kept").write_text("", "utf-8")
+    before = tree(world.root)
+    assert prepared(world, world.root / place, *more) == REFUSED
+    out, err = capsys.readouterr()
+    assert ("error", "eval.agent.refused") in said_on(err)
+    assert all(each in err for each in named)
+    assert "would be prepared" not in out
+    assert tree(world.root) == before
+
+
+@pytest.mark.parametrize(
+    ("cause", "named"),
+    [("timeout", "listed nothing: 0.001 s passed"), ("exit", "Connection closed")],
+)
+def test_a_silent_surface_keeps_its_cause_and_says_what_to_check(
+    world: World, capsys: CaptureFixture[str], monkeypatch: MonkeyPatch, cause: str, named: str
+) -> None:
+    """D5: exit 1, eval.agent.not_prepared, saying why in words and what to check.
+
+    A server that lists nothing in time, or one that exits before it answers: the cause,
+    then to check the server with ``kb-mcp doctor`` and ``kb-mcp serve``. No runs.
+    """
+    if cause == "timeout":
+        monkeypatch.setattr(agents, "LISTING_S", 0.001)
+    else:
+        exits = (sys.executable, "-c", "raise SystemExit(3)")
+        monkeypatch.setattr(agents, "MODULE_COMMAND", exits)
+    out = world.root / "runs"
+    assert prepared(world, out, "--sample", "1") == FAILED
+    err = capsys.readouterr().err
+    assert ("error", "eval.agent.not_prepared") in said_on(err)
+    assert named in err
+    assert "kb-mcp doctor" in err
+    assert "kb-mcp serve" in err
+    assert "Error(" not in err
+    assert not (out / "runs.json").exists()
 
 
 def test_call_and_answer_ask_nothing(world: World, monkeypatch: MonkeyPatch) -> None:
@@ -887,9 +970,9 @@ def test_runs_prepared_with_the_consent_in_their_server_s_command_are_refused(
     (out / "runs.json").write_text(json.dumps(written), "utf-8")
     started: list[list[str]] = []
 
-    def recorded(command: list[str], *_: object) -> Answered:
+    def recorded(command: list[str], *_: object) -> Called:
         started.append(command)
-        return Answered(text="an answer", refused=False)
+        return Called(status="answered", text="an answer")
 
     monkeypatch.setattr(agents, "called", recorded)
     outdated, other = (run["id"] for run in runs_of(out))
@@ -922,9 +1005,9 @@ def test_each_call_starts_the_server_that_prepare_named(
     assert prepared(world, out, "--sample", "1", *options) == 0
     started: list[list[str]] = []
 
-    def recorded(server: list[str], *_: object) -> Answered:
+    def recorded(server: list[str], *_: object) -> Called:
         started.append(server)
-        return Answered(text="an answer", refused=False)
+        return Called(status="answered", text="an answer")
 
     monkeypatch.setattr(agents, "called", recorded)
     run = runs_of(out)[0]
@@ -1114,3 +1197,222 @@ def test_a_call_s_and_an_answer_s_json_are_not_logged_where_given(world: World) 
         ["eval-agents", "answer", str(out), run, "[not logged]"],
     ]
     assert not any(SENTINEL in path.read_text("utf-8") for path in files)
+
+
+@dataclass(frozen=True)
+class Step:
+    """A step of eval-agents refused, or failing, beside runs prepared for one question.
+
+    ``argv`` follows ``eval-agents``: ``$out`` is the runs' directory, ``$A`` and ``$B`` the
+    first run on each surface, ``$root`` the world's root and ``$golden`` the file that
+    ``golden`` writes there. First come ``golden`` and its pages, the ``files`` written
+    under the root, ``runs`` merged into runs.json, the agents' ``seams`` set, and the
+    steps ``before``. ``said`` is the substance, as in GOLDEN_REFUSALS, never ``unsaid``.
+    """
+
+    argv: tuple[str, ...]
+    said: tuple[str, ...]
+    status: int = REFUSED
+    events: tuple[tuple[str, str], ...] = (("error", "eval.agent.refused"),)
+    golden: Golden = GOLDEN_MISSING
+    files: Mapping[str, str] = field(default_factory=dict)
+    runs: Mapping[str, object] = field(default_factory=dict)
+    seams: Mapping[str, object] = field(default_factory=dict)
+    before: tuple[tuple[str, ...], ...] = ()
+    unsaid: tuple[str, ...] = ()
+
+
+def prepare(golden: str, out: str, *more: str) -> tuple[str, ...]:
+    """Give the arguments of prepare for Haiku, without asking."""
+    return ("prepare", golden, "--out", out, "--model", "haiku", "--yes", *more)
+
+
+CALL = ("call", "$out", "$A")
+ANSWER = ("answer", "$out", "$A")
+GRADE = ("grade", "$out", "--yes")
+RETURNED = json.dumps({"status": "returned"})
+# What each step of eval-agents refuses, or fails at, beside the golden files refused.
+AGENTS_REFUSALS = [
+    *(
+        Step(prepare("$golden", "$root/fresh"), said, golden=golden)
+        for golden, said in GOLDEN_REFUSALS
+    ),
+    Step(
+        prepare("$golden", "$root/fresh"),
+        ("name one that exists", "$golden: not a file"),
+        events=(("error", "run.refused"),),
+    ),
+    Step(
+        prepare("$root", "$root/fresh"),
+        ("$root: not a file but a directory", "name a file in it, or another"),
+        events=(("error", "run.refused"),),
+    ),
+    Step(
+        prepare("$root/golden.yaml", "$root/fresh", "--sample", "5"),
+        ("--sample: 1 to 4", "the golden file's questions"),
+    ),
+    Step(
+        prepare("$root/golden.yaml", "$out"),
+        ("$out; name an empty directory", "--out: not empty"),
+    ),
+    Step(
+        prepare("$root/golden.yaml", "$root/home/Dropbox/runs"),
+        ("$root/home/Dropbox/runs; name a directory elsewhere", "--out: under a Dropbox folder"),
+    ),
+    Step(
+        prepare("$root/golden.yaml", "$root/repository/runs"),
+        ("$root/repository/runs; name a directory elsewhere", "--out: inside the git working tree"),
+        files={"repository/.git/HEAD": "ref: refs/heads/main\n"},
+    ),
+    Step(
+        prepare("$root/golden.yaml", "$root/file"),
+        ("--out: not a directory", "$root/file", "name an empty directory"),
+        files={"file": ""},
+    ),
+    Step(
+        prepare("$root/golden.yaml", "$root/file", "--dry-run"),
+        ("--out: not a directory", "$root/file", "name an empty directory"),
+        files={"file": ""},
+        unsaid=("would be prepared",),
+    ),
+    Step(
+        prepare("$root/golden.yaml", "$root/fresh"),
+        ("a surface's server listed nothing", "0.001 s passed", "kb-mcp doctor", "kb-mcp serve"),
+        status=FAILED,
+        events=(("error", "eval.agent.not_prepared"),),
+        seams={"LISTING_S": 0.001},
+        unsaid=("Error(",),
+    ),
+    Step(
+        ("call", "$out", "r999", "search", "{}"),
+        ("r999; name one that prompts/ names", "run: no such run in runs.json"),
+    ),
+    Step(
+        ("call", "$root", "$A", "search", "{}"),
+        ("in $root; name the directory", "runs.json: missing or not as prepare writes it"),
+    ),
+    Step((*CALL, "search", "[1]"), ("JSON: the arguments must be one JSON object",)),
+    Step(
+        (*CALL, "ask", "{}"),
+        ("tool: not served on this run's surface", "whose tools are", "search", "read"),
+    ),
+    Step(
+        (*CALL, "search", "{}"),
+        ("calls: this run's 12 are spent", "give your answer now"),
+        files={"runs/calls/$A.jsonl": LOGGED * CALLS},
+    ),
+    Step(
+        (*CALL, "search", "{}"),
+        ("runs.json: prepared before the consent was given per call", "prepare it again"),
+        runs={"server": [*PROGRAM[:3], "serve", "--allow-remote-embeddings"]},
+    ),
+    Step(
+        (*CALL, "search", "{}"),
+        ("consent: this call lacks the consent", 'stop, and answer with "found": false'),
+        runs={"remote_embeddings": True},
+        unsaid=("--allow",),
+    ),
+    Step(
+        (*CALL, "search", '{"query": "kafka"}'),
+        ("no answer within 0.01 seconds",),
+        status=FAILED,
+        events=(),
+        runs={"call_s": 0.01},
+    ),
+    Step(
+        (*CALL, "search", '{"query": "kafka"}'),
+        ("the server did not answer",),
+        status=FAILED,
+        events=(),
+        runs={"server": [sys.executable, "-c", "raise SystemExit(3)"]},
+    ),
+    Step(
+        (*ANSWER, json.dumps({"found": SENTINEL})),
+        ("answer refused, found: ", "send it once more, corrected"),
+        unsaid=(SENTINEL,),
+    ),
+    Step(
+        (*ANSWER, "[]"),
+        ("answer refused", "again: kept as your failure"),
+        before=((*ANSWER, "{}"),),
+    ),
+    Step(
+        (*ANSWER, json.dumps(VALID)),
+        ("answer: this run's answer is kept already",),
+        before=((*ANSWER, json.dumps(VALID)),),
+    ),
+    Step(
+        (*ANSWER, json.dumps(VALID)),
+        ("answer: this run's answer was refused twice: your failure",),
+        before=((*ANSWER, "{}"), (*ANSWER, "[]")),
+    ),
+    Step(
+        GRADE,
+        ("harness/$A.json: status: ",),
+        files={"runs/harness/$A.json": json.dumps({"status": SENTINEL})},
+        unsaid=(SENTINEL,),
+    ),
+    Step(
+        GRADE,
+        ("answers/$A.json: answer: Field required",),
+        files={"runs/harness/$A.json": RETURNED, "runs/answers/$A.json": '{"found": true}'},
+    ),
+    Step(
+        GRADE,
+        ("calls/$A.jsonl: arguments: Field required",),
+        files={"runs/harness/$A.json": RETURNED, "runs/calls/$A.jsonl": '{"tool": "search"}\n'},
+    ),
+    Step(
+        GRADE,
+        ("times=2", f"model_tokens={2 * 10**9}", "stop the runs, and set the estimates from these"),
+        status=FAILED,
+        events=(("error", "eval.agent.past_estimates"),),
+        files={
+            f"runs/harness/${surface}.json": json.dumps({"status": "returned", "tokens": 10**9})
+            for surface in ("A", "B")
+        },
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "case", AGENTS_REFUSALS, ids=lambda case: f"{case.argv[0]} {case.said[-1]}"
+)
+def test_eval_agents_refusals_keep_their_substance(
+    world: World, capsys: CaptureFixture[str], monkeypatch: MonkeyPatch, case: Step
+) -> None:
+    """R7: each says what was wrong and where, the value or the valid ones, what to do.
+
+    Each step's refusal exits 2, a failure 1; an answer refused never says its value, nor
+    a harness file its field's.
+    """
+    out = world.root / "runs"
+    assert prepared(world, out, "--sample", "1") == 0
+    golden = world.root / "refused.yaml"
+    names = {"out": out, "root": world.root, "golden": golden, "A": first(out, "A")}
+    names["B"] = first(out, "B")
+    if case.golden.text is not None:
+        golden.write_bytes(case.golden.text.encode(case.golden.encoding))
+    for page_id, title, body in case.golden.pages:
+        write(world.data / "docs", page(page_id, title), body)
+    if case.golden.pages:
+        vectors = Embedding(tiny(), world.data / "vectors.sqlite")
+        build_index(world.data / "docs", world.data / "index.sqlite", MOMENT, vectors)
+    for name, text in case.files.items():
+        path = world.root / Template(name).substitute(names)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, "utf-8")
+    runs = json.loads((out / "runs.json").read_text("utf-8"))
+    (out / "runs.json").write_text(json.dumps({**runs, **case.runs}), "utf-8")
+    for name, value in case.seams.items():
+        monkeypatch.setattr(agents, name, value)
+    for step in case.before:
+        main(["eval-agents", *(Template(each).substitute(names) for each in step)])
+    capsys.readouterr()
+    given = [Template(each).substitute(names) for each in case.argv]
+    assert main(["eval-agents", *given]) == case.status
+    printed, err = capsys.readouterr()
+    expected = [Template(each).substitute(names) for each in case.said]
+    assert [each for each in expected if each not in printed + err] == []
+    assert [each for each in case.unsaid if each in printed + err] == []
+    assert set(case.events) <= set(said_on(err))

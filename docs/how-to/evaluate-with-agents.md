@@ -136,7 +136,7 @@ kb-mcp eval-agents --format json grade pilot --yes
 
 ## After the pilot
 
-The estimates of `cli/domain/evaluate_agents.py` change through a plan, from the pilot's
+The estimates of `evaluation/__init__.py` change through a plan, from the pilot's
 calls, tokens handed over and model tokens. Then prepare the runs that decide, each
 model in its own directory:
 

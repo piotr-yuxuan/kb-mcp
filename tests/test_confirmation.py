@@ -45,12 +45,12 @@ GOLDEN = str(Path(__file__).parents[1] / "sandbox" / "golden.yaml")
 # Each command that writes, by plan 015: what it needs besides options to be parsed and
 # to pass its declaration's checks, and the module that runs it.
 WRITING = {
-    "fetch": (["--space", "MFS"], "sources"),
-    "eval": ([GOLDEN], "evaluate"),
-    "embed": ([], "index"),
-    "index": ([], "index"),
-    "login": (["confluence"], "login"),
-    "prepare": ([], "sources"),
+    "fetch": (["--space", "MFS"], "kb_mcp.cli.commands.sources"),
+    "eval": ([GOLDEN], "kb_mcp.evaluation.rankings"),
+    "embed": ([], "kb_mcp.cli.commands.index"),
+    "index": ([], "kb_mcp.cli.commands.index"),
+    "login": (["confluence"], "kb_mcp.cli.commands.login"),
+    "prepare": ([], "kb_mcp.cli.commands.sources"),
 }
 # The work log's folder, which every test's environment names, so that prepare has a source.
 WORKLOG_PATH = "KB_MCP_SOURCES__WORKLOG__PATH"
@@ -95,8 +95,12 @@ REFUSED_FIRST = [
     (["embed"], ELSEWHERE, "embedding_url: not an address of this machine"),
     (["embed", "--allow-remote-embeddings"], IN_CLEAR, "over https only"),
     (["eval", GOLDEN], ELSEWHERE, "embedding_url: not an address of this machine"),
-    (["eval", "missing.yaml"], {}, "missing.yaml: not a file"),
-    (["eval", str(Path(__file__).parent)], {}, f"{Path(__file__).parent}: not a file"),
+    (["eval", "missing.yaml"], {}, "missing.yaml: not a file; name one that exists"),
+    (
+        ["eval", str(Path(__file__).parent)],
+        {},
+        f"{Path(__file__).parent}: not a file but a directory; name a file in it, or another",
+    ),
     (["prepare"], {"PATH": ""}, "pandoc: not found on PATH"),
     (["fetch", "jira"], {}, "jira: not configured"),
     (["fetch", "jira"], PROJECTS | NO_SITE, "sources.jira.site: not set"),
@@ -144,7 +148,7 @@ def runs(monkeypatch: MonkeyPatch) -> list[tuple[argparse.Namespace, Loaded]]:
         return 0, None
 
     for _, module in WRITING.values():
-        monkeypatch.setattr(importlib.import_module(f"kb_mcp.cli.commands.{module}"), "run", run)
+        monkeypatch.setattr(importlib.import_module(module), "run", run)
     return recorded
 
 

@@ -75,7 +75,7 @@ LONGEST_QUERY = 500
 # change, to the most that one request scores.
 DEPTHS = range(2, MOST_TEXTS + 1)
 # The user's bound on a search with reranking, at the 95th percentile on the user's
-# machine ("Happy to wait 5s"), and the depths that eval-rerank measures by default.
+# machine ("Happy to wait 5s"), and the depths that the default rule weighs.
 BOUND_S = 5.0
 BAR_DEPTHS = (10, 20, 30, 50)
 # The levels of what a run says on stderr, as --log-level names them, least severe first;

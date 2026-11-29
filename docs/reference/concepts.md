@@ -686,14 +686,14 @@ store, and services that answer. A run checks a source's sign-in before that sou
 first unit; a source whose sign-in does not hold ends "sign in again", and the others go
 on. A command that is no stage of the pipeline is a run too, whose configuration enables
 no stage and whose work is one unit of its own, giving one outcome: `check`, `doctor`,
-`login`, `model`, `reranker`, `serve`, `eval`, `eval-rerank` and each step of
+`login`, `model`, `reranker`, `serve`, `eval` and each step of
 `eval-agents`. `login` writes the sign-in state that later runs rely on. `completion`
 reads no settings, and is no run.
 
 An outcome is not the field `outcome` of an event, nor the telemetry attribute
 `kb_mcp.outcome`, which say what became of one item or one step, such as a document
-fetched or a vector pruned. A run is not an agent run of `eval-agents`, one question put
-to an agent on one surface, known by an id such as `r001`.
+fetched or a vector pruned. A run is not an [agent run](#evaluation) of `eval-agents`,
+which is known by an id such as `r001`.
 
 **Composes.** A run applies stages over its scopes. Its configuration, secrets excepted,
 and its outcomes are kept under `runs/`, by run id, and read back only to resume it. The
@@ -776,8 +776,8 @@ and a writer whose index another build replaced since it read it starts again.
 
 Durable data outside the data directory is no store, and in no run's purview: a run's
 log file belongs to its run and is kept 30 days in the log folder, each run removing
-older ones; the folder that `eval-agents` writes, which the user names, belongs to the
-evaluation.
+older ones; the folder that `eval-agents` writes, which the user names, and its
+`results.json` belong to the evaluation.
 
 **Composes.** Data flows from copies to derived stores, memos serving the derivations on
 the way. The mirror is the boundary past which no connector is known. It is also the one
@@ -787,8 +787,8 @@ program"](data-layout.md#reading-the-mirror-from-another-program)), so that a ch
 them is a served change, made by a plan that says what readers must change. Runs read
 and write stores as [the data layout](data-layout.md) lists: the copy stores by fetch;
 the mirror by prepare; the index by index (words, persons) and embed (vectors); the
-vector cache by embed, `eval` and `eval-rerank`; the evaluated indexes by `eval`, and
-the results by `eval` and `eval-rerank`; the inputs by the user alone; the credential
+vector cache by embed and `eval`; the evaluated indexes by `eval`, and
+the results by `eval`; the inputs by the user alone; the credential
 store by `login` and by a fetch whose sign-in is renewed; prepare also reads the mirror
 as it was, and the conversion cache.
 
@@ -846,8 +846,8 @@ that `serve` answers, nor pandoc, a program that prepare runs on this machine.
 chunks' texts to the embedding endpoint, whose results the vector cache keeps under the
 embedding's fingerprint. `serve` sends each query to the embedding endpoint unless it
 ranks by words alone and, when reranking is on, sends the query with each first
-candidate's text to the reranking server. `eval` and `eval-rerank` do likewise for the
-indexes that they evaluate and their golden questions, and `model` and `reranker` send
+candidate's text to the reranking server. `eval` does likewise for the
+indexes that it evaluates and their golden questions, and `model` and `reranker` send
 fixed probes. `eval-agents prepare` and each `eval-agents call` start a `serve` that
 does likewise, each under its own invocation's consent. Every run sends the telemetry
 endpoint what it records, when one is set. A ranking notes when it went without a
@@ -997,8 +997,11 @@ A question that the user writes in a golden file, an input [store](#store), with
 refs of the documents that answer it and of those that help; the evaluation scores
 [rankings](#ranking) against it.
 
-- **In the code.** [`GoldenQuestion`](../../src/kb_mcp/evaluation/domain/golden.py) and
-  [`Golden`](../../src/kb_mcp/evaluation/domain/golden.py).
+- **In the code.** [`GoldenQuestion`](../../src/kb_mcp/evaluation/golden.py),
+  [`Golden`](../../src/kb_mcp/evaluation/golden.py) and
+  [`read_golden`](../../src/kb_mcp/evaluation/golden.py), which gives each a
+  [`Question`](../../src/kb_mcp/evaluation/golden.py), its refs resolved to paths.
+- **Home.** `GoldenQuestion`, `Golden`, `Question` and `GoldenError`.
 
 ### measure
 
@@ -1006,12 +1009,19 @@ A number about a [ranking](#ranking) or about an answer, for one golden question
 many on average: how the ranking answers the question, such as MRR@10 or Section@10, or
 what the answer costs, such as its tokens and E/kT, the evidence that the answers hold
 per thousand of their tokens, a ratio of two sums over the questions that have evidence.
+Section@10, compared across the [arms](#evaluation) of models, chunkings and modes,
+averages the questions that are aligned: those for which every arm found, within the
+cutoff, an expected document that has evidence, not necessarily the same one.
+An agent's answer is graded alike: found, grounded in its quotes, and its evidence quoted.
 
-- **In the code.** [`Measures`](../../src/kb_mcp/evaluation/domain/evaluation.py),
-  [`measure`](../../src/kb_mcp/evaluation/domain/evaluation.py),
-  [`Quoted`](../../src/kb_mcp/evaluation/domain/evaluation.py), whose
-  [`Quoted.mean`](../../src/kb_mcp/evaluation/domain/evaluation.py) sums E/kT, and
-  [`CUTOFF`](../../src/kb_mcp/evaluation/domain/evaluation.py).
+- **In the code.** [`Measures`](../../src/kb_mcp/evaluation/measures.py),
+  [`measure`](../../src/kb_mcp/evaluation/measures.py),
+  [`Quoted`](../../src/kb_mcp/evaluation/measures.py), whose
+  [`Quoted.mean`](../../src/kb_mcp/evaluation/measures.py) sums E/kT,
+  [`CUTOFF`](../../src/kb_mcp/evaluation/measures.py), and
+  [`grade`](../../src/kb_mcp/evaluation/measures.py), which gives
+  [`Graded`](../../src/kb_mcp/evaluation/measures.py).
+- **Home.** `Measures`, `Quoted` and `Graded`.
 
 ### default rule
 
@@ -1030,11 +1040,37 @@ spends stays within the rule's bound. Of those that qualify, the cheapest within
 rule's margin of the best mean is kept, else the control. A verdict names the value
 kept, or says why there is none, and changes no setting.
 
-- **In the code.** [`DefaultRule`](../../src/kb_mcp/evaluation/domain/evaluation.py),
+- **In the code.** [`DefaultRule`](../../src/kb_mcp/evaluation/measures.py),
   whose `values`, named or not, give its kind,
-  [`Verdict`](../../src/kb_mcp/evaluation/domain/evaluation.py),
-  [`verdict`](../../src/kb_mcp/evaluation/domain/evaluation.py) and
-  [`RULES`](../../src/kb_mcp/evaluation/domain/evaluation.py).
+  [`Verdict`](../../src/kb_mcp/evaluation/measures.py),
+  [`verdict`](../../src/kb_mcp/evaluation/measures.py) and
+  [`RULES`](../../src/kb_mcp/evaluation/measures.py).
+- **Home.** `DefaultRule` and `Verdict`.
+
+### evaluation
+
+A measurement of what the program serves against golden questions, comparing arms on the
+same questions, a setting's values under the [default rules](#default-rule) and the tools
+offered to agents by the paired test of their successes, its results kept as ids and
+numbers, never a question's text. Its parts: the **arm**, one configuration compared (a
+search mode over an evaluated index, an index of another model or chunking, a reranking
+depth, or a **surface**, a set of tools offered to an agent); the **evaluated index**,
+built apart from the served [index](#index), per model and chunking, from the mirror and
+the [vector cache](#vector-cache); the **agent run**, one golden question put to an agent
+on one surface, bounded in calls and seconds, known by an id, with its prompt, its calls
+logged, its answer, its report and its judgement; the **results**, the numbers that a run
+of the evaluation keeps: `eval`'s results files, a journal [store](#store), and
+`eval-agents grade`'s `results.json`, in the folder that eval-agents writes.
+
+- **In the code.** [rankings.py](../../src/kb_mcp/evaluation/rankings.py), which runs
+  `eval`, by index and by depth, and [agents.py](../../src/kb_mcp/evaluation/agents.py),
+  which runs `eval-agents`, over the pure [golden.py](../../src/kb_mcp/evaluation/golden.py)
+  and [measures.py](../../src/kb_mcp/evaluation/measures.py).
+- **Home.** `Costs`, `IndexMeasures`, `Arm`, `Counted`, `EvaluatedIndex`, `Arms`,
+  `EvaluationError`, `Asking`, `AgentRun`, `Expected`, `Runs`, `Logged`, `Called`,
+  `ServerError`, `Quote`, `AgentAnswer`, `Harness`, `AgentRunOutcome`, `Results`,
+  `Difference`, `GradeVerdict`, `AgentsError`, `IndexesEvaluated`, `DepthsEvaluated` and
+  `RunsPrepared`.
 
 ### command
 
@@ -1103,6 +1139,19 @@ the writer of YAML, and how a run tells of itself.
   ending nor what it removes.
 - `StoreBusyError` and `RunBusyError`: a store held fails the unit that would write it; a
   run held refuses the invocation that would resume it.
+- `GoldenQuestion` and `Question`: the one is a golden question as its author writes it,
+  its refs as given; the other is the same question with its refs resolved to the paths
+  of the documents that the index holds.
+- `AgentRun` and `Running`: an agent run is one golden question put to an agent, and no
+  invocation of the program, though each of its calls through the bridge is one; a
+  [run](#run) is an invocation.
+- `Expected` and `Question`: the one is a golden question as `runs.json` keeps it, read
+  strictly and without its text; the other, a golden question read from a golden file,
+  its refs resolved.
+- `Asking` and `Runs`: what `prepare` is given besides the questions; what it wrote,
+  which each later step of `eval-agents` reads back.
+- `Arm` and `IndexMeasures`: a reranking depth's measures over the golden questions; an
+  evaluated index's, whose arms are its search modes.
 - `DefaultRule` and `ask_verdict`: both keep a default unless a challenger qualifies;
   but `ask_verdict` decides a tool, not a setting, on a gain alone, by one paired
   difference of agents' successes, its p-value Holm-adjusted over the three measures
