@@ -55,10 +55,7 @@ WITHOUT_EMAIL = "sources.confluence.email: not set; an API token signs in with i
 
 @pytest.fixture
 def home(home: Path, monkeypatch: MonkeyPatch) -> Path:
-    """Give a scratch home, no waiting between requests, and each source's site and token.
-
-    The token with its email, alike for Confluence's source and Jira's.
-    """
+    """Give a scratch home, no waiting between requests, and each source's site and token."""
     monkeypatch.setattr(time, "sleep", lambda _: None)
     for source in ("CONFLUENCE", "JIRA"):
         monkeypatch.setenv(f"KB_MCP_SOURCES__{source}__SITE", SITE)
