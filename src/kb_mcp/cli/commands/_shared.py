@@ -98,7 +98,9 @@ def enter(arguments: argparse.Namespace, given: Sequence[str], sources: Sequence
     )
     refusal = refusal or next(
         (
-            f"{path}: not a file; name one that exists"
+            f"{path}: not a file but a directory; name a file in it, or another"
+            if path.is_dir()
+            else f"{path}: not a file; name one that exists"
             for path in (Path(getattr(arguments, dest)) for dest in command.files)
             if not path.exists() or path.is_dir()
         ),
