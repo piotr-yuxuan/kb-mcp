@@ -34,7 +34,7 @@ from kb_mcp.search.domain.indexes import (
     DamagedIndexError,
     Held,
     IndexCounts,
-    IndexedBody,
+    Put,
     Skipped,
     UnavailableIndexError,
     sources_digest,
@@ -61,7 +61,7 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
 
     from kb_mcp.kernel.names import Chunking
-    from kb_mcp.search.domain.indexes import Change, Put
+    from kb_mcp.search.domain.indexes import Change
     from kb_mcp.search.domain.search import Matched, Sort
 
 TRACER = trace.get_tracer(__name__)
@@ -1043,20 +1043,22 @@ class Reader:
             containers=frozenset(path for path, *_, bare in documents if bare),
         )
 
-    def documents(self) -> list[IndexedBody]:
-        """Give every document with its front matter and its body as put, by path.
+    def documents(self) -> list[Put]:
+        """Give every document as put, its digest, front matter and body's sections, by path.
 
-        The body is each section's heading line and body, in order, which give it back.
+        The body is each section's heading line and body, in order, which give it back, cut
+        again by ``sections``.
         """
         bodies: dict[str, list[str]] = {}
         for path, text in self._connection.execute(BODIES):
             bodies.setdefault(path, []).append(text)
         rows = self._connection.execute("SELECT * FROM typed ORDER BY path")
         return [
-            IndexedBody(
+            Put(
                 path=row["path"],
+                digest=row["digest"],
                 front=indexed_document(row).front,
-                body="".join(bodies.get(row["path"], ())),
+                sections=tuple(sections("".join(bodies.get(row["path"], ())))),
             )
             for row in rows
         ]

@@ -397,7 +397,7 @@ changed are read, and with none, nothing is written.
 endpoint, and [`fill_and_prune`](../../src/kb_mcp/search/app/indexing.py) calls
 [`filling`](../../src/kb_mcp/search/app/indexing.py). It reads the index first, in one
 use ([`to_fill`](../../src/kb_mcp/search/app/indexing.py)): what it holds of the mirror,
-the model it names, each document's front matter and body
+the model it names, each document's front matter and body cut into sections
 ([`Reader.documents`](../../src/kb_mcp/search/adapters/sqlite_index.py)), and the chunks
 it holds ([`Reader.chunks`](../../src/kb_mcp/search/adapters/sqlite_index.py)); it stops
 there on an index that this code's cut did not write. It digests the mirror's files and

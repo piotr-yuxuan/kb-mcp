@@ -10,8 +10,7 @@ opens one, so that all that a call reads comes through one reader. A search read
 and vectors in one use, hence ``SearchIndex``, the two interfaces together, whose
 reader reads both. ``Put`` and ``Skipped`` say what an index takes of each file of the
 mirror; ``Held`` what it holds of them, ``Change`` what an update changes, all of it or
-none, and ``IndexCounts`` what a build did. ``IndexedBody`` is a document as the index holds
-it.
+none, and ``IndexCounts`` what a build did.
 """
 
 from __future__ import annotations
@@ -90,14 +89,6 @@ class Skipped(Record):
     path: str  # relative to the mirror
     digest: str | None  # the SHA-256 of its bytes; None for a file that could not be read
     reason: str  # holding nothing of the file's content
-
-
-class IndexedBody(Record):
-    """A document as an index holds it: its path, its front matter and its body."""
-
-    path: str
-    front: FrontMatter
-    body: str
 
 
 def sources_digest(sources: Mapping[str, SourceFile]) -> str:
@@ -295,8 +286,8 @@ class WordsReader(Protocol):
         Raises DamagedIndexError when a table of it cannot be read.
         """
 
-    def documents(self) -> list[IndexedBody]:
-        """Give every document with its front matter and its body as put, by path."""
+    def documents(self) -> list[Put]:
+        """Give every document as put, its digest, front matter and body's sections, by path."""
 
     def built_at(self) -> datetime:
         """Say when the index was built."""
