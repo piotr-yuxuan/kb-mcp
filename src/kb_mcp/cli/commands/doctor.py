@@ -47,11 +47,7 @@ def doctor(settings: Settings, sources: Sequence[Source]) -> list[Check]:
 
 
 def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, list[Check]]:
-    """Give each check; exit as the worst of them ends the run: 1 failed, 3 to sign in again.
-
-    A machine that configures no source that signs in, as ``checked`` judges, gets the
-    machine's alone.
-    """
+    """Give each check; exit as the worst of them ends the run: 1 failed, 3 to sign in again."""
     checks = doctor(loaded.settings, checked(arguments, values_of(loaded.settings)))
     return folded("done" if each.state == "well" else each.state for each in checks), checks
 
