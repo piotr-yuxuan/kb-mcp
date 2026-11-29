@@ -1,8 +1,4 @@
-"""The registry: every connector, a source of each, and the rules of any registry.
-
-A new connector is its package and one line here; the source that each gives, of its own
-name, always exists. Standard library alone: ``--help`` imports it, and imports no table.
-"""
+"""The registry: every connector, a source of each, and the rules of any registry."""
 
 from __future__ import annotations
 
@@ -31,9 +27,7 @@ def configured(sources: Sequence[Source], named: Mapping[str, str | None]) -> tu
     """Give the registry's sources, then each other that the settings name, in name order.
 
     ``named`` gives each source that the settings name, and its connector, None for one
-    of its own name. One whose name or connector the registry's rules refuse is left out:
-    the settings refuse its table, naming it. A source of the registry keeps its
-    connector, which its table's ``connector`` must name.
+    of its own name. One whose name or connector the registry's rules refuse is left out.
     """
     connectors = {each.connector.name: each.connector for each in sources}
     known = {each.name for each in sources}
@@ -51,17 +45,7 @@ def configured(sources: Sequence[Source], named: Mapping[str, str | None]) -> tu
 
 
 def refuse(sources: Iterable[Source]) -> None:
-    """Raise ValueError, naming the source, for the first that a registry may not hold.
-
-    A source's name is its table, its folders and the front matter's ``source``, so each
-    source is configured once: a name matches ``SOURCE_NAME``, is none of ``RESERVED``,
-    and is declared once. A connector names a setting, its first saying whether a source
-    is configured, and a fetcher or a preparer, or a run of it would have no unit; its
-    location is one of its settings, which a connector that signs in names, as signing in
-    reads it. An option is one flag of ``fetch``, which the sources declaring it share:
-    each declares it alike, and it matches ``FLAG``, or argparse would read it as a
-    positional, and no command would start.
-    """
+    """Raise ValueError, naming the source, for the first that a registry may not hold."""
     seen: set[str] = set()
     options: dict[str, tuple[str, Option]] = {}
     for source in sources:
@@ -104,9 +88,8 @@ def refuse(sources: Iterable[Source]) -> None:
 def tables(sources: Iterable[Source]) -> dict[str, tuple[str, type]]:
     """Load the table of each source by its module path, with its connector's name, by name.
 
-    What the entry composes into the settings' model, as each connector names it. Raises
-    ValueError, naming the source, for a table whose settings are not its connector's, by
-    name, in their order. A path that does not load raises as it does.
+    Raises ValueError, naming the source, for a table whose settings are not its
+    connector's, by name, in their order. A path that does not load raises as it does.
     """
     loaded: dict[str, tuple[str, type]] = {}
     for each in sources:
