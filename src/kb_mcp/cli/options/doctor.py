@@ -16,10 +16,7 @@ if TYPE_CHECKING:
 
 
 def checked(arguments: argparse.Namespace, settings: Mapping[str, object]) -> tuple[Source, ...]:
-    """Give the sources whose sign-in ``doctor`` checks: each in use whose connector checks.
-
-    One is in use when its first setting, what it covers, or its location is set.
-    """
+    """Give the sources whose sign-in ``doctor`` checks: each in use whose connector checks."""
     return tuple(
         each
         for each in arguments.sources
@@ -32,10 +29,7 @@ def checked(arguments: argparse.Namespace, settings: Mapping[str, object]) -> tu
 
 
 def unapplied(arguments: argparse.Namespace, settings: Mapping[str, object]) -> dict[str, str]:
-    """Name what each sign-in does not apply, by its connector's ``unapplied``, and the unchecked.
-
-    The settings of a source not in use are never checked, whatever they say.
-    """
+    """Name what each sign-in does not apply, by its connector's ``unapplied``, and the unused."""
     taken = checked(arguments, settings)
     unused: dict[str, str] = {}
     for each in (each for each in arguments.sources if each.connector.checks is not None):

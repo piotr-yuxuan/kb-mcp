@@ -17,11 +17,7 @@ if TYPE_CHECKING:
 
 
 def register(subparsers: _SubParsersAction[ArgumentParser], sources: Sequence[Source]) -> None:
-    """Add ``prepare`` to the command, for every source.
-
-    A source that keeps a store is prepared from what it holds, whatever its settings
-    cover. A source named has the ``dest`` ``source``, as ``sources`` holds the sources.
-    """
+    """Add ``prepare`` to the command, for every source."""
     parser = subparsers.add_parser(
         "prepare",
         help="turn what each source holds into the Markdown mirror",
