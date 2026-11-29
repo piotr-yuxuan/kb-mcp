@@ -58,7 +58,11 @@ BUSY = "another invocation holds this run; try again once it ends"
 
 
 class SourcesRefusedError(ValueError):
-    """What a run of ``stage`` cannot go on with, before its first unit."""
+    """What a run of ``stage`` cannot go on with, before its first unit.
+
+    A fetcher or a preparer that does not load, naming the source and the path; the run is
+    refused, ``fetch.refused`` or ``prepare.refused``, exit 2.
+    """
 
     def __init__(self, message: str, stage: Stage) -> None:
         """Name what is refused, and of which stage."""
@@ -132,15 +136,6 @@ class RunRecord:
             raise RepresentationError(message)
         return read
 
-    def read_back[R](
-        self, secrets: Settings, check: Callable[[Configuration, Settings], R]
-    ) -> tuple[Configuration, Settings, R, tuple[Recorded, ...]]:
-        """Read the configuration, its settings and secrets, ``check``'s result and the entries."""
-        configuration = self.read(Configuration)
-        settings = self.checked(partial(with_secrets, configuration.settings, secrets))
-        checked = self.checked(partial(check, configuration, settings))
-        return configuration, settings, checked, self.read(Outcomes).units
-
     def checked[R](self, make: Callable[[], R]) -> R:
         """Give ``make``'s result; refuse what it refuses of the configuration, naming its file."""
         try:
@@ -154,7 +149,11 @@ class RunRecord:
 def whole_planned(
     arguments: argparse.Namespace, unit: Unit, configuration: Configuration, settings: Settings
 ) -> Planned:
-    """Give index, by words alone, rebuilt as the configuration says; or embed, then its prune."""
+    """Give index, by words alone, rebuilt as the configuration says; or embed, then its prune.
+
+    Embed goes through the endpoint that the setting names, as this invocation's
+    --allow-remote-embeddings allows.
+    """
     indexing = partial(indexing_of, settings)
     if unit.stage == INDEX:
         rebuild = configuration.options[INDEX]["--rebuild"] is True
@@ -177,7 +176,11 @@ def source_outcome(stage: Stage, each: Planned, progress: Progress) -> Outcome:
 
 
 def run_stage(stage: Stage, taken: Sequence[Planned], progress: Progress, *, dry_run: bool) -> bool:
-    """Run a stage's units that an invocation takes; give False once Ctrl-C ends it, interrupted."""
+    """Run a stage's units that an invocation takes; give False once Ctrl-C ends it, interrupted.
+
+    A unit that failed stops no other. Ctrl-C's warning names the source of the unit that it
+    stopped, none once that unit ended.
+    """
     log = structlog.get_logger()
     events = EVENTS.get(stage)  # None over the whole, whose use cases record their own
     if events:
@@ -223,7 +226,8 @@ def run_units(
     Ctrl-C ends the unit at work interrupted, each later one taken not run; an error that no
     unit caught fails the unit at work by its type alone, never its message, which may hold
     a value, and passes. A run recorded whose units did not all end done says
-    ``run.resumable``, even as an error passes, unless a resume could do no more.
+    ``run.resumable``, as of the entries last handed to its record, written or not, even as an
+    error passes, unless a resume could do no more.
     """
     units = tuple(each.unit for each in planned)
     entries = {unit: entry for unit, entry in keyed(last).items() if unit in units}
@@ -237,6 +241,8 @@ def run_units(
             if group and not run_stage(stage, group, progress, dry_run=configuration.dry_run):
                 break
     except KeyboardInterrupt:
+        if progress.own == ("failed",) and stage in WHOLE:
+            raise  # as before: Ctrl-C while a unit over the whole is failed passes
         progress.stopped("interrupted", None)
     finally:
         ended = {unit: progress.entries[unit] for unit in units if unit in progress.entries}
@@ -282,7 +288,10 @@ def recorded(
             try:
                 if configuration is not None:
                     record.write(configuration)
-                fixed, _, units, last = record.read_back(loaded.settings, planned)
+                fixed = record.read(Configuration)
+                settings = record.checked(partial(with_secrets, fixed.settings, loaded.settings))
+                units = record.checked(partial(planned, fixed, settings))
+                last = record.read(Outcomes).units
             except (FileNotFoundError, RepresentationError) as error:
                 structlog.get_logger().error("run.refused", reason=f"run {run}: {error}")
                 return ExitStatus.REFUSED, None
