@@ -16,10 +16,8 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from kb_mcp.kernel.records import Outcome
-from kb_mcp.mirror.adapters.markdown import documents, dump
-from kb_mcp.mirror.adapters.mirror_files import Changes, regular_files, write_changed
-from kb_mcp.mirror.domain.mirror import FrontMatter, scope_name
-from kb_mcp.mirror.domain.mirror_text import one_line
+from kb_mcp.mirror.files import Changes, documents, regular_files, write_changed
+from kb_mcp.mirror.markdown import FrontMatter, dump, one_line, scope_name
 
 if TYPE_CHECKING:
     from pathlib import Path

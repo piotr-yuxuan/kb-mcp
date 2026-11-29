@@ -22,12 +22,10 @@ import pytest
 from structlog.testing import capture_logs
 
 from kb_mcp.mcp.app.responses import facts
-from kb_mcp.mirror.adapters import conversions
-from kb_mcp.mirror.adapters.markdown import load
-from kb_mcp.mirror.adapters.mirror_files import write_changed
-from kb_mcp.mirror.adapters.pandoc import Pandoc, PandocFailedError
-from kb_mcp.mirror.adapters.source_files import source_files
-from kb_mcp.mirror.domain.mirror import FrontMatter, Mention
+from kb_mcp.mirror import conversions
+from kb_mcp.mirror.conversions import Pandoc, PandocError
+from kb_mcp.mirror.files import source_files, write_changed
+from kb_mcp.mirror.markdown import FrontMatter, Mention, load
 from kb_mcp.search.adapters.sqlite_index import reading
 from kb_mcp.search.app.indexing import build_index
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
@@ -786,7 +784,7 @@ def failing_on(marker: str) -> Callable[[str], str]:
     def markdown(html: str) -> str:
         if marker in html:
             message = "pandoc: exit status 9"
-            raise PandocFailedError(message)
+            raise PandocError(message)
         return pandoc.markdown(html)
 
     return markdown

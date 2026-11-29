@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 
 from kb_mcp.kernel.records import Record
-from kb_mcp.mirror.domain.mirror import FrontMatter, Mention
+from kb_mcp.mirror.markdown import FrontMatter, Mention
 from kb_mcp.search.adapters import sqlite_index
 from kb_mcp.search.domain import people
 from kb_mcp.search.domain.indexes import (

@@ -4,7 +4,7 @@ The Atlassian sources of one site, Confluence's and Jira's, are prepared apart, 
 its document types. Each reads the whole store, every source's view of it, and places
 every document, so that a link or an image of any reaches its file, then builds the
 source's own files of ``docs/reference/data-layout.md``'s Markdown mirror and their
-bytes, and hands them to ``mirror_files``, which writes those that changed. Pandoc's
+bytes, and hands them to ``files``, which writes those that changed. Pandoc's
 conversions come through the source's rows of the cache of ``conversions``, which
 converts only what it has not converted before. What cannot be read or converted is
 reported by the source it belongs to, and a source that reports anything removes none of
@@ -29,12 +29,16 @@ from opentelemetry import trace
 
 from kb_mcp.kernel.names import RefusedError
 from kb_mcp.kernel.records import Outcome, OutcomeWarning, Problem, Record
-from kb_mcp.mirror.adapters.instruments import CONVERSION_DURATION, DOCUMENTS
-from kb_mcp.mirror.adapters.markdown import TIME, dump
-from kb_mcp.mirror.adapters.mirror_files import Changes, write_changed
-from kb_mcp.mirror.adapters.pandoc import PandocFailedError
-from kb_mcp.mirror.adapters.source_files import SOURCE_FILE, dumped
-from kb_mcp.mirror.domain.mirror import SourceFile, scope_name
+from kb_mcp.mirror.conversions import PandocError
+from kb_mcp.mirror.files import (
+    CONVERSION_DURATION,
+    DOCUMENTS,
+    SOURCE_FILE,
+    PrepareCounts,
+    dumped,
+    write_changed,
+)
+from kb_mcp.mirror.markdown import TIME, SourceFile, dump, scope_name
 from kb_mcp.observability.progress import task
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import (
     COVERAGE,
@@ -80,7 +84,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from kb_mcp.kernel.names import Detail
-    from kb_mcp.mirror.adapters.conversions import Conversions
+    from kb_mcp.mirror.conversions import Conversions
 
 # The document classes of a source, which a prepare takes whole.
 type Classes = tuple[type[Page | BlogPost | Issue], ...]
@@ -90,38 +94,25 @@ UNKNOWN_AUTHOR = "unknown author"
 # What building one document's file can meet: a value the front matter refuses, a text
 # no file can hold, markup the parser cannot read whole, pandoc failing. All but the
 # second name no content.
-DOCUMENT_ERRORS = (ValueError, PandocFailedError)
-NAMED_ERRORS = (RefusedError, MarkupError, PandocFailedError)
+DOCUMENT_ERRORS = (ValueError, PandocError)
+NAMED_ERRORS = (RefusedError, MarkupError, PandocError)
 TRACER = trace.get_tracer(__name__)
 
 
-class AtlassianCounts(Record):
-    """What a prepare did: documents prepared, conversions, files changed, placeholders.
+class AtlassianCounts(PrepareCounts):
+    """A prepare's counts, then the placeholders by what the mirror does not show.
 
-    ``converted`` counts the conversions pandoc ran, ``reused`` those the cache gave: a
-    document's file and a space's tree are one each.
+    A document's file and a space's tree are one conversion each.
     """
 
-    documents: int
-    converted: int
-    reused: int
-    changes: Changes
     unsupported: Counter[str]
 
     def text(self, detail: Detail) -> str:
-        """Write the counts of documents, of conversions run and reused, of files.
-
-        In detail, what the mirror does not show, by name, follows.
-        """
+        """Write a prepare's counts; in detail, what the mirror does not show, by name."""
         unsupported = sorted(self.unsupported.items()) if detail == "detailed" else []
-        return (
-            f"documents: {self.documents}\n"
-            f"converted by pandoc: {self.converted}\n"
-            f"reused from the cache: {self.reused}\n"
-            f"files written: {self.changes.written}\n"
-            f"files unchanged: {self.changes.unchanged}\n"
-            f"files removed: {self.changes.removed}\n"
-        ) + "".join(f"not shown, {name}: {count}\n" for name, count in unsupported)
+        return super().text(detail) + "".join(
+            f"not shown, {name}: {count}\n" for name, count in unsupported
+        )
 
 
 class Placed(Record):
@@ -482,7 +473,7 @@ def prepare_atlassian(
             try:
                 if space.id not in damaged:
                     wanted[tree] = conversions.markdown(catalogue.tree(space, links)).encode()
-            except PandocFailedError as error:
+            except PandocError as error:
                 at = f"{source}/spaces/{space.id}"
                 problems.append(Problem(where=at, reason=str(error)))
     # A moved document's old file goes once its new one is built, never before.

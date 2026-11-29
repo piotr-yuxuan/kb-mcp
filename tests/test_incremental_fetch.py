@@ -15,7 +15,7 @@ from structlog.testing import capture_logs
 
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.records import Problem
-from kb_mcp.mirror.adapters.pandoc import PandocFailedError
+from kb_mcp.mirror.conversions import PandocError
 from kb_mcp.search.adapters.sqlite_index import reading
 from kb_mcp.search.app.indexing import build_index, updated
 from kb_mcp.sources.atlassian.declared import JIRA
@@ -798,7 +798,7 @@ def test_a_moved_page_whose_new_file_fails_keeps_its_old_file(tmp_path: Path) ->
     def failing(html: str) -> str:
         if "<p>v</p>" in html:
             message = "pandoc failed"
-            raise PandocFailedError(message)
+            raise PandocError(message)
         return html
 
     outcome = prepared_sources(store, docs, SITE, failing)["confluence"]

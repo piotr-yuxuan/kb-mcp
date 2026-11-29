@@ -27,6 +27,7 @@ max-complexity = 10
 # a source's row an Outcome.
 runtime-evaluated-base-classes = [
   "kb_mcp.kernel.records.Record",
-  "kb_mcp.mirror.adapters.pandoc.Pandoc",
+  "kb_mcp.mirror.conversions.Pandoc",
+  "kb_mcp.mirror.files.PrepareCounts",
   "kb_mcp.kernel.records.Outcome",
 ]

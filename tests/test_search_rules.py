@@ -25,7 +25,7 @@ from kb_mcp.search.domain.search import (
 from tests.mirrors import MOMENT, issue, location, page
 
 if TYPE_CHECKING:
-    from kb_mcp.mirror.domain.mirror import FrontMatter
+    from kb_mcp.mirror.markdown import FrontMatter
 
 LIMIT = 26
 # The plan's length of a chunk, in characters.

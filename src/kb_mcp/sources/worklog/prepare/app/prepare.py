@@ -1,9 +1,9 @@
 """The work log's prepare: what its fetch kept in its copy store, as Markdown files of the mirror.
 
 It converts each document's text through the source's rows of the cache of conversions,
-and hands every file to ``mirror_files``, which writes those that changed and removes,
+and hands every file to ``files``, which writes those that changed and removes,
 under the source's folder alone, those of documents gone. It reads nothing of the work
-log's folder, and nothing of the mirror but what ``mirror_files`` compares: deleting the
+log's folder, and nothing of the mirror but what ``files`` compares: deleting the
 source's folder of the mirror and preparing again gives it back, converting nothing. A
 run that meets a problem, a conversion that failed, removes no file, nor does one while a
 document carried over from the mirror waits for its first read, so that its file stays,
@@ -26,20 +26,25 @@ from opentelemetry import trace
 
 from kb_mcp.kernel.names import WORKLOG_SCOPE_TYPE
 from kb_mcp.kernel.records import Outcome, Problem, Record
-from kb_mcp.mirror.adapters.instruments import CONVERSION_DURATION, DOCUMENTS
-from kb_mcp.mirror.adapters.markdown import dump
-from kb_mcp.mirror.adapters.mirror_files import Changes, write_changed
-from kb_mcp.mirror.adapters.pandoc import PandocFailedError
-from kb_mcp.mirror.adapters.source_files import SOURCE_FILE, dumped
-from kb_mcp.mirror.domain.mirror import (
+from kb_mcp.mirror.conversions import PandocError
+from kb_mcp.mirror.files import (
+    CONVERSION_DURATION,
+    DOCUMENTS,
+    SOURCE_FILE,
+    PrepareCounts,
+    dumped,
+    write_changed,
+)
+from kb_mcp.mirror.markdown import (
     PARTICIPANT,
     Link,
     Mention,
     SourceFile,
     document_id,
+    dump,
+    one_line,
     scope_name,
 )
-from kb_mcp.mirror.domain.mirror_text import one_line
 from kb_mcp.observability.progress import task
 from kb_mcp.sources.worklog.fetch.domain.worklog import TYPE_ROLES, WorklogFrontMatter
 from kb_mcp.sources.worklog.prepare.adapters.owned import worklog_owned
@@ -49,36 +54,17 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from kb_mcp.kernel.names import Detail
-    from kb_mcp.mirror.adapters.conversions import Conversions
-    from kb_mcp.mirror.domain.mirror import FrontMatter
+    from kb_mcp.mirror.conversions import Conversions
+    from kb_mcp.mirror.markdown import FrontMatter
     from kb_mcp.sources.worklog.fetch.domain.copies import Copies
 
 TRACER = trace.get_tracer(__name__)
 
 
-class WorklogCounts(Record):
-    """What a prepare did: documents prepared, conversions run and reused, files changed.
+class WorklogCounts(PrepareCounts):
+    """A prepare's counts, then by each problem's place what keeps its last copy for it."""
 
-    ``converted`` counts the conversions pandoc ran, ``reused`` those the cache gave;
-    ``held_back`` gives, by each problem's place, what keeps its last copy for it.
-    """
-
-    documents: int
-    converted: int
-    reused: int
-    changes: Changes
     held_back: dict[str, str]
-
-    def text(self, _detail: Detail) -> str:
-        """Write the counts of documents, of conversions run and reused, of files."""
-        return (
-            f"documents: {self.documents}\n"
-            f"converted by pandoc: {self.converted}\n"
-            f"reused from the cache: {self.reused}\n"
-            f"files written: {self.changes.written}\n"
-            f"files unchanged: {self.changes.unchanged}\n"
-            f"files removed: {self.changes.removed}\n"
-        )
 
 
 class WorklogPlanned(Record):
@@ -132,7 +118,7 @@ def prepare_worklog(
             began = time.perf_counter()
             try:
                 body = conversions.markdown(each.text)
-            except PandocFailedError as error:
+            except PandocError as error:
                 where = f"{each.file}, {each.id}"
                 problems.append(Problem(where=where, reason=str(error)))
                 held[where] = each.id

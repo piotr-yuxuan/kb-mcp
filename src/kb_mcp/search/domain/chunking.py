@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 
 from kb_mcp.kernel.names import CHARACTERS_PER_TOKEN
 from kb_mcp.kernel.records import Record
-from kb_mcp.mirror.domain.mirror import FrontMatter
+from kb_mcp.mirror.markdown import FrontMatter
 from kb_mcp.search.domain.search import HEADING, Section
 
 if TYPE_CHECKING:

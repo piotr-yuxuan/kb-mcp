@@ -9,6 +9,7 @@ home, and terminals are injected or ``--yes`` given.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import re
@@ -35,13 +36,9 @@ from kb_mcp.cli.domain.sources import chosen, fetch_described, given, refusals
 from kb_mcp.cli.main import main, parser
 from kb_mcp.kernel.names import Ending, ExitStatus, StoreBusyError
 from kb_mcp.kernel.records import Outcome, Problem
-from kb_mcp.mirror.adapters import pandoc as pandoc_adapter
-from kb_mcp.mirror.adapters.mirror_files import Changes
-from kb_mcp.mirror.adapters.pandoc import (
-    Pandoc,
-    PandocFailedError,
-    PandocMissingError,
-)
+from kb_mcp.mirror import conversions as pandoc_adapter
+from kb_mcp.mirror.conversions import Pandoc, PandocError
+from kb_mcp.mirror.files import Changes
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
@@ -52,7 +49,7 @@ from kb_mcp.sources.atlassian.fetch.domain import names
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
 from kb_mcp.sources.atlassian.prepare.app import prepare as atlassian_prepare
 from kb_mcp.sources.atlassian.prepare.app import preparer
-from kb_mcp.sources.declaration import Option
+from kb_mcp.sources.declaration import Option, key_of
 from kb_mcp.sources.registry import SOURCES
 from kb_mcp.sources.stages import SourceRun
 from kb_mcp.sources.worklog.declared import WORKLOG
@@ -66,7 +63,6 @@ from tests.test_prepare_worklog import FIXTURE, Counting, settle, snapshot
 from tests.test_settings import user_log_folder
 
 if TYPE_CHECKING:
-    import argparse
     from collections.abc import Callable, Mapping, Sequence
     from datetime import datetime
 
@@ -275,6 +271,15 @@ def test_an_option_of_a_source_without_a_fetcher_is_no_flag_and_said_of_none() -
     given = parser(sources=registry).parse_args(["fetch"])
     assert not hasattr(given, "tag")
     assert f"source confluence: spaces MFS, site {SITE}" in fetch_described(given, CONFIGURED)
+
+
+def test_a_key_off_its_scope_type_s_rule_is_refused_naming_the_type() -> None:
+    """A scope's key is taken by its rule, as typed; another is refused, naming the scope type."""
+    check = key_of("space", re.compile(r"[A-Z][A-Z0-9]*"))
+    assert check("MFS") == "MFS"
+    with pytest.raises(argparse.ArgumentTypeError) as caught:
+        check("bad key")
+    assert str(caught.value) == "not a space key: 'bad key'"
 
 
 def test_a_dry_run_of_the_work_log_alone_writes_nothing_and_ignores_nothing(
@@ -1098,6 +1103,39 @@ def test_a_second_prepare_reuses_every_conversion_each_source_its_own(
         assert cache.execute("SELECT count(*) FROM conversions").fetchone() == (total,)
 
 
+@pytest.mark.usefixtures("signed_in")
+def test_prepare_s_json_counts_hold_each_connector_s_keys_in_order(
+    home: Path, worklog: Path, capsys: CaptureFixture[str]
+) -> None:
+    """Prepare's help: each connector's counts, by their keys in order; a dry run's apart.
+
+    The work log's first four are Confluence's and Jira's, as theirs, ``changes`` among
+    them; a dry run of Confluence or Jira counts nothing, the work log's its documents and
+    the files that a run would remove.
+    """
+    config = settings_file(home, worklog, atlassian=True)
+    main(command(home, config, "fetch", "--yes", "--since", "2026-10-02"))
+    capsys.readouterr()
+    main(command(home, config, "prepare", "--yes", "--format", "json"))
+    rows = json.loads(capsys.readouterr().out)["sources"]
+    counts = {row["source"]: row["counts"] for row in rows}
+    shared = ["documents", "converted", "reused", "changes"]
+    assert {source: list(each) for source, each in counts.items()} == {
+        "confluence": [*shared, "unsupported"],
+        "jira": [*shared, "unsupported"],
+        "worklog": [*shared, "held_back"],
+    }
+    assert [list(each["changes"]) for each in counts.values()] == [
+        ["written", "unchanged", "removed"]
+    ] * 3
+    main(command(home, config, "prepare", "--dry-run", "--format", "json"))
+    rows = json.loads(capsys.readouterr().out)["sources"]
+    planned = {row["source"]: row["counts"] for row in rows}
+    assert list(planned) == ["confluence", "jira", "worklog"]
+    assert (planned["confluence"], planned["jira"]) == (None, None)
+    assert list(planned["worklog"]) == ["documents", "to_remove"]
+
+
 def test_a_damaged_cache_is_replaced_and_every_row_runs_exit_0(
     tmp_path: Path, worklog: Path, monkeypatch: MonkeyPatch
 ) -> None:
@@ -1359,13 +1397,13 @@ def test_the_log_files_hold_no_document_s_text(
 def unconverted() -> str:
     """Fail as pandoc does when it gives no version."""
     message = "pandoc: exit status 9"
-    raise PandocFailedError(message)
+    raise PandocError(message)
 
 
 def missing() -> Pandoc:
     """Fail as when pandoc went from PATH once the run began."""
     message = "pandoc: not found on PATH"
-    raise PandocMissingError(message)
+    raise PandocError(message)
 
 
 def by_type_and_outcome(measured: dict[str, Metric]) -> dict[tuple[object, object], object]:

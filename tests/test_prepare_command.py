@@ -14,12 +14,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from kb_mcp.cli.main import main
-from kb_mcp.mirror.adapters import pandoc as pandoc_adapter
-from kb_mcp.mirror.adapters.pandoc import (
-    Pandoc,
-    PandocFailedError,
-    PandocMissingError,
-)
+from kb_mcp.mirror import conversions as pandoc_adapter
+from kb_mcp.mirror.conversions import Pandoc, PandocError
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Page
@@ -113,7 +109,7 @@ def test_pandoc_gone_once_the_run_starts_fails_it_with_an_error(
     message = "pandoc: not found on PATH; install pandoc 3"
 
     def gone() -> Pandoc:
-        raise PandocMissingError(message)
+        raise PandocError(message)
 
     monkeypatch.setattr(Pandoc, "find", gone)
     assert main(arguments(home)) == SOME_FAILED
@@ -371,7 +367,7 @@ def test_a_pandoc_failure_names_its_status_and_no_content(
     """Pandoc's own message, which may quote the document, is not passed on."""
     folder = fake_pandoc(home / "bin", 'echo "secret text" >&2; exit 3')
     monkeypatch.setenv("PATH", str(folder))
-    with pytest.raises(PandocFailedError) as failed:
+    with pytest.raises(PandocError) as failed:
         Pandoc.find().markdown("<p>secret text</p>")
     assert str(failed.value) == "pandoc: exit status 3"
 
