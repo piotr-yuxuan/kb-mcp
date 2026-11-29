@@ -515,3 +515,18 @@ def test_small_to_big_quotes_2400_characters_of_a_long_section_about_its_chunk(
     assert len(first.passage) == PASSAGE_CHARS
     assert near in first.passage
     assert first.passage in body
+
+
+def test_ask_quotes_one_of_twins(tmp_path: Path) -> None:
+    """Two pages of one text are one passage, whose hit names the other (plan 091)."""
+    text = "\n" + "Rotate the brokers' credentials every quarter. " * 5
+    library = built(
+        tmp_path,
+        [
+            (page("500", "Kafka runbook", author=None), f"# Kafka runbook{text}"),
+            (page("501", "Copy of Kafka runbook", author=None), f"# Copy of Kafka runbook{text}"),
+        ],
+    )
+    (hit,) = hits_of(library.ask("rotate the brokers' credentials"))
+    other = ({"confluence:500", "confluence:501"} - {hit.ref}).pop()
+    assert hit.about == f"same text: {other}"
