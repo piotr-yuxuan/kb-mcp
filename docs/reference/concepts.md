@@ -12,7 +12,7 @@ agents with its provenance. Three concepts say where knowledge comes from: a
 **connector** reads one kind of origin, a **source** is one configured instance of it,
 and a **scope** is the part of a source that the user selects. Three say what knowledge
 is: a **document**, cut into **sections**, and a **person**, joined from the mentions of
-every document. Two serve it: a **ranking** answers a query, one place per text, and a
+every document. Two serve it: a **ranking** answers a query, one place per document, twins sharing one, and a
 **tool** is what an agent calls; the mirror's files are served besides. Three keep it current: a **stage**
 is one step of the pipeline, a **run** is what the program does for one command, and a
 **store** keeps durable data. One, **service**, is every server other than an origin
@@ -419,15 +419,17 @@ identity under the word `identity`.
 ### ranking
 
 **Definition.** The ordered answer to a query: a sequence of sections, at most one per
-text, best first by relevance, or by a date (updated or created). Two documents are
-**twins** when they hold one text, the body past a first heading that is the title, of
-`TWIN_FLOOR` characters at least, 200: shorter texts are equal by chance, not by
-copying. A text takes the place of its best-ranked twin, and is shown by its first twin
-that is not archived, else by its first; the ranking names the others. A document that
-the query names is never folded into another's place. By relevance, a document whose
-status is archived, in any case, is placed `ARCHIVED_DROP` places lower, three, among
-those after the documents named, after the one it ties, but a strong match never past
-one that is not; by a date, none moves. A document's
+document, twins sharing one place, best first by relevance, or by a date (updated or
+created). Two documents are **twins** when they hold one text, the body past a first
+heading that is the title, of 200 characters at least: shorter texts are equal by
+chance, not by copying, and each such document keeps its own place. A text takes the
+place of its best-ranked twin, and is shown by its first twin that is not archived, else
+by its first; the ranking names the others, and the document shown is found, and judged,
+as its best-ranked twin was. A document that the query names is never folded into
+another's place, so that two twins named both keep theirs. By relevance, a document
+whose status is archived, in any case, is placed three places lower among those after
+the documents named, after the one it ties, but a strong match never past one that is
+not; by a date, twins share one place but no archived document moves. A document's
 section is the one that placed it. Meaning places every document that a ranking by
 meaning alone finds, and, in a fused ranking, a document that it ranks higher than words
 do or that words did not find; the section is then that of the document's best chunk,
@@ -442,8 +444,8 @@ words found it. A ranking by relevance with words, by words alone or fused, judg
 document a **strong match** or not: one that the query names, that every searched word
 found, or that both searches place within their first three. A ranking by meaning
 alone, whose nearest documents are always found, or by a date, judges none; reranking
-moves documents, not their strength. Its count, taken before twins are folded, is one per
-way of finding: the documents
+moves documents, not their strength. Its count, taken before twins are folded, so that
+it counts the twins that hits name, is one per way of finding: the documents
 named, those found by words, whole or a lower bound, and the nearest by meaning. It
 holds no score, since the modes' scores cannot be compared and only a reranker's judges
 relevance, and nothing of how it is shown.
@@ -470,11 +472,14 @@ by [`found`](../../src/kb_mcp/mcp/app/responses.py); a strong match, judged by
 [`STRONG_PLACE`](../../src/kb_mcp/search/domain/search.py); the fusion's constant,
 [`FUSION`](../../src/kb_mcp/search/domain/search.py); the order of twins and archived
 documents, given once by [`settle`](../../src/kb_mcp/search/domain/search.py) and its
-[`ARCHIVED_DROP`](../../src/kb_mcp/search/domain/search.py), from the facts that
-[`WordsReader.settling`](../../src/kb_mcp/search/domain/indexes.py) reads, each
-document's [`twin_key`](../../src/kb_mcp/search/domain/search.py) and
-[`TWIN_FLOOR`](../../src/kb_mcp/search/domain/search.py) among them; and each document
-shown for a text with its twins' refs, `Ranking.twins`.
+[`ARCHIVED_DROP`](../../src/kb_mcp/search/domain/search.py), from each document's
+[`twin_key`](../../src/kb_mcp/search/domain/search.py), by
+[`TWIN_FLOOR`](../../src/kb_mcp/search/domain/search.py), which
+[`Writer.add`](../../src/kb_mcp/search/adapters/sqlite_index.py) stores in the column
+`documents.twin_key`, and its status, which
+[`WordsReader.settling`](../../src/kb_mcp/search/domain/indexes.py) reads; and each
+document shown for a text with its twins' refs, `Ranking.twin_refs`, and its best-ranked
+twin's places, which [`ranking`](../../src/kb_mcp/mcp/app/tools.py) gives it.
 
 **Home.** `SearchMode`.
 
@@ -492,7 +497,8 @@ snippet: the opening of the chunk that matched, else lines about the words match
 the body's opening. `ask` shows a quote, verbatim: what the chunking quotes of the chunk
 that matched, else a bounded part of the section about its best place. A **hit** is one
 ranked document as `search` or `ask` shows it: its passage, and, by relevance, how the
-ranking found it. An answer on a ranking that judges, whose first document is not a
+ranking found it; a hit whose place stands for twins names them, a bounded number, then
+how many more. An answer on a ranking that judges, whose first document is not a
 strong match or that holds none, says so. `ask` quotes at most `max_passages` hits, one
 passage each. The **surface** is what the server says of its tools: its instructions,
 their descriptions and its prompts.
@@ -517,7 +523,8 @@ and when it was built.
 [`Shown`](../../src/kb_mcp/mcp/app/tools.py);
 [`written`](../../src/kb_mcp/search/domain/reranking.py);
 [`Passage`](../../src/kb_mcp/search/domain/search.py);
-[`hit`](../../src/kb_mcp/mcp/app/responses.py), which writes the hits of both,
+[`hit`](../../src/kb_mcp/mcp/app/responses.py), which writes the hits of both, and
+[`TWINS_NAMED`](../../src/kb_mcp/mcp/app/responses.py), the twins' refs that a hit names,
 [`as_of_days`](../../src/kb_mcp/mcp/app/responses.py), the as-of line that opens them,
 and [`NO_STRONG`](../../src/kb_mcp/mcp/app/responses.py), the line of an answer on a
 ranking that judges, whose first document is not a strong match or that holds none, which

@@ -568,3 +568,14 @@ def test_an_archived_strong_match_never_passes_a_weaker_one() -> None:
     assert settled(paths, archived=archived, strong=frozenset({"a"}))[0] == paths
     weak = settled(paths, archived=frozenset({"b"}), strong=frozenset({"a", "c", "d", "e"}))
     assert weak[0] == ["a", "c", "d", "e", "b"]
+
+
+def test_a_text_is_as_strong_as_its_best_twin() -> None:
+    """A text shown by a weak current twin, at its strong archived twin's place, is strong.
+
+    So an archived strong match may pass it, and stops at the weak document after it.
+    """
+    keys = {"old": "k", "copy": "k"}
+    paths = ["x", "old", "copy", "y", "z"]
+    archived, strong = frozenset({"x", "old"}), frozenset({"x", "old"})
+    assert settled(paths, keys, archived=archived, strong=strong)[0] == ["copy", "x", "y", "z"]

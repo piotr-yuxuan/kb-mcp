@@ -670,7 +670,7 @@ def settle(
     pinned: int,
     keys: Mapping[str, str],
     archived: Collection[str],
-    strong: Collection[str],
+    strong_paths: Collection[str],
 ) -> tuple[list[str], dict[str, tuple[str, ...]]]:
     """Give a ranking's order, one place per text, and the twins that each place stands for.
 
@@ -678,7 +678,8 @@ def settle(
     shown by its first twin not ``archived``, else by its first; the others are its
     twins, in rank order. None of the first ``pinned`` is folded: a later twin folds into
     the first of them. Then each archived document after them is placed as if ARCHIVED_DROP
-    places lower, after the one it ties, but one of ``strong`` never past one that is not.
+    places lower, after the one it ties, but a strong text, whose best-ranked twin is in
+    ``strong_paths``, never past one that is not.
     """
     places: list[list[str]] = []
     texts: dict[str, list[str]] = {}  # each text's place, by its key, else by its path
@@ -690,20 +691,20 @@ def settle(
             places.append([path])
             texts.setdefault(key, places[-1])
     shown = [
-        twins[0] if at < pinned else next((p for p in twins if p not in archived), twins[0])
-        for at, twins in enumerate(places)
+        group[0] if at < pinned else next((p for p in group if p not in archived), group[0])
+        for at, group in enumerate(places)
     ]
 
     def placed(at: int) -> tuple[int, bool]:
         if at < pinned or shown[at] not in archived:
             return at, False
-        weaker = (k for k in range(at + 1, len(shown)) if shown[k] not in strong)
-        stop = next(weaker, len(shown)) if shown[at] in strong else len(shown)
+        weaker = (k for k in range(at + 1, len(shown)) if places[k][0] not in strong_paths)
+        stop = next(weaker, len(shown)) if places[at][0] in strong_paths else len(shown)
         return min(at + ARCHIVED_DROP, stop - 1), True
 
     twins = {
-        path: tuple(p for p in each if p != path)
-        for path, each in zip(shown, places, strict=True)
-        if len(each) > 1
+        path: tuple(p for p in group if p != path)
+        for path, group in zip(shown, places, strict=True)
+        if len(group) > 1
     }
     return [shown[at] for at in sorted(range(len(shown)), key=placed)], twins
