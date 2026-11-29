@@ -1297,7 +1297,8 @@ def test_embed_json_keys(data: Path, monkeypatch: MonkeyPatch, capsys: CaptureFi
 
     Five keys, ``run`` 16 lower-case hex digits; ``counts`` null when the run stopped before
     it could fill, its one problem saying why; else embed's keys, ``pruned`` an object of
-    its own, its ``seconds`` a number to the millisecond, its ``file`` a path when held
+    its own, its ``seconds`` a number of seconds to the millisecond, within the run's own
+    time as the test's clock measures it, its ``file`` a path when held
     back by it and null when it prunes; each problem and warning a ``where`` and a
     ``reason``. A chunk refused gives a problem, a file of the evaluation's that is no
     index holds the prune back, and a page added since the index gives a warning.
@@ -1310,11 +1311,15 @@ def test_embed_json_keys(data: Path, monkeypatch: MonkeyPatch, capsys: CaptureFi
         unfilled = json.loads(capsys.readouterr().out)
         stray.parent.mkdir(parents=True)
         stray.write_bytes(b"no index")
+        started = time.monotonic()
         assert chained(data, capsys, url, "--format", "json") == FAILED
+        elapsed = [time.monotonic() - started]
         held = json.loads(capsys.readouterr().out)
         stray.unlink()
         write(data / "docs", page("196847", "Later"))
+        started = time.monotonic()
         assert main(embed) == FAILED
+        elapsed.append(time.monotonic() - started)
         pruned = json.loads(capsys.readouterr().out)
     documents = (unfilled, held, pruned)
     assert [set(each) for each in documents] == [
@@ -1322,7 +1327,7 @@ def test_embed_json_keys(data: Path, monkeypatch: MonkeyPatch, capsys: CaptureFi
     ] * len(documents)
     assert all(re.fullmatch(r"[0-9a-f]{16}", each["run"]) for each in documents)
     assert unfilled["counts"] is None
-    for each in (held, pruned):
+    for each, took in zip((held, pruned), elapsed, strict=True):
         assert set(each["counts"]) == {
             *("index", "model", "chunks", "documents", "skipped", "added", "removed"),
             *("embedded", "found", "unchanged", "pruned"),
@@ -1334,6 +1339,7 @@ def test_embed_json_keys(data: Path, monkeypatch: MonkeyPatch, capsys: CaptureFi
         seconds = each["counts"]["pruned"]["seconds"]
         assert type(seconds) in {int, float}
         assert seconds == round(seconds, 3)
+        assert 0 <= seconds <= round(took, 3)
     assert (held["counts"]["pruned"]["file"], pruned["counts"]["pruned"]["file"]) == (
         str(stray),
         None,
