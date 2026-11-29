@@ -1319,10 +1319,12 @@ it `rebuild` its words from the sections copied; each write ends by `optimize`.
 | `key` | the key of its vector in the vector cache ([below](#the-vector-cache)), which only the prune reads |
 | `vector` | its vector, as the vector cache holds it |
 
-A chunk of `sections`, as of each chunking that cuts as it does
-([the chunkings](../explanation/chunking.md#the-four-chunkings)), ends at the last blank
-line that its limit holds: a line of nothing, or of spaces and tabs alone, as a blank
-line of CommonMark is.
+Under the chunking `sections`, and each chunking that cuts as it does
+([the chunkings](../explanation/chunking.md#the-four-chunkings)), a chunk ends at the
+last blank line within the size that its chunking packs paragraphs up to, counted from
+the chunk's first character that is not white space: a line of nothing, or of spaces
+and tabs alone in any order, as a blank line of CommonMark is; a line of any other white
+space, such as U+00A0, is no blank line.
 
 SQLite's indexes, each by its columns in order: `documents_key` on `documents (key)`,
 `documents_id` on `documents (id)`, `people_role_name` on `people (role, name)`,
@@ -1342,7 +1344,7 @@ document's front matter goes through it.
 | `built_at` | when `index` last wrote the index, the moment its unit began, a time; `embed` keeps it |
 | `skipped` | how many files the index skipped, its rows of `skipped`, in decimal |
 | `words` | the `search.domain.search.WORDS` of the code that cut the sections, `2` |
-| `aliases` | the SHA-256, in hex, of what the alias file means, its lines as a JSON list of pairs, each a name then its value, in the file's order; with no file, of an empty list |
+| `aliases` | the SHA-256, in hex, of what the alias file means, its lines as a JSON list of pairs, each a name then its value, in the file's order; with no file, of an empty list. The JSON is written as the fingerprint's is ([below](#the-vector-cache)), as Python's `json.dumps` writes it by default, each character outside ASCII a `\u` escape |
 | `sources` | the SHA-256, in hex, of the JSON of what the sources' files of the mirror say, by source, the names in order |
 | `build` | 32 hex digits, random, which each write of `index` or `embed` makes anew |
 | `model` | the embedding model's name, as the setting `model` gives it; empty without a model |
@@ -1404,7 +1406,8 @@ chunk by the embedding's fingerprint, adds the chunks wanted that the index does
 hold, their vectors from the vector cache, else from the model, and removes those it
 holds that none wants: a chunking or a model changed needs no rule of its own, a chunk
 of another range or key being replaced and an identical one kept. Nothing to add or
-remove, and the same model: nothing is written, `embed.unchanged`. Else a copy of the
+remove, and the embedding's meta rows as the run would write them, its model,
+fingerprint, dimensions and chunking: nothing is written, `embed.unchanged`. Else a copy of the
 index, by SQLite's backup, beside it, takes the chunks removed and added, each naming
 its section by path and number, the embedding's meta rows and a new `build`, its
 `built_at` kept, and is renamed into place
