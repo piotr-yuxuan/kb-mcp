@@ -229,21 +229,28 @@ def read_store(
             damaged.add(space_id)
     names = {user.account_id: user.display_name for user in users if user.display_name}
     catalogue = Catalogue(spaces=spaces, names=names, listed=listed, folders=folders)
-    stored = {
-        each.folder.relative_to(store.root).as_posix(): (name, each)
-        for name, classes in sources.items()
-        for document_class in classes
-        for each in readable(RawStore(store.root, name).latest(document_class), found[name])
-    }
-    snapshots = {where: (name, each.snapshot) for where, (name, each) in stored.items()}
-    kept, retired, unplaced = place(snapshots, catalogue, times, gone)
-    for name, more in unplaced.items():
-        found[name].extend(more)
-    placed = [
-        Placed(source=name, stored=replace(each, snapshot=snapshot), location=where, path=path)
-        for where, (snapshot, path) in kept.items()
-        for name, each in [stored[where]]
-    ]
+    placed: list[Placed] = []
+    retired: dict[PurePosixPath, PurePosixPath | None] = {}
+    # One batch at a time, so that its problems come before the next batch's.
+    batches = [(name, each) for name, classes in sources.items() for each in classes]
+    for name, document_class in batches:
+        stored = {
+            each.folder.relative_to(store.root).as_posix(): each
+            for each in readable(RawStore(store.root, name).latest(document_class), found[name])
+        }
+        snapshots = {where: (name, each.snapshot) for where, each in stored.items()}
+        kept, moved, unplaced = place(snapshots, catalogue, times, gone)
+        retired |= moved
+        found[name].extend(unplaced.get(name, ()))
+        placed += [
+            Placed(
+                source=name,
+                stored=replace(stored[where], snapshot=snapshot),
+                location=where,
+                path=path,
+            )
+            for where, (snapshot, path) in kept.items()
+        ]
     return catalogue, damaged, times, as_of, placed, retired
 
 
