@@ -109,7 +109,7 @@ def comment(fields: Fields) -> Comment:
         )
 
 
-def identity(responses: Mapping[str, object]) -> tuple[str, str]:
+def id_and_revision(responses: Mapping[str, object]) -> tuple[str, str]:
     """Read only what names a snapshot's folder: its id and its revision."""
     fields = Fields(responses.get(ISSUE), ISSUE)
     return fields.text("id"), time_revision(fields.object("fields").time("updated"))

@@ -258,7 +258,7 @@ a fetched snapshot through
 [`REPRESENTATIONS`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py),
 whose [`Representation`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)
 of a page pairs the adapter's
-[`identity`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py)
+[`id_and_revision`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py)
 and [`snapshot`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py).
 The latter builds a [`Page`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py) through
 [`document`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py),
@@ -280,7 +280,7 @@ and stored once, by its SHA-256
 ([`RawStore.put_blob`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)).
 Then [`RawStore.put`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)
 stores the responses exactly as received. It reads only the id and the revision, by
-[`identity`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py),
+[`id_and_revision`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py),
 which also checks that the view is of the page's version, as two GETs may straddle an
 edit; writes each response and the store's record into a hidden folder; and renames it
 to `<data>/raw/confluence/pages/<id>/<revision>/`, under its source's name, so that a

@@ -115,7 +115,7 @@ def attachment(fields: Fields) -> Attachment:
         )
 
 
-def identity(responses: Mapping[str, object]) -> tuple[str, str]:
+def id_and_revision(responses: Mapping[str, object]) -> tuple[str, str]:
     """Read only what names a snapshot's folder: its id and its revision.
 
     Raise RepresentationError when the view is of another page or version than the document.
@@ -134,7 +134,7 @@ def identity(responses: Mapping[str, object]) -> tuple[str, str]:
 
 def snapshot(document_class: type[Page | BlogPost], responses: Mapping[str, object]) -> Snapshot:
     """Read a page or a blog post from the responses that its snapshot keeps."""
-    identity(responses)
+    id_and_revision(responses)
     stored = Fields(responses.get(DOCUMENT), DOCUMENT)
     stored.object("labels")  # asked for with include-labels, so never absent here
     return Snapshot(

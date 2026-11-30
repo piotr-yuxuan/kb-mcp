@@ -365,15 +365,15 @@ def test_a_time_off_the_calendar_is_refused_by_its_path() -> None:
         confluence_v2.document(Fields(page, "page"), Page)
 
 
-def test_identity_reads_only_the_id_and_revision() -> None:
-    """A page's identity holds even when its other fields have changed."""
+def test_id_and_revision_are_read_alone() -> None:
+    """A page's id and revision are read even when its other fields have changed."""
     responses = {
         confluence_v2.DOCUMENT: {"id": "196845", "version": {"number": 3}},
         confluence_v2.VIEW: {"id": "196845", "version": {"number": 3}},
     }
-    assert confluence_v2.identity(responses) == ("196845", "000003")
+    assert confluence_v2.id_and_revision(responses) == ("196845", "000003")
     issue = {jira_v3.ISSUE: {"id": "10000", "fields": {"updated": "2026-10-20T22:37:58.027+0100"}}}
-    assert jira_v3.identity(issue) == ("10000", "20261020T213758.027000Z")
+    assert jira_v3.id_and_revision(issue) == ("10000", "20261020T213758.027000Z")
 
 
 def test_the_sandbox_attachment_listing_reads_as_documented() -> None:

@@ -134,7 +134,7 @@ listing gave (`version=N`):
 | `view.json` (`VIEW`) | `GET /wiki/api/v2/{pages,blogposts}/{id}?version=N&body-format=view` |
 | `attachments.json` (`ATTACHMENTS`) | the `results` of every page of `GET /wiki/api/v2/{pages,blogposts}/{id}/attachments`, as one list |
 
-`confluence_v2.identity` refuses a view of another page or version than the document,
+`confluence_v2.id_and_revision` refuses a view of another page or version than the document,
 so a page edited between the two GETs is never stored as one snapshot.
 
 Files of a Jira snapshot, named by constants of
@@ -156,7 +156,7 @@ The store's interface for snapshots:
 
 - `put(document_class, responses, fetched_at, blobs)`, with `document_class` one of `Page`, `BlogPost` and
   `Issue`, refuses a snapshot without one of the type's files (above), reads only the
-  id and the revision (the type's `identity`), stores the responses as received, and
+  id and the revision (the type's `id_and_revision`), stores the responses as received, and
   returns the folder. `blobs` maps attachment ids to digests
   of files already stored with `put_blob`: files first, snapshot last, so a record never
   names a missing file. For a revision stored already, `put` keeps the responses and
