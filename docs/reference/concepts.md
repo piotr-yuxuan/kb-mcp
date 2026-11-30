@@ -999,7 +999,7 @@ or not at all.
   [`Snapshot`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) and
   [`StoredSnapshot`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py);
   [`Representation`](../../src/kb_mcp/sources/atlassian/fetch/apis.py), what the site's
-  API gives of one document class, a snapshot's responses among it.
+  API gives per document class: its listing, snapshot, probe and whereabouts.
 - **Home.** `Snapshot` and `Representation`.
 
 ### fetch window
