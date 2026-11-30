@@ -181,12 +181,12 @@ The gate acts in the hybrid mode alone, where both searches run.
   set, with a rule written before its run, is where the gate is judged.
 - **The arm `10 gated`.** `eval --depth`, in the hybrid mode and with depth 10 among the
   depths, measures a gated arm after the arm not reranked: depth 10, gated, named
-  `10 gated` in the table and the verdict's arms, and `depth 10 gated` in the progress.
-  Its results carry how many questions it reranked, which its cost follows. It is
-  reported beside the reranking depth's verdict, not weighed by it: the rule's values
-  stay `none` and the depths 10, 20, 30 and 50, so the arm neither widens the family of
-  four, which would weaken every depth's test after the fact, nor wins a verdict on the
-  very questions that chose its threshold. A rule of its own waits for the larger set.
+  `10 gated` in the table, and `depth 10 gated` in the progress. Its results carry how
+  many questions it reranked, which its cost follows. It is reported beside the
+  reranking depth's verdict, not weighed by it: the rule's values stay `none` and the
+  depths 10, 20, 30 and 50, so the arm neither widens the family of four, which would
+  weaken every depth's test after the fact, nor wins a verdict on the very questions
+  that chose its threshold. A rule of its own waits for the larger set.
 - **A scorer per arm.** Each arm asks the reranking server through a scorer of its own,
   which keeps a question's answers for that arm alone: the gated arm sends depth 10's
   texts wherever it reranks, and a scorer shared with depth 10 would time depth 10 at

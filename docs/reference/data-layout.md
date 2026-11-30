@@ -1805,7 +1805,7 @@ Each of `arms`:
 | Key | Value |
 |---|---|
 | `depth` | the depth, 0 for the order not reranked |
-| `gated` | whether the arm reranked only the questions whose searches by words and by meaning disagree, `10 gated` in the table and the verdict's arms; absent from files written before plan 096 |
+| `gated` | whether the arm reranked only the questions whose searches by words and by meaning disagree, `10 gated` in the table; absent from files written before plan 096 |
 | `reranked` | how many questions the arm reranked, the server having scored their texts: 0 for the order not reranked; absent from files written before plan 096 |
 | `groups`, `asked` | by group: the means of `search`'s measures and of `ask`'s, as in `eval`'s, but their `tokens`, not counted: 0, and `per_kilotoken` null |
 | `times` | `[median, 95th percentile]` in seconds of a `search` as the server answers it, reranked at the depth |
