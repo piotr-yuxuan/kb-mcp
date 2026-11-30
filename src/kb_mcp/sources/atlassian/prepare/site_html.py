@@ -1,9 +1,7 @@
 """The site's rendered HTML, made plain for pandoc: the one module that knows its markup.
 
-Its address patterns are here too, and each kind of markup is a construct: a function that
-rewrites one element in place. ``normalise`` returns HTML that pandoc writes as Markdown
-without raw HTML, apart from ``sub`` and ``sup``: a few tags and attributes, visible text
-only, and nothing that runs or fetches.
+Each kind of markup is a construct, a function that rewrites one element in place, to what
+the data layout's "Confluence's and Jira's bodies" says.
 """
 
 from __future__ import annotations
@@ -156,9 +154,7 @@ HOLDS_BLOCKS = (
 class LinkTargets(Record):
     """What a body can point to in the mirror, by the key or id that the site's links give.
 
-    ``documents`` maps it to the document's ref, ``titles`` to its title; ``files`` maps
-    (it, attachment id) and ``names`` (it, file name) to an asset's path relative to
-    ``docs/``, or to None when its file was not downloaded.
+    ``files`` and ``names`` key it with an attachment's id or name; None: not downloaded.
     """
 
     site: str | None
@@ -171,8 +167,7 @@ class LinkTargets(Record):
 class RenderContext(Record):
     """The document whose HTML is normalised: its key or id, its file, and the mirror.
 
-    ``shift`` moves every heading down by that many levels, for a comment under its own
-    heading. ``unsupported`` counts the constructs shown as placeholders, by name.
+    ``shift`` moves headings down, for a comment; ``unsupported`` counts placeholders by name.
     """
 
     owner: str
@@ -199,11 +194,7 @@ class RenderContext(Record):
         return parts.path + (f"?{parts.query}" if parts.query else "") if own or local else None
 
     def absolute(self, address: str) -> str | None:
-        """Return an address readers can follow, or None for one they cannot.
-
-        A site path takes the site's address when it is set; an address elsewhere stays
-        when its scheme is one of ``KEPT_SCHEMES``; anything else is None.
-        """
+        """Return an address readers can follow, on the site or of ``KEPT_SCHEMES``, else None."""
         path = self.on_site(address)
         if path is not None:
             return path if self.link_targets.site is None else self.link_targets.site + path
@@ -224,11 +215,7 @@ def replace(element: HtmlElement, new: HtmlElement) -> None:
 
 
 def part(element: HtmlElement, name: str) -> HtmlElement | None:
-    """Return the macro's own first element, in document order, that has this class.
-
-    An element inside a macro that this one holds is that macro's, not this one's; the
-    element itself is never its own part.
-    """
+    """Return the first element of this class that is the macro's own, not a held macro's."""
     depth = len(element.xpath(f"ancestor-or-self::*[@{MACRO}]"))
     found = element.xpath(
         f"descendant::*[{HAS_CLASS}][count(ancestor::*[@{MACRO}]) = $depth][1]",
@@ -258,11 +245,7 @@ def unescaped(text: str) -> str:
 
 
 def made_visible(element: HtmlElement, _context: RenderContext) -> None:
-    """Remove from any node's text, tail and attributes the characters that show nothing.
-
-    It runs first, so that the other constructs read clean text; an escaped emoji becomes
-    its character before the cleaning, so that it hides nothing, but in code it stays.
-    """
+    """Remove the characters that show nothing; an escaped emoji shows, but in code."""
     code = any(ancestor.tag in VERBATIM for ancestor in element.iterancestors())
     if element.tail:
         element.tail = visible(element.tail if code else unescaped(element.tail))
@@ -307,10 +290,9 @@ def html_part(element: HtmlElement, context: RenderContext, *, name: str) -> Non
 def panel(
     element: HtmlElement, context: RenderContext, *, kind: str, body: str, header: str
 ) -> None:
-    """Make a panel a blockquote labelled in bold by its kind and its title, else "Panel".
+    """Make a panel a blockquote labelled in bold by ``kind`` and its title, else "Panel".
 
-    ``kind`` is empty for a custom panel; ``body`` and ``header`` are the classes of the
-    parts that hold its content and, when it has one, its title.
+    ``body`` and ``header`` are the classes of the parts holding its content and its title.
     """
     content = part(element, body)
     if content is None:
@@ -325,10 +307,7 @@ def panel(
 
 
 def code_block(element: HtmlElement, context: RenderContext) -> None:
-    """Make a code macro or panel a ``pre`` of its code alone, its language as a class.
-
-    Its title, when it has one, goes before it in bold.
-    """
+    """Make a code macro or panel a ``pre`` of its code, its language a class, its title bold."""
     source = next(element.iter("pre"), None)
     if source is None:
         unsupported(element, context)
@@ -373,10 +352,7 @@ def expand(element: HtmlElement, context: RenderContext) -> None:
 
 
 def computed(element: HtmlElement, context: RenderContext, *, name: str, query: str) -> None:
-    """Replace a report that the site computes in the browser with a placeholder naming it.
-
-    The report's query, read from its attribute ``query``, follows as code.
-    """
+    """Replace a report that the site computes with a placeholder, then its ``query`` as code."""
     found = next((node.get(query) for node in element.iter() if node.get(query)), "")
     mark = placeholder(context, name, "not mirrored:")
     mark.tail = " " if found else None
@@ -384,10 +360,7 @@ def computed(element: HtmlElement, context: RenderContext, *, name: str, query: 
 
 
 def issue_macro(element: HtmlElement, context: RenderContext) -> None:
-    """Make an issue macro a link to its issue, else a placeholder for a query's issues.
-
-    The link is the macro's own when it points to another site, for links.
-    """
+    """Make an issue macro a link to its issue, its own if off the site, else a placeholder."""
     key = element.get(JIRA_KEY, "")
     if ISSUE_KEY.fullmatch(key):
         given = next((link.get("href", "") for link in element.iter("a")), "")
@@ -434,11 +407,7 @@ def html_task(element: HtmlElement, _context: RenderContext) -> None:
 
 
 def image(element: HtmlElement, context: RenderContext) -> None:
-    """Show an image's asset, or its plain text, or a link to where it is, never fetched.
-
-    An attachment is named by its data attributes before its address, which names a Jira
-    image by its id; one without its file is a link that says so.
-    """
+    """Show an image's asset, or its plain text, or a link to where it is, never fetched."""
     source = element.get("src", "")
     path = (context.on_site(source) or "").partition("?")[0]
     confluence = CONFLUENCE_FILE.fullmatch(path)
@@ -486,10 +455,7 @@ def image(element: HtmlElement, context: RenderContext) -> None:
 
 
 def html_link(element: HtmlElement, context: RenderContext) -> None:
-    """Point a link at a mirrored document's ref, at the site, or nowhere, keeping its text.
-
-    A link to a person becomes the person's name, as text.
-    """
+    """Point a link at a mirrored document's ref, at the site, or nowhere; a person's: a name."""
     href = element.get("href", "")
     path = context.on_site(href) or ""
     page, _, query = path.partition("?")
@@ -537,10 +503,7 @@ def table_head(element: HtmlElement, _context: RenderContext) -> None:
 
 
 def html_table(element: HtmlElement, _context: RenderContext) -> None:
-    """Spread a table's merged cells, then make it a list of its rows if a cell holds blocks.
-
-    Else pandoc writes it as a pipe table.
-    """
+    """Spread a table's merged cells, then make it a list of its rows if a cell holds blocks."""
     for empty in element.xpath(f".//p[not({SHOWS})]"):
         empty.drop_tree()
     below: dict[int, tuple[int, HtmlElement]] = {}  # by column: rows covered, and by what
@@ -581,10 +544,7 @@ def html_table(element: HtmlElement, _context: RenderContext) -> None:
 
 
 def plain(element: HtmlElement, _context: RenderContext) -> None:
-    """Keep an element that pandoc writes as Markdown, else its content alone.
-
-    A container of blocks becomes a division, and monospace becomes code.
-    """
+    """Keep what pandoc writes, blocks as a division and ``tt`` as code; else the content alone."""
     if element.tag in BLOCKS:
         element.tag = "div"
     elif element.tag == "tt":
@@ -633,12 +593,9 @@ class MarkupError(ValueError):
 
 
 def normalise(html: str, context: RenderContext) -> str:
-    """Return the site's HTML of one body as plain HTML for pandoc.
+    """Return the site's HTML of one body as plain HTML for pandoc, the visible text alone.
 
-    Characters that no file could hold go before parsing, the other invisible ones once
-    parsed, entities included; the body is parsed as a document's, so that lxml never sets
-    a text it has not cleaned. Raises ``MarkupError`` for a body the parser cannot read
-    whole, rather than writing part of it.
+    Raises ``MarkupError`` for a body the parser cannot read whole, rather than writing part.
     """
     parser = HTMLParser(huge_tree=True)
     try:

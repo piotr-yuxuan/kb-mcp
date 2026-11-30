@@ -20,15 +20,7 @@ from pydantic import Field, model_validator
 from kb_mcp.kernel.names import ASSETS, ATLASSIAN_ISSUER, RefusedError, require, slug
 from kb_mcp.kernel.records import Problem, Record
 from kb_mcp.mirror.markdown import FrontMatter, Mention, document_id, one_line, scope_name
-from kb_mcp.sources.atlassian import (
-    BLOGPOST,
-    EPOCH,
-    FOLDER,
-    ISSUE,
-    PAGE,
-    PROJECT,
-    SPACE,
-)
+from kb_mcp.sources.atlassian import BLOGPOST, EPOCH, FOLDER, ISSUE, PAGE, PROJECT, SPACE
 from kb_mcp.sources.atlassian.fetch.domain.content import (
     REVISION,
     BlogPost,
@@ -87,12 +79,7 @@ def document_html(
     attachments: Sequence[tuple[str, str | None]],
     comments: Sequence[tuple[str, str]] | None,
 ) -> str:
-    """Lay out a document: its title, its body, its attachments, then its comments.
-
-    ``body`` and each comment are normalised HTML. Each attachment is a file name and the
-    link to its asset, or None when its file was not downloaded. Each comment is its
-    heading and its HTML; ``comments`` is None for a document without a comments section.
-    """
+    """Lay out a document's title, normalised body, attachments, then comments (None: none)."""
     items = [
         f'<li><a href="{escape(link)}">{escape(one_line(name))}</a></li>'
         if link is not None
@@ -156,12 +143,7 @@ class AtlassianFrontMatter(FrontMatter):
 
 
 class Catalogue(Record):
-    """The spaces, the site users' names, the documents and folders last listed, the issues.
-
-    ``spaces`` are by id, ``names`` by account id, ``listed`` pages and blog posts by id,
-    ``folders`` by the id of the space that listed them, and ``issues``, those of the raw
-    store, by id.
-    """
+    """The spaces, names, documents and issues by id, and the folders by the space listing them."""
 
     spaces: Mapping[str, Space]
     names: Mapping[str, str]
@@ -190,10 +172,7 @@ class Catalogue(Record):
         return (listed or document).status
 
     def parent(self, document: ConfluenceDocument | Issue | Folder) -> str | None:
-        """Give the id of a page's or a folder's parent, a page or a folder, or an issue's.
-
-        Else None. A page's comes from its listing when it is listed.
-        """
+        """Give the id of a page's, a folder's or an issue's parent, a page's as listed, or None."""
         if isinstance(document, Issue):
             return None if document.parent is None else document.parent.id
         listed = self.listed.get(document.id)
@@ -201,13 +180,7 @@ class Catalogue(Record):
         return node.parent_id if isinstance(node, Page | Folder) else None
 
     def breadcrumb(self, document: ConfluenceDocument | Issue | Folder) -> tuple[str, ...]:
-        """Return the titles above a page, a folder or an issue, root first; else none.
-
-        A page's parent comes from its listing when it is listed, and the walk stops at a
-        parent that is not listed. An issue's parent's title is its own response's, and
-        each further one its parent's, so that the walk stops above a parent not in
-        ``issues``. Either stops at a loop.
-        """
+        """Return the titles above a document or a folder, root first, as the data layout says."""
         if isinstance(document, Issue):
             titles: list[str] = []
             seen, issue = {document.id}, document
@@ -224,11 +197,7 @@ class Catalogue(Record):
         return tuple(one_line(self.nodes[node].title) for node in reversed(above))
 
     def tree(self, space: Space, links: Mapping[str, str]) -> str:
-        """Lay out a space's tree as plain HTML: its pages and folders as a nested list.
-
-        Siblings come by title, then id; a node whose parent is not listed is at the top.
-        A node on a loop is under no root, so it is left out.
-        """
+        """Lay out a space's tree as nested lists by title then id, orphans on top, loops out."""
         pages = [
             page
             for page in self.listed.values()
@@ -305,10 +274,9 @@ def folder_front_matter(
 def front_matter(
     source: str, snapshot: Snapshot, catalogue: Catalogue, site: str | None
 ) -> FrontMatter:
-    """Say what the mirror says of a source's snapshot, as the layout's table does.
+    """Say what the mirror says of a snapshot, as the layout's table does; refuse one unlisted.
 
-    A page whose space is not listed is refused. Raises TypeError for a document that is
-    neither Confluence's nor Jira's.
+    Raises TypeError for a document that is neither Confluence's nor Jira's.
     """
     document, comments = snapshot.document, snapshot.comments
     if not isinstance(document, ConfluenceDocument | Issue):
@@ -375,12 +343,9 @@ def place(
     dict[PurePosixPath, PurePosixPath | None],
     dict[str, list[Problem]],
 ]:
-    """Say where each document goes, from its source's newest snapshot, by the snapshot's location.
+    """Place each snapshot, by its location, as the data layout's "Markdown mirror" says.
 
-    A page or a blog post goes to the space whose freshest listing names it, by ``times``,
-    its snapshot moved there; one whose space is not listed is a problem of its source.
-    Also return the files that must go even when a source reports problems: those of
-    documents gone (to None), and the old file of a document that moved (to its new file).
+    Also return the files retired, to None or to the new file, and the problems by source.
     """
     placed: dict[str, tuple[Snapshot, PurePosixPath]] = {}
     retired: dict[PurePosixPath, PurePosixPath | None] = {}

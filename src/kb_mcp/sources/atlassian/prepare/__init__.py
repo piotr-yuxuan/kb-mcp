@@ -82,7 +82,6 @@ if TYPE_CHECKING:
 
 # What a dry run says of these sources: a count needs a lookup without converting.
 NOT_COUNTED = "not counted: a dry run of this source converts nothing, and cannot tell"
-# The document classes of a source, which a prepare takes whole.
 type Classes = tuple[type[Page | BlogPost | Issue], ...]
 # A comment's headings sit under its own third-level heading.
 COMMENT_SHIFT = 3
@@ -93,7 +92,6 @@ UNKNOWN_AUTHOR = "unknown author"
 DOCUMENT_ERRORS = (ValueError, PandocError)
 NAMED_ERRORS = (RefusedError, MarkupError, PandocError)
 TRACER = trace.get_tracer(__name__)
-# Where the documents of each class lie in their source's folder of the mirror.
 OWNED: dict[type[Page | BlogPost | Issue], str] = {
     Page: "*/*.md",
     BlogPost: "*/blog/*.md",
@@ -141,10 +139,7 @@ class Placed(Record):
 def owned(
     docs: Path, source: str, document_classes: Collection[type[Page | BlogPost | Issue]]
 ) -> set[PurePosixPath]:
-    """Return the files under ``docs`` that one Atlassian source, of these classes, owns alone.
-
-    Hidden files, such as one left by an interrupted write, are not its.
-    """
+    """Return the files under ``docs`` that one source of these classes owns alone, none hidden."""
     found = list(documents(docs, {f"{source}/{OWNED[each]}" for each in document_classes}))
     if Page in document_classes:
         found += docs.glob(f"{source}/*/{TREE}")
@@ -165,11 +160,7 @@ def unlinked(
     candidates: set[PurePosixPath],
     sources: Mapping[str, Collection[type[Page | BlogPost | Issue]]],
 ) -> set[PurePosixPath]:
-    """Return those of these attached files that no file under ``docs`` of the sources links.
-
-    ``sources`` gives each source's document classes by its name. A mention of an attached
-    file's name holds it too. Reads no file without a candidate.
-    """
+    """Return the candidates that no file of ``sources`` under ``docs`` names; none read if none."""
     left = set(candidates)
     for source, document_classes in sources.items() if left else ():
         for relative in owned(docs, source, document_classes):
@@ -199,14 +190,9 @@ def read_store(
     list[Placed],
     dict[PurePosixPath, PurePosixPath | None],
 ]:
-    """Read the raw store as ``store``'s source lists it, and place the documents of ``sources``.
+    """Read the catalogue and its times as ``store`` lists them; place the documents of ``sources``.
 
-    Return the catalogue, the spaces whose listing failed, when each space was listed (the
-    epoch when no run said so, or its record is damaged), each scope's as-of time, the
-    newest snapshot of every document of ``sources`` where it goes, and the files retired,
-    as ``place`` says. Each problem goes to its source's list in ``found``, the catalogue's
-    to ``store``'s. A record of coverage that cannot be read is a problem, and no as-of
-    time is known; one of tombstones, a problem too, and nothing is known gone.
+    Each problem goes to its source's list in ``found``: a record not read tells nothing.
     """
     problems = found[store.source]
     spaces = {space.id: space for space in readable(store.spaces(), problems)}
@@ -264,11 +250,7 @@ def read_store(
 def folder_files(
     source: str, catalogue: Catalogue, times: Mapping[str, datetime], problems: list[Problem]
 ) -> dict[str, tuple[PurePosixPath, bytes]]:
-    """Give the file of each folder of the source's spaces by its id: its path and its bytes.
-
-    Each goes in the space whose freshest listing names it, by ``times``. A folder whose
-    front matter is refused is a problem, by its space's listing of folders.
-    """
+    """Give each folder's file by its id, in the space whose freshest listing names it."""
     homes = {
         folder.id: (space_id, folder)
         for space_id in sorted(catalogue.folders, key=times.__getitem__)
@@ -343,17 +325,10 @@ def prepare_atlassian(
     conversions: Conversions,
     sources: Mapping[str, Classes],
 ) -> Outcome[AtlassianCounts]:
-    """Write the documents of ``store``'s source from the raw store to ``docs``.
+    """Write the documents of ``store``'s source from the raw store to ``docs``, as Markdown.
 
-    ``sources`` gives the document classes of each Atlassian source, by its name, and
-    ``sites`` the site of each, ``store``'s among them, which raises KeyError, a caller's
-    error, before anything is read when it is not. The sources of its site are placed,
-    the one whose classes are pages listing the spaces, which the others read too; every
-    source's files are read for the attached files that they link. ``conversions`` writes
-    HTML as Markdown, through the source's rows of the cache. A problem of another source
-    found reading the store comes back as a warning, which fails nothing of ``store``'s
-    source. The task named after the source, as ``confluence documents``, reports each
-    document's file by its path.
+    ``sources`` and ``sites`` give each source's classes and site, ``store``'s among them;
+    those of its site are placed, and another's problems come back as warnings.
     """
     log = structlog.get_logger()
     source, site = store.source, sites[store.source]
@@ -367,7 +342,6 @@ def prepare_atlassian(
         catalogue, damaged, times, as_of, placed, retired = read_store(
             RawStore(store.root, lister), placing, found
         )
-        # The source's issues, whose titles name their children's parents.
         catalogue = replace(
             catalogue,
             issues={
@@ -386,13 +360,9 @@ def prepare_atlassian(
         assets=len(files),
         problems=len(problems),
     )
-    # A source of pages writes the folders of their spaces too, each a container.
     folders = folder_files(source, catalogue, times, problems) if Page in document_classes else {}
     wanted: dict[PurePosixPath, bytes | Path] = {**files, **dict(folders.values())}
     if own or folders:
-        # The source's file beside its documents, its folders among them: the roles that
-        # each of its types takes, its containers, a source of pages' folders, and its
-        # scopes' as-of times.
         wanted[PurePosixPath(source, SOURCE_FILE)] = dumped(
             SourceFile(
                 roles={
@@ -437,7 +407,6 @@ def prepare_atlassian(
                     title=each.document.title,
                     seconds=round(seconds, 3),
                 )
-        # Each space's tree is its lister's, built with its pages and folders; Jira has none.
         for space in catalogue.spaces.values() if Page in document_classes else ():
             tree = tree_path(source, space.key)
             # Only the files built: a page whose file failed has no file yet.
@@ -468,8 +437,7 @@ def prepare_atlassian(
             remove=not problems,
             retired=gone,
         )
-        # Once the source's files are as they stay, what no placed document wants and no
-        # file links, while no problem was found.
+        # Then the attached files that no file links, while no problem was found.
         swept = write_changed(
             docs,
             {},
@@ -507,10 +475,7 @@ def prepare_atlassian(
 
 
 def prepared_here(run: SourceRun) -> tuple[dict[str, Classes], dict[str, str | None]]:
-    """Give each source that this module prepares its document classes, then its site, by name.
-
-    The run's source among them.
-    """
+    """Give each source that this module prepares its document classes, then its site, by name."""
     prepared = [each for each in run.sources if __name__ in each.connector.preparers]
     return (
         {
@@ -526,10 +491,7 @@ def prepared_here(run: SourceRun) -> tuple[dict[str, Classes], dict[str, str | N
 
 
 def preflight(run: SourceRun) -> str | None:
-    """Refuse a connector whose scope types are not a space's or a project's, by name.
-
-    A site of two sources of pages is refused too, naming them.
-    """
+    """Refuse scope types not a space's or a project's, or two sources of one site's pages."""
     unknown = [
         each.name for each in run.source.connector.scope_types if each not in (SPACE, PROJECT)
     ]
@@ -544,11 +506,7 @@ def preflight(run: SourceRun) -> str | None:
 
 
 def prepare(run: SourceRun) -> Outcome[AtlassianCounts]:
-    """Prepare the document types of the run's source, unless a dry run, with the pandoc found now.
-
-    A dry run ends not run, with no counts, and a warning that says why. The data folder's
-    cache of pandoc's conversions is open for this mirror alone, on the source's rows.
-    """
+    """Prepare the run's source with the pandoc found now; a dry run ends not run, saying why."""
     if run.dry_run:
         return Outcome(
             ending="not run", warnings=(OutcomeWarning(where=run.source.name, reason=NOT_COUNTED),)
