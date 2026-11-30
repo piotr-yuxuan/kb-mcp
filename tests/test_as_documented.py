@@ -29,8 +29,8 @@ import httpx
 from mcp import Client
 from mcp.client.stdio import StdioServerParameters
 
-from kb_mcp.cli.adapters.run_record import RunRecord
 from kb_mcp.cli.main import main
+from kb_mcp.cli.recorded import RunRecord
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.mirror.conversions import Pandoc
 from kb_mcp.search.adapters import vector_cache

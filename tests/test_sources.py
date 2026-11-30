@@ -20,20 +20,17 @@ from collections import Counter
 from contextlib import closing
 from dataclasses import replace
 from pathlib import Path
-from types import SimpleNamespace
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING
 
 import pytest
 from opentelemetry import trace
 from structlog.testing import capture_logs
 
-from kb_mcp.cli.app import units as units_app
-from kb_mcp.cli.app.sources import source_planned
-from kb_mcp.cli.app.units import run_units
-from kb_mcp.cli.domain.rows import Ran, Row
-from kb_mcp.cli.domain.runs import Unit
 from kb_mcp.cli.domain.sources import chosen, fetch_described, given, refusals
 from kb_mcp.cli.main import main, parser
+from kb_mcp.cli.planned import source_planned
+from kb_mcp.cli.recorded import run_units
+from kb_mcp.cli.runs import Configuration, Ran, Row, Unit
 from kb_mcp.kernel.names import Ending, ExitStatus, StoreBusyError
 from kb_mcp.kernel.records import Outcome, Problem
 from kb_mcp.mirror import conversions as pandoc_adapter
@@ -69,6 +66,8 @@ if TYPE_CHECKING:
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
     from opentelemetry.sdk.metrics.export import Metric
+    from opentelemetry.sdk.trace import ReadableSpan
+    from opentelemetry.sdk.trace.export import SpanExportResult
 
     from kb_mcp.config.settings import Settings
     from kb_mcp.sources.declaration import Connector, Source
@@ -611,10 +610,19 @@ def run_each(stage: str, taken: Sequence[SourceRun]) -> Ran:
         for run in taken
         for part in range(len(run.source.connector.preparers) if stage == "prepare" else 1)
     ]
-    dry_run = any(run.dry_run for run in taken)
-    done = run_units(planned, (), FIRST, lambda _: None, dry_run=dry_run)
+    configuration = Configuration(
+        run="0" * 16,
+        command=stage,
+        started=FIRST,
+        stages=(stage,),
+        dry_run=any(run.dry_run for run in taken),
+        sources={stage: tuple(run.source.name for run in taken)},
+        options={stage: {}} if stage == "fetch" else {},
+        settings={},
+    )
+    done = run_units(configuration, planned, (), FIRST, None)
     rows = [Row(source=str(unit.source), **dict(each)) for unit, each in done.outcomes.items()]
-    return Ran(run="0" * 16, exit_status=done.exit_status, sources=tuple(rows))
+    return Ran(run=done.run, exit_status=done.exit_status, sources=tuple(rows))
 
 
 def logged_as(logged: list[dict[str, object]], event: str) -> list[dict[str, object]]:
@@ -1244,28 +1252,23 @@ def test_ctrl_c_in_a_prepare_marks_it_interrupted_and_the_work_log_not_run(
     assert [each["source"] for each in stopped] == ["confluence"]
 
 
-class EndingInCtrlC:
-    """A row's span whose end Ctrl-C reaches, once its row is kept."""
-
-    def __enter__(self) -> Self:
-        """Open it."""
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        """Stop the run as Ctrl-C would."""
-        raise KeyboardInterrupt
-
-    def set_attribute(self, *_: object) -> None:
-        """Record nothing."""
-
-
 def test_ctrl_c_once_every_row_ended_still_exits_130(
-    tmp_path: Path, worklog: Path, monkeypatch: MonkeyPatch
+    tmp_path: Path, worklog: Path, telemetry: InMemory, monkeypatch: MonkeyPatch
 ) -> None:
-    """Every row kept as it ended, and the run interrupted; the event names no source."""
-    tracer = SimpleNamespace(start_as_current_span=lambda *_, **__: EndingInCtrlC())
+    """Every row kept as it ended, and the run interrupted; the event names no source.
+
+    Ctrl-C reaches the end of a row's span, ``prepare.source``, once its row is kept: as
+    the span ends, the exporter that takes it stops the run as Ctrl-C would.
+    """
+    export = telemetry.spans.export
+
+    def ending_in_ctrl_c(spans: Sequence[ReadableSpan]) -> SpanExportResult:
+        if any(each.name == "prepare.source" for each in spans):
+            raise KeyboardInterrupt
+        return export(spans)
+
     settings = fetched(chosen_settings(tmp_path, worklog))
-    monkeypatch.setattr(units_app, "TRACER", tracer)
+    monkeypatch.setattr(telemetry.spans, "export", ending_in_ctrl_c)
     with capture_logs() as logged:
         ran = run_each("prepare", runs(settings, FIRST, WORKLOG))
     assert [(row.source, row.ending) for row in ran.sources] == [("worklog", "done")]
@@ -1299,6 +1302,39 @@ def test_to_sign_in_again_ranks_above_a_failure_and_below_an_interruption(
     ran = run_each("fetch", taken)
     assert [row.ending for row in ran.sources] == ["sign in again", "interrupted"]
     assert ran.exit_status == ExitStatus.INTERRUPTED
+
+
+class UnforeseenError(Exception):
+    """An error that no fetcher, preparer nor stage catches, as a defect would raise."""
+
+
+@pytest.mark.usefixtures("signed_in")
+def test_an_uncaught_error_fails_its_unit_by_its_type(
+    home: Path, worklog: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """The data layout: an error that nothing catches ends its unit failed, then the run.
+
+    Confluence's fetch raises one, not an OSError: its unit fails, its problem naming the
+    error's type alone, never its message; Jira's and the work log's, which the run takes
+    after it, are not run, so that a resume runs them; the run fails, exit 1.
+    """
+
+    def raising(*_: object) -> None:
+        message = "value-sentinel-083"
+        raise UnforeseenError(message)
+
+    monkeypatch.setattr(fetcher, "run_fetch", raising)
+    config = settings_file(home, worklog, atlassian=True)
+    assert main(command(home, config, "fetch", "--yes")) == ExitStatus.FAILED
+    (folder,) = (home / "data" / "runs").iterdir()
+    entries = json.loads((folder / "outcomes.json").read_text("utf-8"))["units"]
+    reason = "stopped by UnforeseenError, which nothing caught"
+    assert [(each["source"], each["ending"], each["problems"]) for each in entries] == [
+        ("confluence", "failed", [{"where": "confluence", "reason": reason}]),
+        ("jira", "not run", []),
+        ("worklog", "not run", []),
+    ]
+    assert "value-sentinel-083" not in json.dumps(entries)
 
 
 def test_a_source_named_without_its_table_is_refused_beside_one_that_has_it(

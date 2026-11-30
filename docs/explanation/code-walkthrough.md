@@ -121,19 +121,19 @@ settings loaded.
 ### 3. A unit per source
 
 [`run`](../../src/kb_mcp/cli/commands/sources.py) resolves the run's
-[`Configuration`](../../src/kb_mcp/cli/domain/runs.py): its stage, the sources taken, its
+[`Configuration`](../../src/kb_mcp/cli/runs.py): its stage, the sources taken, its
 options by flag, here `--since` as a time
 ([`fetch_options`](../../src/kb_mcp/cli/domain/sources.py)), and the settings, secrets
-left out. [`recorded`](../../src/kb_mcp/cli/commands/_runs.py) writes it under
+left out. [`recorded`](../../src/kb_mcp/cli/recorded.py) writes it under
 `<data>/runs/<run id>/`, reads it back, and builds from it alone the settings, the secrets
 taken from the environment, and a [`SourceRun`](../../src/kb_mcp/sources/stages.py) for
-each source taken ([`planned`](../../src/kb_mcp/cli/commands/_stages.py)), a small frozen
+each source taken ([`planned`](../../src/kb_mcp/cli/planned.py)), a small frozen
 record: its declaration, the settings, its table, its options' values by flag, the clock
 and the pause, which tests replace. No work log is configured, so no unit is of it.
 
-[`source_planned`](../../src/kb_mcp/cli/app/sources.py) loads each fetcher or preparer that
-a source's declaration names ([`loaded`](../../src/kb_mcp/cli/app/sources.py)), refusing the
-run for one that does not load; [`run_units`](../../src/kb_mcp/cli/app/units.py) then runs
+[`source_planned`](../../src/kb_mcp/cli/planned.py) loads each fetcher or preparer that
+a source's declaration names ([`loaded`](../../src/kb_mcp/cli/planned.py)), refusing the
+run for one that does not load; [`run_units`](../../src/kb_mcp/cli/recorded.py) then runs
 each unit, writing its entry in the run's record as it ends, each of a source begun by its
 light check of the run's settings, such as a site not set, then by its fetcher's
 [`preflight`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py): here it
@@ -479,10 +479,10 @@ outcome has no problem.
 
 ### 10. The result
 
-[`recorded`](../../src/kb_mcp/cli/commands/_runs.py) gives what the run did, which
+[`recorded`](../../src/kb_mcp/cli/recorded.py) gives what the run did, which
 [`run`](../../src/kb_mcp/cli/commands/sources.py) makes a
-[`Ran`](../../src/kb_mcp/cli/domain/rows.py): the run's id, the status and a
-[`Row`](../../src/kb_mcp/cli/domain/rows.py) per source.
+[`Ran`](../../src/kb_mcp/cli/runs.py): the run's id, the status and a
+[`Row`](../../src/kb_mcp/cli/runs.py) per source.
 [`enter`](../../src/kb_mcp/cli/commands/_shared.py) writes it on stdout,
 as one JSON document with `--format json`, else as
 [`text`](../../src/kb_mcp/cli/commands/sources.py) writes it: each row, then
@@ -624,7 +624,7 @@ from each document fetched, and a call of a tool is one trace:
 | Span | Opened by |
 |---|---|
 | `fetch`, `prepare`, `index`, `embed`, the run's root | [`observed`](../../src/kb_mcp/observability/observed.py), after the command's name |
-| `fetch.source`, `prepare.source`, one a unit | [`run_sources`](../../src/kb_mcp/cli/app/units.py) |
+| `fetch.source`, `prepare.source`, one a unit | [`run_stage`](../../src/kb_mcp/cli/recorded.py) |
 | `fetch.space`, `fetch.probes`, `fetch.users` | [`Fetching.space`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), [`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), [`Fetching.users`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) |
 | `fetch.document`, a trace of its own linked to the run's | [`Fetching.fetch_document`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) |
 | `GET` and `POST`, one a request | [`ObservedTransport`](../../src/kb_mcp/observability/http.py), through [`client_span`](../../src/kb_mcp/observability/http.py) |

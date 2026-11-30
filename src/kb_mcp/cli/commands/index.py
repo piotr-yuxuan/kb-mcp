@@ -4,14 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from kb_mcp.cli.commands._runs import ended_text, whole_run
 from kb_mcp.cli.domain.command import INDEX
+from kb_mcp.cli.recorded import ended_text, whole_run
 
 if TYPE_CHECKING:
     import argparse
     from datetime import datetime
 
-    from kb_mcp.cli.domain.rows import Ended
+    from kb_mcp.cli.runs import Ended
     from kb_mcp.config.settings import Loaded
     from kb_mcp.kernel.names import ExitStatus
 

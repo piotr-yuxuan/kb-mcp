@@ -61,7 +61,7 @@ and the settings may name others of its connectors.
 stays light, and names the rest by module path, which the entry loads for its tables
 ([`enter`](../../src/kb_mcp/cli/commands/_shared.py)) and a run for its fetcher and
 preparers
-([`loaded`](../../src/kb_mcp/cli/app/sources.py)). Within a package, the declaration sits
+([`loaded`](../../src/kb_mcp/cli/planned.py)). Within a package, the declaration sits
 above the preparers, they above the fetcher, it above the tables: both read the tables,
 and the declaration imports neither ([contract
 J](code-layout.md#the-contracts)). A declaration's light checks are functions that it
@@ -89,7 +89,7 @@ what its echo says.
 A fetcher or a preparer takes a [`SourceRun`](../../src/kb_mcp/sources/stages.py), the source that it runs for and
 all that it reads, and gives an [`Outcome`](../../src/kb_mcp/kernel/records.py). Any object
 with an interface's methods is one, and each source's is a module, its functions the
-methods, since none holds state. [`loaded`](../../src/kb_mcp/cli/app/sources.py) checks
+methods, since none holds state. [`loaded`](../../src/kb_mcp/cli/planned.py) checks
 it against the runtime-checkable protocol. It may use the interfaces, the mirror,
 `config`'s rules of a table ([`TABLE`](../../src/kb_mcp/config/settings.py),
 [`LocalPath`](../../src/kb_mcp/config/settings.py)), `observability` and the
@@ -187,7 +187,7 @@ and the front matter's `source`, so each source is configured once: two
 Confluence sites or two work logs cannot be configured, and allowing them later (named
 instances, `docs/<instance>/`) moves an existing source's files once. A run that cannot
 load a fetcher or a preparer, whatever its import raises, exits 2, naming the declaration and the path
-([`loaded`](../../src/kb_mcp/cli/app/sources.py)); a test loads every fetcher and preparer of `SOURCES`
+([`loaded`](../../src/kb_mcp/cli/planned.py)); a test loads every fetcher and preparer of `SOURCES`
 ([`test_each_fetcher_that_the_registry_names_loads_as_a_fetcher`](../../tests/test_stages.py)).
 
 `--help` imports the registry and the declarations, so contract G holds them to the
@@ -348,16 +348,16 @@ set of files of its own.
 
 ## `fetch` and `prepare` through the registry
 
-[`run_units`](../../src/kb_mcp/cli/app/units.py) runs a run's units, each of a source's
+[`run_units`](../../src/kb_mcp/cli/recorded.py) runs a run's units, each of a source's
 the fetcher or a preparer that its declaration names
-([`source_planned`](../../src/kb_mcp/cli/app/sources.py)), which its `preflight` begins.
+([`source_planned`](../../src/kb_mcp/cli/planned.py)), which its `preflight` begins.
 Each unit runs even when another source's failed, since the next reads what is on disk;
 a source's prepare runs once its fetch is done; Ctrl-C stops the rest, and the units'
 endings fold into the exit status ([`folded`](../../src/kb_mcp/kernel/names.py)). A
 row names its source, with its result's text
-([`Row`](../../src/kb_mcp/cli/domain/rows.py)); `index` and `embed` are units over the
+([`Row`](../../src/kb_mcp/cli/runs.py)); `index` and `embed` are units over the
 whole, `index` reading the mirror whatever sources it holds, and `embed` the index, and
-know no source ([`whole_planned`](../../src/kb_mcp/cli/commands/_runs.py)).
+know no source ([`whole_planned`](../../src/kb_mcp/cli/recorded.py)).
 
 What a run says of a source comes from the declarations: the names that each command takes
 are those of the sources configured ([`register`](../../src/kb_mcp/cli/options/fetch.py),
