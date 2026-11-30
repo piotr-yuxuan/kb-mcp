@@ -701,7 +701,8 @@ class Absence(Record):
     each absent, how many of the documents that it held are stored, and its tombstones as
     they stood before this fetch. ``stored_ids`` holds the ids of each document type that
     have a snapshot, read once a fetch, as the store held them when the fetch first
-    tracked a scope of that type.
+    tracked a scope of that type: the fetch keeps them here, and gives ``track`` the held
+    ids among them.
     """
 
     model_config = ConfigDict(frozen=False)
@@ -724,10 +725,10 @@ class Absence(Record):
 
         ``holder`` is the scope as its listings are kept, a space by its id, a project by
         its key; ``held`` the ids, by document class, that its last whole read names, read
-        by id alone, and, for a project, those that its searches found since, each class's
-        stored ids already read; ``listed`` those that this fetch's whole read names, None
-        when the fetch made none. The absent are the documents held that the store holds,
-        and those already tombstoned in the scope.
+        by id alone, and, for a project, those that its searches found since, of those that
+        the store holds; ``listed`` those that this fetch's whole read names, None when the
+        fetch made none. The absent are the documents held, and those already tombstoned in
+        the scope.
         """
         # A former entry of an unresolved space keeps its id as its key: found now.
         known = {
@@ -737,8 +738,7 @@ class Absence(Record):
         }
         absent: dict[DocumentId, Scope] = {}
         stored = 0
-        for document_class, ids in held.items():
-            before = ids & self.stored_ids[document_class]
+        for document_class, before in held.items():
             stored += len(before)
             named = document_class.document_type.name
             again = {key[2] for key in known if key[1] == named}

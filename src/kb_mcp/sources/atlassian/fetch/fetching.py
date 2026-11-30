@@ -256,10 +256,10 @@ class Fetching:
     ) -> None:
         """Track, as ``Absence.track``, what the scope held and its whole read omits; store it."""
         stored_ids = self.absence.stored_ids
-        for document_class in held:
-            if document_class not in stored_ids:
-                stored_ids[document_class] = self.store.stored_ids(document_class)
-        self.absence.track(scope, holder, held, listed, self.now())
+        for document_class in held.keys() - stored_ids.keys():
+            stored_ids[document_class] = self.store.stored_ids(document_class)
+        stored = {each: ids & stored_ids[each] for each, ids in held.items()}
+        self.absence.track(scope, holder, stored, listed, self.now())
         self.store.put_tombstones(self.absence.tombstones.values())
 
     def probe_absent(self) -> None:
