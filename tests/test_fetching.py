@@ -30,7 +30,7 @@ from kb_mcp.sources.atlassian.fetch.adapters.session_file import (
     write_cookies,
 )
 from kb_mcp.sources.atlassian.fetch.app import fetching as fetching_module
-from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts, Purview, run_fetch
+from kb_mcp.sources.atlassian.fetch.app.fetching import FetchConfiguration, FetchCounts, run_fetch
 from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Issue, Page
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
 from tests.composed import MODEL
@@ -417,7 +417,7 @@ def test_the_search_covers_the_period_in_every_time_zone_of_jira(
     fake = FakeSite()
     chosen = saved_session(tmp_path, monkeypatch, fake)
     span = Period(moment(since, NOW, SINCE_FLAG), moment(until, NOW, UNTIL_FLAG))
-    period = Purview(
+    period = FetchConfiguration(
         scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=span.start, until=span.end
     )
     run_fetch(chosen, period, lambda: NOW + timedelta(days=2), no_sleep)
@@ -478,9 +478,9 @@ def settings(tmp_path: Path) -> Settings:
     )
 
 
-def purview(spaces: list[str], projects: list[str]) -> Purview:
+def purview(spaces: list[str], projects: list[str]) -> FetchConfiguration:
     """Return the purview of a run over the last week, with the test's cap."""
-    return Purview(
+    return FetchConfiguration(
         scopes=scopes(spaces, projects), max_file_bytes=CAP, since=moment("7d", NOW, SINCE_FLAG)
     )
 
@@ -742,7 +742,7 @@ def test_a_joined_page_whose_file_failed_stays_pending_until_its_file_comes(
     with store.writing():
         store.put_space(v2_space(), [PAGES["1002"], PAGES["1003"]], [POSTS["1101"]], [])
     since = datetime(2026, 10, 21, tzinfo=UTC)
-    wanted = Purview(scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=since)
+    wanted = FetchConfiguration(scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=since)
     runs = []
     for fake in (FakeSite(media_fails=True), FakeSite()):
         monkeypatch.setattr(http, "client", lambda *_, f=fake: f.client())

@@ -74,7 +74,7 @@ what its echo says.
 
 - **One fetcher may serve several connectors.** Confluence and Jira name one fetcher,
   which reads the scope types of the connector of the source that it runs for from
-  `run.source` ([`purview_of`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py)), as
+  `run.source` ([`configuration_of`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py)), as
   their one preparer reads the document types that it converts, and the source whose rows
   of the cache of conversions it reads
   ([`prepare`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)).
@@ -303,7 +303,7 @@ package, but each is a source: a unit of each stage, an entry of the run's recor
 set of files of its own.
 
 - **Fetched apart.** Each fetch takes its own source's scopes
-  ([`purview_of`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py)), so spaces,
+  ([`configuration_of`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py)), so spaces,
   probes, projects and users keep their order across two fetches, each with its own sign-in
   check, hold on the raw store and entry in the run's record. The record of
   what answered as gone is every source's, each fetch keeping the others'

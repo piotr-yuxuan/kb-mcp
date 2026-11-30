@@ -23,7 +23,7 @@ from kb_mcp.sources.atlassian import (
 )
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.sign_in import choose_sign_in
-from kb_mcp.sources.atlassian.fetch.app.fetching import Purview, plan_fetch, run_fetch
+from kb_mcp.sources.atlassian.fetch.app.fetching import FetchConfiguration, plan_fetch, run_fetch
 from kb_mcp.sources.atlassian.fetch.domain.content import Space
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
 from kb_mcp.sources.atlassian.fetch.domain.files import MEBIBYTE
@@ -36,7 +36,7 @@ if TYPE_CHECKING:
 BUSY = "another run is writing it; try again once that run ends"
 
 
-def purview_of(run: SourceRun) -> Purview:
+def configuration_of(run: SourceRun) -> FetchConfiguration:
     """Read what ``run`` fetches: each key of each scope type that its table lists, its period.
 
     The list is the setting that the scope type's option replaces. Raises KeyError for an
@@ -44,7 +44,7 @@ def purview_of(run: SourceRun) -> Purview:
     """
     options, now = run.options, run.now()
     since, until = options[SINCE_FLAG], options[UNTIL_FLAG]
-    return Purview(
+    return FetchConfiguration(
         scopes=[
             Scope(source=run.source.name, type=scope_type, key=key)
             for scope_type in run.source.connector.scope_types
@@ -66,11 +66,11 @@ def preflight(run: SourceRun) -> str | None:
     """
     store = RawStore(run.settings.raw, run.source.name)
     try:
-        purview = purview_of(run)
-        purview.windows(store.coverage(), run.now())
+        configuration = configuration_of(run)
+        configuration.windows(store.coverage(), run.now())
         if SPACE in run.source.connector.scope_types:
             store.tombstones()
-            keys = {scope.key for scope in purview.scopes}
+            keys = {scope.key for scope in configuration.scopes}
             for space in store.spaces():
                 if isinstance(space, Space) and space.key in keys:
                     store.pending(space.id)
@@ -88,13 +88,13 @@ def fetch(run: SourceRun) -> Outcome[FetchCounts]:
     raw store fails it before it starts, a problem by the raw store.
     """
     try:
-        purview = purview_of(run)
-        source = purview.source
+        configuration = configuration_of(run)
+        source = configuration.source
         signing = choose_sign_in(run.settings, source)
         if not run.dry_run:
             signing.adopt_former()
         act = plan_fetch if run.dry_run else run_fetch
-        outcome = act(run.settings, purview, run.now, run.sleep)
+        outcome = act(run.settings, configuration, run.now, run.sleep)
     except StoreBusyError:
         structlog.get_logger().error(
             "fetch.store_busy", source=run.source.name, store=str(run.settings.raw), hint=BUSY
