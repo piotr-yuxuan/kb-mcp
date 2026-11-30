@@ -9,6 +9,7 @@ import dataclasses
 import importlib
 import json
 import os
+import pkgutil
 import select
 import shlex
 import subprocess
@@ -25,7 +26,7 @@ from kb_mcp.cli.domain.command_line import command_line
 from kb_mcp.cli.main import main, parser
 from kb_mcp.config.settings import DEFAULT_MODEL, values_of
 from kb_mcp.observability.observed import early
-from kb_mcp.sources.atlassian.fetch.app import login as login_module
+from kb_mcp.sources.atlassian.declared import CONFLUENCE
 from kb_mcp.sources.registry import SOURCES
 from tests.endpoint import nothing_listening
 from tests.test_settings import user_log_folder
@@ -38,6 +39,9 @@ if TYPE_CHECKING:
     from _pytest.monkeypatch import MonkeyPatch
 
     from kb_mcp.config.settings import Loaded
+
+# The module of the login that Confluence and Jira name.
+login_module = pkgutil.resolve_name(CONFLUENCE.login.partition(":")[0])
 
 SITE = "https://sandbox.example.invalid"
 # The variables of Confluence's site, email and API token, and the embedding endpoint's

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import pkgutil
 import shlex
 import shutil
 import sqlite3
@@ -44,9 +45,9 @@ from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import ExitStatus, RefusedError
 from kb_mcp.kernel.records import Outcome, Problem
 from kb_mcp.sources.atlassian import prepare as atlassian_preparer
+from kb_mcp.sources.atlassian.declared import CONFLUENCE
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
-from kb_mcp.sources.atlassian.fetch.app import fetcher
 from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts
 from kb_mcp.sources.worklog.prepare.app import preparer as worklog_preparer
 from tests.composed import MODEL
@@ -65,6 +66,9 @@ if TYPE_CHECKING:
     from _pytest.monkeypatch import MonkeyPatch
 
     from kb_mcp.sources.atlassian.fetch.app.fetching import Purview
+
+# The fetcher that Confluence and Jira name.
+fetcher = pkgutil.resolve_name(CONFLUENCE.fetcher)
 
 # A run's id, as a run makes it.
 RUN = "0123456789abcdef"

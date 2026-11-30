@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import pkgutil
 import re
 import shutil
 import sqlite3
@@ -42,7 +43,6 @@ from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
-from kb_mcp.sources.atlassian.fetch.app import fetcher
 from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
 from kb_mcp.sources.declaration import Option, key_of
@@ -71,6 +71,9 @@ if TYPE_CHECKING:
     from kb_mcp.config.settings import Settings
     from kb_mcp.sources.declaration import Connector, Source
     from tests.conftest import InMemory
+
+# The fetcher that Confluence and Jira name.
+fetcher = pkgutil.resolve_name(CONFLUENCE.fetcher)
 
 # Jira's site, by its variable.
 JIRA_SITE = {"KB_MCP_SOURCES__JIRA__SITE": SITE}
