@@ -29,7 +29,7 @@ type Target = tuple[int, int, int, int]  # lines, files, types, largest
 # Each context's ceilings: no measure may pass its own, nor a ceiling stand above its
 # bound, so that they fall as the context shrinks; a plan raises one on the user's word.
 CEILINGS = {
-    "sources/atlassian": (4_700, 20, 59, 800, 150),
+    "sources/atlassian": (4_550, 12, 59, 750, 150),
     "search": (3_800, 17, 63, 700, 220),
     "cli": (3_482, 45, 22, 291, 52),
     "sources/worklog": (2_000, 24, 24, 650, 90),
@@ -61,6 +61,7 @@ TARGETS = {
     "sources:shared": (120, 3, 6, 700),
     "cli:evaluate": (259, 1, 0, 700),
     "sources/atlassian:prepare": (1_080, 5, 12, 700),
+    "sources/atlassian:fetch": (1_520, 5, 24, 700),
     "search:index": (1_500, 5, 20, 700),
 }
 BUDGET = (12_000, 70, 160, 700)
@@ -75,6 +76,7 @@ PARTS = {
         "sources/atlassian/declared",
         "sources/atlassian/__init__",
     ),
+    "sources/atlassian:fetch": ("sources/atlassian/fetch", "sources/atlassian/settings"),
     "search:index": (
         "search/builds",
         "search/embedding",
