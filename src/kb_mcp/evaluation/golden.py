@@ -64,6 +64,43 @@ def holds(text: str, phrase: str) -> bool:
     return re.search(rf"(?<!\w){re.escape(plain(phrase))}(?!\w)", plain(text)) is not None
 
 
+def placed(text: str, phrase: str) -> tuple[int, int] | None:
+    """Give where ``text`` holds a phrase, as ``holds`` finds it first: [start, end), or None.
+
+    ``plain`` is written again, each of its characters with the span of ``text`` that it
+    comes from: an escape, a link or an image whole, a run of white space as one. A mark
+    is dropped alone, so ``before`` and ``after`` keep each one's span, by its end and by
+    its start, and the match's span widens over the marks that touch it.
+    """
+    if not holds(text, phrase):
+        return None
+    written, spans = text, [(at, at + 1) for at in range(len(text))]
+    before, after = {}, {}
+    for pattern in (ESCAPE, LINK, MARKS):
+        kept, kept_spans, at = [], [], 0
+        for match in pattern.finditer(written):
+            span = (spans[match.start()][0], spans[match.end() - 1][1])
+            words = "".join(match.groups())
+            kept += [written[at : match.start()], words]
+            kept_spans += spans[at : match.start()] + [span] * len(words)
+            if pattern is MARKS:
+                before[span[1]], after[span[0]] = span[0], span[1]
+            at = match.end()
+        written, spans = "".join([*kept, written[at:]]), kept_spans + spans[at:]
+    folded, origins = "", []
+    for piece in re.finditer(r"\s+|.", written, re.DOTALL):
+        given = " " if piece.group().isspace() else piece.group().casefold()
+        folded += given
+        origins += [(spans[piece.start()][0], spans[piece.end() - 1][1])] * len(given)
+    match = re.search(rf"(?<!\w){re.escape(plain(phrase))}(?!\w)", folded)
+    start, end = origins[match.start()][0], origins[match.end() - 1][1]
+    while start in before:
+        start = before[start]
+    while end in after:
+        end = after[end]
+    return start, end
+
+
 class Question(Record):
     """A golden question, its refs resolved to the paths of the documents that answer and help."""
 
@@ -77,6 +114,10 @@ class Question(Record):
     def evidenced(self, path: str, text: str) -> bool:
         """Say whether a document's text holds its evidence; False for one without."""
         return path in self.evidence and holds(text, self.evidence[path])
+
+    def evidence_at(self, path: str, text: str) -> tuple[int, int] | None:
+        """Give where a document's text holds its evidence, as ``placed``; None for one without."""
+        return placed(text, self.evidence[path]) if path in self.evidence else None
 
 
 class GoldenQuestion(BaseModel):
