@@ -69,11 +69,10 @@ The site's responses and its HTML change without notice. So that a change stays 
   whose plural names where its source's view of the raw store keeps it
   (`document_type`), and names its state (`revision`). Every layer above the adapters
   works with these types alone.
-- **One module per representation.** `sources.atlassian.fetch.adapters.confluence_v2`
-  and `sources.atlassian.fetch.adapters.jira_v3` hold all that the code knows of those
-  JSON responses: field names, which response holds what, and the file names a snapshot
-  uses.
-  The API paths, query parameters and paging that 004 needs go into the same modules.
+- **One module of the representations.** `sources.atlassian.fetch.apis` holds all that
+  the code knows of Confluence's and Jira's JSON responses: field names, which response
+  holds what, and the file names a snapshot uses.
+  The API paths, query parameters and paging that 004 needs go into the same module.
   `mirror.markdown` alone writes and reads front matter. No other code indexes
   into a response or a front matter.
 - **Strict reading.** Adapters read through `kernel.fields.Fields`. Every field must be
@@ -125,7 +124,7 @@ A [snapshot](concepts.md#snapshot) lies at:
   Finder's `.DS_Store`, AppleDouble `._` files and copies are skipped.
 
 Files of a Confluence snapshot, named by constants of
-`sources.atlassian.fetch.adapters.confluence_v2`, both GETs pinned to the version the
+`sources.atlassian.fetch.apis`, both GETs pinned to the version the
 listing gave (`version=N`):
 
 | File | Content |
@@ -134,11 +133,11 @@ listing gave (`version=N`):
 | `view.json` (`VIEW`) | `GET /wiki/api/v2/{pages,blogposts}/{id}?version=N&body-format=view` |
 | `attachments.json` (`ATTACHMENTS`) | the `results` of every page of `GET /wiki/api/v2/{pages,blogposts}/{id}/attachments`, as one list |
 
-`confluence_v2.id_and_revision` refuses a view of another page or version than the document,
+`apis.id_and_revision` refuses a view of another page or version than the document,
 so a page edited between the two GETs is never stored as one snapshot.
 
 Files of a Jira snapshot, named by constants of
-`sources.atlassian.fetch.adapters.jira_v3`:
+`sources.atlassian.fetch.apis`:
 
 | File | Content |
 |---|---|
@@ -218,7 +217,7 @@ Each folder's response is read as a page's listing entry is: its id and title, a
 `parentId` and `parentType` when given; since plan 061, as a folder is a document
 ([the mirror's tree](#the-markdown-mirror)), also its status, `createdAt` and `version`
 (`number` and `createdAt`), each only when given, as the sandbox site never showed
-them (`confluence_v2.folder`).
+them (`apis.folder`).
 
 `<source>` is the name of the source of spaces, `confluence` by default; the users are
 its site's, which one source of spaces lists, so that two sites keep theirs apart and a
@@ -246,7 +245,7 @@ only.
 A project is searched by update time, which sees no deletion; a week after its last whole
 read (`ScopeType.whole_read_every`, by `coverage.whole_read_due`), and at its first fetch,
 a run also reads it whole (061), every issue by a search without a date bound that asks
-for the issues' keys alone (`jira_v3.listing_request`), and replaces its last whole read:
+for the issues' keys alone (`apis.project_listing_request`), and replaces its last whole read:
 
 ```
 <data>/raw/<source>/projects/<KEY>/issues.json     every issue of the project, as the search returned it
@@ -254,7 +253,7 @@ for the issues' keys alone (`jira_v3.listing_request`), and replaces its last wh
 ```
 
 `put_project(key, issues)` replaces the file whole; `listed_ids(holder, Issue)` reads
-the ids of its entries alone (`jira_v3.entry_ids`), as `listed_ids(space_id, Page |
+the ids of its entries alone (`apis.entry_ids`), as `listed_ids(space_id, Page |
 BlogPost)` reads a space's listing, and `holders(document_class)` gives the scopes whose
 last whole read of a type is kept: the spaces by id, the projects by key. A whole read
 that fails is counted, `fetch.scope_failed`, and the project's search goes on; its last

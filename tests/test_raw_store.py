@@ -27,8 +27,8 @@ from kb_mcp.sources.atlassian.fetch import (
     Space,
     StoredSnapshot,
     Tombstone,
+    apis,
 )
-from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES
 from tests.fetched import STARTS, fetched
@@ -64,9 +64,9 @@ def page_responses(version: int, page_id: str = "196845", **changes: object) -> 
     """Return the responses of a page's snapshot at a version, with one attachment."""
     stamp = {"number": version, "createdAt": "2026-10-20T21:52:41Z"}
     return {
-        confluence_v2.DOCUMENT: v2_page(id=page_id, version=stamp, **changes),
-        confluence_v2.VIEW: v2_view(id=page_id, version=stamp),
-        confluence_v2.ATTACHMENTS: [v2_attachment()],
+        apis.DOCUMENT: v2_page(id=page_id, version=stamp, **changes),
+        apis.VIEW: v2_view(id=page_id, version=stamp),
+        apis.ATTACHMENTS: [v2_attachment()],
     }
 
 
@@ -108,7 +108,7 @@ def test_responses_are_kept_as_received(store: RawStore) -> None:
 def test_issues_are_stored_by_their_id_and_update_time(tmp_path: Path) -> None:
     """An issue's folder is its id, and its revision its update time in UTC, in its source's."""
     store = RawStore(tmp_path / "raw", "jira")
-    responses = {jira_v3.ISSUE: v3_issue(), jira_v3.COMMENTS: [v3_comment()]}
+    responses = {apis.ISSUE: v3_issue(), apis.COMMENTS: [v3_comment()]}
     with store.writing():
         folder = store.put(Issue, responses, FETCHED, {})
     assert folder == store.root / "jira" / "issues" / "10000" / "20261020T213758.027000Z"
@@ -163,7 +163,7 @@ def test_a_view_of_another_page_or_version_is_refused(
     """A snapshot is one document at one revision: a mismatched view is never stored."""
     responses = page_responses(3)
     stamp = {"number": 3, "createdAt": "2026-10-20T21:52:41Z"}
-    responses[confluence_v2.VIEW] = v2_view(**{"version": stamp, **view})
+    responses[apis.VIEW] = v2_view(**{"version": stamp, **view})
     with pytest.raises(RepresentationError, match=f"^{field}: does not match"):
         store.put(Page, responses, FETCHED, {})
     assert not (store.root / "confluence").exists()
@@ -344,7 +344,7 @@ def test_users_are_merged_across_runs_by_account_id(store: RawStore) -> None:
 
 @pytest.mark.parametrize(
     ("document_class", "missing"),
-    [(Page, confluence_v2.ATTACHMENTS), (Page, confluence_v2.VIEW), (Issue, jira_v3.COMMENTS)],
+    [(Page, apis.ATTACHMENTS), (Page, apis.VIEW), (Issue, apis.COMMENTS)],
 )
 def test_a_snapshot_without_one_of_its_responses_is_refused(
     store: RawStore, document_class: type[Page | Issue], missing: str
@@ -353,7 +353,7 @@ def test_a_snapshot_without_one_of_its_responses_is_refused(
     responses: dict[str, object] = (
         page_responses(1)
         if document_class is Page
-        else {jira_v3.ISSUE: v3_issue(), jira_v3.COMMENTS: [v3_comment()]}
+        else {apis.ISSUE: v3_issue(), apis.COMMENTS: [v3_comment()]}
     )
     del responses[missing]
     with pytest.raises(ValueError, match=f"a snapshot without {missing}"):

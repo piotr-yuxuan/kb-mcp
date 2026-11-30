@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from kb_mcp.kernel.fields import Fields, RepresentationError
-from kb_mcp.sources.atlassian import CONFLUENCE, JIRA
-from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, http, jira_v3
+from kb_mcp.sources.atlassian.fetch import apis
+from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.http import SignInNeededError, SiteClient, SiteError
 from kb_mcp.sources.atlassian.fetch.adapters.sign_in import choose_sign_in
 from kb_mcp.sources.stages import Check
@@ -18,17 +18,11 @@ if TYPE_CHECKING:
     from kb_mcp.config.settings import Settings
     from kb_mcp.sources.declaration import Source
 
-# What says whether a source of each connector is signed in: its request, and its rule.
-SIGNED_IN = {
-    CONFLUENCE: (confluence_v2.current_user_request, confluence_v2.is_signed_in),
-    JIRA: (jira_v3.myself_request, jira_v3.is_signed_in),
-}
-
 
 def public_trust(site: str) -> Check:
     """Say whether the public CAs verify the site; if not, TLS is inspected on the way."""
     name = f"tls {urlsplit(site).hostname}"
-    verified = http.verified_by_public_cas(site + confluence_v2.current_user_request().path)
+    verified = http.verified_by_public_cas(site + apis.current_user_request().path)
     if verified is None:
         return Check(name=name, found="no answer from the site", state="failed")
     if verified:
@@ -50,13 +44,13 @@ def access(settings: Settings, source: Source) -> list[Check]:
         client = signing.client()
     except SignInNeededError:
         return [Check(name=name, found=f"no session saved: {signing.again}", state="sign in again")]
-    request, signed_in = SIGNED_IN[source.connector.name]
+    request = apis.SIGNED_IN[source.connector.scope_types[0].name]
     with client:
         try:
             user = Fields(SiteClient(client).json(request()), "user")
             check = (
                 Check(name=source.name, found="signed in")
-                if signed_in(user)
+                if apis.is_signed_in(user)
                 else Check(
                     name=source.name, found=f"anonymous: {signing.again}", state="sign in again"
                 )

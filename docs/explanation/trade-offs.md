@@ -208,8 +208,8 @@ the mirror, the index and the vectors are all derived from it, offline.
 
 ## Strict reading, a module per representation
 
-Only [the Confluence adapter](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py)
-and [the Jira adapter](../../src/kb_mcp/sources/atlassian/fetch/adapters/jira_v3.py)
+Only [the Confluence adapter](../../src/kb_mcp/sources/atlassian/fetch/apis.py)
+and [the Jira adapter](../../src/kb_mcp/sources/atlassian/fetch/apis.py)
 know the JSON of their APIs, and only
 [`normalise`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)'s module
 knows the site's HTML. Adapters read through
@@ -440,7 +440,7 @@ that what read the two keys, a hit's line among them
   the filters `author`, `creator`, `assignee` and `commenter` read one table
   ([`KEPT`](../../src/kb_mcp/search/reader.py)). The
   creator cost no request: each stored `issue.json` holds every field of the issue
-  ([`issue`](../../src/kb_mcp/sources/atlassian/fetch/adapters/jira_v3.py)).
+  ([`issue`](../../src/kb_mcp/sources/atlassian/fetch/apis.py)).
   Account ids are in the files, because the index is rebuilt from the files alone
   ([`indexed_document`](../../src/kb_mcp/search/index.py)), and
   because a name alone cannot be told from the account id written when no name is

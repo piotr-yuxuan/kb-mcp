@@ -142,11 +142,11 @@ Each source's package holds one sub-package per stage that it takes part in, and
 holds the layers above. Plan 029 nested them so:
 
 - **`fetch/`** reaches a system and keeps the store it owns. For Confluence and Jira:
-  the sign-in, HTTP, the two APIs' adapters, the browser and the session file, the raw
-  store; the records that the fetch stores and the prepare reads, with the rules of
-  coverage, deletions and files kept, in the package's root, pure by contract N; and the
-  use cases, `fetching.py`, `login.py` and
-  `doctor.py`. For the work log: org's syntax, its folder's reader, its documents, the
+  the sign-in, HTTP, the one reader of the two APIs' JSON, `apis.py`, pure, the browser
+  and the session file, the raw store; the records that the fetch stores and the prepare
+  reads, with the rules of coverage, deletions and files kept, in the package's root,
+  pure by contract N; and the use cases, `fetching.py`, `login.py` and `doctor.py`. For
+  the work log: org's syntax, its folder's reader, its documents, the
   records of its copy store, `copies.py`, the store, and the use case, `fetching.py`.
 - **`prepare/`** writes documents through the mirror, from its source's store. For
   Confluence and Jira, modules and no layers (T2): the preparer, `__init__.py`, the
@@ -169,8 +169,8 @@ checks the ids, in their order, against this table:
 | | What it protects |
 |---|---|
 | A | Contexts use those below them, never those above, and `search` and `sources`, side by side, never use each other. It is exhaustive: a new top-level package breaks it until it is placed in the order |
-| B | Within each context that holds layers, and within each stage of a source that holds them, all but the Atlassian prepare, the layers' order. It is exhaustive too: a module outside a layer breaks it, but those that its ignores name, `cli`'s `runs`, `recorded` and `planned`, laid out as modules. A module put directly in a source's package, but `declared` and `settings`, breaks J; one put directly in `sources/` is outside B and J: A still orders it with `sources`, and `declaration`, `registry` and `stages` are named under C, the first two under G too, so a new one joins their lists, or no contract checks its layer or its use of `httpx` |
-| C | Pure rules, in any context, the pure modules of `kernel`, `config`, `mirror` and `cli` named, with the declarations, the modules beside the sources' packages and the Atlassian prepare's `layout` and `site_html`, use no effect and no use case, nor any package of T2's list: a rule neither logs, traces nor draws, nor reaches the network, a file, a process or the environment |
+| B | Within each context that holds layers, and within each stage of a source that holds them, all but the Atlassian prepare and fetch, the layers' order. It is exhaustive too: a module outside a layer breaks it, but those that its ignores name, `cli`'s `runs`, `recorded` and `planned`, laid out as modules. A module put directly in a source's package, but `declared` and `settings`, breaks J; one put directly in `sources/` is outside B and J: A still orders it with `sources`, and `declaration`, `registry` and `stages` are named under C, the first two under G too, so a new one joins their lists, or no contract checks its layer or its use of `httpx` |
+| C | Pure rules, in any context, the pure modules of `kernel`, `config`, `mirror` and `cli` named, with the declarations, the modules beside the sources' packages, the Atlassian prepare's `layout` and `site_html` and its fetch's `apis`, use no effect and no use case, nor any package of T2's list: a rule neither logs, traces nor draws, nor reaches the network, a file, a process or the environment |
 | D | Effects, in any context, use no use case |
 | E | Search, the server and the evaluation, with their commands, `index` and `embed` among them, read the mirror, never a source: the index is built from the mirror alone |
 | F | Use cases and commands, with `cli`'s `recorded` and `planned` and the Atlassian prepare, reach the network through effects only (no `httpx`), and of `kernel`, `config` and `observability`, `observability.http` alone imports it |

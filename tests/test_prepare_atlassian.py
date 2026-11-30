@@ -37,9 +37,9 @@ from kb_mcp.sources.atlassian.fetch import (
     Page,
     Scope,
     Tombstone,
+    apis,
     time_revision,
 )
-from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.prepare import prepare_atlassian
 from kb_mcp.sources.registry import SOURCES
@@ -113,11 +113,9 @@ def page_responses(
     webui = {"webui": f"/spaces/MFS/pages/{page_id}/{title.replace(' ', '+')}"}
     view = {"value": html, "representation": "view"}
     return {
-        confluence_v2.DOCUMENT: v2_page(
-            id=page_id, title=title, version=stamp, _links=webui, **changes
-        ),
-        confluence_v2.VIEW: v2_page(id=page_id, version=stamp, body={"view": view}),
-        confluence_v2.ATTACHMENTS: attachments,
+        apis.DOCUMENT: v2_page(id=page_id, title=title, version=stamp, _links=webui, **changes),
+        apis.VIEW: v2_page(id=page_id, version=stamp, body={"view": view}),
+        apis.ATTACHMENTS: attachments,
     }
 
 
@@ -228,7 +226,7 @@ def post_responses(html: str, version: int = 1) -> dict[str, object]:
     """Return the blog post's snapshot responses at a version, with one attachment."""
     responses = page_responses("600", "News", version, html, [v2_attachment(id="att700")])
     stamp = {"number": version, "createdAt": "2026-10-20T21:52:41Z"}
-    responses[confluence_v2.DOCUMENT] = v2_page(
+    responses[apis.DOCUMENT] = v2_page(
         id="600", title="News", version=stamp, _links={"webui": POST_URL}
     )
     return responses
@@ -250,8 +248,8 @@ def issue_responses(
     anonymous = v3_comment(id="10101")
     del anonymous["author"]
     return {
-        jira_v3.ISSUE: v3_issue(fields=fields, renderedFields={"description": description}),
-        jira_v3.COMMENTS: [v3_comment(), anonymous],
+        apis.ISSUE: v3_issue(fields=fields, renderedFields={"description": description}),
+        apis.COMMENTS: [v3_comment(), anonymous],
     }
 
 
@@ -358,7 +356,7 @@ def test_an_issue_breadcrumb_climbs_its_parents_in_the_store(sandbox: Sandbox) -
         parent={"id": "10009", "key": "PRB-9", "fields": {"summary": "Epic"}},
     )
     with sandbox.jira.writing():
-        sandbox.jira.put(Issue, {jira_v3.ISSUE: parent, jira_v3.COMMENTS: []}, FETCHED, {})
+        sandbox.jira.put(Issue, {apis.ISSUE: parent, apis.COMMENTS: []}, FETCHED, {})
     sandbox.run(sources=("jira",))
     issue, _ = load(sandbox.text("jira/PRB/PRB-1.md"), "issue")
     assert issue.breadcrumb == ("Epic", "Ideas")
@@ -708,7 +706,7 @@ def linked(sandbox: Sandbox) -> Sandbox:
     comment on PRB-1 is by A Person, whom the users alone name.
     """
     issue = issue_responses("What are archived ideas?", "2026-10-21T09:00:00.000+0000")
-    comments = issue[jira_v3.COMMENTS]
+    comments = issue[apis.COMMENTS]
     assert isinstance(comments, list)
     comments.append(v3_comment(id="10102", author={"accountId": "account-1", "displayName": None}))
     news = '<p>News, from <a href="/wiki/spaces/MFS/pages/100/Home">Home</a>.</p>'
@@ -875,7 +873,7 @@ def test_a_run_with_problems_reports_them_and_removes_nothing(sandbox: Sandbox) 
     before = sandbox.files()
     with sandbox.store.writing():
         broken = page_responses("100", "Home", 2, "<p>Home again.</p>", [])
-        document = broken[confluence_v2.DOCUMENT]
+        document = broken[apis.DOCUMENT]
         assert isinstance(document, dict)
         del document["title"]
         sandbox.store.put(Page, broken, FETCHED, {})
@@ -1024,7 +1022,7 @@ def crossed(sandbox: Sandbox) -> Sandbox:
     documents, and one attached file is both sources'.
     """
     issue = issue_responses("What are archived ideas?", "2026-10-21T09:00:00.000+0000")
-    document = issue[jira_v3.ISSUE]
+    document = issue[apis.ISSUE]
     assert isinstance(document, dict)
     document["renderedFields"] = {"description": LEAF_LINK}
     with sandbox.jira.writing():
@@ -1201,7 +1199,7 @@ def test_an_unreadable_issue_holds_back_jira_s_removals_and_every_attached_file_
     for relative in stale:
         (sandbox.docs / relative).write_text("left here", "utf-8")
     shutil.rmtree(sandbox.store.root / "confluence" / "pages" / "300")
-    snapshot = next((sandbox.store.root / "jira" / "issues" / "10000").iterdir()) / jira_v3.ISSUE
+    snapshot = next((sandbox.store.root / "jira" / "issues" / "10000").iterdir()) / apis.ISSUE
     kept = snapshot.read_bytes()
     snapshot.write_text("{}", "utf-8")
     outcomes = sandbox.run()
@@ -1340,7 +1338,7 @@ def space_damaged(sandbox: Sandbox) -> None:
 def issue_damaged(sandbox: Sandbox) -> None:
     """Make the newest snapshot of the issue unreadable."""
     folder = max((sandbox.store.root / "jira" / "issues" / "10000").iterdir())
-    (folder / jira_v3.ISSUE).write_text("{}", "utf-8")
+    (folder / apis.ISSUE).write_text("{}", "utf-8")
 
 
 def prepared(
