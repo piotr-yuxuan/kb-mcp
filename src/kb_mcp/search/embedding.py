@@ -1,7 +1,4 @@
-"""Embeddings from an OpenAI-compatible API, which only this module knows.
-
-``endpoint``, the only way to a client, refuses an address that the run may not reach.
-"""
+"""Embeddings from an OpenAI-compatible API, which only this module knows."""
 
 from __future__ import annotations
 
@@ -417,10 +414,7 @@ class ApiEmbedder:
 
 
 def connect(endpoint: Endpoint, model: str) -> ApiEmbedder:
-    """Connect to a model behind the endpoint: its digest, then a probe for its dimensions.
-
-    Raises ModelError, saying what to do, when the endpoint fails or lacks the model.
-    """
+    """Connect to a model behind the endpoint: its digest, then a probe; else ModelError."""
     known = prefixes(model) or Prefixes(query="", document="")
     found = digest(endpoint, model)
     probe = embeddings(endpoint, model, [known.query + PROBE], SINGLE)[0]

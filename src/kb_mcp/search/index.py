@@ -1,7 +1,4 @@
-"""The index's model: its schema, its sections and chunks, what it holds and what it did.
-
-Types and pure rules alone, as ``reader`` and ``builds`` read and write them.
-"""
+"""The index's model, pure: its schema, its sections and chunks, what it holds and did."""
 
 from __future__ import annotations
 
@@ -788,10 +785,7 @@ class Pruned(Record):
 
 
 class Filled(Record):
-    """What ``embed`` did to the index's chunks, then what the prune that followed did.
-
-    ``kept``, not shown, holds the keys of the chunks that the index then holds, for the prune.
-    """
+    """What ``embed`` did to the index's chunks, then the prune; ``kept``, the keys it keeps."""
 
     index: Path
     model: str
