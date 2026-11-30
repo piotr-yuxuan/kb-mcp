@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import pkgutil
 import shutil
 import sqlite3
 from contextlib import closing
@@ -35,7 +36,8 @@ from kb_mcp.sources.atlassian.fetch.domain.coverage import Coverage, Scope
 from kb_mcp.sources.atlassian.fetch.domain.names import PROJECT, SPACE
 from kb_mcp.sources.atlassian.fetch.domain.period import EPOCH, Period
 from kb_mcp.sources.atlassian.prepare.app.prepare import prepare_atlassian
-from kb_mcp.sources.atlassian.prepare.app.preparer import prepare_source
+from kb_mcp.sources.registry import SOURCES
+from kb_mcp.sources.stages import SourceRun
 from kb_mcp.sources.worklog.prepare.adapters.owned import worklog_owned
 from tests.answers import hits_of
 from tests.composed import MODEL
@@ -1275,11 +1277,25 @@ def issue_damaged(sandbox: Sandbox) -> None:
 def prepared(
     sandbox: Sandbox, source: str
 ) -> tuple[Outcome[AtlassianCounts], list[dict[str, object]]]:
-    """Prepare one source as its preparer does; give how it ended, and what it warned."""
-    settings = MODEL(data_dir=sandbox.data)
+    """Prepare one source by the preparer that its connector names.
+
+    Give how it ended, and what it warned.
+    """
+    settings = MODEL(data_dir=sandbox.data, sources={name: {"site": SITE} for name in ATLASSIAN})
+    (declared,) = [each for each in SOURCES if each.name == source]
+    (path,) = declared.connector.preparers
+    run = SourceRun(
+        source=declared,
+        sources=SOURCES,
+        settings=settings,
+        source_table=getattr(settings.sources, source),
+        options={},
+        now=lambda: FETCHED,
+        sleep=lambda _: None,
+        dry_run=False,
+    )
     with capture_logs() as events:
-        sites = dict.fromkeys(ATLASSIAN, SITE)
-        done = prepare_source(settings, sites, Pandoc.find(), source, ATLASSIAN)
+        done = pkgutil.resolve_name(path).prepare(run)
     return done, [each for each in events if each["log_level"] == "warning"]
 
 
