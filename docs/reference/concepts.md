@@ -609,6 +609,8 @@ Of the stages, embed alone calls a service that computes; index asks none.
 [`SourceRun`](../../src/kb_mcp/sources/stages.py); the commands `fetch`, `prepare`,
 `index` and `embed`, and `refresh`, which enables the four, in
 [`cli/commands/`](../../src/kb_mcp/cli/commands/); [`STAGES`](../../src/kb_mcp/cli/domain/command.py);
+the stages index and embed, [`update_index`](../../src/kb_mcp/search/indexing.py) and
+[`fill_and_prune`](../../src/kb_mcp/search/indexing.py);
 embed's chunkings, [`Chunking`](../../src/kb_mcp/kernel/names.py).
 
 **Home.** `Fetcher`, `Preparer`, `SourceRun`, `Chunking`, `Indexing`, `IndexCounts`, `Filled`,
@@ -902,6 +904,9 @@ service; a failing service is skipped for a while rather than called on every qu
 and, by [`telemetry_address`](../../src/kb_mcp/config/settings.py), telemetry;
 [`loopback`](../../src/kb_mcp/kernel/names.py) and
 [`endpoint_host`](../../src/kb_mcp/kernel/names.py);
+the embedding service's endpoint, [`endpoint`](../../src/kb_mcp/search/embedding.py), and
+its calls, [`send`](../../src/kb_mcp/search/embedding.py) and
+[`ApiEmbedder`](../../src/kb_mcp/search/embedding.py);
 [`QUIET_S`](../../src/kb_mcp/search/app/meaning.py), how long a failing service is
 skipped; the commands `model` and `reranker`; the telemetry exporter
 ([the telemetry reference](telemetry/README.md)),
@@ -1231,5 +1236,5 @@ the writer of YAML, the site's HTML made plain, and how a run tells of itself.
   and the chunking, which a build is given; the model and the chunking that embedded
   an index, as the index records them.
 - `IndexCounts` and `IndexStatus`: what one build indexed, joined and changed, which
-  `index` and `embed` report; what an index holds and when it was built, which `status`
-  serves.
+  `index` and the evaluation's whole build report, `embed` reporting `Filled`; what an
+  index holds and when it was built, which `status` serves.
