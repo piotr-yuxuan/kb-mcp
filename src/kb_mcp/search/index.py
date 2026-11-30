@@ -1,11 +1,6 @@
 """The index's model: its schema, its sections and chunks, what it holds and what it did.
 
-Types and pure rules alone, as ``reader`` and ``builds`` read and write them: the schema;
-how a body is cut into sections and a document into chunks, by each chunking of
-``kernel.names`` that ``CHUNKERS`` gives by its name; what an index takes of the mirror's
-files (``Put``, ``Skipped``), holds of them (``Held``), what an update changes
-(``Change``), and what a build, a fill and a prune did. Nothing here reads a file or the
-index.
+Types and pure rules alone, as ``reader`` and ``builds`` read and write them.
 """
 
 from __future__ import annotations
@@ -27,7 +22,7 @@ from pydantic import ConfigDict, Field
 
 from kb_mcp.kernel.names import CHARACTERS_PER_TOKEN, Chunking
 from kb_mcp.kernel.records import Record
-from kb_mcp.mirror.markdown import FrontMatter, Link, Mention, SourceFile
+from kb_mcp.mirror.markdown import FrontMatter, SourceFile
 from kb_mcp.search.persons import JoinOutcome
 
 if TYPE_CHECKING:
@@ -107,9 +102,8 @@ class Score(Record):
 class Filters(Record):
     """What narrows a search, each value as the index holds it; None does not narrow.
 
-    A scope, as ``space:ENG``, or by its key alone, in any scope type. A person, by their
-    id: ``person`` in any role, each other in the role it names. The comment dates narrow
-    by one comment: the commenter's, when one is given.
+    A scope, as ``space:ENG``, or by its key alone. A person by id, ``person`` in any role,
+    each other in its own. The comment dates narrow by one comment, the commenter's if given.
     """
 
     source: str | None = None
@@ -132,10 +126,7 @@ class Filters(Record):
 
 
 class IndexedDocument(Record):
-    """A document as the index holds it, with the roles that its type takes, if declared.
-
-    And its scope's as-of time, None when unknown.
-    """
+    """A document as the index holds it, its type's roles if declared, its scope's as-of time."""
 
     path: str  # relative to <data>/docs, with /
     front: FrontMatter
@@ -210,11 +201,10 @@ class ChunkVectors(Record):
     def nearest(
         self, query: NDArray[np.float32], kept: Collection[int] | None, limit: int
     ) -> dict[str, tuple[Score, Matched]]:
-        """Score the documents nearest a query by their best chunk, at most ``limit``.
+        """Score the documents nearest a query, of ``kept`` if given, by their best chunk's cosine.
 
-        Only the documents in ``kept`` count, when it is given. Each path comes with its
-        score, the cosine of its best chunk, and that chunk. Ties, as between documents
-        of one text, go to the newest update, then the path, before the cut.
+        At most ``limit``, each path with its score and that chunk; ties go to the newest
+        update, then the path, before the cut.
         """
         best: dict[str, int] = {}  # each document's best chunk, by its row
         similarity = self.matrix @ query.reshape(-1) if self.documents else np.empty(0)
@@ -238,10 +228,7 @@ class ChunkVectors(Record):
 
 
 def sections(body: str) -> list[Section]:
-    """Cut a Markdown body before each ATX heading outside fenced code.
-
-    The sections' texts, in order, give back the body exactly.
-    """
+    """Cut a Markdown body before each ATX heading outside fenced code, losing nothing."""
     cuts: list[tuple[int, str, int]] = []  # where, the heading, the heading line's length
     fence = ""
     offset = 0
@@ -274,8 +261,7 @@ def sections(body: str) -> list[Section]:
 def twin_key(title: str, cut: Sequence[Section]) -> str | None:
     """Give a document's twin key: the SHA-256 of its text, None below TWIN_FLOOR characters.
 
-    Its text is its body past the first section's heading line where that heading is the
-    title, as the index leaves it uncounted.
+    Its text is its body past the first section's heading line where that heading is the title.
     """
     text = "".join(section.text for section in cut)
     text = text[len(cut[0].head) :] if cut and cut[0].heading == title else text
@@ -357,14 +343,14 @@ def chunks(text: str, limit: int = CHUNK) -> list[tuple[int, int]]:
     return ranges
 
 
-def section_chunks(title: str, cut: Sequence[Section]) -> list[tuple[int, int, int, str]]:
-    """Give the text to embed for each chunk of a document's sections.
+def section_chunks(front: FrontMatter, cut: Sequence[Section]) -> Cut:
+    """Give each chunk of a document's sections, embedded with the title and its heading.
 
-    Each is the section's index in ``cut``, the chunk's range in the body, and the text:
-    the title (cut to EMBEDDED_TITLE characters), the section's heading when it is not
-    the title, and the chunk, one per line. A section without a body has no chunk.
+    The title is cut to EMBEDDED_TITLE characters, the heading left out when it is the
+    title; one per line. A section without a body has no chunk.
     """
-    found: list[tuple[int, int, int, str]] = []
+    title = front.title
+    found: Cut = []
     for index, section in enumerate(cut):
         heading = section.heading if section.heading != title else ""
         offset = section.body_start
@@ -418,9 +404,8 @@ def section_paths(front: FrontMatter, cut: Sequence[Section], limit: int = CHUNK
     EMBEDDED_TITLE or EMBEDDED_PATH characters, and the chunk, one per line; an empty
     line is left out. A section's heading path joins by " > " its heading and those it
     sits under: the nearest heading before it with fewer #, that one's own, and so on.
-    The title is left out of every path: a
-    body's first heading of level 1, when it reads as the title once its escapes are
-    undone and its white space collapsed.
+    The title is left out of every path: a body's first heading of level 1, when it reads
+    as the title once its escapes are undone and its white space collapsed.
     """
     place = " / ".join(front.breadcrumb)[:EMBEDDED_PATH]
     title = " ".join(front.title.split())
@@ -468,9 +453,7 @@ class Chunker(Record):
 
 
 CHUNKERS: Mapping[Chunking, Chunker] = {
-    "sections": Chunker(
-        cut=lambda front, cut: section_chunks(front.title, cut), quoted=lambda chunk, _: chunk
-    ),
+    "sections": Chunker(cut=section_chunks, quoted=lambda chunk, _: chunk),
     "windows": Chunker(cut=windows, quoted=lambda chunk, _: chunk),
     "section-paths": Chunker(cut=section_paths, quoted=lambda chunk, _: chunk),
     "small-to-big": Chunker(cut=functools.partial(section_paths, limit=SMALL), quoted=around),
@@ -552,47 +535,21 @@ def moment(value: datetime) -> str:
     return value.astimezone(UTC).isoformat(timespec="seconds")
 
 
+# The fields of the front matter that a row of ``documents`` holds as JSON.
+DUMPED = ("labels", "people", "links", "breadcrumb")
+
+
 def indexed_document(row: Mapping[str, Any]) -> IndexedDocument:
     """Read a row of ``typed`` back: its front matter, its type's roles, its scope's as-of."""
-    front = FrontMatter(
-        source=row["source"],
-        type=row["type"],
-        id=row["id"],
-        key=row["key"],
-        title=row["title"],
-        scope=row["scope"],
-        status=row["status"],
-        subtype=row["subtype"],
-        labels=tuple(json.loads(row["labels"])),
-        people=tuple(
-            Mention(
-                role=person["role"],
-                name=person["name"],
-                identity=person["identity"],
-                at=tuple(datetime.fromisoformat(at) for at in person["at"]),
-            )
-            for person in json.loads(row["people"])
-        ),
-        parent=row["parent"],
-        links=tuple(
-            Link(relation=link["relation"], document=link["document"])
-            for link in json.loads(row["links"])
-        ),
-        created=datetime.fromisoformat(row["created"]),
-        updated=datetime.fromisoformat(row["updated"]),
-        version=row["version"],
-        revision=row["revision"],
-        url=row["url"],
-        breadcrumb=tuple(json.loads(row["breadcrumb"])),
-    )
-    sections = row["last_section"] - row["first_section"] + 1
+    loaded = {name: json.loads(row[name]) for name in DUMPED}
+    front = FrontMatter(**{name: row[name] for name in FrontMatter.model_fields} | loaded)
     return IndexedDocument(
         path=row["path"],
         front=front,
         length=row["length"],
-        sections=sections,
+        sections=row["last_section"] - row["first_section"] + 1,
         type_roles=tuple(json.loads(row["type_roles"] or "[]")),
-        as_of=None if row["as_of"] is None else datetime.fromisoformat(row["as_of"]),
+        as_of=row["as_of"],
     )
 
 
@@ -666,11 +623,9 @@ class Held(Record):
 class Change(Record):
     """What an update changes of a words index, all of it or none.
 
-    The documents of ``removed`` go, those of ``put`` come, replacing any of their path,
-    and the index holds no other skipped file than those of ``skipped`` and those that
-    two of one source and id leave out. A ``whole`` update keeps nothing of the index in
-    place. Persons are joined again over every document, through ``aliases``, and the
-    index holds what ``sources``, every source's file of the mirror, say, and no more.
+    The documents of ``removed`` go, those of ``put`` come, replacing any of their path; the
+    skipped files are ``skipped`` and those that two of one source and id leave out; a
+    ``whole`` update keeps nothing in place; persons are joined again, through ``aliases``.
     """
 
     removed: frozenset[str]  # the paths of documents to remove
@@ -683,11 +638,7 @@ class Change(Record):
 
 
 class IndexCounts(Record):
-    """What a build indexed, whom it joined, and, for an update, what it changed.
-
-    ``persons`` is the join's whole outcome, what it left apart the build's warnings too;
-    ``index`` is the index written.
-    """
+    """What a build indexed into ``index``, whom it joined, and, for an update, what it changed."""
 
     model_config = ConfigDict(frozen=False)
 
@@ -769,18 +720,12 @@ def prefixes(model: str) -> Prefixes | None:
 
 
 def ollama_name(name: str) -> str:
-    """Write a model's name as Ollama resolves it, to compare two.
-
-    In lower case, tagged ``latest`` when untagged, without the default registry and namespace.
-    """
+    """Write a model's name as Ollama resolves it: lower case, tagged, its default host dropped."""
     lower = name.lower()
     tagged = lower if ":" in lower.rpartition("/")[2] else f"{lower}:latest"
     # Ollama refuses a default registry without a namespace; so does the embedding then.
     host = tagged.removeprefix("registry.ollama.ai/").removeprefix("ollama.com/")
     return host.removeprefix("library/")
-
-
-type PruneOutcome = Literal["pruned", "deferred", "held back", "failed"]
 
 
 # Bytes in a megabyte, as the text says the vector cache's size.
@@ -801,13 +746,11 @@ SHRINKS_NOT = (
 class Pruned(Record):
     """What a prune did: its outcome, the vectors kept and deleted, and the store's size.
 
-    ``kept`` counts the vectors left in the store, ``kept_for_evaluation`` those of them
-    that the evaluation's indexes alone read. ``shrinks`` says whether the store gives
-    freed pages back at all; ``reason`` and ``file``, why it did not prune, or why the
-    space stayed.
+    ``kept_for_evaluation`` counts the vectors kept that the evaluation's indexes alone read;
+    ``reason`` and ``file`` say why it did not prune, or why the space stayed.
     """
 
-    outcome: PruneOutcome
+    outcome: Literal["pruned", "deferred", "held back", "failed"]
     kept: int = 0
     kept_for_evaluation: int = 0
     deleted: int = 0
@@ -847,8 +790,7 @@ class Pruned(Record):
 class Filled(Record):
     """What ``embed`` did to the index's chunks, then what the prune that followed did.
 
-    ``kept`` holds the keys of the chunks that the index then holds, which the prune keeps
-    whatever an ``index`` renamed meanwhile; it is not shown.
+    ``kept``, not shown, holds the keys of the chunks that the index then holds, for the prune.
     """
 
     index: Path
