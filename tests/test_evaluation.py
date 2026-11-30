@@ -11,7 +11,7 @@ import pytest
 
 from kb_mcp.config.settings import Settings
 from kb_mcp.evaluation import measures as rules
-from kb_mcp.evaluation.golden import Question, holds
+from kb_mcp.evaluation.golden import Question, holds, placed
 from kb_mcp.evaluation.measures import (
     RULES,
     AgentAnswer,
@@ -185,6 +185,34 @@ def test_evidence_matches_through_escapes_and_images(text: str, phrase: str) -> 
 def test_evidence_matches_whole_words_only(text: str, phrase: str, *, held: bool) -> None:
     """D8, E14: a phrase within a word is not held, one between words or signs is."""
     assert held_everywhere(text, phrase) == [held] * 5
+
+
+@pytest.mark.parametrize(
+    ("text", "phrase", "span"),
+    [
+        ("a **b** c", "b", (2, 7)),  # the marks belong to the word they touch
+        ("**b** c", "c", (6, 7)),
+        ("**b** c", "b", (0, 5)),
+        ("x cat cat", "cat", (2, 5)),  # the first match, not the last
+        ("concat cat", "cat", (7, 10)),  # whole words, never within one
+        ("\\*a\\* b", "b", (6, 7)),  # an escape is two characters of the text
+        ("\\*a\\* b", "a", (0, 5)),
+        ("see [the doc](u) now", "the doc", (4, 16)),  # a link whole, its address too
+        ("see ![a map](m.png) now", "map now", (4, 23)),
+        ("Straße", "STRASSE", (0, 6)),  # a fold that lengthens
+        ("one\n\n  two three", "two three", (7, 16)),  # white space as one
+        ("one\ntwo", "one two", (0, 7)),
+        ("| SEV1 | 15 minutes |", "SEV1 15 minutes", (2, 19)),
+        ("concat", "cat", None),
+        ("Blending in.", "the end", None),
+    ],
+)
+def test_placed_finds_where_holds_finds(
+    text: str, phrase: str, span: tuple[int, int] | None
+) -> None:
+    """099, D2: the span in the text as given of the first match that holds finds, else None."""
+    assert placed(text, phrase) == span
+    assert (span is not None) == holds(text, phrase)
 
 
 def test_two_equal_runs_do_not_differ() -> None:
