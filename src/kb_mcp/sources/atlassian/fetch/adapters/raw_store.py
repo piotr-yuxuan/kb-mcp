@@ -84,13 +84,13 @@ UNREADABLE = (ValueError, OSError)
 class Representation(Record):
     """How the snapshots of one document type are read.
 
-    ``files`` names the responses that a snapshot of the type must have. ``identity``
+    ``files`` names the responses that a snapshot of the type must have. ``id_and_revision``
     reads only the id and the revision, so that a response whose other fields changed is
     still kept; ``snapshot`` reads it all.
     """
 
     files: tuple[str, ...]
-    identity: Callable[[Mapping[str, object]], tuple[str, str]]
+    id_and_revision: Callable[[Mapping[str, object]], tuple[str, str]]
     snapshot: Callable[[Mapping[str, object]], Snapshot]
 
 
@@ -99,14 +99,14 @@ REPRESENTATIONS: dict[type[FetchedDocument], Representation] = {
     **{
         each: Representation(
             files=CONFLUENCE_FILES,
-            identity=confluence_v2.identity,
+            id_and_revision=confluence_v2.id_and_revision,
             snapshot=partial(confluence_v2.snapshot, each),
         )
         for each in CONFLUENCE_CLASSES
     },
     Issue: Representation(
         files=(jira_v3.ISSUE, jira_v3.COMMENTS),
-        identity=jira_v3.identity,
+        id_and_revision=jira_v3.id_and_revision,
         snapshot=jira_v3.snapshot,
     ),
 }
@@ -258,7 +258,7 @@ class RawStore:
         if missing:
             message = f"a snapshot without {', '.join(missing)}"
             raise ValueError(message)
-        identifier, revision = representation.identity(responses)
+        identifier, revision = representation.id_and_revision(responses)
         _identifier(identifier, "id")
         if not REVISION.fullmatch(revision) or RECORD in responses:
             message = "not a revision, or a response named as the store's record"
