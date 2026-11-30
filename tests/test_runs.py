@@ -706,11 +706,11 @@ def test_a_resume_after_an_interruption_runs_only_the_units_not_done(
     kept = (tree(data / "raw"), tree(data / "copies"), tree(data / "docs" / "jira"))
     asked = len(site.asked)
     prepared: list[str] = []
-    original = atlassian_preparer.prepare_source
+    original = atlassian_preparer.prepare_atlassian
     monkeypatch.setattr(
         atlassian_preparer,
-        "prepare_source",
-        lambda *each: prepared.append(each[3]) or original(*each),
+        "prepare_atlassian",
+        lambda *each: prepared.append(each[0].source) or original(*each),
     )
     assert (
         main(["refresh", "--yes", "--resume", run, *options, "--since", "1d"]) == ExitStatus.REFUSED
