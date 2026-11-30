@@ -30,6 +30,7 @@ from kb_mcp.mirror.files import (
 )
 from kb_mcp.mirror.markdown import TIME, SourceFile, document_id, dump, scope_name
 from kb_mcp.observability.progress import task
+from kb_mcp.sources.atlassian import EPOCH
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import (
     COVERAGE,
     TOMBSTONES,
@@ -45,7 +46,6 @@ from kb_mcp.sources.atlassian.fetch.domain.content import (
     Issue,
     Page,
 )
-from kb_mcp.sources.atlassian.fetch.domain.period import EPOCH
 from kb_mcp.sources.atlassian.prepare.adapters.owned import attached, owned, unlinked
 from kb_mcp.sources.atlassian.prepare.adapters.site_html import (
     LinkTargets,

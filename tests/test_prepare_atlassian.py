@@ -29,13 +29,12 @@ from kb_mcp.mirror.files import source_files, write_changed
 from kb_mcp.mirror.markdown import FrontMatter, Mention, load
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
 from kb_mcp.search.app.indexing import build_index
+from kb_mcp.sources.atlassian import EPOCH, PROJECT, SPACE, Period
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Issue, Page, time_revision
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Coverage, Scope
 from kb_mcp.sources.atlassian.fetch.domain.deletions import Tombstone
-from kb_mcp.sources.atlassian.fetch.domain.names import PROJECT, SPACE
-from kb_mcp.sources.atlassian.fetch.domain.period import EPOCH, Period
 from kb_mcp.sources.atlassian.prepare.app.prepare import prepare_atlassian
 from kb_mcp.sources.registry import SOURCES
 from kb_mcp.sources.stages import SourceRun

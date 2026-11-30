@@ -33,11 +33,11 @@ from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.kernel.records import Problem
 from kb_mcp.mirror.conversions import Pandoc, PandocError
 from kb_mcp.mirror.markdown import load
+from kb_mcp.sources import atlassian as names
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts
-from kb_mcp.sources.atlassian.fetch.domain import names
 from kb_mcp.sources.atlassian.fetch.domain.content import Issue, Page
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
 from kb_mcp.sources.atlassian.prepare.domain.layout import TREE

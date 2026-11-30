@@ -126,6 +126,7 @@ name them. Each source's package holds:
 
 | Module | What it holds | Loaded |
 |---|---|---|
+| `__init__.py` | What its declaration, stages and settings share: for Confluence and Jira, the connectors' names, document types and scope types, and the period that a fetch covers | with `declared.py`: contract G keeps it light |
 | `declared.py` | The declaration of each connector: its name, scope types, table, location, fetcher, preparers, login and checks by module path | at every parse: contract G keeps it light |
 | `settings.py` | The Pydantic model of its table, its sign-in's settings included | with the settings, by the path that its declaration names |
 | `fetch/` | Its fetcher, if any, and all that it uses | by the run that uses it |
@@ -142,11 +143,10 @@ holds the layers above. Plan 029 nested them so:
 
 - **`fetch/`** reaches a system and keeps the store it owns. For Confluence and Jira:
   the sign-in, HTTP, the two APIs' adapters, the browser and the session file, the raw
-  store, a fetch's period, coverage, deletions and files kept; the records that the
-  fetch stores and the prepare reads, `content.py`, and their names, `names.py`; and the
-  use cases, `fetching.py`, `login.py` and `doctor.py`. For the work log: org's syntax,
-  its folder's reader, its documents, the records of its copy store, `copies.py`, the
-  store, and the use case, `fetching.py`.
+  store, coverage, deletions and files kept; the records that the fetch stores and the
+  prepare reads, `content.py`; and the use cases, `fetching.py`, `login.py` and
+  `doctor.py`. For the work log: org's syntax, its folder's reader, its documents, the
+  records of its copy store, `copies.py`, the store, and the use case, `fetching.py`.
 - **`prepare/`** writes documents through the mirror, from its source's store. For
   Confluence and Jira: the site's HTML, the catalogue, the layout of their files, the
   files they own, and the use case, `prepare.py`. For the work log: the layout of its
@@ -227,7 +227,7 @@ table is one:
 |---|---|
 | `cli.domain.command.Command` | G: `--help` imports it |
 | `kernel.names.Service` | G: `--help` imports it |
-| `sources.atlassian.fetch.domain.period.Period` | G: `--help` imports it |
+| `sources.atlassian.__init__.Period` | G: `--help` imports it |
 | `sources.declaration.Connector` | G: `--help` imports it |
 | `sources.declaration.DocumentType` | G: `--help` imports it |
 | `sources.declaration.Option` | G: `--help` imports it |

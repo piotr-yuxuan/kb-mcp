@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from kb_mcp.sources.atlassian.fetch.domain import names
-from kb_mcp.sources.atlassian.fetch.domain.period import (
+from kb_mcp.sources import atlassian
+from kb_mcp.sources.atlassian import (
     DEFAULT_MAX_FILE_MB,
     EPOCH,
     MAX_FILE_MB_FLAG,
@@ -122,10 +122,10 @@ def described(
 
 
 CONFLUENCE = Connector(
-    name=names.CONFLUENCE,
+    name=atlassian.CONFLUENCE,
     help="Confluence, on the Atlassian site: the pages and blog posts of its spaces,"
     " with their files",
-    scope_types=(names.SPACE,),
+    scope_types=(atlassian.SPACE,),
     settings=("spaces", *SIGN_IN),
     table_path="kb_mcp.sources.atlassian.settings:ConfluenceTable",
     preparers=(PREPARER,),
@@ -141,9 +141,9 @@ CONFLUENCE = Connector(
     described=described,
 )
 JIRA = Connector(
-    name=names.JIRA,
+    name=atlassian.JIRA,
     help="Jira, on the Atlassian site: the issues of its projects, with their comments and files",
-    scope_types=(names.PROJECT,),
+    scope_types=(atlassian.PROJECT,),
     settings=("projects", *SIGN_IN),
     table_path="kb_mcp.sources.atlassian.settings:JiraTable",
     preparers=(PREPARER,),

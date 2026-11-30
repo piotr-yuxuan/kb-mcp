@@ -962,7 +962,7 @@ excluded, and why the period starts there.
   [`FetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
   [`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
   [`ScopeFetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) and
-  [`Period`](../../src/kb_mcp/sources/atlassian/fetch/domain/period.py).
+  [`Period`](../../src/kb_mcp/sources/atlassian/__init__.py).
 
 ### work log
 

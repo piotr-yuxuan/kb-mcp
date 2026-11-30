@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from kb_mcp.kernel.names import RefusedError
-from kb_mcp.sources.atlassian.fetch.domain import names
+from kb_mcp.sources import atlassian as names
+from kb_mcp.sources.atlassian import Period, PeriodError
 from kb_mcp.sources.atlassian.fetch.domain.coverage import (
     Coverage,
     FetchWindow,
@@ -17,7 +18,6 @@ from kb_mcp.sources.atlassian.fetch.domain.coverage import (
     fetch_window,
     whole_read_due,
 )
-from kb_mcp.sources.atlassian.fetch.domain.period import Period, PeriodError
 from kb_mcp.sources.worklog.declared import WORKLOG
 
 if TYPE_CHECKING:

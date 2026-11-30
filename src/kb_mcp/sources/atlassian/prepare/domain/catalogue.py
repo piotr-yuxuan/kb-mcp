@@ -14,6 +14,15 @@ from pydantic import Field, model_validator
 from kb_mcp.kernel.names import ATLASSIAN_ISSUER, RefusedError, require
 from kb_mcp.kernel.records import Record
 from kb_mcp.mirror.markdown import FrontMatter, Mention, document_id, one_line, scope_name
+from kb_mcp.sources.atlassian import (
+    BLOGPOST,
+    EPOCH,
+    FOLDER,
+    ISSUE,
+    PAGE,
+    PROJECT,
+    SPACE,
+)
 from kb_mcp.sources.atlassian.fetch.domain.content import (
     REVISION,
     BlogPost,
@@ -27,15 +36,6 @@ from kb_mcp.sources.atlassian.fetch.domain.content import (
 )
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
 from kb_mcp.sources.atlassian.fetch.domain.deletions import DocumentKey, Tombstone
-from kb_mcp.sources.atlassian.fetch.domain.names import (
-    BLOGPOST,
-    FOLDER,
-    ISSUE,
-    PAGE,
-    PROJECT,
-    SPACE,
-)
-from kb_mcp.sources.atlassian.fetch.domain.period import EPOCH
 from kb_mcp.sources.atlassian.prepare.domain.layout import NONE
 
 if TYPE_CHECKING:

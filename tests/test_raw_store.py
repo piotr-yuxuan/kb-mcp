@@ -13,9 +13,10 @@ from structlog.testing import capture_logs
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import StoreBusyError
 from kb_mcp.kernel.records import Problem
+from kb_mcp.sources import atlassian as names
+from kb_mcp.sources.atlassian import Period
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore, StoredSnapshot
-from kb_mcp.sources.atlassian.fetch.domain import names
 from kb_mcp.sources.atlassian.fetch.domain.content import (
     BlogPost,
     Folder,
@@ -26,7 +27,6 @@ from kb_mcp.sources.atlassian.fetch.domain.content import (
 )
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Coverage, Scope
 from kb_mcp.sources.atlassian.fetch.domain.deletions import Tombstone
-from kb_mcp.sources.atlassian.fetch.domain.period import Period
 from tests.samples import (
     v1_user,
     v2_attachment,

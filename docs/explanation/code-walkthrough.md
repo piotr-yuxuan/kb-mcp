@@ -144,7 +144,7 @@ period's options, one space here.
 asks [`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
 from the coverage that the raw store holds, for each scope's fetch window and why it
 starts there, here `given`; a `--since` that does not come before the fetch windows' end raises
-[`PeriodError`](../../src/kb_mcp/sources/atlassian/fetch/domain/period.py),
+[`PeriodError`](../../src/kb_mcp/sources/atlassian/__init__.py),
 which fails that unit alone, naming both options. Each unit runs in turn, each source's fetcher or preparers within a span
 `fetch.source`, or `prepare.source` once the next command runs. A unit runs even when the
 one before it failed, as it reads what is on disk. The exit status folds the units'
