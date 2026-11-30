@@ -31,7 +31,7 @@ type Target = tuple[int, int, int, int]  # lines, files, types, largest
 CEILINGS = {
     "sources/atlassian": (4_900, 35, 79, 1_000, 170),
     "search": (4_250, 20, 77, 1_250, 220),
-    "cli": (3_600, 49, 27, 300, 60),
+    "cli": (3_350, 44, 24, 300, 60),
     "sources/worklog": (2_000, 24, 24, 650, 90),
     "evaluation": (2_100, 6, 35, 700, 60),
     "mcp": (1_550, 6, 11, 1_050, 50),
