@@ -1,4 +1,4 @@
-"""Each write of the search index: a build, an update and a fill, each all or none.
+"""Each write of the index: a build, an update and a fill, each all or none.
 
 A build writes a new file beside the index, renamed into place; ``update`` and ``fill``
 take the ``SqliteIndex`` that they write, under its lock.
@@ -271,7 +271,7 @@ class Writer:
 
     @TRACER.start_as_current_span("index.join")
     def join(self, aliases: Mapping[str, str]) -> JoinOutcome:
-        """Join the people of the documents added into persons, as ``people.joined`` rules.
+        """Join the people of the documents added into persons, as ``persons.joined`` rules.
 
         Call once the last document is added. ``aliases`` gives each alias's name and value.
         Documents go to the join by the order of their paths, so that its ties go as in a

@@ -1,4 +1,4 @@
-"""The vectors embedded so far, kept across index builds, in one SQLite file, and its prune.
+"""The vector cache: the vectors embedded so far, kept across builds, one SQLite file; its prune.
 
 Its lock, beside it, is held shared by each build and exclusive by a prune, so that a prune
 never deletes what a build embeds; the prune keeps what the indexes on disk read.

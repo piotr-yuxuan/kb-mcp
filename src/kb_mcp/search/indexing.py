@@ -1,4 +1,4 @@
-"""Build the search index from the Markdown mirror, and from nothing else.
+"""Build the index from the Markdown mirror, and from nothing else.
 
 ``update_index`` is ``index``'s, ``fill_and_prune`` is ``embed``'s, and ``build_index``
 builds an index whole, as ``eval`` does. Only ``read_aliases`` reads the alias file.
@@ -176,7 +176,7 @@ def outcome_of(counts: IndexCounts, problems: Iterable[Problem]) -> Outcome[Inde
 
 @dataclass(frozen=True)
 class Embedding:
-    """What gives an index its vectors: a model, the vector cache, and how chunks are cut."""
+    """What a build embeds by, not ``Embedded``: the model's endpoint, vector cache and chunking."""
 
     embedder: Embedder
     store: Path
