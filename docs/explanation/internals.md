@@ -55,7 +55,7 @@ flowchart LR
 A run is what the program does for one command ([run](../reference/concepts.md#run)):
 `refresh` enables the four stages, `fetch`, `prepare`, `index` and `embed` each its own. Its
 work is units, in pipeline order
-([`units_of`](../../src/kb_mcp/cli/domain/runs.py)): `fetch`, a unit per source taken that
+([`units_of`](../../src/kb_mcp/cli/runs.py)): `fetch`, a unit per source taken that
 has a fetcher, a fetch of the spaces or projects that its table names
 ([`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)), or a read of
 the work log's folder
@@ -68,7 +68,7 @@ Confluence's and Jira's,
 ([`update_index`](../../src/kb_mcp/search/app/indexing.py)); and `embed`, the vectors of
 the chunks that the index lacks, then the prune
 ([`fill_and_prune`](../../src/kb_mcp/search/app/indexing.py)). One runner runs them
-([`run_units`](../../src/kb_mcp/cli/app/units.py)). A
+([`run_units`](../../src/kb_mcp/cli/recorded.py)). A
 [source](../reference/concepts.md#connector)'s declaration names its table, its fetcher and
 its preparers ([`SOURCES`](../../src/kb_mcp/sources/registry.py)), and the names given
 choose among those that a command can take
@@ -83,32 +83,32 @@ choose among those that a command can take
   ([`without_secrets`](../../src/kb_mcp/config/settings.py)), then reads it back,
   takes the secrets from its environment
   ([`with_secrets`](../../src/kb_mcp/config/settings.py)), and runs its units from
-  that alone ([`recorded`](../../src/kb_mcp/cli/commands/_runs.py)); each unit's entry is
-  written as it ends ([`Progress`](../../src/kb_mcp/cli/app/units.py)), as [the data
+  that alone ([`recorded`](../../src/kb_mcp/cli/recorded.py)); each unit's entry is
+  written as it ends ([`Progress`](../../src/kb_mcp/cli/runs.py)), as [the data
   layout](../reference/data-layout.md#runs) says. A dry run records nothing.
 - **Resumed.** `refresh --resume <run id>` reads the record of any run, checks it
-  ([`resumption`](../../src/kb_mcp/cli/app/resumption.py)), and runs each unit that did not
+  ([`resumption`](../../src/kb_mcp/cli/planned.py)), and runs each unit that did not
   last end done, and each that follows one of those
-  ([`attempted`](../../src/kb_mcp/cli/domain/runs.py)), from the configuration recorded.
+  ([`attempted`](../../src/kb_mcp/cli/runs.py)), from the configuration recorded.
 - **Writes** what each stage writes, as the sections below say.
 - **One unit's failure** stops no other source: each fetcher or preparer reads what is on
   disk, so that the work log is fetched and prepared while the site asks to sign in again.
   A source's prepare runs only once its fetch is done, else it is `not run`, its files of the
   mirror kept; index and embed run whatever the units before them ended
-  ([`followed`](../../src/kb_mcp/cli/domain/runs.py)). What a source's preflight refuses
+  ([`followed`](../../src/kb_mcp/cli/runs.py)). What a source's preflight refuses
   fails its unit alone: a space or project with nowhere to start
   ([`PeriodError`](../../src/kb_mcp/sources/atlassian/fetch/domain/period.py)),
   or a work log that is not a folder; a fetcher or a preparer that does not load refuses the
   run, before its first unit
-  ([`SourcesRefusedError`](../../src/kb_mcp/cli/app/units.py)). A source's light check of
+  ([`SourcesRefusedError`](../../src/kb_mcp/cli/recorded.py)). A source's light check of
   its settings, such as a site not set, fails its fetch's unit alone, by the settings that
-  the run recorded ([`source_planned`](../../src/kb_mcp/cli/app/sources.py)), unless the
+  the run recorded ([`source_planned`](../../src/kb_mcp/cli/planned.py)), unless the
   source is named on the command line: the entry then refuses the run, exit 2, as it does
   an option of the period that does not read. Ctrl-C ends the unit it stops interrupted,
   and runs no later one; an
   error that nothing catches ends it failed, by the error's type, runs no later one, and
   fails the run, exit 1, with its traceback, the units that it did not run left to a
-  resume ([`run_units`](../../src/kb_mcp/cli/app/units.py)). The exit status folds how
+  resume ([`run_units`](../../src/kb_mcp/cli/recorded.py)). The exit status folds how
   every unit last ended, whichever invocation ended it, and the run's own: interrupted,
   then sign in again, then failed
   ([`folded`](../../src/kb_mcp/kernel/names.py)).

@@ -16,20 +16,22 @@ import os
 import shlex
 import shutil
 import sqlite3
+import sys
 import time
 from contextlib import closing
 from copy import replace
 from datetime import UTC, datetime, timedelta, tzinfo
-from typing import TYPE_CHECKING
+from functools import partial
+from typing import TYPE_CHECKING, override
 
 import pytest
 from structlog.testing import capture_logs
 
-from kb_mcp.cli.adapters.run_record import RunBusyError, RunRecord
-from kb_mcp.cli.app import resumption
-from kb_mcp.cli.app.units import Planned, run_units
-from kb_mcp.cli.domain.runs import (
+from kb_mcp.cli.main import main
+from kb_mcp.cli.recorded import Planned, RunRecord, run_units
+from kb_mcp.cli.runs import (
     Configuration,
+    Outcomes,
     Recorded,
     Unit,
     attempted,
@@ -37,7 +39,6 @@ from kb_mcp.cli.domain.runs import (
     resume_said,
     units_of,
 )
-from kb_mcp.cli.main import main
 from kb_mcp.config.settings import with_secrets, without_secrets
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import ExitStatus, RefusedError
@@ -51,12 +52,13 @@ from kb_mcp.sources.worklog.prepare.app import preparer as worklog_preparer
 from tests.composed import MODEL
 from tests.endpoint import Scripted, nothing_listening, serving
 from tests.test_cli import logged_as
+from tests.test_confirmation import Terminal
 from tests.test_fetching import SITE, FakeSite
 from tests.test_prepare_worklog import FIXTURE, settle
 from tests.test_settings import user_log_folder
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Sequence
     from pathlib import Path
 
     from _pytest.capture import CaptureFixture
@@ -87,6 +89,9 @@ REFRESHED = [
     ("index", None),
     ("embed", None),
 ]
+# The keys of a unit's entry, in order, as outcomes.json holds it (the data layout) and as
+# refresh writes it in JSON (docs/how-to/refresh.md).
+ENTRY_KEYS = ["stage", "source", "ending", "counts", "problems", "warnings", "invocation"]
 
 
 def configuration(**changed: object) -> Configuration:
@@ -200,11 +205,12 @@ def test_the_record_reads_back_what_it_wrote_and_refuses_a_damaged_file_by_its_f
         invocation=datetime(2026, 11, 16, 10, tzinfo=UTC),
     )
     with record.holding():
-        assert record.read_outcomes() == ()
-        record.write_configuration(configuration())
-        record.write_outcomes([entry])
-    assert record.read_configuration() == configuration()
-    assert record.read_outcomes() == (entry,)
+        before = record.read(Outcomes).units
+        record.write(configuration())
+        record.write(Outcomes(units=(entry,)))
+    read = (record.read(Configuration), record.read(Outcomes).units)
+    assert before == ()
+    assert read == (configuration(), (entry,))
     assert sorted(path.name for path in (tmp_path / RUN).iterdir()) == [
         ".lock",
         "configuration.json",
@@ -214,29 +220,21 @@ def test_the_record_reads_back_what_it_wrote_and_refuses_a_damaged_file_by_its_f
     damaged["units"][0]["ending"] = "value-sentinel"
     (tmp_path / RUN / "outcomes.json").write_text(json.dumps(damaged), "utf-8")
     with pytest.raises(RepresentationError) as refused:
-        record.read_outcomes()
+        record.read(Outcomes)
     assert str(refused.value).startswith(f"runs/{RUN}/outcomes.json: units.0.ending: ")
     assert "value-sentinel" not in str(refused.value)
     with pytest.raises(FileNotFoundError):
-        RunRecord(tmp_path / "fedcba9876543210").read_configuration()
-
-
-def test_one_invocation_at_a_time_holds_a_run(tmp_path: Path) -> None:
-    """Q9: a second holder of one run is refused while the first holds it, not after."""
-    first, second = RunRecord(tmp_path / RUN), RunRecord(tmp_path / RUN)
-    with first.holding(), pytest.raises(RunBusyError), second.holding():
-        pass
-    with second.holding():
-        pass
+        RunRecord(tmp_path / "fedcba9876543210").read(Configuration)
 
 
 def test_a_record_without_a_folder_reads_back_what_it_kept() -> None:
     """A dry run's: its configuration read back as any run's is, by no folder."""
     record = RunRecord(None)
     with record.holding():
-        assert record.read_outcomes() == ()
-        record.write_configuration(configuration())
-        assert record.read_configuration() == configuration()
+        before = record.read(Outcomes).units
+        record.write(configuration())
+        read = record.read(Configuration)
+    assert (before, read) == ((), configuration())
     assert record.folder is None
 
 
@@ -284,14 +282,17 @@ def test_each_entry_is_written_as_its_unit_ends_and_ctrl_c_ends_the_invocation()
         for unit, ending in zip(units, endings, strict=True)
     ]
     done = run_units(
+        configuration(),
         planned,
         (),
         datetime(2026, 11, 16, 10, tzinfo=UTC),
-        lambda entries: written.append([(each.stage, str(each.source)) for each in entries]),
-        dry_run=False,
+        lambda outcomes: written.append(
+            [(each.stage, str(each.source)) for each in outcomes.units]
+        ),
     )
+    endings = [entry.ending for entry in done.units]
     assert acting == ["fetch jira", "fetch worklog"]
-    assert [entry.ending for entry in done.entries] == [
+    assert endings == [
         "done",
         "interrupted",
         "not run",
@@ -324,7 +325,13 @@ def test_an_error_that_no_unit_catches_passes_once_its_unit_is_recorded_failed()
         acted("done"),
     ]
     with capture_logs() as events, pytest.raises(OSError, match="value-sentinel-062"):
-        run_units(planned, (), datetime(2026, 11, 16, tzinfo=UTC), written.append, dry_run=False)
+        run_units(
+            configuration(),
+            planned,
+            (),
+            datetime(2026, 11, 16, tzinfo=UTC),
+            lambda outcomes: written.append(outcomes.units),
+        )
     assert [len(entries) for entries in written] == [1, 3]
     fetched, failed, indexed = written[-1]
     assert (fetched.ending, failed.ending, indexed.ending) == ("done", "failed", "not run")
@@ -405,6 +412,59 @@ def tree(folder: Path) -> dict[str, bytes]:
     }
 
 
+def fetched_worklog(capsys: CaptureFixture[str], options: Sequence[str]) -> str:
+    """Fetch the work log alone, a run recorded, with these options; give its run's id."""
+    assert main(["fetch", "--yes", "--format", "json", *options, "worklog"]) == ExitStatus.OK
+    return json.loads(capsys.readouterr().out)["run"]
+
+
+def test_configuration_json_keys(home: Path, endpoint: str, capsys: CaptureFixture[str]) -> None:
+    """The data layout: configuration.json's keys, whole and in their order.
+
+    Of a run recorded through the command, so not a dry run: ``dry_run`` is false.
+    """
+    run = fetched_worklog(capsys, given(home, endpoint))
+    configured, _ = record_of(home, run)
+    assert list(configured) == [
+        "run",
+        "command",
+        "started",
+        "stages",
+        "dry_run",
+        "sources",
+        "options",
+        "settings",
+    ]
+    assert (configured["run"], configured["dry_run"]) == (run, False)
+
+
+def test_outcomes_json_keys(home: Path, endpoint: str, capsys: CaptureFixture[str]) -> None:
+    """The data layout: outcomes.json holds the units alone, each entry's keys in order."""
+    run = fetched_worklog(capsys, given(home, endpoint))
+    outcomes = home / "data" / "runs" / run / "outcomes.json"
+    held = json.loads(outcomes.read_text("utf-8"))
+    assert list(held) == ["units"]
+    assert [list(each) for each in held["units"]] == [ENTRY_KEYS]
+
+
+def test_refresh_json_keys(home: Path, endpoint: str, capsys: CaptureFixture[str]) -> None:
+    """The how-to: refresh's JSON is its run, its exit status and its units, in that order.
+
+    Each unit's entry has the keys of the record's, in order, whether the unit is per
+    source or over the whole: a refresh of the work log alone.
+    """
+    status, document = refreshed(capsys, *given(home, endpoint), "worklog")
+    assert status == ExitStatus.OK
+    assert list(document) == ["run", "exit_status", "units"]
+    assert [(each["stage"], each["source"]) for each in document["units"]] == [
+        ("fetch", "worklog"),
+        ("prepare", "worklog"),
+        ("index", None),
+        ("embed", None),
+    ]
+    assert [list(each) for each in document["units"]] == [ENTRY_KEYS] * len(document["units"])
+
+
 @pytest.mark.usefixtures("site")
 def test_a_refresh_runs_each_stage_in_order_and_records_it_without_any_secret(
     home: Path, endpoint: str, capsys: CaptureFixture[str]
@@ -418,7 +478,6 @@ def test_a_refresh_runs_each_stage_in_order_and_records_it_without_any_secret(
     status, document = refreshed(capsys, *given(home, endpoint), *SINCE)
     assert status == ExitStatus.OK
     run = document["run"]
-    assert list(document) == ["run", "exit_status", "units"]
     assert [(each["stage"], each["source"]) for each in document["units"]] == REFRESHED
     assert {each["ending"] for each in document["units"]} == {"done"}
     configured, entries = record_of(home, run)
@@ -700,7 +759,7 @@ def test_a_resume_runs_again_a_unit_done_before_that_an_error_stopped_and_those_
         raise OSError(message)
 
     with monkeypatch.context() as patch:
-        patch.setattr("kb_mcp.cli.commands._runs.update_index", full)
+        patch.setattr("kb_mcp.cli.recorded.update_index", full)
         assert main(["refresh", "--yes", "--resume", run, *options]) == ExitStatus.FAILED
     capsys.readouterr()
     _, entries = record_of(home, run)
@@ -742,29 +801,34 @@ def test_a_run_that_an_error_stops_says_it_resumable_whatever_its_record_then_do
     """
     options = given(home, endpoint)
 
-    def full(*_: object) -> None:
-        message = "no space left"
-        raise OSError(message)
+    write = RunRecord.write
+
+    def full(record: RunRecord, written: Configuration | Outcomes) -> None:
+        if isinstance(written, Outcomes):
+            message = "no space left"
+            raise OSError(message)
+        write(record, written)
 
     with monkeypatch.context() as patch:
-        patch.setattr(RunRecord, "write_outcomes", full)
+        patch.setattr(RunRecord, "write", full)
         assert main(["refresh", "--yes", *options, *SINCE]) == ExitStatus.FAILED
     assert len(logged_as(home, "run.resumable")) == 1
-    read = RunRecord.read_outcomes
+    read = RunRecord.read
 
-    def gone(record: RunRecord) -> tuple[Recorded, ...]:
-        if record.folder is not None and (record.folder / "outcomes.json").exists():
+    def gone(record: RunRecord, kind: type[Configuration | Outcomes]) -> Configuration | Outcomes:
+        exists = record.folder is not None and (record.folder / "outcomes.json").exists()
+        if kind is Outcomes and exists:
             message = "outcomes.json: not read: OSError"
             raise RepresentationError(message)
-        return read(record)
+        return read(record, kind)
 
     def broken(*_: object, **__: object) -> None:
         message = "value-sentinel-062"
         raise OSError(message)
 
     with monkeypatch.context() as patch:
-        patch.setattr(RunRecord, "read_outcomes", gone)
-        patch.setattr("kb_mcp.cli.commands._runs.update_index", broken)
+        patch.setattr(RunRecord, "read", gone)
+        patch.setattr("kb_mcp.cli.recorded.update_index", broken)
         assert main(["refresh", "--yes", *options, *SINCE]) == ExitStatus.FAILED
     capsys.readouterr()
     # The traceback's first exception is the one that passed; those it was raised from follow.
@@ -794,15 +858,19 @@ def test_since_7d_is_recorded_as_a_time_which_the_first_attempt_and_the_resume_u
 
     monkeypatch.setattr(fetcher, "run_fetch", fetched)
     recorded = datetime(2026, 9, 1, tzinfo=UTC)
-    written = RunRecord.write_configuration
+    written = RunRecord.write
 
-    def rewritten(self: RunRecord, configuration: Configuration) -> None:
-        fetch = {**configuration.options["fetch"], "--since": recorded.isoformat()}
-        written(self, replace(configuration, options={**configuration.options, "fetch": fetch}))
+    def rewritten(self: RunRecord, configuration: Configuration | Outcomes) -> None:
+        if isinstance(configuration, Configuration):
+            fetch = {**configuration.options["fetch"], "--since": recorded.isoformat()}
+            configuration = replace(
+                configuration, options={**configuration.options, "fetch": fetch}
+            )
+        written(self, configuration)
 
     options = [*given(home, endpoint), "jira", "--since", "7d"]
     with monkeypatch.context() as patch:
-        patch.setattr(RunRecord, "write_configuration", rewritten)
+        patch.setattr(RunRecord, "write", rewritten)
         status, first = refreshed(capsys, *options)
     run = first["run"]
     assert status == ExitStatus.FAILED
@@ -834,16 +902,18 @@ def test_the_settings_recorded_are_those_that_the_first_attempt_and_the_resume_u
         return Outcome(ending="failed", problems=(Problem(where="jira", reason="told"),))
 
     monkeypatch.setattr(fetcher, "run_fetch", fetched)
-    written = RunRecord.write_configuration
+    written = RunRecord.write
 
-    def rewritten(self: RunRecord, configuration: Configuration) -> None:
-        settings = json.loads(json.dumps(configuration.settings))
-        settings["sources"]["jira"]["projects"] = ["REC"]
-        written(self, replace(configuration, settings=settings))
+    def rewritten(self: RunRecord, configuration: Configuration | Outcomes) -> None:
+        if isinstance(configuration, Configuration):
+            settings = json.loads(json.dumps(configuration.settings))
+            settings["sources"]["jira"]["projects"] = ["REC"]
+            configuration = replace(configuration, settings=settings)
+        written(self, configuration)
 
     options = given(home, endpoint)
     with monkeypatch.context() as patch:
-        patch.setattr(RunRecord, "write_configuration", rewritten)
+        patch.setattr(RunRecord, "write", rewritten)
         status, first = refreshed(capsys, *options, "jira", *SINCE)
     assert (status, seen) == (ExitStatus.INTERRUPTED, [["REC"]])
     run = first["run"]
@@ -993,26 +1063,22 @@ def test_a_resume_says_what_it_will_do_and_what_this_invocation_does_of_telemetr
     assert copied == ["kb-mcp", "refresh", *options, "--resume", run]
 
 
-@pytest.mark.usefixtures("site")
 def test_a_resume_is_refused_for_no_record_another_data_directory_or_no_consent(
-    home: Path, endpoint: str, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    home: Path, site: FakeSite, endpoint: str, capsys: CaptureFixture[str]
 ) -> None:
     """Q7: each exit 2 before any unit, naming the run; a source named, too; a run held, too.
 
-    An endpoint off this machine needs this invocation's --allow-remote-embeddings while
-    embed has to run again; a run held by another invocation refuses the resume; so does
-    a run of a source that the settings no longer configure.
+    The run's fetch of Jira fails, its search answering 400. An endpoint off this machine
+    needs this invocation's --allow-remote-embeddings while embed has to run again; a run
+    held by another invocation refuses the resume; so does a run of a source that the
+    settings no longer configure.
     """
     options = given(home, endpoint)
     assert main(["refresh", "--yes", "--resume", RUN, *options]) == ExitStatus.REFUSED
     assert f"run {RUN}: no record under " in capsys.readouterr().err
-    with monkeypatch.context() as patch:
-        patch.setattr(
-            "kb_mcp.cli.commands._runs.fill_and_prune",
-            lambda *_: (_ for _ in ()).throw(KeyboardInterrupt),
-        )
-        status, document = refreshed(capsys, *options, *SINCE)
-    assert status == ExitStatus.INTERRUPTED
+    site.search_status = 400
+    status, document = refreshed(capsys, *options, *SINCE)
+    assert status == ExitStatus.FAILED
     run = document["run"]
     moved = home / "moved"
     shutil.copytree(home / "data", moved)
@@ -1043,6 +1109,34 @@ def test_a_resume_is_refused_for_no_record_another_data_directory_or_no_consent(
     assert said in capsys.readouterr().err
 
 
+def test_a_busy_run_says_how_to_wait(
+    home: Path, site: FakeSite, endpoint: str, capsys: CaptureFixture[str]
+) -> None:
+    """Q9 and the telemetry: one invocation at a time holds a run, the second refused.
+
+    A fetch of Jira fails, its search answering 400; its resume, while another invocation
+    holds the run, is refused, exit 2, no unit run and its record untouched, by an error
+    run.busy whose hint says what is wrong and what to do: another invocation holds the
+    run, to try again once it ends. Once that one ends, the resume runs, and fetches Jira.
+    """
+    options = given(home, endpoint)
+    site.search_status = 400
+    fetch = ["fetch", "--yes", "--format", "json", *options, *SINCE, "jira"]
+    assert main(fetch) == ExitStatus.FAILED
+    run = json.loads(capsys.readouterr().out)["run"]
+    site.search_status = 200
+    folder = home / "data" / "runs" / run
+    kept = tree(folder)
+    with RunRecord(folder).holding():
+        assert main(["refresh", "--yes", "--resume", run, *options]) == ExitStatus.REFUSED
+    assert tree(folder) == kept
+    (busy,) = logged_as(home, "run.busy")
+    assert busy["level"] == "error"
+    assert "another invocation holds this run" in busy["hint"]
+    assert "try again once it ends" in busy["hint"]
+    assert main(["refresh", "--yes", "--resume", run, *options]) == ExitStatus.OK
+
+
 @pytest.mark.parametrize(
     "command",
     [["fetch", "--since", "banana"], ["refresh", "--until", "banana"]],
@@ -1070,24 +1164,21 @@ def test_a_period_that_no_source_taken_reads_is_ignored_as_before(
     assert (home / "data" / "copies" / "worklog" / "copies.json").is_file()
 
 
-@pytest.mark.usefixtures("site")
 def test_a_resume_refuses_a_record_that_lacks_what_a_stage_needs_naming_its_file(
-    home: Path, endpoint: str, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    home: Path, site: FakeSite, endpoint: str, capsys: CaptureFixture[str]
 ) -> None:
     """The data layout: a field missing, or refused, is refused by its file and field, exit 2.
 
-    Its options emptied, whose index's --rebuild its index reads; its fetch without an
-    option that Jira's fetch declares; a setting refused, by its path in the settings. A
-    folder copied under another run's id, whose record names its own, is refused alike.
+    Of a run whose fetch of Jira failed, its search answering 400, then answering again:
+    its options emptied, whose index's --rebuild its index reads; its fetch without an
+    option that Jira's fetch declares; a setting refused, by its path in the settings.
+    The record restored, the resume runs.
     """
     options = given(home, endpoint)
-    with monkeypatch.context() as patch:
-        patch.setattr(
-            "kb_mcp.cli.commands._runs.fill_and_prune",
-            lambda *_: (_ for _ in ()).throw(KeyboardInterrupt),
-        )
-        status, document = refreshed(capsys, *options, *SINCE)
-    assert status == ExitStatus.INTERRUPTED
+    site.search_status = 400
+    status, document = refreshed(capsys, *options, *SINCE)
+    assert status == ExitStatus.FAILED
+    site.search_status = 200
     run = document["run"]
     configured = home / "data" / "runs" / run / "configuration.json"
     held = json.loads(configured.read_text("utf-8"))
@@ -1105,44 +1196,96 @@ def test_a_resume_refuses_a_record_that_lacks_what_a_stage_needs_naming_its_file
         (line,) = [each for each in capsys.readouterr().err.splitlines() if where in each]
         assert said in line
     configured.write_text(json.dumps(held), "utf-8")
-    copied = "fedcba9876543210"
-    shutil.copytree(configured.parent, configured.parent.parent / copied)
-    assert main(["refresh", "--yes", "--resume", copied, *options]) == ExitStatus.REFUSED
-    assert f"run {copied}: runs/{copied}/configuration.json: run: " in capsys.readouterr().err
     assert main(["refresh", "--yes", "--resume", run, *options]) == ExitStatus.OK
 
 
-@pytest.mark.usefixtures("site")
+def test_a_record_of_another_id_is_refused(
+    home: Path, endpoint: str, capsys: CaptureFixture[str]
+) -> None:
+    """The data layout: a field refused is named by its file and field, never its value.
+
+    A run's folder copied under another id, whose configuration names the run's own:
+    its resume is refused, exit 2, by the file's path from the data directory and the
+    field ``run``, never the id that the field holds.
+    """
+    options = given(home, endpoint)
+    run = fetched_worklog(capsys, options)
+    runs = home / "data" / "runs"
+    copied = "fedcba9876543210"
+    shutil.copytree(runs / run, runs / copied)
+    assert main(["refresh", "--yes", "--resume", copied, *options]) == ExitStatus.REFUSED
+    where = f"run {copied}: runs/{copied}/configuration.json: run: "
+    (line,) = [each for each in capsys.readouterr().err.splitlines() if where in each]
+    assert run not in line
+
+
+@pytest.mark.parametrize("name", ["configuration.json", "outcomes.json"])
+def test_an_unreadable_record_is_refused_by_its_type(
+    home: Path, endpoint: str, capsys: CaptureFixture[str], name: str
+) -> None:
+    """The data layout: a file of a run's record that does not read, a folder in its place.
+
+    Its resume is refused, exit 2, by the file's path from the data directory and the
+    type of the error that reading it raised.
+    """
+    options = given(home, endpoint)
+    run = fetched_worklog(capsys, options)
+    path = home / "data" / "runs" / run / name
+    path.unlink()
+    path.mkdir()
+    assert main(["refresh", "--yes", "--resume", run, *options]) == ExitStatus.REFUSED
+    where = f"run {run}: runs/{run}/{name}: "
+    (line,) = [each for each in capsys.readouterr().err.splitlines() if where in each]
+    assert "IsADirectoryError" in line
+
+
+class AnsweredAfter(Terminal):
+    """A terminal at which another program acts while the question waits; then yes."""
+
+    def __init__(self, act: Callable[[], object]) -> None:
+        """Do ``act`` once the question is asked, before it is answered."""
+        super().__init__()
+        self.act = act
+
+    @override
+    def readline(self, size: int | None = -1) -> str:
+        """Act, then answer yes."""
+        self.act()
+        return "y\n"
+
+
 def test_a_record_changed_once_read_and_before_the_run_is_held_refuses_it(
-    home: Path, endpoint: str, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    home: Path,
+    site: FakeSite,
+    endpoint: str,
+    monkeypatch: MonkeyPatch,
+    capsys: CaptureFixture[str],
 ) -> None:
     """Another program may change the record while the resume asks: refused, exit 2, by it.
 
-    Once the entry has read the record, it is made to refuse a setting, to name a source
-    no longer configured, or to lack an option of the fetch, then removed: the run, once
-    it holds the record, reads it again and refuses it, naming it, no unit run.
+    The run's fetch of Jira failed, its search answering 400. Its resume asks on a
+    terminal, once the entry has read the record; before yes is answered, the record is
+    made to refuse a setting, to name a source no longer configured, or to lack an option
+    of the fetch, then removed: the run, once it holds the record, reads it again and
+    refuses it, naming it, no unit run.
     """
     options = given(home, endpoint)
-    with monkeypatch.context() as patch:
-        patch.setattr(
-            "kb_mcp.cli.commands._runs.fill_and_prune",
-            lambda *_: (_ for _ in ()).throw(KeyboardInterrupt),
-        )
-        status, document = refreshed(capsys, *options, *SINCE)
-    assert status == ExitStatus.INTERRUPTED
+    site.search_status = 400
+    status, document = refreshed(capsys, *options, *SINCE)
+    assert status == ExitStatus.FAILED
     run = document["run"]
-    folder = home / "data" / "runs" / run
-    held = json.loads((folder / "configuration.json").read_text("utf-8"))
-    entries = (folder / "outcomes.json").read_bytes()
-    read = resumption.resumption
+    configured = home / "data" / "runs" / run / "configuration.json"
+    outcomes = configured.with_name("outcomes.json")
+    held = json.loads(configured.read_text("utf-8"))
+    entries = outcomes.read_bytes()
 
-    def changing(changed: dict[str, object]) -> Callable[..., object]:
-        def resumed(*arguments: object, **named: object) -> object:
-            found = read(*arguments, **named)  # type: ignore[arg-type]
-            (folder / "configuration.json").write_text(json.dumps(changed), "utf-8")
-            return found
-
-        return resumed
+    def answered(act: Callable[[], object]) -> tuple[int, str]:
+        said = Terminal()
+        with monkeypatch.context() as patch:
+            patch.setattr(sys, "stdin", AnsweredAfter(act))
+            patch.setattr(sys, "stderr", said)
+            ended = main(["refresh", "--resume", run, *options])
+        return ended, said.getvalue()
 
     fetched = {flag: value for flag, value in held["options"]["fetch"].items() if flag != "--until"}
     for changed, said in [
@@ -1156,24 +1299,18 @@ def test_a_record_changed_once_read_and_before_the_run_is_held_refuses_it(
             "options.fetch.--until: missing",
         ),
     ]:
-        monkeypatch.setattr("kb_mcp.cli.commands._shared.resumption", changing(changed))
-        assert main(["refresh", "--yes", "--resume", run, *options]) == ExitStatus.REFUSED
+        status, err = answered(partial(configured.write_text, json.dumps(changed), "utf-8"))
         whole = f"run {run}: runs/{run}/configuration.json: {said}"
-        assert whole in capsys.readouterr().err
+        assert status == ExitStatus.REFUSED
+        assert whole in err
         assert logged_as(home, "run.refused")[-1]["reason"].startswith(whole)
-        assert (folder / "outcomes.json").read_bytes() == entries
-        (folder / "configuration.json").write_text(json.dumps(held), "utf-8")
+        assert outcomes.read_bytes() == entries
+        configured.write_text(json.dumps(held), "utf-8")
     assert logged_as(home, "run.failed") == []
-
-    def removing(*arguments: object, **named: object) -> object:
-        found = read(*arguments, **named)  # type: ignore[arg-type]
-        (folder / "configuration.json").unlink()
-        return found
-
-    monkeypatch.setattr("kb_mcp.cli.commands._shared.resumption", removing)
-    assert main(["refresh", "--yes", "--resume", run, *options]) == ExitStatus.REFUSED
-    assert str(folder / "configuration.json") in capsys.readouterr().err
-    assert (folder / "outcomes.json").read_bytes() == entries
+    status, err = answered(configured.unlink)
+    assert status == ExitStatus.REFUSED
+    assert str(configured) in err
+    assert outcomes.read_bytes() == entries
 
 
 def test_the_run_s_start_and_the_invocation_recorded_are_its_log_file_s_instant(

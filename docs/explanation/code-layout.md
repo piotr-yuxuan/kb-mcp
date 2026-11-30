@@ -54,16 +54,17 @@ Some choices are not obvious:
 - **`site_html.py` is in `sources/atlassian/prepare/adapters/`**, in the package it
   serves, beside its only user, the prepare of Confluence and Jira. It is still an
   adapter: a fix for the real site's HTML goes there.
-- **A run's units are `cli/app/units.py`**, a use case of `cli`: one runner for every
-  stage, each unit's entry written as it ends, through `cli/adapters/run_record.py`, the one
-  module that knows the run's record, `runs/<run id>/`. `cli/app/sources.py` makes a
-  source's unit of its fetcher or preparers, by the path that its declaration names;
-  `cli/commands/_runs.py` the units over the whole, and runs a configuration from its
-  record, knowing no source, so that `index` and `embed` hold contract E; `_stages.py`,
-  which `fetch`, `prepare` and `refresh` share, both. What they choose and say is pure, in
-  `cli/domain/sources.py`, so that their declarations stay light, and reads the registry
-  that the entry is given, so that it names no source; a run's configuration, its units
-  and what each needs before it runs are pure too, in `cli/domain/runs.py`.
+- **A run's units are three modules at the top of `cli`**, laid out as
+  [where the layout is going](#where-the-layout-is-going) has it, outside B's layers:
+  `cli/runs.py`, pure, a run's configuration, its units, their entries and what its
+  invocations give; `cli/recorded.py`, the one module that knows the run's record,
+  `runs/<run id>/`, which runs a configuration from it, one runner for every stage, each
+  unit's entry written as it ends, and the units over the whole, knowing no source, so
+  that `index` and `embed` hold contract E; and `cli/planned.py`, which `fetch`, `prepare`
+  and `refresh` share, a source's unit of its fetcher or preparers, by the path that its
+  declaration names, and whether a run may be resumed. What the commands choose and say is
+  pure, in `cli/domain/sources.py`, so that their declarations stay light, and reads the
+  registry that the entry is given, so that it names no source.
 - **The index is two interfaces**, declared as protocols in `search/domain/indexes.py`:
   `WordsIndex`, the documents by their words, and `VectorIndex`, their chunks by their
   vectors, each opening one use by `reading()` and changing all or nothing, by `update`
@@ -165,11 +166,11 @@ checks the ids, in their order, against this table:
 | | What it protects |
 |---|---|
 | A | Contexts use those below them, never those above, and `search` and `sources`, side by side, never use each other. It is exhaustive: a new top-level package breaks it until it is placed in the order |
-| B | Within each context that holds layers, and within each stage of a source, the layers' order. It is exhaustive too: a module outside a layer breaks it. A module put directly in a source's package, but `declared` and `settings`, breaks J; one put directly in `sources/` is outside B and J: A still orders it with `sources`, and `declaration`, `registry` and `stages` are named under C, the first two under G too, so a new one joins their lists, or no contract checks its layer or its use of `httpx` |
-| C | Pure rules, in any context, the pure modules of `kernel`, `config` and `mirror` named, with the declarations and the modules beside the sources' packages, use no effect and no use case, nor any package of T2's list: a rule neither logs, traces nor draws, nor reaches the network, a file, a process or the environment |
+| B | Within each context that holds layers, and within each stage of a source, the layers' order. It is exhaustive too: a module outside a layer breaks it, but those that its ignores name, `cli`'s `runs`, `recorded` and `planned`, laid out as modules. A module put directly in a source's package, but `declared` and `settings`, breaks J; one put directly in `sources/` is outside B and J: A still orders it with `sources`, and `declaration`, `registry` and `stages` are named under C, the first two under G too, so a new one joins their lists, or no contract checks its layer or its use of `httpx` |
+| C | Pure rules, in any context, the pure modules of `kernel`, `config`, `mirror` and `cli` named, with the declarations and the modules beside the sources' packages, use no effect and no use case, nor any package of T2's list: a rule neither logs, traces nor draws, nor reaches the network, a file, a process or the environment |
 | D | Effects, in any context, use no use case |
 | E | Search, the server and the evaluation, with their commands, `index` and `embed` among them, read the mirror, never a source: the index is built from the mirror alone |
-| F | Use cases and commands reach the network through effects only (no `httpx`), and of `kernel`, `config` and `observability`, `observability.http` alone imports it |
+| F | Use cases and commands, with `cli`'s `recorded` and `planned`, reach the network through effects only (no `httpx`), and of `kernel`, `config` and `observability`, `observability.http` alone imports it |
 | G | Declaring the command, `cli.main` and `cli.options`, with the registry, each source's declaration, and what they read of `kernel.names`, `kernel.fields` and `config.file`, imports none of the packages that runs need: the MCP SDK, Playwright, httpx, NumPy, lxml, PyYAML, Pydantic, Rich, OpenTelemetry, requests, structlog and platformdirs |
 | H | Only `observability` and `cli` use Rich, which draws on the terminal, and requests, which OpenTelemetry's exporters bring: the rest reaches the network by httpx. It counts indirect imports, so what the other contexts import of `observability` reaches neither. It names every other context, so a new one joins its list as it joins A's order, and `observability.progress`, through which they all report progress, so that it never imports the display that draws it |
 | I | No source imports another, `sources.atlassian` and `sources.worklog`: a list that a test holds to the packages of the registry's declarations, so a new source's package joins it |

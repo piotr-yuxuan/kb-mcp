@@ -722,18 +722,25 @@ builds before its echo, and [`Running`](../../src/kb_mcp/observability/observed.
 invocation under way, with its run id, log and trace, by
 [`observed`](../../src/kb_mcp/observability/observed.py); the event `run.start`, which
 logs the settings, secrets masked. The configuration:
-[`Configuration`](../../src/kb_mcp/cli/domain/runs.py), resolved by each command that
+[`Configuration`](../../src/kb_mcp/cli/runs.py), resolved by each command that
 enables a stage, [`Command.stages`](../../src/kb_mcp/cli/domain/command.py), recorded and
-read back by [`RunRecord`](../../src/kb_mcp/cli/adapters/run_record.py), whose settings
+read back by [`RunRecord`](../../src/kb_mcp/cli/recorded.py), whose settings
 are [`without_secrets`](../../src/kb_mcp/config/settings.py) and, read back,
 [`with_secrets`](../../src/kb_mcp/config/settings.py), relative values made
 absolute by [`Option.absolute`](../../src/kb_mcp/sources/declaration.py). The units:
-[`Unit`](../../src/kb_mcp/cli/domain/runs.py), [`units_of`](../../src/kb_mcp/cli/domain/runs.py),
-[`followed`](../../src/kb_mcp/cli/domain/runs.py) and, for a resume,
-[`attempted`](../../src/kb_mcp/cli/domain/runs.py); each run by
-[`run_units`](../../src/kb_mcp/cli/app/units.py), its last entry a
-[`Recorded`](../../src/kb_mcp/cli/domain/runs.py); `refresh`, and its `--resume`,
-[`resumption`](../../src/kb_mcp/cli/app/resumption.py). The outcome:
+[`Unit`](../../src/kb_mcp/cli/runs.py), [`units_of`](../../src/kb_mcp/cli/runs.py),
+[`followed`](../../src/kb_mcp/cli/runs.py) and, for a resume,
+[`attempted`](../../src/kb_mcp/cli/runs.py); each made as its stage does it by
+[`planned`](../../src/kb_mcp/cli/planned.py), a [`Planned`](../../src/kb_mcp/cli/runs.py),
+or refused by a [`SourcesRefusedError`](../../src/kb_mcp/cli/recorded.py) when its code
+does not load, and run by [`run_units`](../../src/kb_mcp/cli/recorded.py) through a
+[`Progress`](../../src/kb_mcp/cli/runs.py), its last entry a
+[`Recorded`](../../src/kb_mcp/cli/runs.py), each unit's kept in the record's
+[`Outcomes`](../../src/kb_mcp/cli/runs.py). What an invocation gives: a
+[`Done`](../../src/kb_mcp/cli/runs.py), a [`Ran`](../../src/kb_mcp/cli/runs.py) of a
+[`Row`](../../src/kb_mcp/cli/runs.py) per source, or an
+[`Ended`](../../src/kb_mcp/cli/runs.py); `refresh`, and its `--resume`,
+[`resumption`](../../src/kb_mcp/cli/planned.py). The outcome:
 [`Outcome`](../../src/kb_mcp/kernel/records.py), with
 [`OutcomeWarning`](../../src/kb_mcp/kernel/records.py), whose counts are each
 stage's record, such as
@@ -753,7 +760,8 @@ extends, with the files that it changed, its
 
 **Home.** `Invocation`, `Running`, `Level`, `Format`, `ConsoleLines`, `CappedFile`,
 `Outcome`, `Counts`, `PrepareCounts`, `Changes`, `Problem`, `OutcomeWarning`, `Ending`,
-`Check` and `ExitStatus`.
+`Check`, `ExitStatus`, `Configuration`, `Unit`, `Recorded`, `Outcomes`, `Planned`,
+`Progress`, `Done`, `Ran`, `Row`, `Ended`, `RunRecord` and `SourcesRefusedError`.
 
 ### store
 
@@ -1154,8 +1162,6 @@ the writer of YAML, and how a run tells of itself.
 
 - `Problem` and `OutcomeWarning`: the one fails its unit; the other changes neither its
   ending nor what it removes.
-- `StoreBusyError` and `RunBusyError`: a store held fails the unit that would write it; a
-  run held refuses the invocation that would resume it.
 - `GoldenQuestion` and `Question`: the one is a golden question as its author writes it,
   its refs as given; the other is the same question with its refs resolved to the paths
   of the documents that the index holds.
@@ -1169,6 +1175,9 @@ the writer of YAML, and how a run tells of itself.
   which each later step of `eval-agents` reads back.
 - `Arm` and `IndexMeasures`: a reranking depth's measures over the golden questions; an
   evaluated index's, whose arms are its search modes.
+- `Row` and `Recorded`: the one is what a run of sources prints of a source's unit, this
+  invocation's outcome by its source; the other, a unit's last entry, which the run's
+  record keeps whichever invocation gave it, its counts as JSON, naming that invocation.
 - `DefaultRule` and `ask_verdict`: both keep a default unless a challenger qualifies;
   but `ask_verdict` decides a tool, not a setting, on a gain alone, by one paired
   difference of agents' successes, its p-value Holm-adjusted over the three measures

@@ -26,7 +26,7 @@ and the server's tools are read-only too.
 
 The mirror changes only when someone runs the commands that write it: `refresh`, one run
 of `fetch`, `prepare`, `index` and `embed`, or each of these alone
-([`run_units`](../../src/kb_mcp/cli/app/units.py)). Nothing runs on a schedule, and the
+([`run_units`](../../src/kb_mcp/cli/recorded.py)). Nothing runs on a schedule, and the
 server never fetches from the site.
 
 - **Why.** The user chooses when the site is read, and is there when a session has
@@ -77,10 +77,10 @@ A run resolves its configuration as it starts, without reading any store: the st
 sources that each takes, the period, `--since 7d` made the time 7 days before its start
 and an end left to now made that start, and every setting. It records it under
 `<data>/runs/<run id>/`, secrets left out, then runs from what it reads back, its first
-invocation as each that resumes it ([`recorded`](../../src/kb_mcp/cli/commands/_runs.py)).
+invocation as each that resumes it ([`recorded`](../../src/kb_mcp/cli/recorded.py)).
 Each unit's entry is written as it ends; `refresh --resume <run id>` runs each unit that did
 not end done, and each that follows one of those
-([`attempted`](../../src/kb_mcp/cli/domain/runs.py)).
+([`attempted`](../../src/kb_mcp/cli/runs.py)).
 
 - **Why.** One path: what the first attempt runs is what a resume runs, a date and not
   `7d`, so that a run stopped part-way, by Ctrl-C, a sign-in that no longer holds or an
@@ -262,9 +262,9 @@ whichever source wrote them; [sources](sources.md#three-stages-not-a-bundle) say
 
 What a source's `preflight` refuses, read as its unit begins, fails that unit alone, a
 problem by its source naming why, and the other sources run; the run exits 1
-([`run_units`](../../src/kb_mcp/cli/app/units.py)). So does what its light check of its
+([`run_units`](../../src/kb_mcp/cli/recorded.py)). So does what its light check of its
 settings refuses, such as a site not set, when the run takes it without its name, as the
-echo says before the question ([`source_planned`](../../src/kb_mcp/cli/app/sources.py)).
+echo says before the question ([`source_planned`](../../src/kb_mcp/cli/planned.py)).
 Only what no unit can run with refuses the run, exit 2: the command's options, a source
 named that cannot run, the settings that do not load, which the entry checks before it
 asks, the data directory, and a fetcher or a preparer that does not load. `doctor` gives
