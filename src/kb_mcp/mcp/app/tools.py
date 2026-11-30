@@ -122,7 +122,8 @@ class SearchFilters(TypedDict, total=False):
 def untitled(schema: object) -> None:
     """Drop each title that Pydantic writes in a schema, a name again: every request carries it.
 
-    A title is a string; a property named ``title``, a schema, stays.
+    A title is a string; a property named ``title``, a schema, stays. No tool's default
+    or example holds a ``title`` of its own, which this would drop too.
     """
     if isinstance(schema, list):
         for each in schema:
@@ -388,22 +389,24 @@ def place_of(
 
 
 def quote_by_words(
-    reader: SearchReader, path: str, place: tuple[int, int], section: tuple[int, int]
+    reader: SearchReader,
+    path: str,
+    place: tuple[int, int],
+    section: tuple[int, int],
+    size: int = PASSAGE_CHARS,
 ) -> tuple[int, int]:
     """Give the range that ask quotes by words of a section, about a place there.
 
-    The section whole up to UNIT characters, else UNIT of it about the place, by
-    ``around``, then cut to whole lines where a line break falls in the half that the
-    cut shortens.
+    The section whole up to ``size`` characters, UNIT for ask, else ``size`` of it about
+    the place, by ``around``, then cut to whole lines where a line break falls in the half
+    that the cut shortens.
     """
     first, last = section
-    start, end = around(place, section)
+    start, end = around(place, section, size)
     text = reader.text(path, start, end)
-    text = (
-        text if end == last else text[: text.rfind("\n", PASSAGE_CHARS // 2) + 1 or PASSAGE_CHARS]
-    )
+    text = text if end == last else text[: text.rfind("\n", size // 2) + 1 or size]
     end = start + len(text)
-    text = text if start == first else text[text.find("\n", 0, PASSAGE_CHARS // 2) + 1 :]
+    text = text if start == first else text[text.find("\n", 0, size // 2) + 1 :]
     return end - len(text), end
 
 
@@ -1068,16 +1071,25 @@ class Library:
             if find is not None:
                 given = section
                 section, place = place_of(reader, {}, planned, entry.path, given)
+                held = reader.text(entry.path, *bounds[section - 1])
+                # The title heading the body is none of its text, as the index has it.
                 if not question_words(planned).search(
-                    folded(reader.text(entry.path, *bounds[section - 1]))
+                    folded(held.removeprefix(f"# {front.title}\n"))
                 ):
-                    where = f" in section {given}" if given else ""
                     message = (
-                        f"find: {front.ref} holds none of {', '.join(planned.words)}{where};"
+                        f"find: {front.ref} holds none of {', '.join(planned.words)}"
+                        f"{f' in section {given}' if given else ''};"
                         " read(ref) opens it whole, search() finds by words"
                     )
                     raise UnanswerableError(message)
-                offset = quote_by_words(reader, entry.path, place, bounds[section - 1])[0]
+                # Within a slice shorter than ask's quote, about the words, so that it holds them.
+                (offset, _) = quote_by_words(
+                    reader,
+                    entry.path,
+                    place,
+                    bounds[section - 1],
+                    min(PASSAGE_CHARS, clamp(max_chars, CHARS_LIMITS)),
+                )
             start, end = bounds[section - 1] if section else (0, entry.length)
             begin = start if offset is None else offset
             if begin != start and not start < begin < end:
