@@ -71,7 +71,7 @@ from kb_mcp.sources.atlassian.prepare.site_html import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Mapping
+    from collections.abc import Iterable, Mapping
     from datetime import datetime
     from pathlib import Path
 
@@ -136,9 +136,7 @@ class Placed(Record):
         return document.key if isinstance(document, Issue) else document.id
 
 
-def owned(
-    docs: Path, source: str, document_classes: Collection[type[Page | BlogPost | Issue]]
-) -> set[PurePosixPath]:
+def owned(docs: Path, source: str, document_classes: Classes) -> set[PurePosixPath]:
     """Return the files under ``docs`` that one source of these classes owns alone, none hidden."""
     found = list(documents(docs, {f"{source}/{OWNED[each]}" for each in document_classes}))
     if Page in document_classes:
@@ -158,7 +156,7 @@ def attached(docs: Path) -> set[PurePosixPath]:
 def unlinked(
     docs: Path,
     candidates: set[PurePosixPath],
-    sources: Mapping[str, Collection[type[Page | BlogPost | Issue]]],
+    sources: Mapping[str, Classes],
 ) -> set[PurePosixPath]:
     """Return the candidates that no file of ``sources`` under ``docs`` names; none read if none."""
     left = set(candidates)
