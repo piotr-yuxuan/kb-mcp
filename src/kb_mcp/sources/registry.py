@@ -24,10 +24,9 @@ FLAG = re.compile(r"-[a-z]|--[a-z][a-z0-9_-]*")
 
 
 def configured(sources: Sequence[Source], named: Mapping[str, str | None]) -> tuple[Source, ...]:
-    """Give the registry's sources, then each other that the settings name, in name order.
+    """Give ``sources``, then each other that ``named`` gives with its connector, in name order.
 
-    ``named`` gives each source that the settings name, and its connector, None for one
-    of its own name. One whose name or connector the registry's rules refuse is left out.
+    A connector of None is the source's name; one that the registry's rules refuse is left out.
     """
     connectors = {each.connector.name: each.connector for each in sources}
     known = {each.name for each in sources}
@@ -86,10 +85,9 @@ def refuse(sources: Iterable[Source]) -> None:
 
 
 def tables(sources: Iterable[Source]) -> dict[str, tuple[str, type]]:
-    """Load the table of each source by its module path, with its connector's name, by name.
+    """Load each source's table by its path, with its connector's name, by the source's name.
 
-    Raises ValueError, naming the source, for a table whose settings are not its
-    connector's, by name, in their order. A path that does not load raises as it does.
+    Raises ValueError, naming the source, for a table whose fields are not its settings, in order.
     """
     loaded: dict[str, tuple[str, type]] = {}
     for each in sources:

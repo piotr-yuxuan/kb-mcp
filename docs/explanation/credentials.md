@@ -99,7 +99,7 @@ place where it would outlive a run:
 - **With its email, as one header.** A token without its email refuses a run that names
   its source before it begins, with exit status 2, and fails that source's fetch alone in
   a run that takes it without its name, exit 1
-  ([`token_without_email`](../../src/kb_mcp/sources/atlassian/declared.py)).
+  ([`refused`](../../src/kb_mcp/sources/atlassian/declared.py)).
   With it, it becomes the header of Basic auth, held by
   [`ApiToken`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py),
   whose representation leaves the header out.

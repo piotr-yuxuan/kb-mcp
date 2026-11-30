@@ -91,7 +91,7 @@ nothing to fetch, no source being configured; what the settings of a source name
 by its declaration, with Confluence or Jira a site not set
 ([`Source.unlocated`](../../src/kb_mcp/sources/declaration.py)) or an API token
 without its email
-([`token_without_email`](../../src/kb_mcp/sources/atlassian/declared.py)), which for a
+([`refused`](../../src/kb_mcp/sources/atlassian/declared.py)), which for a
 source taken without its name fails its unit instead (part 3); and an option of the period
 that does not read ([`period_refused`](../../src/kb_mcp/sources/atlassian/declared.py)).
 For `prepare`, `enter`
