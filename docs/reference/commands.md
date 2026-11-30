@@ -738,9 +738,10 @@ With --format json: tool, the tool's name; text, its answer, as printed without 
 ## `read`
 
 ```text
-usage: kb-mcp read [-h] [--section SECTION] [--offset OFFSET] [--max-chars MAX_CHARS]
-                   [--config CONFIG] [--data-dir DATA_DIR] [-q | -v |
-                   --log-level {debug,info,warning,error}] [--format {text,json}]
+usage: kb-mcp read [-h] [--section SECTION] [--offset OFFSET] [--find FIND]
+                   [--max-chars MAX_CHARS] [--config CONFIG] [--data-dir DATA_DIR]
+                   [-q | -v | --log-level {debug,info,warning,error}]
+                   [--format {text,json}]
                    ref
 
 positional arguments:
@@ -750,6 +751,7 @@ options:
   -h, --help            show this help message and exit
   --section SECTION     this section alone
   --offset OFFSET       from this character on
+  --find FIND           words: from where they are best held, not with --offset
   --max-chars MAX_CHARS
                         at most this many characters; by default, the tool's
   --config CONFIG       the settings file

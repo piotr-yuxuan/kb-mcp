@@ -327,6 +327,7 @@
   "prepare <source> worklog",
   "read --config",
   "read --data-dir",
+  "read --find",
   "read --format",
   "read --format json",
   "read --format text",

@@ -61,6 +61,7 @@ GIVEN = {
     "max_passages": "2",
     "section": "1",
     "offset": "10",
+    "find": "rollback",
     "max_chars": "40",
 }
 # Each tool's arguments, each option at a value not its default, a footer's call among

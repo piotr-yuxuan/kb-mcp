@@ -95,6 +95,9 @@ def register(subparsers: _SubParsersAction[ArgumentParser], _sources: Sequence[S
     read.add_argument("--section", type=int, default=unset, help="this section alone")
     read.add_argument("--offset", type=int, default=unset, help="from this character on")
     read.add_argument(
+        "--find", default=unset, help="words: from where they are best held, not with --offset"
+    )
+    read.add_argument(
         "--max-chars", type=int, default=unset, help=f"at most this many characters{DEFAULT}"
     )
     # read asks no server, as reading a document neither embeds nor reranks: it reads
@@ -102,7 +105,7 @@ def register(subparsers: _SubParsersAction[ArgumentParser], _sources: Sequence[S
     for name, parser, unlogged, served in (
         ("search", search, ("query", "filters"), True),
         ("ask", ask, ("question", "filters"), True),
-        ("read", read, ("ref",), False),
+        ("read", read, ("ref", "find"), False),
     ):
         actions, flags = add_settings_options(parser)
         add_output_options(parser, result=False)
