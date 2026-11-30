@@ -705,7 +705,7 @@ class SqliteIndex:
         """Name the index at ``path``, which need not be there yet."""
         self.path = path
         self._lock = threading.Lock()  # the SDK runs tools in worker threads
-        self._kept: tuple[str, ChunkVectors] | None = None  # a build and its vectors
+        self._vectors_of_build: tuple[str, ChunkVectors] | None = None  # a build and its vectors
 
     @contextmanager
     def reading(self) -> Iterator[Reader]:
@@ -727,6 +727,6 @@ class SqliteIndex:
         """Give the vectors of the build that ``reader`` reads, from memory once read."""
         with self._lock:
             build = reader.build()
-            if self._kept is None or self._kept[0] != build:
-                self._kept = (build, reader.vectors())
-            return self._kept[1]
+            if self._vectors_of_build is None or self._vectors_of_build[0] != build:
+                self._vectors_of_build = (build, reader.vectors())
+            return self._vectors_of_build[1]
