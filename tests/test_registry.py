@@ -517,11 +517,11 @@ def test_a_source_that_the_registry_leaves_out_cannot_be_prepared(
 @pytest.mark.parametrize(
     ("field", "path", "said"),
     [
-        ("fetcher", "kb_mcp.sources.atlassian.fetch.app.absent", "does not load"),
+        ("fetcher", f"{CONFLUENCE.fetcher.rpartition('.')[0]}.absent", "does not load"),
         ("fetcher", "kb_absent.fetcher", "does not load"),
         ("fetcher", "not a module path", "does not load"),
         ("fetcher", "kb_mcp.sources.atlassian.declared", "not a Fetcher"),
-        ("preparers", "kb_mcp.sources.atlassian.fetch.app.fetcher", "not a Preparer"),
+        ("preparers", CONFLUENCE.fetcher, "not a Preparer"),
     ],
 )
 def test_a_fetcher_or_preparer_that_does_not_load_refuses_the_run_of_its_source(
