@@ -180,8 +180,7 @@ def read_golden(
 ) -> tuple[list[Question], list[dict[str, str]]]:
     """Read golden questions from YAML, each ref resolved to the path that it names.
 
-    Refused by where each fault is, never what was found there; a question with an expected
-    ref that names no document is skipped, a partial ref that names none dropped.
+    Refused by where each fault is, never what was found there.
     """
     try:
         golden = Golden.model_validate(yaml.safe_load(text))

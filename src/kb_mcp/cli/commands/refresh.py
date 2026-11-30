@@ -24,13 +24,7 @@ if TYPE_CHECKING:
 def run(
     arguments: argparse.Namespace, loaded: Loaded, run: str, started: datetime
 ) -> tuple[ExitStatus, Done | None]:
-    """Run every stage as a run recorded, or resume the run that --resume names; exit as it folds.
-
-    A refresh records its configuration as of ``started``, its index not rebuilt. A resume
-    runs the configuration that its run recorded, whichever command started it: each unit
-    not last ended done, and each that follows one of those. The status folds every unit's
-    last ending and this invocation's own.
-    """
+    """Run each stage as a run recorded, or resume the run that --resume names; exit as it folds."""
     configuration = None
     if arguments.resume is None:
         values = values_of(loaded.settings)
@@ -54,11 +48,7 @@ def run(
 
 
 def text(done: Done, detail: Detail) -> str:
-    """Write the run's id, then each unit, how it last ended, and this invocation's outcome.
-
-    A unit that an earlier invocation ended names when that invocation started; one that
-    this invocation ended is followed by its outcome's own text, indented.
-    """
+    """Write the run's id, then each unit, how it last ended, and this invocation's outcome."""
     written = [f"run {done.run}\n"]
     for unit, entry in keyed(done.units).items():
         outcome = done.outcomes.get(unit)

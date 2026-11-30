@@ -134,19 +134,11 @@ def register(subparsers: _SubParsersAction[ArgumentParser], sources: Sequence[So
             "login",
             "kb_mcp.cli.commands.login",
             reads=(
-                *(
-                    path
+                *dict.fromkeys(
+                    each.path(setting)
                     for each in signed
-                    for path in dict.fromkeys(
-                        (
-                            each.paths[0],
-                            *(
-                                []
-                                if each.connector.location is None
-                                else [each.path(each.connector.location)]
-                            ),
-                        )
-                    )
+                    for setting in (each.connector.settings[0], each.connector.location)
+                    if setting is not None
                 ),
                 "data_dir",
             ),

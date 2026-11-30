@@ -1,8 +1,4 @@
-"""The site's rendered HTML, made plain for pandoc: the one module that knows its markup.
-
-Each kind of markup is a construct, a function that rewrites one element in place, to what
-the data layout's "Confluence's and Jira's bodies" says.
-"""
+"""The site's rendered HTML, made plain for pandoc: the one module that knows its markup."""
 
 from __future__ import annotations
 
@@ -186,10 +182,8 @@ class RenderContext(Record):
             parts, site = urlsplit(address), urlsplit(self.link_targets.site or "")
         except ValueError:
             return None
-        own = site.hostname is not None and (parts.scheme, parts.hostname) == (
-            site.scheme,
-            site.hostname,
-        )
+        same = (parts.scheme, parts.hostname) == (site.scheme, site.hostname)
+        own = site.hostname is not None and same
         local = not parts.scheme and not parts.netloc and parts.path.startswith("/")
         return parts.path + (f"?{parts.query}" if parts.query else "") if own or local else None
 
@@ -382,13 +376,10 @@ MACROS: dict[str, Construct] = {
     "code": code_block,
     "status": status,
     "expand": expand,
-    "include": as_rendered,
-    "excerpt": as_rendered,
+    **dict.fromkeys(
+        ("include", "excerpt", "children", "details", "jira", "blog-posts"), as_rendered
+    ),
     "excerpt-include": partial(html_part, name=PANEL_CONTENT),
-    "children": as_rendered,
-    "details": as_rendered,
-    "jira": as_rendered,
-    "blog-posts": as_rendered,
     "detailssummary": partial(computed, name="page properties report", query=REPORT_QUERY),
     # Marks that carry nothing that the text, or the attachments' section, lacks.
     **dict.fromkeys(("anchor", "toc", "view-file"), removed),

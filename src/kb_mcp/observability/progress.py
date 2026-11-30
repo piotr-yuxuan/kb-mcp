@@ -92,10 +92,7 @@ class Task:
 def task(
     what: str, total: int | None = None, clock: Callable[[], float] = time.monotonic
 ) -> Iterator[Task]:
-    """Report the progress of the task ``what`` within: its bar, if drawn, and its events.
-
-    It logs ``progress`` every 10 s at most and at its end, however it ends.
-    """
+    """Report the progress of the task ``what`` within: its bar, if drawn, and its events."""
     began, display = clock(), DISPLAY.get()
     bar = 0 if display is None else display.bar(what, total)
     progress = Task(what, total, display, bar, clock, began, began)
