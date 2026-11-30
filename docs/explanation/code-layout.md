@@ -19,7 +19,7 @@ side, never use each other:
 | `cli` | The command and its subcommands: where everything is put together |
 | `evaluation` | How well search and ask answer golden questions (`eval`), and how agents fare with them (`eval-agents`) |
 | `mcp` | The tools agents call (`Library`), and answers within their budgets |
-| `search` | The index of the mirror, by words and by meaning, and ranking |
+| `search` | The index of the mirror, by words and by meaning, and ranking: the ranking's layers, beside the index's seven modules, flat, from the top: `indexing`, the stages `index` and `embed`; `builds`, each write of the index; `vectors`, the vector cache and its prune; `reader`, the index's file and its reads; `embedding`, the embedding endpoint; `index`, the index's model, the section's cut and the chunkings, pure; `persons`, the join of persons, pure |
 | `sources` | Where documents come from: the registry and the stages' interfaces, beside a package per source, nested by stage: `atlassian/`, Confluence and Jira, whose `fetch/` holds the sign-in (the saved session or an API token) and the raw store, and whose `prepare/` writes their documents from that store; `worklog/`, the user's work log, whose `fetch/` reads its folder in place into a copy store, and whose `prepare/` writes its documents |
 | `mirror` | What every source writes through and search reads: `markdown`, the front matter, its rules and the rules of text, written and read, pure; `files`, which files are documents, each source's file, the writer of the files that changed, what a prepare counts, and the instruments of documents built; `conversions`, the cache of conversions and pandoc, whose conversions it keeps |
 | `config` | The settings: `settings`, their model, its tables and its layers merged, pure; `load`, which reads the file and the environment and guards where data lives; `file`, the settings file and the sources that it names, for the parser |
@@ -66,16 +66,17 @@ Some choices are not obvious:
   declaration names, and whether a run may be resumed. What the commands choose and say is
   pure, in `cli/domain/sources.py`, so that their declarations stay light, and reads the
   registry that the entry is given, so that it names no source.
-- **The index is two interfaces**, in `search/adapters/sqlite_index.py`: `SqliteIndex`,
-  the documents by their words and their chunks by their vectors, opening one use by
-  `reading()` and changing all or nothing, by `update` and `fill`, and `Reader`, the
-  reads of one use, words and vectors together. `tests/test_index_contract.py` holds
-  them to their docstrings. Callers type against them: the use cases, `Meaning`,
-  `Library` and the evaluation. The one index, with no protocol for a second backend,
-  is made where its path is resolved: the use cases of `index` and `embed`,
-  `cli/commands/serve.py`, and the evaluation's `rankings.py` and `agents.py`; a second
-  backend would add a setting there, and its protocols. The handle is an argument, never
-  a record's field: no dataclass joins [the table below](#records) for it.
+- **The index is two interfaces**, in `search/reader.py`: `SqliteIndex`, the documents
+  by their words and their chunks by their vectors, opening one use by `reading()`,
+  and changing all or nothing by `update` and `fill`, the functions of
+  `search/builds.py` that take it; and `Reader`, the reads of one use, words and
+  vectors together. `tests/test_index_contract.py` holds them to their docstrings.
+  Callers type against them: the stages, `Meaning`, `Library` and the evaluation. The
+  one index, with no protocol for a second backend, is made where its path is resolved:
+  the stages `index` and `embed`, in `search/indexing.py`, `cli/commands/serve.py`, and
+  the evaluation's `rankings.py` and `agents.py`; a second backend would add a setting
+  there, and its protocols. The handle is an argument, never a record's field:
+  no dataclass joins [the table below](#records) for it.
 - **The MCP SDK is known to two modules**: `cli/commands/serve.py`, which registers the
   methods of `mcp.app.tools.Library` as tools, with what `mcp.app.surface` composes, and
   `evaluation/agents.py`, the client through which `eval-agents` reaches
