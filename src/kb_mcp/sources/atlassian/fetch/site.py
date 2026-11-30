@@ -209,10 +209,8 @@ class SiteClient:
         """GET a body, retrying throttling, gateway and transport failures four times.
 
         Raises SiteError for this GET, and TooManyFailuresError, before trying, once
-        ``MAX_FAILED_IN_A_ROW`` GETs in a row got no answer. Only a GET that got no answer
-        counts: a transport error, or a throttling or gateway status, once its retries are
-        spent; any other answer, even a refusal of one item, starts the count again. Each
-        retry is said at DEBUG, ``http.retry``, by the path, without its query, and why.
+        ``MAX_FAILED_IN_A_ROW`` GETs in a row got no answer; any other answer, even a
+        refusal of one item, starts the count again. A retry is ``http.retry``.
         """
         if self._failed >= MAX_FAILED_IN_A_ROW:
             raise TooManyFailuresError
@@ -314,10 +312,10 @@ def kept_why(root: Path, source: str, sites: Mapping[str, str]) -> str | None:
     """Say why the session kept before stays, or None when this source's site takes it.
 
     ``sites`` gives the site of every source that names one, ``source``'s among them, in
-    their order. The session is a site's when every cookie is of its host, as ``login``
-    saved them filtered to one host, and of no other site's, and the site has no cookies
-    of its own yet. Only the first source of the host that it is of, or of the first host
-    when it is of none, says why it stays: an empty reason is another's to say.
+    their order. Only the first source of the host that the session is of, or of the first
+    host when it is of none, says why it stays: an empty reason is another's to say. When
+    the session is a site's: "A session kept before sessions were a site's" in
+    ``reference/data-layout.md``.
     """
     try:
         cookies = read_cookies(root / COOKIES)
@@ -447,9 +445,7 @@ class SignIn(Protocol):
 class SavedSession(Record):
     """The site's cookies, which ``login`` saved under the site's folder of the session.
 
-    ``source`` is the source that signs in, and ``sites`` the site of every source that
-    names one, its own among them, as ``kept_why`` takes them for the session kept before
-    sessions were a site's.
+    ``source`` is the source that signs in, ``sites`` the site of every source that names one.
     """
 
     site: str
@@ -629,10 +625,7 @@ class SignedIn(Record):
 def save_session(settings: Settings, site: str, chrome: Path | None, *, extensions: bool) -> None:
     """Open the sign-in window, wait for the user, and save the site's cookies.
 
-    The browser profile and the cookies stay in the site's folder of ``Settings.session``,
-    readable by the user alone, where a session kept before sessions were a site's first
-    moves, its profile signed in, as the first source of the site takes it. Raises
-    SignInFailedError when the user does not finish in time.
+    Raises SignInFailedError when the user does not finish in time.
     """
     folder = folder_of(settings.session, site)
     sites = sites_of(settings)

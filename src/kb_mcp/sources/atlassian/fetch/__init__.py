@@ -359,14 +359,10 @@ class Coverage(Record):
         """Return the coverage once a fetch listed or searched ``fetched`` whole for the scope.
 
         ``failed`` is the update time of the earliest document found and not stored whole.
-        The covered period stays one period: a fetch apart from it is ``held``; one that
-        overlaps or touches it joins it, ``extended``. A fetch sees the period whole when it
-        is a first fetch, a fetch over an exact entry, or one that starts at or before an
-        inexact entry, which it replaces; without a failure, it leaves the period exact.
-        There a failure leaves a space's inexact, and ends a project's at ``failed``, even
-        below the old end, ``capped``, or leaves it as it was when the period would then be
-        empty, inexact if it starts at the failure. Any other fetch over an inexact entry
-        joins it and leaves it inexact.
+        A fetch apart from the covered period is ``held``, one that joins it ``extended``,
+        one that ends a project's at ``failed`` ``capped``; "Coverage and tombstones" in
+        ``reference/data-layout.md`` holds the rules, but one: any other fetch over an
+        inexact entry joins it and leaves it inexact.
         """
         covered = self.periods.get(scope)
         if covered is not None and (fetched.start > covered.end or fetched.end < covered.start):
@@ -724,11 +720,9 @@ class Absence(Record):
         """Record, as pending, what the scope held and this fetch's whole read of it does not name.
 
         ``holder`` is the scope as its listings are kept, a space by its id, a project by
-        its key; ``held`` the ids, by document class, that its last whole read names, read
-        by id alone, and, for a project, those that its searches found since, of those that
-        the store holds; ``listed`` those that this fetch's whole read names, None when the
-        fetch made none. The absent are the documents held, and those already tombstoned in
-        the scope.
+        its key; ``held`` the ids, by document class, that its last whole read names, and,
+        for a project, those that its searches found since, of those that the store holds;
+        ``listed`` those that this fetch's whole read names, None when it made none.
         """
         # A former entry of an unresolved space keeps its id as its key: found now.
         known = {

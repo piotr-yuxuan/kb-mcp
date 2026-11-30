@@ -1,8 +1,4 @@
-"""``eval``, an effect: rankings measured on golden questions, by index or by depth.
-
-Each evaluated index is built from the mirror with the vector cache, and its questions are
-ranked as ``search`` ranks and answered as ``ask`` answers, by mode or reranking depth.
-"""
+"""``eval``, an effect: rankings measured on golden questions, by index or by depth."""
 
 from __future__ import annotations
 
@@ -413,11 +409,7 @@ def measured(
     arms: Arms,
     clock: Callable[[], float],
 ) -> tuple[IndexMeasures, list[Arm]]:
-    """Build the evaluated index as ``eval`` does; measure the arm not reranked, then each depth.
-
-    In the hybrid mode with depth GATED, depth GATED gated comes after the arm not
-    reranked. A question whose reranking fails keeps its order not reranked, and is counted.
-    """
+    """Build the evaluated index as ``eval`` does; measure the arm not reranked, then each depth."""
     of_index, plain = prepared(evaluated, settings, questions, clock, arms.built_at)
     deepest = max(arms.depths)
     gated = [(GATED, True)] * (arms.mode == "hybrid" and GATED in arms.depths)
@@ -492,12 +484,7 @@ def measured(
 def verdicts(
     measured: Sequence[IndexMeasures], questions: Sequence[Question], settings: Settings
 ) -> list[Verdict]:
-    """Apply the default rules against the settings, each by the indexes measured.
-
-    The search mode's to each index, the chunking's to each model's, in hybrid mode, then
-    the embedding model's to each chunking of two models or more, each arm a model in a
-    mode: the control, the setting's model in its best mode; every other, in each mode.
-    """
+    """Apply the default rules against the settings, each by the indexes measured."""
     found = [
         verdict(
             RULES["search mode"],

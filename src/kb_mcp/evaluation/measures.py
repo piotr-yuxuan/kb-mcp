@@ -1,7 +1,4 @@
-"""Measures, pure: how a ranking, ask's answer or an agent's answer serves golden questions.
-
-The default rules, the rule on ``ask``, and the records and tables of what is measured.
-"""
+"""Measures, pure: how a ranking, ask's answer or an agent's answer serves golden questions."""
 
 from __future__ import annotations
 
@@ -112,12 +109,7 @@ class Quoted(Record):
 
 
 class DefaultRule(Record):
-    """The rule that keeps a setting's value unless a challenger qualifies on the same questions.
-
-    With ``values``, a challenger must gain on ``decides``, below ALPHA once multiplied by
-    the family's size, and spend at most ``bound``; without, search faster than the
-    control. Of those qualifying, the cheapest within MARGIN of the best mean is kept.
-    """
+    """The rule that keeps a setting's value unless a challenger qualifies on the same questions."""
 
     name: str  # the decision, as a verdict says it
     values: tuple[str, ...]  # cheapest first, when what it spends is time
@@ -523,10 +515,7 @@ def interval(differences: Sequence[float]) -> tuple[float, float]:
 
 
 def ask_verdict(pairs: Mapping[str, Sequence[tuple[float, float]]]) -> GradeVerdict:
-    """Judge surface B, with ``ask``, against A, without, from A's and B's values by measure.
-
-    ``ask`` leaves the default tools only when B's success is lower, Holm-adjusted below ALPHA.
-    """
+    """Judge surface B, with ``ask``, against A, without, from A's and B's values by measure."""
     if not pairs["success"]:
         return GradeVerdict(keeps_ask=None, differences={})
     pvalues = {
