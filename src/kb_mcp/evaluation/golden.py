@@ -83,7 +83,7 @@ def placed(text: str, phrase: str) -> tuple[int, int] | None:
             words = "".join(match.groups())
             kept += [written[at : match.start()], words]
             kept_spans += spans[at : match.start()] + [span] * len(words)
-            if not words:
+            if pattern is MARKS:
                 before[span[1]], after[span[0]] = span[0], span[1]
             at = match.end()
         written, spans = "".join([*kept, written[at:]]), kept_spans + spans[at:]

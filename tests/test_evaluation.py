@@ -203,6 +203,7 @@ def test_evidence_matches_whole_words_only(text: str, phrase: str, *, held: bool
         ("one\n\n  two three", "two three", (7, 16)),  # white space as one
         ("one\ntwo", "one two", (0, 7)),
         ("| SEV1 | 15 minutes |", "SEV1 15 minutes", (2, 19)),
+        ("meal![](p) x", "meal", (0, 4)),  # an image without words is not a mark
         ("concat", "cat", None),
         ("Blending in.", "the end", None),
     ],
@@ -213,6 +214,7 @@ def test_placed_finds_where_holds_finds(
     """099, D2: the span in the text as given of the first match that holds finds, else None."""
     assert placed(text, phrase) == span
     assert (span is not None) == holds(text, phrase)
+    assert span is None or holds(text[span[0] : span[1]], phrase)
 
 
 def test_two_equal_runs_do_not_differ() -> None:
