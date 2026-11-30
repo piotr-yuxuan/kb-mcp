@@ -361,7 +361,8 @@ class Coverage(Record):
         ``failed`` is the update time of the earliest document found and not stored whole.
         A fetch apart from the covered period is ``held``, one that joins it ``extended``,
         one that ends a project's at ``failed`` ``capped``; "Coverage and tombstones" in
-        ``reference/data-layout.md`` holds the rules.
+        ``reference/data-layout.md`` holds the rules, but one: any other fetch over an
+        inexact entry joins it and leaves it inexact.
         """
         covered = self.periods.get(scope)
         if covered is not None and (fetched.start > covered.end or fetched.end < covered.start):
