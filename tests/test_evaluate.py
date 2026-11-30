@@ -1239,6 +1239,35 @@ def test_results_hold_the_passages_and_each_modes_first_30(
             assert ranking[: len(hits)] == hits
             assert len(set(ranking)) == len(ranking) <= RANKED
         assert len(raw[mode]["q4"]["ranking"]) == RANKED
+
+
+# Each evidence placed by hand, by question and ref, in its document's one section and its
+# length: q1's "leave for a meal" in 4002's "# Holiday canteen\n\nLeave for a **meal**.\n",
+# from "Leave" to the marks after "meal"; q2's "revert" in 4003's "revert release\n".
+PLACED = {("q1", "confluence:4002", (19, 39), 41), ("q2", "confluence:4003", (0, 6), 15)}
+
+
+def test_raw_results_place_each_evidence_phrase(data: Path, capsys: CaptureFixture[str]) -> None:
+    """099, D3: where each hit's section, and each passage, holds its own document's evidence.
+
+    Null exactly where it does not hold it, else a span within the text of the length given.
+    Here each section and passage is its document's body whole.
+    """
+    raw, _ = raw_records(data, capsys)
+    hits, passages = set(), set()
+    for mode in MODES:
+        for question, kept in raw[mode].items():
+            for hit in kept["hits"]:
+                at, length = hit["section_evidence_at"], hit["section_characters"]
+                assert (at is not None) == hit["section_evidence"]
+                assert at is None or 0 <= at[0] < at[1] <= length
+                hits |= {(question, hit["ref"], tuple(at), length)} if at else set()
+            for passage in kept["passages"]:
+                at, length = passage["evidence_at"], passage["characters"]
+                assert (at is not None) == passage["evidence"]
+                assert at is None or 0 <= at[0] < at[1] <= length
+                passages |= {(question, passage["ref"], tuple(at), length)} if at else set()
+    assert hits == passages == PLACED
     assert {each["ref"] for each in raw["semantic"]["q1"]["passages"]} >= {"confluence:4002"}
 
 
