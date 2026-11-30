@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Mapping
 
 # A document, known by its source, its document type's name and its id.
-type DocumentKey = tuple[str, str, str]
+type DocumentId = tuple[str, str, str]
 
 # Gone answers in one scope beyond which the session is checked again: a count, and a
 # share of the scope's stored documents.
@@ -59,24 +59,24 @@ class Tombstone(Record):
         return self
 
     @property
-    def key(self) -> DocumentKey:
+    def key(self) -> DocumentId:
         """Name the document by its source, its document type and its id."""
         return self.scope.source, self.type, self.id
 
 
 def after_probes(
-    known: Mapping[DocumentKey, Tombstone],
-    absent: Mapping[DocumentKey, Scope],
-    answers: Mapping[DocumentKey, ProbeAnswer],
+    known: Mapping[DocumentId, Tombstone],
+    absent: Mapping[DocumentId, Scope],
+    answers: Mapping[DocumentId, ProbeAnswer],
     now: datetime,
-) -> dict[DocumentKey, Tombstone]:
+) -> dict[DocumentId, Tombstone]:
     """Return the tombstones of one scope once its absent documents were probed.
 
     ``answers`` may hold fewer probes than the absent, or none: an absent document without
     an answer keeps its tombstone, or becomes pending. One listed again, or moved, loses its
     tombstone.
     """
-    kept: dict[DocumentKey, Tombstone] = {}
+    kept: dict[DocumentId, Tombstone] = {}
     for key, scope in absent.items():
         stone = known.get(key, Tombstone(scope=scope, type=key[1], id=key[2]))
         answer = answers.get(key)
@@ -92,7 +92,7 @@ def after_probes(
     return kept
 
 
-def too_many_gone(answers: Mapping[DocumentKey, ProbeAnswer], stored: int) -> bool:
+def too_many_gone(answers: Mapping[DocumentId, ProbeAnswer], stored: int) -> bool:
     """Say whether so many answered gone that the session must be checked first."""
     gone = sum(answer is ProbeAnswer.GONE for answer in answers.values())
     return gone > MASS_COUNT or gone > MASS_SHARE * stored
@@ -111,8 +111,8 @@ def answer_of(found: str, status: str | None, kept: Collection[str], *, named: b
 
 
 def probing_order(
-    absent: Collection[DocumentKey], known: Mapping[DocumentKey, Tombstone]
-) -> list[DocumentKey]:
+    absent: Collection[DocumentId], known: Mapping[DocumentId, Tombstone]
+) -> list[DocumentId]:
     """Order the absent for probing, leaving out those confirmed gone.
 
     Those on their way (answered gone once, or pending) come first, so that a cap on

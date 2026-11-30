@@ -48,7 +48,7 @@ from kb_mcp.sources.atlassian.fetch.domain.coverage import (
     whole_read_due,
 )
 from kb_mcp.sources.atlassian.fetch.domain.deletions import (
-    DocumentKey,
+    DocumentId,
     ProbeAnswer,
     Tombstone,
     after_probes,
@@ -210,8 +210,8 @@ class Fetching:
     covered: dict[Scope, Period] = field(default_factory=dict)
     first_failed: dict[Scope, datetime] = field(default_factory=dict)
     held: dict[Scope, str] = field(default_factory=dict)
-    tombstones: dict[DocumentKey, Tombstone] = field(default_factory=dict)
-    absent: dict[Scope, tuple[dict[DocumentKey, Scope], int, dict[DocumentKey, Tombstone]]] = field(
+    tombstones: dict[DocumentId, Tombstone] = field(default_factory=dict)
+    absent: dict[Scope, tuple[dict[DocumentId, Scope], int, dict[DocumentId, Tombstone]]] = field(
         default_factory=dict
     )
     due: frozenset[Scope] = frozenset()
@@ -400,7 +400,7 @@ class Fetching:
             for key, stone in self.tombstones.items()
             if stone.scope in {scope, replace(scope, key=holder)}
         }
-        absent: dict[DocumentKey, Scope] = {}
+        absent: dict[DocumentId, Scope] = {}
         stored = 0
         for document_class, ids in held.items():
             if document_class not in self.snapshot_ids:
@@ -474,7 +474,7 @@ class Fetching:
 
     def probe(
         self,
-        key: DocumentKey,
+        key: DocumentId,
         kept: Mapping[type[FetchedDocument], set[str]],
         listings: dict[tuple[str, type[FetchedDocument]], set[str]],
     ) -> ProbeAnswer | None:
