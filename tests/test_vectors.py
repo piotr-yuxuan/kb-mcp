@@ -912,7 +912,7 @@ def unrecorded(data: Path, monkeypatch: MonkeyPatch) -> None:
 
 
 def recut(_: Path, monkeypatch: MonkeyPatch) -> None:
-    """Change the code's cut, as a change of ``search.sections`` would, by its constant."""
+    """Change the code's cut, as a change of ``index.sections`` would, by its constant."""
     monkeypatch.setattr(indexing_module, "WORDS", "another")
     monkeypatch.setattr(builds_module, "WORDS", "another")
 

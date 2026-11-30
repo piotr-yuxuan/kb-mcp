@@ -99,7 +99,7 @@ class Score(Record):
 class Filters(Record):
     """What narrows a search, each value as the index holds it; None does not narrow.
 
-    A scope, as ``space:ENG``, or by its key alone. A person by id, ``person`` in any role,
+    A scope, as ``<type>:<key>``, or by its key alone. A person by id, ``person`` in any role,
     each other in its own. The comment dates narrow by one comment, the commenter's if given.
     """
 
@@ -157,8 +157,8 @@ class IndexStatus(Record):
 
     built_at: datetime
     skipped: int  # files of the mirror that could not be read
-    types: dict[str, int]  # documents per type: page, blogpost, issue
-    scopes: dict[str, int]  # documents per scope, as space:ENG
+    types: dict[str, int]  # documents per type, as its connector names it
+    scopes: dict[str, int]  # documents per scope, as <type>:<key>
     as_of: dict[str, datetime]  # each scope's as-of time, where known
     sections: int
     persons: PersonCounts
@@ -169,7 +169,7 @@ class IndexStatus(Record):
 
 
 class Embedded(Record):
-    """The model that embedded an index's chunks, and how they were cut, as the index records it."""
+    """The model and chunking of an index's vectors, as its meta rows say, not the ``Embedding``."""
 
     model: str
     fingerprint: str
@@ -555,7 +555,7 @@ LAYOUT = np.dtype("<f4")
 
 
 # Why an update keeps nothing of the index in place: none that this version reads, one
-# written by another version of ``search.WORDS`` or before it was recorded, one
+# written by another version of ``WORDS`` or before it was recorded, one
 # damaged, or the run's --rebuild.
 type Whole = Literal["unavailable", "another version", "damaged", "--rebuild"]
 
@@ -587,7 +587,7 @@ class Put(Record):
     path: str  # relative to the mirror, which names the document
     digest: str  # the SHA-256 of the file's bytes
     front: FrontMatter
-    sections: tuple[Section, ...]  # its body, as ``search.sections`` cuts it
+    sections: tuple[Section, ...]  # its body, as ``sections`` cuts it
 
 
 class Skipped(Record):
@@ -608,8 +608,8 @@ class Held(Record):
     """What a words index holds of the mirror's files: what an update compares them with."""
 
     build: str
-    words: str | None = None  # the ``search.WORDS`` of the code that wrote it; None if unrecorded
-    aliases: str | None = None  # what the alias file meant, as ``people.aliases_digest`` gives it
+    words: str | None = None  # the ``WORDS`` of the code that wrote it; None if unrecorded
+    aliases: str | None = None  # what the alias file meant, as ``persons.aliases_digest`` gives it
     sources: str | None = None  # what the sources' files said, as ``sources_digest`` gives it
     documents: dict[str, str]  # each document's path, and its file's digest
     skipped: dict[str, Skipped]  # each file skipped, by path

@@ -581,7 +581,7 @@ def about(reader: Reader, filters: Filters, paths: Sequence[str]) -> tuple[str, 
     """Write the person that ``person`` narrows to, and their roles on each document shown.
 
     The person as ``responses.person`` writes them, then a blank line, with those perhaps
-    the same, found by each ``people.first_word`` of their names; then their roles by path,
+    the same, found by each ``persons.first_word`` of their names; then their roles by path,
     as ``responses.roles`` says them. Nothing without that filter.
     """
     if filters.person is None:
@@ -626,7 +626,7 @@ def canonical(reader: Reader, name: str, value: str | None) -> str | None:
     then decomposed without the combining diacritical marks of U+0300 to U+036F and
     casefolded again: a Hangul syllable keeps its letters, a kana its voicing mark; its
     brackets stay as written, where a name's key writes an annotation alike
-    (``people.written_key``). Refuse a value that no document has, or that several have
+    (``persons.written_key``). Refuse a value that no document has, or that several have
     but for accents alone, listing the valid ones.
     """
     if value is None:

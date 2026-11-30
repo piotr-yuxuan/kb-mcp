@@ -1,4 +1,4 @@
-"""The search index read, one SQLite file with FTS5: ``SqliteIndex`` and its ``Reader``."""
+"""The index read, one SQLite file with FTS5: ``SqliteIndex`` and its ``Reader``."""
 
 from __future__ import annotations
 
