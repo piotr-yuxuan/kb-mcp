@@ -443,13 +443,13 @@ def test_a_gated_arm_is_measured_at_depth_ten_in_hybrid(
         plain["per"]["q1"],
     )
     assert [each["reranked"] for each in arms] == [0, 2, 3]
-    assert "then 20 texts scored in all" in err
+    assert "then at most 20 texts scored;" in err
     with serving(Scripted()) as url, serving(Reranks()) as rerank_url:
         assert at_depth_ten(gated, (url, rerank_url), "lexical", "--format", "json") == 0
     out, err = capsys.readouterr()
     lexical = json.loads(out)["arms"]
     assert [(each["depth"], each["gated"]) for each in lexical] == [(0, False), (10, False)]
-    assert "then 10 texts scored in all" in err
+    assert "then at most 10 texts scored;" in err
 
 
 def test_the_gated_arm_stands_beside_the_verdict(gated: Path, capsys: CaptureFixture[str]) -> None:
