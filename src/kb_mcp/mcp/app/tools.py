@@ -14,7 +14,7 @@ from collections import Counter
 from contextlib import contextmanager
 from copy import replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Literal, TypedDict
 
 import structlog
 from opentelemetry import metrics, trace
@@ -119,15 +119,23 @@ class SearchFilters(TypedDict, total=False):
     commented_before: str  # this moment excluded
 
 
-def untitled(schema: dict[str, Any]) -> None:
-    """Drop the title that Pydantic gives each filter, its name again: every request carries it."""
-    for each in schema["properties"].values():
-        each.pop("title", None)
+def untitled(schema: object) -> None:
+    """Drop each title that Pydantic writes in a schema, a name again: every request carries it.
+
+    A title is a string; a property named ``title``, a schema, stays.
+    """
+    if isinstance(schema, list):
+        for each in schema:
+            untitled(each)
+    elif isinstance(schema, dict):
+        if isinstance(schema.get("title"), str):
+            del schema["title"]
+        untitled(list(schema.values()))
 
 
 # Pydantic, which the SDK validates arguments with, then refuses a misspelt filter
-# rather than drop it, and writes the schema without titles.
-SearchFilters.__pydantic_config__ = {"extra": "forbid", "json_schema_extra": untitled}
+# rather than drop it.
+SearchFilters.__pydantic_config__ = {"extra": "forbid"}
 
 
 def search_filters(sources: Sequence[str]) -> type[SearchFilters]:
