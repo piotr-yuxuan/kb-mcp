@@ -1,7 +1,4 @@
-"""The search index read: one SQLite file with FTS5, and its queries.
-
-``SqliteIndex`` is one file, the one index: callers type against it and its ``Reader``.
-"""
+"""The search index read, one SQLite file with FTS5: ``SqliteIndex`` and its ``Reader``."""
 
 from __future__ import annotations
 
