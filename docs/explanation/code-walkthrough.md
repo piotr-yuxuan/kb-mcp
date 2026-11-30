@@ -163,36 +163,36 @@ a second run stops at once with
 and its unit fails while the next one runs.
 
 The sign-in comes from
-[`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py): an
-[`ApiToken`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py) when
+[`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/site.py): an
+[`ApiToken`](../../src/kb_mcp/sources/atlassian/fetch/site.py) when
 the environment gives a token, else the
-[`SavedSession`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py)
+[`SavedSession`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
 that `login` saved. Either gives an httpx client built by
-[`client`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py): TLS checked
+[`client`](../../src/kb_mcp/sources/atlassian/fetch/site.py): TLS checked
 by the system's certificates, plain http refused
-([`refuse_plain_http`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)),
+([`refuse_plain_http`](../../src/kb_mcp/sources/atlassian/fetch/site.py)),
 no redirect followed by httpx itself, and each request observed by
 [`ObservedTransport`](../../src/kb_mcp/observability/http.py). A token's
 header goes to the site's host alone
-([`ApiToken.authorise`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py));
+([`ApiToken.authorise`](../../src/kb_mcp/sources/atlassian/fetch/site.py));
 [credentials](credentials.md#on-the-wire) say why.
 
 Every request then goes through
-[`SiteClient`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py), the one port
+[`SiteClient`](../../src/kb_mcp/sources/atlassian/fetch/site.py), the one port
 for the session and the token, and is a [`Request`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py):
 a path on the site and its parameters, with no host to send the sign-in elsewhere.
-[`SiteClient.json`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py) and
-[`SiteClient.file`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py) call
-[`SiteClient.get`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py), which
+[`SiteClient.json`](../../src/kb_mcp/sources/atlassian/fetch/site.py) and
+[`SiteClient.file`](../../src/kb_mcp/sources/atlassian/fetch/site.py) call
+[`SiteClient.get`](../../src/kb_mcp/sources/atlassian/fetch/site.py), which
 retries throttling and gateway errors within bounds, and stops the run once
-[`MAX_FAILED_IN_A_ROW`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)
+[`MAX_FAILED_IN_A_ROW`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
 GETs in a row got no answer.
-[`SiteClient.once`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py) makes
-one GET, at least [`INTERVAL_S`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)
+[`SiteClient.once`](../../src/kb_mcp/sources/atlassian/fetch/site.py) makes
+one GET, at least [`INTERVAL_S`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
 after the last, and follows a redirect only to the site or to Atlassian's
-[`MEDIA_HOSTS`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py). A 401,
+[`MEDIA_HOSTS`](../../src/kb_mcp/sources/atlassian/fetch/site.py). A 401,
 or a redirect anywhere else, such as to a page to sign in, raises
-[`SignInNeededError`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py):
+[`SignInNeededError`](../../src/kb_mcp/sources/atlassian/fetch/site.py):
 exit 3.
 
 One [`Fetching`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) runs
@@ -233,7 +233,7 @@ no `--since` and asks again for what failed, as `fetch.coverage` says, and recor
 when each scope was read whole, a project a week apart; writes it, each change of the
 tombstones having been written where it was made; writes back the
 cookies that the site renewed
-([`SavedSession.keep`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py));
+([`SavedSession.keep`](../../src/kb_mcp/sources/atlassian/fetch/site.py));
 and gives its outcome, which the run's record keeps, as Ctrl-C's interruption is.
 
 ### 5. Strict reading
@@ -275,7 +275,7 @@ reading](trade-offs.md#strict-reading-a-module-per-representation)).
 downloads the files that the snapshot's attachments name and that are kept
 ([`Fetching.files`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py),
 [`skip_reason`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)), each
-through [`SiteClient.file`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)
+through [`SiteClient.file`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
 and stored once, by its SHA-256
 ([`RawStore.put_blob`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)).
 Then [`RawStore.put`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)

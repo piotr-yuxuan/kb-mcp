@@ -19,9 +19,9 @@ from typing import TYPE_CHECKING
 import pytest
 
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
-from kb_mcp.sources.atlassian.fetch.adapters import http
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, write_cookies
+from kb_mcp.sources.atlassian.fetch import site as http
 from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
+from kb_mcp.sources.atlassian.fetch.site import COOKIES, write_cookies
 from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.registry import SOURCES
 from kb_mcp.sources.stages import SourceRun

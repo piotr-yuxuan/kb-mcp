@@ -944,11 +944,11 @@ by `login`, and its browser profile, kept in the credential [store](#store) unde
 writes the cookies back as the site renews them.
 
 - **In the code.**
-  [`SavedSession`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py),
-  [`folder_of`](../../src/kb_mcp/sources/atlassian/fetch/adapters/session_file.py),
-  [`read_cookies`](../../src/kb_mcp/sources/atlassian/fetch/adapters/session_file.py)
+  [`SavedSession`](../../src/kb_mcp/sources/atlassian/fetch/site.py),
+  [`folder_of`](../../src/kb_mcp/sources/atlassian/fetch/site.py),
+  [`read_cookies`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
   and
-  [`write_cookies`](../../src/kb_mcp/sources/atlassian/fetch/adapters/session_file.py).
+  [`write_cookies`](../../src/kb_mcp/sources/atlassian/fetch/site.py).
 
 ### API token
 
@@ -957,8 +957,8 @@ token made on the site, a secret that the environment alone gives to each [run](
 and that no store keeps.
 
 - **In the code.**
-  [`ApiToken`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py) and
-  [`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py).
+  [`ApiToken`](../../src/kb_mcp/sources/atlassian/fetch/site.py) and
+  [`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/site.py).
 
 ### raw store
 

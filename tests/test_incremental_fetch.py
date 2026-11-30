@@ -31,10 +31,10 @@ from kb_mcp.sources.atlassian.fetch import (
     Scope,
     StoredSnapshot,
 )
-from kb_mcp.sources.atlassian.fetch.adapters import http
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
+from kb_mcp.sources.atlassian.fetch import site as http
 from kb_mcp.sources.atlassian.fetch.app.fetching import plan_fetch, run_fetch
 from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
+from kb_mcp.sources.atlassian.fetch.site import COOKIES, folder_of, write_cookies
 from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.registry import SOURCES
 from tests.composed import model_of

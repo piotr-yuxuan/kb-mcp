@@ -25,7 +25,7 @@ import pytest
 
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.names import ExitStatus
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
+from kb_mcp.sources.atlassian.fetch.site import COOKIES, folder_of, write_cookies
 from tests.endpoint import Scripted, serving
 from tests.test_api_token import (
     CREDENTIAL,

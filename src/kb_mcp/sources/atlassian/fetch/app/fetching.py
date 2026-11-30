@@ -40,14 +40,15 @@ from kb_mcp.sources.atlassian.fetch import (
     skip_reason,
     whole_read_due,
 )
-from kb_mcp.sources.atlassian.fetch.adapters.http import (
+from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
+from kb_mcp.sources.atlassian.fetch.site import (
     SignInNeededError,
     SiteClient,
     SiteError,
     TooManyFailuresError,
+    choose_sign_in,
+    sites_of,
 )
-from kb_mcp.sources.atlassian.fetch.adapters.sign_in import choose_sign_in, sites_of
-from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence

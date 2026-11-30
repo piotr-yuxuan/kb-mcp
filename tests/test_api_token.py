@@ -20,8 +20,8 @@ import pytest
 
 from kb_mcp.cli.main import main
 from kb_mcp.sources.atlassian.declared import CONFLUENCE
-from kb_mcp.sources.atlassian.fetch.adapters import http
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, write_cookies
+from kb_mcp.sources.atlassian.fetch import site as http
+from kb_mcp.sources.atlassian.fetch.site import COOKIES, write_cookies
 from tests.endpoint import Scripted, serving
 from tests.test_cli import logged_as
 from tests.test_fetching import HOST, SITE, FakeSite

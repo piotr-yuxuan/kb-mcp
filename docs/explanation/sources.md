@@ -380,9 +380,9 @@ one checks' function, which group them by site.
 No extra is built, by the user's word. What makes them, later, a change of `pyproject.toml`
 alone is kept: Playwright (138 MB installed) and lxml (12 MB) stay inside the Atlassian
 package, by [contract K](code-layout.md#the-contracts). Of `sources/atlassian/`,
-[its browser](../../src/kb_mcp/sources/atlassian/fetch/adapters/browser.py) alone imports
-Playwright, for `login`, and [the site's HTML](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)
-alone lxml; `fetch`, `doctor`, the work log's prepare and `check` import neither. A
+[the site](../../src/kb_mcp/sources/atlassian/fetch/site.py) alone imports
+Playwright, for `login`, which `fetch` and `doctor` load with it, and [the site's HTML](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)
+alone lxml; the work log's prepare and `check` import neither. A
 forbidden contract cannot leave one package out of a wildcard, so K names each context, and
 a test holds it to them
 ([`test_contract_k_names_every_context_and_source_but_the_atlassian_package`](../../tests/test_code_layout.py)).

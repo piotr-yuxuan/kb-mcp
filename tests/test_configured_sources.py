@@ -20,9 +20,9 @@ import pytest
 from kb_mcp.cli.commands import sources as sources_command
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.names import ExitStatus
-from kb_mcp.sources.atlassian.fetch.adapters import http
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
+from kb_mcp.sources.atlassian.fetch import site as http
 from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
+from kb_mcp.sources.atlassian.fetch.site import COOKIES, folder_of, write_cookies
 from tests.test_fetching import CLIENT_SITE, SITE, FakeSite, signed_in_settings
 
 if TYPE_CHECKING:

@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, override
 import pytest
 
 from kb_mcp.cli.main import main
-from kb_mcp.sources.atlassian.fetch.adapters import http
+from kb_mcp.sources.atlassian.fetch import site as http
 from tests.endpoint import Scripted, serving
 from tests.recorded import unrun
 from tests.test_fetching import SITE, FakeSite, signed_in_settings

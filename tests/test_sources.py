@@ -41,9 +41,9 @@ from kb_mcp.sources import atlassian as names
 from kb_mcp.sources.atlassian import prepare as atlassian_prepare
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
 from kb_mcp.sources.atlassian.fetch import FetchCounts, Scope
-from kb_mcp.sources.atlassian.fetch.adapters import http
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
+from kb_mcp.sources.atlassian.fetch import site as http
 from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
+from kb_mcp.sources.atlassian.fetch.site import COOKIES, folder_of, write_cookies
 from kb_mcp.sources.declaration import Option, key_of
 from kb_mcp.sources.registry import SOURCES
 from kb_mcp.sources.stages import SourceRun
