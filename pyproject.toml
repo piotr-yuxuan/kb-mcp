@@ -84,7 +84,7 @@ containers = [
 ]
 layers = ["(main)", "(commands)", "(options)", "(app)", "(adapters)", "(domain)"]
 exhaustive = true
-exhaustive_ignores = ["planned", "recorded", "runs", "site_html"]
+exhaustive_ignores = ["layout", "planned", "recorded", "runs", "site_html"]
 
 [[tool.importlinter.contracts]]
 id = "C"
@@ -102,6 +102,7 @@ source_modules = [
   "kb_mcp.sources.registry",
   "kb_mcp.sources.stages",
   "kb_mcp.sources.*.declared",
+  "kb_mcp.sources.atlassian.prepare.layout",
   "kb_mcp.sources.atlassian.prepare.site_html",
 ]
 forbidden_modules = [

@@ -261,7 +261,7 @@ links, which name no source. A document that names a participant names no other 
 that `read` stays within its budget. What `load` checks is this alone, so that a document of
 a source that no registry names loads. Each builder checks its own, each by a subclass:
 which source fills which key, its types, ids and revisions
-([`AtlassianFrontMatter`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py),
+([`AtlassianFrontMatter`](../../src/kb_mcp/sources/atlassian/prepare/layout.py),
 [`WorklogFrontMatter`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py)). The keys
 and their order do not change. The names follow: the Atlassian revision's rule moved to
 the fetch's records ([`REVISION`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py)),
@@ -507,7 +507,7 @@ rather than a key for each of Atlassian's fields. The roles are a closed set, as
 types of document are
 ([`ROLES`](../../src/kb_mcp/mirror/markdown.py)): `author`,
 `creator`, `assignee`, `commenter` and `participant`. Each source fills the roles that
-it has ([`front_matter`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py)): a
+it has ([`front_matter`](../../src/kb_mcp/sources/atlassian/prepare/layout.py)): a
 page or a blog post, its author; an issue, its reporter as its author, its creator, its
 assignee, and each commenter with the times of their comments. The work log fills
 `participant` alone

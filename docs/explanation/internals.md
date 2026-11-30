@@ -172,14 +172,14 @@ setting `site`, such as `sources.confluence.site`: nothing else shapes its files
 document's front matter names its scope, its parent and its links by document id, and
 its breadcrumb is the titles along its parents, an issue's climbing the parents that
 the raw store holds
-([`Catalogue.breadcrumb`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py));
+([`Catalogue.breadcrumb`](../../src/kb_mcp/sources/atlassian/prepare/layout.py));
 beside the documents, the source's file says the roles that each of its types takes,
 which of them are containers, and its scopes' as-of times, copied from the coverage
 ([`SourceFile`](../../src/kb_mcp/mirror/markdown.py)). Confluence and Jira are prepared apart, Confluence first,
 each its own document types, and each places every document, since a page links an issue, and an
 issue a page. It places each document in the space whose freshest listing names it,
 leaving out those confirmed gone, issues as pages
-([`place`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py)), and writes each folder
+([`place`](../../src/kb_mcp/sources/atlassian/prepare/layout.py)), and writes each folder
 of the spaces as a document without a body
 ([`folder_files`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py)); for its own, it turns the site's HTML
 into plain HTML, the one module that knows the site's markup
