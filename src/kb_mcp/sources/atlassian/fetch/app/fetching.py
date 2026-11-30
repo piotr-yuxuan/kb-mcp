@@ -21,7 +21,7 @@ from kb_mcp.kernel.fields import Fields, RepresentationError
 from kb_mcp.kernel.names import IDENTIFIER
 from kb_mcp.kernel.records import Outcome, Problem, Record
 from kb_mcp.observability.progress import task
-from kb_mcp.sources.atlassian import BLOGPOST, ISSUE, PAGE, PROJECT, SPACE
+from kb_mcp.sources.atlassian import BLOGPOST, ISSUE, PAGE, PROJECT, SPACE, Period
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
 from kb_mcp.sources.atlassian.fetch.adapters.http import (
     SignInNeededError,
@@ -35,6 +35,7 @@ from kb_mcp.sources.atlassian.fetch.domain.content import (
     CONFLUENCE_CLASSES,
     DOCUMENT_CLASSES,
     BlogPost,
+    FetchedDocument,
     Issue,
     Page,
 )
@@ -64,9 +65,8 @@ if TYPE_CHECKING:
 
     from kb_mcp.config.settings import Settings
     from kb_mcp.kernel.names import Detail, Ending
-    from kb_mcp.sources.atlassian import Period
     from kb_mcp.sources.atlassian.fetch.adapters.http import ReadPage, Request
-    from kb_mcp.sources.atlassian.fetch.domain.content import Attachment, FetchedDocument, Listed
+    from kb_mcp.sources.atlassian.fetch.domain.content import Attachment, Listed
 
 # A listing longer than this many pages is refused rather than followed.
 MAX_PAGES = 400
@@ -199,21 +199,160 @@ class FetchCounts(Record):
         )
 
 
+class ScopeReads(Record):
+    """The reads of one fetch's scopes: each one's window, and what each read covered.
+
+    Each scope named has a window, or none when it is skipped, after --until. ``due``
+    names the scopes searched by update time that this fetch also reads whole.
+    ``covered`` names the scopes whose listing was read whole, with the period fetched,
+    so that their coverage can grow, and ``first_failed`` the update time of each one's
+    earliest document found and not stored whole; ``held``, the scopes skipped and those
+    read whole whose coverage stays as it was, and why; ``read_whole``, those read whole.
+    """
+
+    model_config = ConfigDict(frozen=False)
+
+    windows: Mapping[Scope, FetchWindow | None] = Field(default_factory=dict)
+    due: frozenset[Scope] = frozenset()
+    covered: dict[Scope, Period] = Field(default_factory=dict)
+    first_failed: dict[Scope, datetime] = Field(default_factory=dict)
+    held: dict[Scope, str] = Field(default_factory=dict)
+    read_whole: set[Scope] = Field(default_factory=set)
+
+    def folded(
+        self, coverage: Coverage, started: datetime
+    ) -> tuple[Coverage, list[tuple[Scope, CoverageChange, str | None]]]:
+        """Fold the reads into the coverage; give it, and each scope's change and why held.
+
+        Each scope covered grows its coverage by its period, then each scope held keeps
+        its own; each scope read whole was read whole as the fetch started.
+        """
+        changes: list[tuple[Scope, CoverageChange, str | None]] = []
+        for scope, fetched in self.covered.items():
+            coverage, outcome = coverage.extended(scope, fetched, self.first_failed.get(scope))
+            changes.append(
+                (scope, outcome, "apart from what is covered" if outcome == "held" else None)
+            )
+        changes += [(scope, "held", why) for scope, why in self.held.items()]
+        whole_read_at = coverage.whole_read_at | dict.fromkeys(self.read_whole, started)
+        return replace(coverage, whole_read_at=whole_read_at), changes
+
+
+class Absence(Record):
+    """What one fetch finds absent from its scopes' whole reads, and the tombstones it leaves.
+
+    ``tombstones`` are the source's, as they stand. ``absent`` holds, for each scope read
+    whole, the documents that its whole read no longer names, with the scope that found
+    each absent, how many of the documents that it held are stored, and its tombstones as
+    they stood before this fetch. ``stored_ids`` holds the ids of each document type that
+    have a snapshot, read once a fetch, as the store held them when the fetch first
+    tracked a scope of that type.
+    """
+
+    model_config = ConfigDict(frozen=False)
+
+    tombstones: dict[DocumentId, Tombstone] = Field(default_factory=dict)
+    absent: dict[Scope, tuple[dict[DocumentId, Scope], int, dict[DocumentId, Tombstone]]] = Field(
+        default_factory=dict
+    )
+    stored_ids: dict[type[FetchedDocument], set[str]] = Field(default_factory=dict)
+
+    def track(
+        self,
+        scope: Scope,
+        holder: str,
+        held: Mapping[type[FetchedDocument], set[str]],
+        listed: Mapping[type[FetchedDocument], set[str]] | None,
+        now: datetime,
+    ) -> None:
+        """Record, as pending, what the scope held and this fetch's whole read of it does not name.
+
+        ``holder`` is the scope as its listings are kept, a space by its id, a project by
+        its key; ``held`` the ids, by document class, that its last whole read names, read
+        by id alone, and, for a project, those that its searches found since, each class's
+        stored ids already read; ``listed`` those that this fetch's whole read names, None
+        when the fetch made none. The absent are the documents held that the store holds,
+        and those already tombstoned in the scope.
+        """
+        # A former entry of an unresolved space keeps its id as its key: found now.
+        known = {
+            key: replace(stone, scope=scope)
+            for key, stone in self.tombstones.items()
+            if stone.scope in {scope, replace(scope, key=holder)}
+        }
+        absent: dict[DocumentId, Scope] = {}
+        stored = 0
+        for document_class, ids in held.items():
+            before = ids & self.stored_ids[document_class]
+            stored += len(before)
+            named = document_class.document_type.name
+            again = {key[2] for key in known if key[1] == named}
+            missing = again if listed is None else (before | again) - listed[document_class]
+            absent |= {(scope.source, named, each): scope for each in missing}
+        # Another scope's tombstone of a document absent from here too goes on as it is.
+        known |= {
+            key: self.tombstones[key]
+            for key in (absent.keys() - known.keys()) & self.tombstones.keys()
+        }
+        present = {
+            (scope.source, each.document_type.name, i)
+            for each, ids in (listed or {}).items()
+            for i in ids
+        }
+        self.absent[scope] = (absent, stored, known)
+        others = {
+            key: stone
+            for key, stone in self.tombstones.items()
+            if key not in known and key not in present
+        }
+        self.tombstones = {**others, **after_probes(known, absent, {}, now)}
+
+    def still_absent(
+        self, scope: Scope
+    ) -> tuple[dict[DocumentId, Scope], dict[DocumentId, Tombstone]]:
+        """Give what the scope found absent and is still tombstoned, and the tombstones it acts on.
+
+        Not what a later scope's whole read of this fetch named, which is present; the
+        tombstones are the scope's, and those of the documents absent from it.
+        """
+        absent = {k: s for k, s in self.absent[scope][0].items() if k in self.tombstones}
+        known = {k: s for k, s in self.tombstones.items() if s.scope == scope or k in absent}
+        return absent, known
+
+    def to_probe(self, scope: Scope) -> list[DocumentId]:
+        """Give the scope's documents to probe, at most ``MAX_PROBES``, those on their way first.
+
+        By the tombstones as they stood before this fetch.
+        """
+        absent, _ = self.still_absent(scope)
+        return probing_order(absent, self.absent[scope][2])[:MAX_PROBES]
+
+    def doubtful(self, scope: Scope, answers: Mapping[DocumentId, ProbeAnswer]) -> bool:
+        """Say whether so many of the scope's answers are gone that the session must be checked."""
+        return too_many_gone(answers, self.absent[scope][1])
+
+    def answered(
+        self, scope: Scope, answers: Mapping[DocumentId, ProbeAnswer], now: datetime
+    ) -> int:
+        """Take the scope's answers into the tombstones; give how many still wait for a probe.
+
+        Those not acted on stay as they are: one of another scope probed here goes as answered.
+        """
+        absent, known = self.still_absent(scope)
+        after = after_probes(known, absent, answers, now)
+        others = {k: s for k, s in self.tombstones.items() if k not in known}
+        self.tombstones = {**others, **after}
+        return sum(1 for stone in after.values() if stone.first_gone is None)
+
+
 @dataclass
 class Fetching:
-    """One fetch of a source over its site, into its view of the store: each scope's window.
+    """One fetch of a source over its site, into its view of the store: each scope's read.
 
-    Each scope named has a window, or none when it is skipped, after --until. With
-    ``plan``, the fetch lists and decides, and fetches and writes nothing. ``covered``
-    names the scopes whose listing was read whole, with the period fetched, so that
-    their coverage can grow, and ``first_failed`` the update time of each one's earliest
-    document found and not stored whole; ``held``, the scopes skipped and those read
-    whole whose coverage stays as it was, and why. ``due`` names the scopes searched by
-    update time that this fetch also reads whole. ``peers`` are the views of the other
-    sources of the site, whose whole reads say, as the source's own do, which scopes are
-    kept. ``snapshot_ids`` holds the ids of each document type that have a snapshot,
-    read once a fetch, as the store held them when the fetch first tracked a scope of that
-    type.
+    With ``plan``, the fetch lists and decides, and fetches and writes nothing. ``reads``
+    are its scopes' reads, ``absence`` what their whole reads no longer name. ``peers``
+    are the views of the other sources of the site, whose whole reads say, as the
+    source's own do, which scopes are kept.
     """
 
     site: SiteClient
@@ -223,19 +362,10 @@ class Fetching:
     counts: FetchCounts = field(default_factory=FetchCounts)
     problems: list[Problem] = field(default_factory=list)
     authors: set[str] = field(default_factory=set)
-    windows: Mapping[Scope, FetchWindow | None] = field(default_factory=dict)
     plan: bool = False
-    covered: dict[Scope, Period] = field(default_factory=dict)
-    first_failed: dict[Scope, datetime] = field(default_factory=dict)
-    held: dict[Scope, str] = field(default_factory=dict)
-    tombstones: dict[DocumentId, Tombstone] = field(default_factory=dict)
-    absent: dict[Scope, tuple[dict[DocumentId, Scope], int, dict[DocumentId, Tombstone]]] = field(
-        default_factory=dict
-    )
-    due: frozenset[Scope] = frozenset()
-    read_whole: set[Scope] = field(default_factory=set)
+    reads: ScopeReads = field(default_factory=ScopeReads)
+    absence: Absence = field(default_factory=Absence)
     peers: tuple[RawStore, ...] = ()
-    snapshot_ids: dict[type[FetchedDocument], set[str]] = field(default_factory=dict)
 
     def label(self, what: str | type[FetchedDocument]) -> str:
         """Name something of the source in the counts, a document type by its plural."""
@@ -252,7 +382,8 @@ class Fetching:
         the scopes' whole reads no longer name is probed once every scope is read;
         Confluence's site users follow its spaces alone.
         """
-        self.held |= {scope: AFTER_UNTIL for scope, w in self.windows.items() if w is None}
+        reads = self.reads
+        reads.held |= {scope: AFTER_UNTIL for scope, w in reads.windows.items() if w is None}
         by_type: dict[str, list[Scope]] = {}
         for scope in scopes:
             by_type.setdefault(scope.type.name, []).append(scope)
@@ -264,11 +395,11 @@ class Fetching:
         ]
         with task("scopes", len(answered)) as each:
             for scope in each.each(answered, lambda scope: scope.key):
-                window = self.windows[scope]
+                window = reads.windows[scope]
                 read = self.space if scope.type == SPACE else self.project
                 if window is not None and read(scope, window):
-                    self.covered[scope] = window.period
-            if self.absent and not self.plan:
+                    reads.covered[scope] = window.period
+            if self.absence.absent and not self.plan:
                 self.probe_absent()
         if SPACE.name in by_type and not self.plan:
             self.users()
@@ -388,12 +519,12 @@ class Fetching:
                 folders = self.folders(pages)
             whole = self.fetch_listed(scope, documents, window, joined)
             if len(documents) < len(pages) + len(posts):
-                self.first_failed.setdefault(scope, window.period.start)
+                self.reads.first_failed.setdefault(scope, window.period.start)
             if not self.plan:
                 # Pending first: a fetch that stops between keeps the former listing.
                 self.store.put_pending(space.id, joined - whole)
                 self.store.put_space(found[0], pages, posts, folders, listed_at=self.now())
-            self.read_whole.add(scope)
+            self.reads.read_whole.add(scope)
             return True
 
     def track(
@@ -403,50 +534,17 @@ class Fetching:
         held: Mapping[type[FetchedDocument], set[str]],
         listed: Mapping[type[FetchedDocument], set[str]] | None,
     ) -> None:
-        """Record, as pending, what the scope held and this fetch's whole read of it does not name.
+        """Track what the scope held and this fetch's whole read of it does not name; store it.
 
-        ``holder`` is the scope as its listings are kept, a space by its id, a project by
-        its key; ``held`` the ids, by document class, that its last whole read names, read
-        by id alone, and, for a project, those that its searches found since; ``listed``
-        those that this fetch's whole read names, None when the fetch made none. The absent
-        are the documents held that the store holds, and those already tombstoned in the
-        scope.
+        As ``Absence.track`` says, the ids that have a snapshot read from the store once a
+        fetch for each document class held.
         """
-        # A former entry of an unresolved space keeps its id as its key: found now.
-        known = {
-            key: replace(stone, scope=scope)
-            for key, stone in self.tombstones.items()
-            if stone.scope in {scope, replace(scope, key=holder)}
-        }
-        absent: dict[DocumentId, Scope] = {}
-        stored = 0
-        for document_class, ids in held.items():
-            if document_class not in self.snapshot_ids:
-                self.snapshot_ids[document_class] = self.store.stored_ids(document_class)
-            before = ids & self.snapshot_ids[document_class]
-            stored += len(before)
-            named = document_class.document_type.name
-            again = {key[2] for key in known if key[1] == named}
-            missing = again if listed is None else (before | again) - listed[document_class]
-            absent |= {(scope.source, named, each): scope for each in missing}
-        # Another scope's tombstone of a document absent from here too goes on as it is.
-        known |= {
-            key: self.tombstones[key]
-            for key in (absent.keys() - known.keys()) & self.tombstones.keys()
-        }
-        present = {
-            (scope.source, each.document_type.name, i)
-            for each, ids in (listed or {}).items()
-            for i in ids
-        }
-        self.absent[scope] = (absent, stored, known)
-        others = {
-            key: stone
-            for key, stone in self.tombstones.items()
-            if key not in known and key not in present
-        }
-        self.tombstones = {**others, **after_probes(known, absent, {}, self.now())}
-        self.store.put_tombstones(self.tombstones.values())
+        stored_ids = self.absence.stored_ids
+        for document_class in held:
+            if document_class not in stored_ids:
+                stored_ids[document_class] = self.store.stored_ids(document_class)
+        self.absence.track(scope, holder, held, listed, self.now())
+        self.store.put_tombstones(self.absence.tombstones.values())
 
     def probe_absent(self) -> None:
         """Probe what each scope's whole read no longer names, and record what is gone.
@@ -458,19 +556,13 @@ class Fetching:
         document's id. The scopes kept are read once, and each one's whole read once, when
         a probe first finds a document there.
         """
-        stores = (self.store, *self.peers)
-        types = {CLASSES[key[1]] for absent, _, _ in self.absent.values() for key in absent}
+        stores, absence = (self.store, *self.peers), self.absence
+        types = {CLASSES[key[1]] for absent, _, _ in absence.absent.values() for key in absent}
         kept = {each: {h for store in stores for h in store.holders(each)} for each in types}
         listings: dict[tuple[str, type[FetchedDocument]], set[str]] = {}
         with TRACER.start_as_current_span("fetch.probes"):
-            for scope, (tracked, stored, before) in self.absent.items():
-                # Not what a later scope's whole read of this fetch named, which is present.
-                absent = {k: s for k, s in tracked.items() if k in self.tombstones}
-                known = {
-                    k: s for k, s in self.tombstones.items() if s.scope == scope or k in absent
-                }
-                # By the tombstones as they stood before this fetch: those on their way first.
-                order = probing_order(absent, before)[:MAX_PROBES]
+            for scope in absence.absent:
+                order = absence.to_probe(scope)
                 with task("probes", len(order)) as probes:
                     answers = {
                         k: a
@@ -478,16 +570,13 @@ class Fetching:
                         if (a := self.probe(k, kept, listings))
                     }
                 canary = SIGNED_IN[scope.type.name]
-                if too_many_gone(answers, stored) and not self.reachable(scope.source, *canary):
+                gone = absence.doubtful(scope, answers)
+                if gone and not self.reachable(scope.source, *canary):
                     answers = {}  # the site stopped answering: believe none of these answers
-                now = after_probes(known, absent, answers, self.now())
-                # Those not acted on: one of another scope probed here goes as answered.
-                others = {k: s for k, s in self.tombstones.items() if k not in known}
-                self.tombstones = {**others, **now}
-                self.store.put_tombstones(self.tombstones.values())
+                waiting = absence.answered(scope, answers, self.now())
+                self.store.put_tombstones(absence.tombstones.values())
                 probed = f"{self.label('documents')}: probed, absent from their listing"
                 self.counts.add(probed, len(answers))
-                waiting = sum(1 for stone in now.values() if stone.first_gone is None)
                 self.counts.add(f"{self.label('documents')}: absent, waiting for a probe", waiting)
 
     def probe(
@@ -597,7 +686,7 @@ class Fetching:
             issues = self.documents(Issue, entries)
             self.fetch_listed(scope, issues, window)
             if len(issues) < len(entries):
-                self.held[scope] = "entries refused"
+                self.reads.held[scope] = "entries refused"
                 return False
             return True
 
@@ -607,7 +696,7 @@ class Fetching:
         The task ``listing`` reports the pages of the whole read.
         """
         key, issues = scope.key, None
-        if scope in self.due:
+        if scope in self.reads.due:
             try:
                 with task("listing") as listing:
                     request = jira_v3.listing_request(key)
@@ -621,7 +710,7 @@ class Fetching:
         if issues is not None:
             self.store.put_project(key, issues)
             self.store.put_searched(key, ())
-            self.read_whole.add(scope)
+            self.reads.read_whole.add(scope)
 
     def fetch_listed(
         self,
@@ -678,7 +767,7 @@ class Fetching:
             }
         failed = [each.updated for each, whole in done.items() if not whole]
         if failed:
-            self.first_failed[scope] = min(failed)
+            self.reads.first_failed[scope] = min(failed)
         return {each.id for each, whole in done.items() if whole}
 
     def count_files(self, entries: Iterable[object], period: Period) -> None:
@@ -905,8 +994,8 @@ def plan_fetch(
             configuration.max_file_bytes,
             now,
             counts,
-            windows=windows,
             plan=True,
+            reads=ScopeReads(windows=windows),
         )
         try:
             fetching.run(configuration.scopes)
@@ -948,11 +1037,13 @@ def run_fetch(
                     configuration.max_file_bytes,
                     now,
                     counts,
-                    windows=windows,
-                    tombstones=store.tombstones(),
-                    due=frozenset(
-                        s for s in configuration.scopes if whole_read_due(coverage, s, started)
+                    reads=ScopeReads(
+                        windows=windows,
+                        due=frozenset(
+                            s for s in configuration.scopes if whole_read_due(coverage, s, started)
+                        ),
                     ),
+                    absence=Absence(tombstones=store.tombstones()),
                     peers=tuple(
                         RawStore(settings.raw, name)
                         for name, site in sites_of(settings).items()
@@ -971,25 +1062,12 @@ def run_fetch(
                 finally:
                     signing.keep(client)
                     log = structlog.get_logger()
-                    for scope, fetched in fetching.covered.items():
-                        failed = fetching.first_failed.get(scope)
-                        coverage, outcome = coverage.extended(scope, fetched, failed)
+                    coverage, changes = fetching.reads.folded(coverage, started)
+                    for scope, outcome, why in changes:
                         extensions[scope] = outcome
-                        reason = (
-                            {"reason": "apart from what is covered"} if outcome == "held" else {}
-                        )
+                        reason = {} if why is None else {"reason": why}
                         log.info("fetch.coverage", scope=str(scope), outcome=outcome, **reason)
-                    for scope, why in fetching.held.items():
-                        extensions[scope] = "held"
-                        log.info("fetch.coverage", scope=str(scope), outcome="held", reason=why)
-                    # Each scope read whole was read whole as the fetch started.
-                    store.put_coverage(
-                        replace(
-                            coverage,
-                            whole_read_at=coverage.whole_read_at
-                            | dict.fromkeys(fetching.read_whole, started),
-                        )
-                    )
+                    store.put_coverage(coverage)
                 ending = found  # once the coverage is stored, else an error stopped it
         except SignInNeededError:  # from the client: no session was saved
             ending = "sign in again"

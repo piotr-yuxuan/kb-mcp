@@ -161,6 +161,10 @@ tree.
 [`Coverage.whole_read_at`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
 [`whole_read_due`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py), and
 [`FetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py);
+[`ScopeReads`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), the reads of
+one fetch's scopes, which
+[`ScopeReads.folded`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) takes
+into the coverage;
 [`Listed`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py), the stored
 listings, a project's whole read and `listed_at.json`, which are what a scope listed at
 its last whole read. The
@@ -264,6 +268,8 @@ connector, [`Connector.document_types`](../../src/kb_mcp/sources/declaration.py)
 which gives a page's and an issue's breadcrumb;
 the work log's
 [`WorklogCopy.revision`](../../src/kb_mcp/sources/worklog/fetch/domain/copies.py);
+[`Absence`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), what one fetch
+finds absent and the tombstones that it leaves,
 [`Tombstone`](../../src/kb_mcp/sources/atlassian/fetch/domain/deletions.py),
 [`CONFIRM_AFTER`](../../src/kb_mcp/sources/atlassian/fetch/domain/deletions.py),
 [`too_many_gone`](../../src/kb_mcp/sources/atlassian/fetch/domain/deletions.py) and
