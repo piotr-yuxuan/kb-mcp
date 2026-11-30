@@ -534,8 +534,7 @@ their trees, and with the state of the index: what it holds and when it was buil
 [`snippet_of`](../../src/kb_mcp/mcp/app/tools.py),
 [`passages`](../../src/kb_mcp/mcp/app/tools.py),
 [`quote_by_words`](../../src/kb_mcp/mcp/app/tools.py), the range that `ask` quotes by
-words and where `read` opens by them, and
-[`Shown`](../../src/kb_mcp/mcp/app/tools.py);
+words and where `read` opens by them, and [`Shown`](../../src/kb_mcp/mcp/app/tools.py);
 [`written`](../../src/kb_mcp/search/domain/reranking.py);
 [`Passage`](../../src/kb_mcp/search/domain/search.py);
 [`hit`](../../src/kb_mcp/mcp/app/responses.py), which writes the hits of both, and
