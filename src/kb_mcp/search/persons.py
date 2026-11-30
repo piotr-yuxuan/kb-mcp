@@ -222,7 +222,7 @@ class Joining:
             for row in each
             if row.identity is not None
         }
-        # The issuers of the mentions' identities, and the Atlassian connectors'.
+        # The issuers of the mentions' identities, and ATLASSIAN_ISSUER, kept for legacy hashing.
         self.issuers = {each.partition(":")[0] for each in self.owned} | {ATLASSIAN_ISSUER}
         # The name keys that names, of an identity or not, write with two annotations or more.
         self.split = {

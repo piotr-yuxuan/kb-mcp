@@ -400,7 +400,7 @@ class Reader:
     ) -> list[IndexedDocument]:
         """Find the documents of these paths and refs, by path.
 
-        A ref is a key or id, alone, in every source, or after its source, as ``jira:PRB-12``.
+        A ref is a key or id, alone, in every source, or after its source, as ``<source>:<key>``.
         """
         parameters = {
             "paths": json.dumps(list(paths)),
