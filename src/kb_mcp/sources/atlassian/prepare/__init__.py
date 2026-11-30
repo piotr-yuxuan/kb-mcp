@@ -33,21 +33,21 @@ from kb_mcp.mirror.files import (
 from kb_mcp.mirror.markdown import TIME, SourceFile, document_id, dump, scope_name
 from kb_mcp.observability.progress import task
 from kb_mcp.sources.atlassian import EPOCH, PROJECT, SPACE
-from kb_mcp.sources.atlassian.fetch.adapters.raw_store import (
-    COVERAGE,
-    TOMBSTONES,
-    UNREADABLE,
-    RawStore,
-    StoredSnapshot,
-    reason,
-)
-from kb_mcp.sources.atlassian.fetch.domain.content import (
+from kb_mcp.sources.atlassian.fetch import (
     DOCUMENT_CLASSES,
     BlogPost,
     ConfluenceDocument,
     Folder,
     Issue,
     Page,
+    StoredSnapshot,
+)
+from kb_mcp.sources.atlassian.fetch.raw_store import (
+    COVERAGE,
+    TOMBSTONES,
+    UNREADABLE,
+    RawStore,
+    reason,
 )
 from kb_mcp.sources.atlassian.prepare.layout import (
     ASSET_NAME,
@@ -77,7 +77,7 @@ if TYPE_CHECKING:
 
     from kb_mcp.kernel.names import Detail
     from kb_mcp.mirror.conversions import Conversions
-    from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
+    from kb_mcp.sources.atlassian.fetch import Scope
     from kb_mcp.sources.stages import SourceRun
 
 # What a dry run says of these sources: a count needs a lookup without converting.

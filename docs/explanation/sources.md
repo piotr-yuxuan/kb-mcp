@@ -24,7 +24,7 @@ by the question asked. A [`Fetcher`](../../src/kb_mcp/sources/stages.py) and a
 [`Preparer`](../../src/kb_mcp/sources/stages.py) are an interface each; the serving side
 reads documents alone, and imports no source ([contract
 E](code-layout.md#the-contracts)). Their seams are data, not calls: the store that a
-fetcher keeps ([`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)),
+fetcher keeps ([`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)),
 whose items each have an id, a revision and dates, and are present or gone; and documents
 with their front matter ([`FrontMatter`](../../src/kb_mcp/mirror/markdown.py)).
 [The trade-offs](trade-offs.md#three-roles-not-a-bundle) give what this costs.
@@ -54,7 +54,7 @@ and the settings may name others of its connectors.
 |---|---|---|---|
 | Declaration | `sources/<package>/declared.py` | its name, summary, scope types and options, its settings' names and location, its table, its fetcher, preparers, login and checks by module path, and its light checks | at every parse: standard library alone |
 | Tables | `sources/<package>/settings.py` | the Pydantic model of `[sources.<name>]`, its sign-in's settings included | with the settings |
-| Fetcher | `sources/<package>/fetch/app/` | a `Fetcher`; none for a source read in place | by the run that uses it |
+| Fetcher | `sources/<package>/fetch/`, or its `app/` | a `Fetcher`; none for a source read in place | by the run that uses it |
 | Preparers | `sources/<package>/prepare/`, or its `app/` | a `Preparer` each, one per source today | by the run that uses it |
 
 `--help` builds the whole parser, as a completion does at every Tab, so a declaration
@@ -74,7 +74,7 @@ what its echo says.
 
 - **One fetcher may serve several connectors.** Confluence and Jira name one fetcher,
   which reads the scope types of the connector of the source that it runs for from
-  `run.source` ([`purview_of`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py)), as
+  `run.source` ([`configuration_of`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)), as
   their one preparer reads the document types that it converts, and the source whose rows
   of the cache of conversions it reads
   ([`prepare`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)).
@@ -98,15 +98,15 @@ kernel, and no other source ([contract I](code-layout.md#the-contracts)).
 - **`preflight`** says what a fetcher or a preparer cannot go on with, read from disk as
   its unit begins, so that this unit fails alone, naming why, and the other sources run: an
   `--until` before `--since`
-  ([the fetcher's](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py)), or a work
+  ([the fetcher's](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)), or a work
   log that is not a folder
   ([its fetcher's](../../src/kb_mcp/sources/worklog/fetch/app/fetcher.py)).
 - **`fetch`** brings a system's changes into the store that it owns, raw first
-  ([`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)). The work
+  ([`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)). The work
   log's reads its folder in place into its copy store
   ([`fetch_worklog`](../../src/kb_mcp/sources/worklog/fetch/app/fetching.py)).
 - **`prepare`** writes the source's documents through the mirror. In a dry run the
-  fetcher plans ([`plan_fetch`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)), the
+  fetcher plans ([`plan_fetch`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)), the
   work log's preparer counts
   ([`plan_worklog`](../../src/kb_mcp/sources/worklog/prepare/app/prepare.py)), and
   Atlassian's does not run.
@@ -131,9 +131,9 @@ the document types that it holds, each a
 [`DocumentType`](../../src/kb_mcp/sources/declaration.py) with its plural, and the option
 that replaces its source's list of keys for one run. A document type's plural is its
 folder of the raw store
-([`Page`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py),
-[`BlogPost`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py),
-[`Issue`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py)); the work log keeps
+([`Page`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+[`BlogPost`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+[`Issue`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)); the work log keeps
 no store ([`WORKLOG_TYPES`](../../src/kb_mcp/sources/worklog/__init__.py)). A connector's other
 options, each an [`Option`](../../src/kb_mcp/sources/declaration.py) that no setting holds,
 are its fetch's:
@@ -266,7 +266,7 @@ which source fills which key, its types, ids and revisions
 ([`AtlassianFrontMatter`](../../src/kb_mcp/sources/atlassian/prepare/layout.py),
 [`WorklogFrontMatter`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py)). The keys
 and their order do not change. The names follow: the Atlassian revision's rule moved to
-the fetch's records ([`REVISION`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py)),
+the fetch's records ([`REVISION`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)),
 the work log's to its domain
 ([`WORKLOG_REVISION`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py)).
 
@@ -303,7 +303,7 @@ package, but each is a source: a unit of each stage, an entry of the run's recor
 set of files of its own.
 
 - **Fetched apart.** Each fetch takes its own source's scopes
-  ([`purview_of`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py)), so spaces,
+  ([`configuration_of`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)), so spaces,
   probes, projects and users keep their order across two fetches, each with its own sign-in
   check, hold on the raw store and entry in the run's record. The record of
   what answered as gone is every source's, each fetch keeping the others'
@@ -380,9 +380,9 @@ one checks' function, which group them by site.
 No extra is built, by the user's word. What makes them, later, a change of `pyproject.toml`
 alone is kept: Playwright (138 MB installed) and lxml (12 MB) stay inside the Atlassian
 package, by [contract K](code-layout.md#the-contracts). Of `sources/atlassian/`,
-[its browser](../../src/kb_mcp/sources/atlassian/fetch/adapters/browser.py) alone imports
-Playwright, for `login`, and [the site's HTML](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)
-alone lxml; `fetch`, `doctor`, the work log's prepare and `check` import neither. A
+[the site](../../src/kb_mcp/sources/atlassian/fetch/site.py) alone imports
+Playwright, for `login`, which `fetch` and `doctor` load with it, and [the site's HTML](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)
+alone lxml; the work log's prepare and `check` import neither. A
 forbidden contract cannot leave one package out of a wildcard, so K names each context, and
 a test holds it to them
 ([`test_contract_k_names_every_context_and_source_but_the_atlassian_package`](../../tests/test_code_layout.py)).

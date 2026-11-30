@@ -10,16 +10,16 @@ import pytest
 from structlog.testing import capture_logs
 
 from kb_mcp.kernel.fields import RepresentationError
-from kb_mcp.sources.atlassian.fetch.adapters.http import SignInNeededError
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import (
+from kb_mcp.sources.atlassian.fetch.site import (
     COOKIES,
     PROFILE,
+    SavedSession,
+    SignInNeededError,
     adopt_former_session,
     folder_of,
     read_cookies,
     write_cookies,
 )
-from kb_mcp.sources.atlassian.fetch.adapters.sign_in import SavedSession
 from tests.test_fetching import CLIENT_SITE as CLIENT
 from tests.test_fetching import HOST, OWNER_ONLY, SITE
 

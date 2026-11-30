@@ -31,7 +31,7 @@ from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.observability import SDK
 from kb_mcp.observability.observed import early, observed, redacted
 from kb_mcp.observability.telemetry import Exported
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
+from kb_mcp.sources.atlassian.fetch.site import COOKIES, folder_of, write_cookies
 from tests.collector import LOGS, METRICS, TRACES, Collector, attributes, collecting, plain
 from tests.endpoint import nothing_listening
 from tests.test_api_token import (

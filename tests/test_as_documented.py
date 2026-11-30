@@ -14,6 +14,7 @@ import fcntl
 import hashlib
 import json
 import os
+import pkgutil
 import re
 import shutil
 import sqlite3
@@ -35,12 +36,11 @@ from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.mirror.conversions import Pandoc
 from kb_mcp.search import vectors as vectors_module
 from kb_mcp.search.indexing import Embedding, build_index
-from kb_mcp.sources.atlassian.fetch.adapters import http
-from kb_mcp.sources.atlassian.fetch.adapters.browser import SignInFailedError
-from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
-from kb_mcp.sources.atlassian.fetch.app import login as login_module
-from kb_mcp.sources.atlassian.fetch.domain.content import Page
+from kb_mcp.sources.atlassian.declared import CONFLUENCE
+from kb_mcp.sources.atlassian.fetch import Page
+from kb_mcp.sources.atlassian.fetch import site as http
+from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
+from kb_mcp.sources.atlassian.fetch.site import COOKIES, SignInFailedError, folder_of, write_cookies
 from kb_mcp.sources.worklog.prepare.app import preparer as worklog_preparer
 from tests import reference
 from tests.collector import Collector, collecting
@@ -65,6 +65,9 @@ if TYPE_CHECKING:
 
     from kb_mcp.config.settings import Settings
     from tests.conftest import InMemory
+
+# The module of the login that Confluence and Jira name.
+login_module = pkgutil.resolve_name(CONFLUENCE.login.partition(":")[0])
 
 TESTS = Path(__file__).parent
 ROOT = TESTS.parent

@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from kb_mcp.sources.atlassian.fetch.domain.content import Attachment
-from kb_mcp.sources.atlassian.fetch.domain.files import skip_reason
+from kb_mcp.sources.atlassian.fetch import Attachment, skip_reason
 
 CAP = 50 * 1024 * 1024
 

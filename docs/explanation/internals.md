@@ -57,7 +57,7 @@ A run is what the program does for one command ([run](../reference/concepts.md#r
 work is units, in pipeline order
 ([`units_of`](../../src/kb_mcp/cli/runs.py)): `fetch`, a unit per source taken that
 has a fetcher, a fetch of the spaces or projects that its table names
-([`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)), or a read of
+([`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)), or a read of
 the work log's folder
 ([`fetch_worklog`](../../src/kb_mcp/sources/worklog/fetch/app/fetching.py)); `prepare`, a
 unit per source's preparer,
@@ -116,49 +116,49 @@ choose among those that a command can take
 
 ## Fetch: from the site to the raw store
 
-[`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) reads the
-site through one port, [`SiteClient`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py),
+[`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) reads the
+site through one port, [`SiteClient`](../../src/kb_mcp/sources/atlassian/fetch/site.py),
 which makes GETs alone, one at a time and paced, signed in by the saved session or an API
-token ([`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py)).
+token ([`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/site.py)).
 For each Confluence space, it lists every page, blog post and folder, and stores the
 listings whole; for each Jira project, it searches the issues updated in its fetch window,
 and, at its first fetch and a week after its last whole read, first reads it whole, every
 issue's id, which it stores as a space's listing
-([`whole_read_due`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py)). What a
+([`whole_read_due`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)). What a
 scope's whole read no longer names is probed, by its id
-([`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)).
+([`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)).
 Then it fetches each document updated in the fetch window whose revision the raw store
 lacks, and each that joined a space since its stored listing, or joined before and is
 still to fetch, whatever its update time
-([`Fetching.fetch_listed`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)),
+([`Fetching.fetch_listed`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)),
 its files first, the snapshot last
-([`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)),
+([`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)),
 and counts what it fetches apart from what it lists. Without `--since`, each scope
 fetches what changed since its last fetch
-([`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py)): a scope
+([`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)): a scope
 whose coverage is exact from a day before the end of the period it covers, which for a
 project ends at its earliest document not stored whole, so that a run asks for that
 again; a space with a failure in its period from the start of that period, its listing
 being read whole anyway; a scope never fetched, its last 7 days. A catch-up that would start after `--until` skips its scope.
 
 - **Writes**, into `<data>/raw/` alone, through
-  [`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py):
+  [`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py):
   snapshots, listings, files by digest, the coverage and the tombstones of documents
   gone. One run at a time:
-  [`RawStore.writing`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)
+  [`RawStore.writing`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)
   holds a lock, and a second run stops at once with
   [`StoreBusyError`](../../src/kb_mcp/kernel/names.py).
   A snapshot is written into a hidden folder and renamed into place
-  ([`RawStore.put`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)):
+  ([`RawStore.put`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)):
   complete or absent. Its responses are never written again; its record gains the files
   that a later run fetches, such as one that failed
-  ([`RawStore.add_blobs`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)).
+  ([`RawStore.add_blobs`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)).
 - **One document's failure** is counted, logged with its id, and skipped; the run goes
   on. A response that its adapter refuses is stored all the same, raw, for a fixed
   adapter to read. Only ten GETs in a row without an answer
-  ([`MAX_FAILED_IN_A_ROW`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)),
+  ([`MAX_FAILED_IN_A_ROW`](../../src/kb_mcp/sources/atlassian/fetch/site.py)),
   or a session that no longer holds
-  ([`SignInNeededError`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)),
+  ([`SignInNeededError`](../../src/kb_mcp/sources/atlassian/fetch/site.py)),
   stop a run; its report is saved even then.
 - **Offline**, nothing: this is the one stage that reads the site.
 
@@ -166,7 +166,7 @@ being read whole anyway; a scope never fetched, its last 7 days. A catch-up that
 
 [`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py) reads the newest
 snapshot of each document
-([`RawStore.latest`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)),
+([`RawStore.latest`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)),
 the listings, the users, the tombstones and the record of coverage, and the source's
 setting `site`, such as `sources.confluence.site`: nothing else shapes its files. Each
 document's front matter names its scope, its parent and its links by document id, and
@@ -459,7 +459,7 @@ changes: `fetch`, `prepare`, `index` and `embed`, each run by hand, take the ste
 
 An edit gives the page a new version. The next `fetch` lists its space whole, finds
 the page updated within the period it covers, sees that this revision is not stored
-([`RawStore.has`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)),
+([`RawStore.has`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)),
 and fetches it as a new snapshot, beside the old one, which stays. An issue edited in
 Jira has a new update time, its revision, and is fetched the same way.
 
@@ -467,11 +467,11 @@ Jira has a new update time, its revision, and is fetched the same way.
   store notes when each space was listed.
 - **Deleted**, a page is absent from its space's listing, an issue from its project's
   whole read, a week apart at most. The run records a
-  [`Tombstone`](../../src/kb_mcp/sources/atlassian/fetch/domain/deletions.py) and
+  [`Tombstone`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) and
   probes the document; a second answer of gone, an hour or more after the first, on a
   later run, confirms it. When many probes of one scope answer that their documents are
   gone, the run first checks that its session still holds
-  ([`too_many_gone`](../../src/kb_mcp/sources/atlassian/fetch/domain/deletions.py)),
+  ([`too_many_gone`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)),
   so that a lost session deletes nothing.
 - **Not yet seen**: a change that makes no new version, such as labels changed or a
   file attached without an edit; [the data

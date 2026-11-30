@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import pkgutil
 import re
 import time
 from collections import Counter
@@ -16,12 +17,12 @@ from structlog.testing import capture_logs
 
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.records import Outcome, Problem
-from kb_mcp.sources.atlassian.declared import JIRA
-from kb_mcp.sources.atlassian.fetch.adapters import http
-from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, write_cookies
-from kb_mcp.sources.atlassian.fetch.app import fetcher
-from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts, Purview, run_fetch
+from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
+from kb_mcp.sources.atlassian.fetch import FetchConfiguration, FetchCounts
+from kb_mcp.sources.atlassian.fetch import site as http
+from kb_mcp.sources.atlassian.fetch.fetching import run_fetch
+from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
+from kb_mcp.sources.atlassian.fetch.site import COOKIES, write_cookies
 from kb_mcp.sources.registry import SOURCES, refuse
 from kb_mcp.sources.worklog.declared import WORKLOG
 from tests.composed import sourced
@@ -38,6 +39,9 @@ if TYPE_CHECKING:
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
 
+
+# The fetcher that Confluence and Jira name.
+fetcher = pkgutil.resolve_name(CONFLUENCE.fetcher)
 
 REFUSED = 2
 SOME_FAILED = 1
@@ -268,6 +272,52 @@ def test_a_fetch_gives_its_counts_failed_keys_and_status_as_json(
     assert [each["dry_run"] for each in (confluence, jira)] == [False, False]
 
 
+def test_fetch_s_json_holds_its_counts_windows_and_dry_run(
+    home: Path, signed_in: list[str], capsys: CaptureFixture[str]
+) -> None:
+    """A dry run, a run, then one ending before what is covered: each row's keys, as documented.
+
+    The document holds ``run``, ``exit_status`` and ``sources``; a row, its ``source``,
+    ``ending``, ``counts``, ``problems`` and ``warnings``. The counts hold each count by
+    its name, which holds a colon, then ``windows`` and ``dry_run``. Each scope's window
+    says its scope, by source, type and key, where it starts and ends and why, and what
+    became of its coverage: none in a dry run; held, with no window, after --until.
+    """
+    until = command(home, "--space", "MFS", "--project", "PRB", "--until", "2026-10-02")
+    rows = []
+    for arguments in ([*signed_in, "--dry-run"], signed_in, until):
+        assert main([*arguments, "--format", "json"]) in {0, SOME_FAILED}
+        document = json.loads(capsys.readouterr().out)
+        assert list(document) == ["run", "exit_status", "sources"]
+        rows.append(document["sources"])
+    assert [list(row) for each in rows for row in each] == [
+        ["source", "ending", "counts", "problems", "warnings"]
+    ] * 6
+    counts = [[row["counts"] for row in each] for each in rows]
+    assert [[name for name in result if ":" not in name] for each in counts for result in each] == [
+        ["windows", "dry_run"]
+    ] * 6
+    assert [[result["dry_run"] for result in each] for each in counts] == [
+        [True, True],
+        [False, False],
+        [False, False],
+    ]
+    windows = [[window for result in each for window in result["windows"]] for each in counts]
+    assert [sorted(window) for each in windows for window in each] == [
+        ["coverage", "end", "reason", "scope", "start"]
+    ] * 6
+    assert [window["scope"] for window in windows[0]] == [
+        {"source": "confluence", "type": "space", "key": "MFS"},
+        {"source": "jira", "type": "project", "key": "PRB"},
+    ]
+    assert [window["coverage"] for window in windows[0]] == [None, None]
+    assert [window["coverage"] for window in windows[1]] == ["extended", "extended"]
+    assert [
+        (window["start"], window["end"], window["reason"], window["coverage"])
+        for window in windows[2]
+    ] == [(None, None, "after --until", "held")] * 2
+
+
 def test_a_fetch_of_a_source_named_without_its_site_is_refused_by_name(
     home: Path, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
 ) -> None:
@@ -430,7 +480,7 @@ def counted(
             chosen,
             monkeypatch,
             first,
-            Purview(scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=SINCE),
+            FetchConfiguration(scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=SINCE),
             LISTED_AT,
         )
         == "done"
@@ -438,7 +488,7 @@ def counted(
     if first_fetch:
         (chosen.raw / "coverage.json").unlink()
     monkeypatch.setattr(http, "client", lambda *_: RefreshSite(listing=pages, posts={}).client())
-    targets = Purview(scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=since)
+    targets = FetchConfiguration(scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=since)
     with capture_logs() as events:
         outcome = run_fetch(chosen, targets, lambda: COUNTED_AT, lambda _: None)
     return outcome, events

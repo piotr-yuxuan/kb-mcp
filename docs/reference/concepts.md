@@ -153,17 +153,19 @@ scope type may make less often, starts a document's absence. `browse` walks a sc
 tree.
 
 **In the code.** On the fetching side:
-[`Scope`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
-[`Coverage`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py), with
-[`Coverage.periods`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
-[`Coverage.exact`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
-[`Coverage.as_of`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py) and
-[`Coverage.whole_read_at`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
-[`whole_read_due`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py), and
-[`FetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py);
-[`Purview`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), a run's scopes, and
-[`ScopeFetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py);
-[`Listed`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py), the stored
+[`Scope`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+[`Coverage`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py), with
+[`Coverage.periods`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+[`Coverage.exact`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+[`Coverage.as_of`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) and
+[`Coverage.whole_read_at`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+[`whole_read_due`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py), and
+[`FetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py);
+[`ScopeReads`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py), the reads of
+one fetch's scopes, which
+[`ScopeReads.folded`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) takes
+into the coverage;
+[`Listed`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py), the stored
 listings, a project's whole read and `listed_at.json`, which are what a scope listed at
 its last whole read. The
 as-of times reach the index through the mirror, in each source's file,
@@ -176,6 +178,9 @@ read by [`scope_of`](../../src/kb_mcp/mcp/app/tools.py), and
 `browse(scope=, parent=, source=)`, whose
 [`tree_order`](../../src/kb_mcp/search/domain/search.py) places its documents by their
 parents.
+
+**Home.** `Scope`, `Space`, `Coverage`, `CoverageChange`, `ScopeReads`, `Listed`, `SpaceKey`
+and `ProjectKey`.
 
 ### document
 
@@ -247,11 +252,11 @@ the document is confirmed gone.
 
 **In the code.** [`FrontMatter`](../../src/kb_mcp/mirror/markdown.py) and the body;
 the same document at other stages,
-[`FetchedDocument`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py),
-[`Page`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py),
-[`BlogPost`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py),
-[`Issue`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py),
-[`Folder`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py), a container, whose
+[`FetchedDocument`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+[`Page`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+[`BlogPost`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+[`Issue`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+[`Folder`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py), a container, whose
 front matter [`folder_front_matter`](../../src/kb_mcp/sources/atlassian/prepare/layout.py)
 gives,
 [`WorklogDocument`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py) and
@@ -266,10 +271,12 @@ connector, [`Connector.document_types`](../../src/kb_mcp/sources/declaration.py)
 which gives a page's and an issue's breadcrumb;
 the work log's
 [`WorklogCopy.revision`](../../src/kb_mcp/sources/worklog/fetch/domain/copies.py);
-[`Tombstone`](../../src/kb_mcp/sources/atlassian/fetch/domain/deletions.py),
-[`CONFIRM_AFTER`](../../src/kb_mcp/sources/atlassian/fetch/domain/deletions.py),
-[`too_many_gone`](../../src/kb_mcp/sources/atlassian/fetch/domain/deletions.py) and
-[`MASS_COUNT`](../../src/kb_mcp/sources/atlassian/fetch/domain/deletions.py), which
+[`Absence`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py), what one fetch
+finds absent and the tombstones that it leaves,
+[`Tombstone`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+[`CONFIRM_AFTER`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+[`too_many_gone`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) and
+[`MASS_COUNT`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py), which
 carry the absence; [`SearchFilters`](../../src/kb_mcp/mcp/app/tools.py),
 [`Asked.sort`](../../src/kb_mcp/mcp/app/tools.py),
 [`metadata`](../../src/kb_mcp/mcp/app/responses.py) and
@@ -279,7 +286,10 @@ and the filter `subtype`; the wrapper `<untrusted-reference-data>` of
 [`answer`](../../src/kb_mcp/mcp/app/responses.py) and the text
 [`UNTRUSTED`](../../src/kb_mcp/mcp/app/surface.py).
 
-**Home.** `FrontMatter`, `Link`, `AtlassianFrontMatter`, `Placed`, `Catalogue` and `IndexedDocument`.
+**Home.** `FrontMatter`, `Link`, `AtlassianFrontMatter`, `Placed`, `Catalogue`,
+`IndexedDocument`, `FetchedDocument`, `ConfluenceDocument`, `Page`, `BlogPost`,
+`Folder`, `Issue`, `IssueParent`, `Attachment`, `Comment`, `DocumentId`, `Absence`,
+`Tombstone` and `ProbeAnswer`.
 
 ### section
 
@@ -413,14 +423,14 @@ that each document links to by `summary`;
 [`about`](../../src/kb_mcp/mcp/app/tools.py), which finds those perhaps the same; the
 column `person_names.joined` and [`JOINED`](../../src/kb_mcp/mcp/app/responses.py),
 where how a spelling joined is stored as `identity`, `alias`, `attendance` or `name`;
-[`SiteUser.account_id`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py) and
+[`SiteUser.account_id`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) and
 `users.json`. A person's id hashes an identity of `atlassian` as an account id was
 hashed before identities had an issuer, the word `account` and its value alone
 ([`LEGACY_BARE_ISSUERS`](../../src/kb_mcp/search/persons.py)), and any other
 identity under the word `identity`.
 
 **Home.** `Mention`, `PersonRow`, `Ambiguity`, `Meant`, `Alias`, `Spelling`, `Person`,
-`Joined`, `JoinOutcome`, `Joining`, `Activity` and `AliasFileError`.
+`Joined`, `JoinOutcome`, `Joining`, `Activity`, `AliasFileError` and `SiteUser`.
 
 ### ranking
 
@@ -743,7 +753,10 @@ enables a stage, [`Command.stages`](../../src/kb_mcp/cli/domain/command.py), rec
 read back by [`RunRecord`](../../src/kb_mcp/cli/recorded.py), whose settings
 are [`without_secrets`](../../src/kb_mcp/config/settings.py) and, read back,
 [`with_secrets`](../../src/kb_mcp/config/settings.py), relative values made
-absolute by [`Option.absolute`](../../src/kb_mcp/sources/declaration.py). The units:
+absolute by [`Option.absolute`](../../src/kb_mcp/sources/declaration.py); a fetch's
+part of it, its scopes, its period's options and the largest file,
+[`FetchConfiguration`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py), read by
+[`configuration_of`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py). The units:
 [`Unit`](../../src/kb_mcp/cli/runs.py), [`units_of`](../../src/kb_mcp/cli/runs.py),
 [`followed`](../../src/kb_mcp/cli/runs.py) and, for a resume,
 [`attempted`](../../src/kb_mcp/cli/runs.py); each made as its stage does it by
@@ -760,7 +773,7 @@ does not load, and run by [`run_units`](../../src/kb_mcp/cli/recorded.py) throug
 [`Outcome`](../../src/kb_mcp/kernel/records.py), with
 [`OutcomeWarning`](../../src/kb_mcp/kernel/records.py), whose counts are each
 stage's record, such as
-[`FetchCounts`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py),
+[`FetchCounts`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
 [`PrepareCounts`](../../src/kb_mcp/mirror/files.py), which each connector's prepare
 extends, with the files that it changed, its
 [`Changes`](../../src/kb_mcp/mirror/files.py), and
@@ -777,8 +790,9 @@ extends, with the files that it changed, its
 **Home.** `Invocation`, `Running`, `Level`, `Format`, `ConsoleLines`, `CappedFile`,
 `Outcome`, `Counts`, `PrepareCounts`, `AtlassianCounts`, `Changes`, `Problem`,
 `OutcomeWarning`, `Ending`, `Check`, `ExitStatus`, `Configuration`, `Unit`, `Recorded`,
-`Outcomes`, `Planned`, `Progress`, `Done`, `Ran`, `Row`, `Ended`, `RunRecord` and
-`SourcesRefusedError`.
+`Outcomes`, `Planned`, `Progress`, `Done`, `Ran`, `Row`, `Ended`, `RunRecord`,
+`SourcesRefusedError`, `FetchConfiguration`, `FetchCounts`, `Fetching` and
+`TooManyFailuresError`.
 
 ### store
 
@@ -835,8 +849,8 @@ store by `login` and by a fetch whose sign-in is renewed; prepare also reads the
 as it was, and the conversion cache.
 
 **In the code.**
-[`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py) and
-[`StoredSnapshot`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py);
+[`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py) and
+[`StoredSnapshot`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py);
 the work log's copy store,
 [`CopyStore`](../../src/kb_mcp/sources/worklog/fetch/adapters/copy_store.py), with
 [`Copies`](../../src/kb_mcp/sources/worklog/fetch/domain/copies.py) and
@@ -927,7 +941,12 @@ The Atlassian user, by email and API token or by a saved session, that a
 site is a mention's identity (see [person](#person)).
 
 - **In the code.** The settings `site`, `email` and `api_token` of each Atlassian
-  source's table, such as `sources.jira.site`.
+  source's table, such as `sources.jira.site`;
+  [`SignIn`](../../src/kb_mcp/sources/atlassian/fetch/site.py), either way to sign in,
+  which a site refuses by
+  [`SignInNeededError`](../../src/kb_mcp/sources/atlassian/fetch/site.py).
+- **Home.** `SignIn`, `SignInNeededError`, `SiteSetting`, `EmailSetting` and
+  `TokenSetting`.
 
 ### saved session
 
@@ -937,11 +956,15 @@ by `login`, and its browser profile, kept in the credential [store](#store) unde
 writes the cookies back as the site renews them.
 
 - **In the code.**
-  [`SavedSession`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py),
-  [`folder_of`](../../src/kb_mcp/sources/atlassian/fetch/adapters/session_file.py),
-  [`read_cookies`](../../src/kb_mcp/sources/atlassian/fetch/adapters/session_file.py)
+  [`SavedSession`](../../src/kb_mcp/sources/atlassian/fetch/site.py),
+  [`folder_of`](../../src/kb_mcp/sources/atlassian/fetch/site.py),
+  [`read_cookies`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
   and
-  [`write_cookies`](../../src/kb_mcp/sources/atlassian/fetch/adapters/session_file.py).
+  [`write_cookies`](../../src/kb_mcp/sources/atlassian/fetch/site.py);
+  [`login`](../../src/kb_mcp/sources/atlassian/fetch/site.py), each site signed in to a
+  [`SignedIn`](../../src/kb_mcp/sources/atlassian/fetch/site.py), a sign-in not done a
+  [`SignInFailedError`](../../src/kb_mcp/sources/atlassian/fetch/site.py).
+- **Home.** `SavedSession`, `SignedIn` and `SignInFailedError`.
 
 ### API token
 
@@ -950,8 +973,9 @@ token made on the site, a secret that the environment alone gives to each [run](
 and that no store keeps.
 
 - **In the code.**
-  [`ApiToken`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py) and
-  [`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py).
+  [`ApiToken`](../../src/kb_mcp/sources/atlassian/fetch/site.py) and
+  [`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/site.py).
+- **Home.** `ApiToken`.
 
 ### raw store
 
@@ -960,10 +984,11 @@ Confluence's and Jira's sources share: the origin's responses as received, with 
 store's own records.
 
 - **In the code.**
-  [`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py), one
+  [`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py), one
   source's view of it, which holds the source's name,
-  [`StoredSnapshot`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py) and,
+  [`StoredSnapshot`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) and,
   for what its adapter refuses, a [`Problem`](../../src/kb_mcp/kernel/records.py).
+- **Home.** `RawStore` and `StoredSnapshot`.
 
 ### snapshot
 
@@ -971,8 +996,11 @@ A [document](#document)'s revision as received, kept raw in the raw store, store
 or not at all.
 
 - **In the code.**
-  [`Snapshot`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py) and
-  [`StoredSnapshot`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py).
+  [`Snapshot`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) and
+  [`StoredSnapshot`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py);
+  [`Representation`](../../src/kb_mcp/sources/atlassian/fetch/apis.py), what the site's
+  API gives per document class: its listing, snapshot, probe and whereabouts.
+- **Home.** `Snapshot` and `Representation`.
 
 ### fetch window
 
@@ -980,11 +1008,12 @@ The period that one fetch asks of a [scope](#scope), its start included and its 
 excluded, and why the period starts there.
 
 - **In the code.**
-  [`FetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
-  [`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
-  [`ScopeFetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) and
+  [`FetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+  [`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+  each scope's in
+  [`FetchCounts.windows`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py), and
   [`Period`](../../src/kb_mcp/sources/atlassian/__init__.py).
-- **Home.** `Period` and `PeriodError`.
+- **Home.** `Period`, `PeriodError`, `FetchWindow` and `Reason`.
 
 ### work log
 
@@ -1158,7 +1187,8 @@ setting refuses; a value that a stronger layer replaces; a value that the comman
 does not apply or does not read. The echo names each, with its layer and why, never its
 value.
 
-- **In the code.** [`Settings`](../../src/kb_mcp/config/settings.py), its tables and
+- **In the code.** [`Settings`](../../src/kb_mcp/config/settings.py), its tables, such
+  as [`JiraTable`](../../src/kb_mcp/sources/atlassian/settings.py), and
   its kinds ([`SettingKind`](../../src/kb_mcp/config/settings.py)),
   [`Loaded`](../../src/kb_mcp/config/settings.py) and
   [`Ignored`](../../src/kb_mcp/config/settings.py), by
@@ -1167,18 +1197,22 @@ value.
   [`Option`](../../src/kb_mcp/sources/declaration.py), which may replace a setting for one
   run.
 - **Home.** `Settings`, `Sources`, `Logs`, `Telemetry`, `Rerank`, `LocalPath`,
-  `SettingKind`, `Loaded`, `Ignored`, `SettingsError` and `Option`.
+  `SettingKind`, `Loaded`, `Ignored`, `SettingsError`, `Option`, `ConfluenceTable` and
+  `JiraTable`.
 
 ## Mechanics
 
 The types that carry no concept: the base of the records, the strict reader of JSON,
-the writer of YAML, the site's HTML made plain, and how a run tells of itself.
+the writer of YAML, the site's GETs, the site's HTML made plain, and how a run tells of
+itself.
 
 | Role | Home | Why |
 |---|---|---|
 | utility | `Record` | the base of every record: built by keyword, checked, frozen |
 | utility | `RefusedError` | a value that a record's rule refuses, named by its field, never its value |
 | adapter | `Fields` and `RepresentationError` | the strict reader of decoded JSON, and what it refuses |
+| adapter | `Request` and `ReadPage` | a GET on the site, and the reader of one page of the listing that it answers |
+| adapter | `SiteClient` and `SiteError` | the one port to the site: GETs paced and retried within bounds; and one that did not succeed, named by its status or error class |
 | adapter | `Dumper` | the writer of a front matter's YAML: each person and link on one line, times in UTC |
 | telemetry | `ObservedTransport` | each request to another program, as a span, a duration and an event |
 | telemetry | `Task` and `Display` | a long task's progress, as events, and as bars where a display draws them |

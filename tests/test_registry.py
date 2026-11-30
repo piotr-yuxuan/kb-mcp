@@ -29,13 +29,7 @@ from kb_mcp.config.settings import TABLE, settings_model
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.sources.atlassian import BLOGPOST, PAGE, SPACE
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA, LOGIN, SINCE
-from kb_mcp.sources.atlassian.fetch.domain.content import (
-    DOCUMENT_CLASSES,
-    BlogPost,
-    Folder,
-    Issue,
-    Page,
-)
+from kb_mcp.sources.atlassian.fetch import DOCUMENT_CLASSES, BlogPost, Folder, Issue, Page
 from kb_mcp.sources.declaration import DocumentType, Option, ScopeType, Source
 from kb_mcp.sources.registry import SOURCES, refuse
 from kb_mcp.sources.worklog.declared import WORKLOG
@@ -517,11 +511,11 @@ def test_a_source_that_the_registry_leaves_out_cannot_be_prepared(
 @pytest.mark.parametrize(
     ("field", "path", "said"),
     [
-        ("fetcher", "kb_mcp.sources.atlassian.fetch.app.absent", "does not load"),
+        ("fetcher", f"{CONFLUENCE.fetcher.rpartition('.')[0]}.absent", "does not load"),
         ("fetcher", "kb_absent.fetcher", "does not load"),
         ("fetcher", "not a module path", "does not load"),
         ("fetcher", "kb_mcp.sources.atlassian.declared", "not a Fetcher"),
-        ("preparers", "kb_mcp.sources.atlassian.fetch.app.fetcher", "not a Preparer"),
+        ("preparers", CONFLUENCE.fetcher, "not a Preparer"),
     ],
 )
 def test_a_fetcher_or_preparer_that_does_not_load_refuses_the_run_of_its_source(

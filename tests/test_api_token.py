@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import functools
 import json
+import pkgutil
 import time
 from typing import TYPE_CHECKING
 
@@ -18,9 +19,9 @@ import httpx
 import pytest
 
 from kb_mcp.cli.main import main
-from kb_mcp.sources.atlassian.fetch.adapters import http
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, write_cookies
-from kb_mcp.sources.atlassian.fetch.app import login as login_module
+from kb_mcp.sources.atlassian.declared import CONFLUENCE
+from kb_mcp.sources.atlassian.fetch import site as http
+from kb_mcp.sources.atlassian.fetch.site import COOKIES, write_cookies
 from tests.endpoint import Scripted, serving
 from tests.test_cli import logged_as
 from tests.test_fetching import HOST, SITE, FakeSite
@@ -33,6 +34,9 @@ if TYPE_CHECKING:
 
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
+
+# The module of the login that Confluence and Jira name.
+login_module = pkgutil.resolve_name(CONFLUENCE.login.partition(":")[0])
 
 # The sign-in's variables of Confluence's source, then of Jira's: each source signs in
 # with its own.

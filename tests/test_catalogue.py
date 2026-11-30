@@ -10,7 +10,7 @@ import pytest
 
 from kb_mcp.kernel.names import RefusedError
 from kb_mcp.mirror.markdown import Mention
-from kb_mcp.sources.atlassian.fetch.domain.content import (
+from kb_mcp.sources.atlassian.fetch import (
     BlogPost,
     Comment,
     Folder,

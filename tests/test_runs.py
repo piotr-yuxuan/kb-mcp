@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import pkgutil
 import shlex
 import shutil
 import sqlite3
@@ -44,10 +45,10 @@ from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import ExitStatus, RefusedError
 from kb_mcp.kernel.records import Outcome, Problem
 from kb_mcp.sources.atlassian import prepare as atlassian_preparer
-from kb_mcp.sources.atlassian.fetch.adapters import http
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
-from kb_mcp.sources.atlassian.fetch.app import fetcher
-from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts
+from kb_mcp.sources.atlassian.declared import CONFLUENCE
+from kb_mcp.sources.atlassian.fetch import FetchCounts
+from kb_mcp.sources.atlassian.fetch import site as http
+from kb_mcp.sources.atlassian.fetch.site import COOKIES, folder_of, write_cookies
 from kb_mcp.sources.worklog.prepare.app import preparer as worklog_preparer
 from tests.composed import MODEL
 from tests.endpoint import Scripted, nothing_listening, serving
@@ -64,7 +65,10 @@ if TYPE_CHECKING:
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
 
-    from kb_mcp.sources.atlassian.fetch.app.fetching import Purview
+    from kb_mcp.sources.atlassian.fetch import FetchConfiguration
+
+# The fetcher that Confluence and Jira name.
+fetcher = pkgutil.resolve_name(CONFLUENCE.fetcher)
 
 # A run's id, as a run makes it.
 RUN = "0123456789abcdef"
@@ -852,7 +856,7 @@ def test_since_7d_is_recorded_as_a_time_which_the_first_attempt_and_the_resume_u
     """
     seen: list[datetime | None] = []
 
-    def fetched(_settings: object, purview: Purview, *_: object) -> Outcome[FetchCounts]:
+    def fetched(_settings: object, purview: FetchConfiguration, *_: object) -> Outcome[FetchCounts]:
         seen.append(purview.since)
         return Outcome(ending="failed", problems=(Problem(where="jira", reason="told"),))
 
@@ -895,7 +899,7 @@ def test_the_settings_recorded_are_those_that_the_first_attempt_and_the_resume_u
     """
     seen: list[list[str]] = []
 
-    def fetched(_settings: object, purview: Purview, *_: object) -> Outcome[FetchCounts]:
+    def fetched(_settings: object, purview: FetchConfiguration, *_: object) -> Outcome[FetchCounts]:
         seen.append([scope.key for scope in purview.scopes])
         if len(seen) == 1:
             raise KeyboardInterrupt
@@ -934,7 +938,7 @@ def test_since_7d_is_recorded_as_the_time_7_days_before_the_run_s_start(
     """Criterion 4: the recorded --since is the start, less 7 days; the units use it."""
     seen: list[datetime | None] = []
 
-    def fetched(_settings: object, purview: Purview, *_: object) -> Outcome[FetchCounts]:
+    def fetched(_settings: object, purview: FetchConfiguration, *_: object) -> Outcome[FetchCounts]:
         seen.append(purview.since)
         return Outcome(ending="done", counts=FetchCounts())
 

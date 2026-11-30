@@ -24,6 +24,16 @@ section by words: it is found when a page of the answer or the reranker reads it
 [`place_of`](../../src/kb_mcp/mcp/app/tools.py)), since finding it for every document
 ranked would cost a query of the words per document.
 
+## document: the document id qualified by its document type
+
+An intended gap. A [document](concepts.md#document) is known by its document id (source,
+id). The Atlassian fetch's
+[`DocumentId`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) is (source,
+document type, id): the document id qualified by its document type, since the fetch
+keeps a tombstone, and probes a document absent from its listing, by its document type,
+whose API answers for it
+([`Absence`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)).
+
 ## connector and scope: origins without a connector
 
 An aspiration. The [connector](concepts.md#connector) and [scope](concepts.md#scope)
