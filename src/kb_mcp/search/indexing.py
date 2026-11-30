@@ -1,9 +1,7 @@
 """Build the search index from the Markdown mirror, and from nothing else.
 
 ``update_index`` is ``index``'s, ``fill_and_prune`` is ``embed``'s, and ``build_index``
-builds an index whole, as ``eval`` does. Only ``read_aliases`` reads the alias file,
-which the program never writes, and only to check it; each build of the index reads it
-again, so that a change takes effect at the next.
+builds an index whole, as ``eval`` does. Only ``read_aliases`` reads the alias file.
 """
 
 from __future__ import annotations
@@ -83,12 +81,11 @@ class AliasFileError(ValueError):
 
 
 def read_aliases(path: Path) -> dict[str, str]:
-    """Read each alias's name and value as the file writes them, in its order.
+    """Read each alias's name and value as the file writes them, in its order; no file, none.
 
-    No file holds no alias. Raises AliasFileError, naming the file and the alias, quoted
-    as Python writes it, for a file that is not UTF-8 TOML; a value that is a table or not
-    text; a name or a value of an empty key, that holds a line break or is longer than
-    LONGEST; and two names of one key. Raises OSError for a file that cannot be read.
+    Raises AliasFileError, naming the file and the alias, for a file that is not UTF-8 TOML,
+    a value not text, a name or a value of UNUSABLE, and two names of one key; OSError for
+    a file that cannot be read.
     """
     try:
         values = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -154,6 +151,11 @@ class ChangedMeanwhileError(Exception):
     """Another run wrote the index each time that this one was about to."""
 
 
+# What stops a run, the index in place staying, whatever its input: another run writing
+# the index at each attempt, a file that cannot be read or written, a lock held too long.
+NOT_BUILT = (ChangedMeanwhileError, OSError, sqlite3.OperationalError)
+
+
 def outcome_of(counts: IndexCounts, problems: Iterable[Problem]) -> Outcome[IndexCounts]:
     """Give a build's outcome, warned of what the join left apart."""
     return Outcome.of(
@@ -174,10 +176,7 @@ def outcome_of(counts: IndexCounts, problems: Iterable[Problem]) -> Outcome[Inde
 
 @dataclass(frozen=True)
 class Embedding:
-    """What gives an index its vectors: a model, and the vector cache.
-
-    ``chunking`` names how documents are cut into the chunks that the vectors stand for.
-    """
+    """What gives an index its vectors: a model, the vector cache, and how chunks are cut."""
 
     embedder: Embedder
     store: Path
@@ -187,10 +186,8 @@ class Embedding:
 class Indexing(Record):
     """What a build of the index reads and writes, and how it embeds.
 
-    ``endpoint`` opens the embedding endpoint, as the run allows it, or is None for an
-    index by words alone, which never calls it. ``evaluation_indexes`` holds the indexes
-    that eval builds, whose vectors a prune keeps. ``aliases`` is the user's alias file,
-    which ``index`` reads, if there is one, to join names into persons.
+    ``endpoint`` opens the embedding endpoint as the run allows, None for words alone;
+    ``evaluation_indexes`` holds the indexes whose vectors a prune keeps too.
     """
 
     docs: Path
@@ -203,19 +200,20 @@ class Indexing(Record):
     endpoint: Callable[[], Endpoint] | None
 
 
-class Differences(Record):
-    """How the mirror's files differ from what an index holds of them, by path."""
-
-    changed: frozenset[str]  # held as a document or as skipped, its bytes now other
-    added: frozenset[str]  # held as neither
-    removed: frozenset[str]  # held as either, with no file now
+def described(embedder: Embedder, chunking: Chunking) -> Embedded:
+    """Name the model of an index's vectors, as the index records it."""
+    return Embedded(
+        model=embedder.name,
+        fingerprint=embedder.fingerprint,
+        dimensions=embedder.dimensions,
+        chunking=chunking,
+    )
 
 
 def document_files(docs: Path) -> dict[str, Path]:
     """Give each document file of the mirror at ``docs`` by its path, in the mirror's order.
 
-    A name not in UTF-8, which no text in the index could hold, goes in ASCII escapes.
-    Raises MirrorMissingError when there is no mirror.
+    A name not in UTF-8 goes in ASCII escapes. Raises MirrorMissingError without a mirror.
     """
     if not docs.is_dir():
         message = f"no mirror at {docs}: nothing is prepared yet; `kb-mcp prepare` writes it"
@@ -237,28 +235,24 @@ def digested(files: Mapping[str, Path]) -> dict[str, str | None]:
     return digests
 
 
-def differences(digests: Mapping[str, str | None], held: Held) -> Differences:
-    """Compare the mirror's files, by their digests, with what an index holds of them.
+def differences(
+    digests: Mapping[str, str | None], held: Held
+) -> tuple[frozenset[str], frozenset[str], frozenset[str]]:
+    """Give the paths of the mirror's files changed, added and removed since ``held``.
 
-    A file that still cannot be read, skipped with no digest, is no change.
+    Changed, its bytes now other; a file that still cannot be read is no change.
     """
     holds = held.documents | {path: each.digest for path, each in held.skipped.items()}
-    return Differences(
-        changed=frozenset(
-            path for path in digests.keys() & holds.keys() if digests[path] != holds[path]
-        ),
-        added=frozenset(digests.keys() - holds.keys()),
-        removed=frozenset(holds.keys() - digests.keys()),
-    )
+    changed = (path for path in digests.keys() & holds.keys() if digests[path] != holds[path])
+    added, removed = digests.keys() - holds.keys(), holds.keys() - digests.keys()
+    return frozenset(changed), frozenset(added), frozenset(removed)
 
 
 def read_document(file: Path, path: str, sources: Mapping[str, SourceFile]) -> Put | Skipped:
     """Read the file of the mirror that ``path`` names: its document, or why it gives none.
 
-    Its digest is that of the bytes read; a file that cannot be read has none. A file not
-    in UTF-8, or that ``markdown.load`` refuses, gives a reason that holds no content. A
-    document of a type that its source's file, among ``sources``, names a container has
-    no section; any other has one at least, an empty body one empty section.
+    A reason holds no content. A document of a type that its source's file, among
+    ``sources``, names a container has no section; any other has one at least.
     """
     digest = None
     try:
@@ -288,29 +282,15 @@ def build_index(
 ) -> Outcome[IndexCounts]:
     """Index every document of the mirror at ``docs`` into a new index at ``index``.
 
-    A file that cannot be read, that ``markdown.load`` refuses, or whose document is
-    there already is skipped, a problem by its path. The documents' people are joined
-    into persons through ``aliases``, the alias file's, else none. Raises ModelError when
-    the embedding fails, and RepresentationError for a source's file of the mirror that
-    does not read; the old index then stays. A chunk whose text the model refuses is left
-    without a vector, and its document is a problem. With an embedding, the build holds
-    the vector cache's lock shared, from before it reads the mirror until its index is in
-    place; it waits for a prune in progress, and raises TimeoutError past ``WAIT_S``, the
-    conversions'.
+    A file skipped, or whose document is there already, is a problem by its path; so is a
+    document with a chunk that the model refuses. Raises ModelError, and
+    RepresentationError for a source's file that does not read; the old index then stays.
+    With an embedding, it holds the vector cache's lock shared, as ``shared`` does.
     """
     files, sources = document_files(docs), source_files(docs)
     report, skipped, refused = IndexCounts(index=index), [], []
     model = embedding.embedder if embedding else None
-    embedded = (
-        Embedded(
-            model=model.name,
-            fingerprint=model.fingerprint,
-            dimensions=model.dimensions,
-            chunking=embedding.chunking,
-        )
-        if model
-        else None
-    )
+    embedded = described(model, embedding.chunking) if model and embedding else None
     pending: list[tuple[int, int, int, str, str]] = []  # each chunk's section, range,
     # key and document
     texts: dict[str, str] = {}  # what each key's vector embeds
@@ -381,19 +361,18 @@ def change_of(
 ) -> Change | None:
     """Say what an update changes of an index that holds ``held`` of the mirror's ``files``.
 
-    None when nothing changed: no file new, changed or gone, the same alias file and the
-    same ``sources``, the sources' files. Else every file new or changed is read, with every
-    file skipped, as what kept one out may be gone, and every document held whose source's
-    file now says the other of its type, so that a type named a container, or no longer,
-    is cut anew. With nothing held, the change is whole, every file read.
+    None when nothing changed, files, alias file and ``sources`` alike. Else every file new
+    or changed is read, with every file skipped, and every document held whose source's file
+    now says the other of its type, so that a type named a container, or no longer, is cut
+    anew. With nothing held, the change is whole, every file read.
     """
     paths, removed = files.keys(), frozenset[str]()
     if held is not None:
-        found = differences(digested(files), held)
+        changed, added, gone = differences(digested(files), held)
         if not (
-            found.changed
-            or found.added
-            or found.removed
+            changed
+            or added
+            or gone
             or held.aliases != aliases_digest(aliases)
             or held.sources != sources_digest(sources)
         ):
@@ -404,8 +383,8 @@ def change_of(
             for path, kind in held.typed.items()
             if (kind in declared) != (path in held.containers)
         }
-        paths = found.changed | found.added | again | (held.skipped.keys() & files.keys())
-        removed = (found.changed | found.removed | again) & held.documents.keys()
+        paths = changed | added | again | (held.skipped.keys() & files.keys())
+        removed = (changed | gone | again) & held.documents.keys()
     put: list[Put] = []
     skipped: list[Skipped] = []
     log = structlog.get_logger()
@@ -432,19 +411,13 @@ def change_of(
 
 
 def updated(
-    path: Path,
-    docs: Path,
-    aliases: Mapping[str, str],
-    built_at: datetime,
-    whole: Whole | None,
+    path: Path, docs: Path, aliases: Mapping[str, str], built_at: datetime, whole: Whole | None
 ) -> Outcome[IndexCounts]:
     """Update the index at ``path`` to the files of the mirror at ``docs``; give its outcome.
 
-    The documents' files and the sources' are read first: raises MirrorMissingError
-    without a mirror, and RepresentationError for a source's file that does not read.
-
-    Whole when ``whole`` says why, or when the index in place cannot be updated. Another
-    run that wrote the index meanwhile starts the update again, once, then raises
+    Raises MirrorMissingError, and RepresentationError for a source's file that does not
+    read. Whole when ``whole`` says why, or when the index in place cannot be updated.
+    Another run that wrote the index meanwhile starts it again, once, else
     ChangedMeanwhileError.
     """
     files, sources = document_files(docs), source_files(docs)
@@ -497,25 +470,16 @@ def update_index(
 ) -> Outcome[IndexCounts]:
     """Update the index to the mirror, reading only the files whose bytes changed.
 
-    The alias file is read first. When it is refused or cannot be read, there is no
-    mirror, a source's file of the mirror does not read, the index cannot be written, its
-    lock is held too long, or another run writes it at each attempt, the index in place
-    stays and the outcome fails by a problem of that input. Each file skipped is a
-    problem, even when nothing is written.
+    The alias file is read first. On a bad alias file, mirror or source's file, or as
+    NOT_BUILT says, the index in place stays and the outcome fails by a problem of that
+    input. Each file skipped is a problem, even when nothing is written.
     """
     log = structlog.get_logger()
     try:
         aliases = read_aliases(indexing.aliases)
         whole = "--rebuild" if rebuild else None
         outcome = updated(indexing.index, indexing.docs, aliases, built_at, whole)
-    except (
-        MirrorMissingError,
-        AliasFileError,
-        RepresentationError,
-        ChangedMeanwhileError,
-        OSError,
-        sqlite3.OperationalError,
-    ) as error:
+    except (*NOT_BUILT, MirrorMissingError, AliasFileError, RepresentationError) as error:
         structlog.get_logger().error("index.not_built", reason=str(error))
         # By the input that stopped it: the alias file, the mirror, else the index.
         failing = {AliasFileError: indexing.aliases, MirrorMissingError: indexing.docs}
@@ -557,10 +521,6 @@ def update_index(
     return outcome
 
 
-# The texts of the chunks wanted, each by its chunk, and what the index already holds.
-type Wanted = dict[Chunk, str]
-
-
 def filled_outcome(
     filled: Filled, refused: Iterable[str], warned: Iterable[OutcomeWarning], held: Held
 ) -> Outcome[Filled]:
@@ -577,8 +537,7 @@ def to_fill(index: SqliteIndex) -> tuple[Held, Embedded | None, list[Put], set[C
     """Read in one use what ``embed`` fills: what is held, the model, documents and chunks.
 
     Raises UnavailableIndexError, naming ``kb-mcp index``, for an index that this code's
-    cut did not write, as its chunks would land on other sections; and as ``reading``
-    and ``held`` raise it.
+    cut did not write, as its chunks would land on other sections.
     """
     with index.reading() as reader:
         held = reader.held()
@@ -594,12 +553,11 @@ def to_fill(index: SqliteIndex) -> tuple[Held, Embedded | None, list[Put], set[C
 def filling(index: SqliteIndex, indexing: Indexing) -> Outcome[Filled]:
     """Fill the chunks that the index's documents want, by the run's model and chunking.
 
-    Before the endpoint is opened, the index is read and the mirror's files compared
-    with it: a difference is warned of and changes nothing else. Nothing is written when
-    the model refuses every chunk to add. Another run that wrote the index meanwhile
-    starts the fill again, once, then raises ChangedMeanwhileError. Raises ModelError
-    when the model fails. Each document with a chunk refused is a problem; each file that
-    the index lacks a problem.
+    Before the endpoint is opened, the index is read and the mirror's files compared with
+    it, a difference warned of. Nothing is written when the model refuses every chunk to
+    add. Another run that wrote the index meanwhile starts it again, once, else
+    ChangedMeanwhileError; ModelError when the model fails. Each document with a chunk
+    refused, and each file that the index lacks, is a problem.
     """
     log = structlog.get_logger()
     held, before, stored, chunks = to_fill(index)
@@ -607,32 +565,29 @@ def filling(index: SqliteIndex, indexing: Indexing) -> Outcome[Filled]:
         files = document_files(indexing.docs)
     except MirrorMissingError:
         files = {}
-    found = differences(digested(files), held)
+    changed, added, removed = differences(digested(files), held)
     warned: list[OutcomeWarning] = []
-    if found.changed or found.added or found.removed:
+    if changed or added or removed:
         reason = (
-            f"{len(found.changed)} changed, {len(found.added)} added, {len(found.removed)}"
+            f"{len(changed)} changed, {len(added)} added, {len(removed)}"
             " removed since the index: run kb-mcp index"
         )
         warned.append(OutcomeWarning(where="mirror", reason=reason))
         log.warning(
             "embed.mirror_changed",
-            changed=len(found.changed),
-            added=len(found.added),
-            removed=len(found.removed),
+            changed=len(changed),
+            added=len(added),
+            removed=len(removed),
             hint="run kb-mcp index",
         )
-    restarted = False
     with indexing.endpoint() as endpoint:
         embedder = connect(endpoint, indexing.model)
-        model = Embedded(
-            model=embedder.name,
-            fingerprint=embedder.fingerprint,
-            dimensions=embedder.dimensions,
-            chunking=indexing.chunking,
-        )
-        while True:
-            wanted: Wanted = {
+        model = described(embedder, indexing.chunking)
+        for attempt in range(2):
+            if attempt:
+                log.info("index.restarted")
+                held, before, stored, chunks = to_fill(index)
+            wanted: dict[Chunk, str] = {
                 Chunk(
                     path=each.path,
                     number=number + 1,
@@ -661,10 +616,7 @@ def filling(index: SqliteIndex, indexing: Indexing) -> Outcome[Filled]:
                 return filled_outcome(replace(filled, unchanged=True), (), warned, held)
             texts = {chunk.vector_key: text for chunk, text in add.items()}
             with shared(indexing.vectors):
-                with (
-                    TRACER.start_as_current_span("index.embed"),
-                    opened(indexing.vectors) as store,
-                ):
+                with TRACER.start_as_current_span("index.embed"), opened(indexing.vectors) as store:
                     vectors, embedded = store.vectors(texts, embedder.documents)
                 given = {
                     chunk: np.frombuffer(vectors[chunk.vector_key], dtype=LAYOUT)
@@ -705,30 +657,18 @@ def filling(index: SqliteIndex, indexing: Indexing) -> Outcome[Filled]:
                     chunks=filled.chunks,
                 )
                 return filled_outcome(filled, refused, warned, held)
-            if restarted:
-                raise ChangedMeanwhileError(CHANGED_MEANWHILE)
-            restarted = True
-            log.info("index.restarted")
-            held, before, stored, chunks = to_fill(index)
+    raise ChangedMeanwhileError(CHANGED_MEANWHILE)
 
 
 def fill_and_prune(indexing: Indexing) -> Outcome[Filled]:
     """Fill the index's chunks, as ``filling`` does, then prune the vector cache.
 
-    When there is no index, one that this code's cut did not write, one damaged, the
-    model fails, the index cannot be written, its lock is held too long, or another run
-    wrote it at each attempt, the index in place stays and the outcome fails by a problem
-    of the index.
+    Without a usable index, when the model fails, or as NOT_BUILT says, the index in place
+    stays and the outcome fails by a problem of the index.
     """
     try:
         outcome = filling(SqliteIndex(indexing.index), indexing)
-    except (
-        UnavailableIndexError,
-        ModelError,
-        ChangedMeanwhileError,
-        OSError,
-        sqlite3.OperationalError,
-    ) as error:
+    except (*NOT_BUILT, UnavailableIndexError, ModelError) as error:
         structlog.get_logger().error("index.not_built", reason=str(error))
         not_built = Problem(where=str(indexing.index), reason=str(error))
         return Outcome.of(problems=(not_built,))
