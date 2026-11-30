@@ -1499,7 +1499,7 @@ def test_read_finds_where_ask_quotes_by_the_words(tmp_path: Path) -> None:
     """
     library = built(tmp_path, [(page("196848", "Rules"), CROSSINGS)])
     (quoted, *_) = hits_of(library.ask("zebracrossing quota"))
-    answer = library.read("196848", find="zebracrossing quota", max_chars=2000)
+    answer = library.read("196848", find="zebracrossing quota", max_chars=PASSAGE_CHARS)
     header, content, _ = parts(answer)
     shown = HEADER.search(header)
     assert shown is not None
@@ -1507,13 +1507,26 @@ def test_read_finds_where_ask_quotes_by_the_words(tmp_path: Path) -> None:
     text = content.split("\n\n", 1)[1]
     assert (quoted.ref, quoted.section, section, sections) == ("confluence:196848", 2, 2, 2)
     assert begin == CROSSINGS.index(quoted.passage)
-    assert quoted.passage.startswith(text)
+    assert text == CROSSINGS[begin:stop]
     assert "zebracrossing quota met\n" in text
     assert continuation(answer) == (
         "read",
-        {"ref": "confluence:196848", "section": 2, "offset": stop, "max_chars": 2000},
+        {"ref": "confluence:196848", "section": 2, "offset": stop, "max_chars": PASSAGE_CHARS},
     )
-    assert "zebracrossing" not in library.read("196848", section=2, max_chars=2000)
+    assert "zebracrossing" not in library.read("196848", section=2, max_chars=PASSAGE_CHARS)
+
+
+def test_find_holds_its_words_in_a_slice_shorter_than_a_quote(tmp_path: Path) -> None:
+    """Plan 097: a slice shorter than ask's quote opens about the words, not at its start.
+
+    The words close a long section: ask's quote, 2,400 characters, ends with them; a slice
+    of 2,000 from the quote's start would end before them.
+    """
+    body = "# Rules\n\n## Moraine\n\n" + OTHER * 200 + "glacierword noted last\n"
+    library = built(tmp_path, [(page("196849", "Rules"), body)])
+    header, content, _ = parts(library.read("196849", find="glacierword", max_chars=2000))
+    assert HEADER.search(header).groups()[2:] == ("2", "2")
+    assert content.endswith("glacierword noted last\n")
 
 
 def test_read_finds_within_a_section_given(tmp_path: Path) -> None:
@@ -1558,11 +1571,12 @@ def test_find_without_a_word_or_held_nowhere_is_refused_with_what_to_do(
 ) -> None:
     """Plan 097: no word to search, or none in the section's text, is refused, naming them.
 
-    The words of the title, a label and the breadcrumb are none of the body's; a word of
-    one section is none of another's given.
+    The words of the title, heading the body too, a label and the breadcrumb are none of
+    the body's; a word of one section is none of another's given.
     """
     front = page("196845", "Zookeeper quorum", labels=("ensemble",), breadcrumb=("Coordination",))
-    body = "# Notes\n\nLead.\n\n## Retention\n\nKafka keeps logs for seven days.\n"
+    # As prepare writes a page: the title heads its body, which the index leaves out.
+    body = "# Zookeeper quorum\n\nLead.\n\n## Retention\n\nKafka keeps logs for seven days.\n"
     library = built(tmp_path, [(front, body)])
     nothing = "find: no word to search; give the words to look for, or read(ref) to open it whole"
     with pytest.raises(UnanswerableError, match=re.escape(nothing)):

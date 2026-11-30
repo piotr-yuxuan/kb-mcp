@@ -288,12 +288,13 @@ show.
 - `offset`: a character of the body to start from.
 - `find`: words, as `search`'s query takes them, at most 500 characters. The slice opens
   where [`ask`](#ask) would quote the document by those words: in the section given,
-  else in the document's best section for them, at the start of the quote by words
-  about the best place there, cut to a whole line, and goes on as that section and
-  offset would, so that its `More:` and `Next section:` carry the section. Refused, the
-  message saying what to do: with `offset`; on a folder, which has no body; with no
-  word to search; and when the text of that section holds none of the words, its title,
-  labels and breadcrumb not counting, the refusal naming the words searched.
+  else in the document's best section for them, at the start of the quote by words about
+  the best place there, within `max_chars` where they are fewer than a quote's, cut to a
+  whole line, and goes on as that section and offset would, so that its `More:` and
+  `Next section:` carry the section. Refused, the message saying what to do: with
+  `offset`; on a folder, which has no body; with no word to search; and when the text of
+  that section holds none of the words, its title, labels and breadcrumb not counting,
+  the refusal naming the words searched.
 - `max_chars`: 1 to 40,000 characters, 12,000 by default.
 
 ### browse
