@@ -1,8 +1,8 @@
-"""Search's pure rules, and what the index hands back.
+"""Search's pure rules.
 
-How a query becomes expressions for the index, how a body is cut into sections, and in
-which order a scope is browsed. Nothing here reads a file or the index:
-``search.reader`` runs the expressions and returns these types.
+How a query becomes expressions for the index, and in which order a scope is browsed and
+a ranking fused. Nothing here reads a file or the index: ``search.reader`` runs the
+expressions and returns the types of ``search.index``.
 """
 
 from __future__ import annotations
