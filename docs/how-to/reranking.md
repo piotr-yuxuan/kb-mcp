@@ -260,11 +260,12 @@ To decide, on this machine, whether to turn reranking on, and at which depth:
 kb-mcp eval ~/kb-mcp/eval/golden.yaml --depth 10 --depth 20 --depth 30 --depth 50
 ```
 
-Every question, not reranked, then reranked at depths 10, 20, 30 and 50, 110 texts
-scored for each question: 20 to 35 minutes for 105 questions on a laptop's GPU by the
-estimate. On a laptop's CPU with llama.cpp 0.6.0, each depth took about an hour, and
-depth 50 could not end, one request passing the run's deadline of 300 seconds: the
-long measure is for the machine that serves agents.
+Every question, not reranked, then reranked at depths 10, 20, 30 and 50, and in the
+hybrid mode at depth 10 gated too: up to 120 texts scored for each question, the gated
+arm's ten only where the searches disagree; 20 to 38 minutes for 105 questions on a
+laptop's GPU by the estimate. On a laptop's CPU with llama.cpp 0.6.0, each depth took
+about an hour, and depth 50 could not end, one request passing the run's deadline of 300
+seconds: the long measure is for the machine that serves agents.
 
 Under the table come the verdict, which says what to do, then a line for each depth
 with each clause of the rule:
@@ -356,8 +357,9 @@ the servers readied, and packs their results.
      --detail detailed
    ```
 
-   110 texts a question: about 6 to 10 minutes for 30 questions by the estimate, 20 to
-   35 for a hundred. Read, as [long](#long-four-depths-and-the-rules-verdict) details:
+   Up to 120 texts a question in the hybrid mode, the gated arm's ten only where the
+   searches disagree: about 6 to 11 minutes for 30 questions by the estimate, 20 to 38
+   for a hundred. Read, as [long](#long-four-depths-and-the-rules-verdict) details:
 
    - the table: each depth's `MRR@10` against the row `none`, for `all` and for each
      group, and `Search, 95th`;

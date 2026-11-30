@@ -911,9 +911,10 @@ uv run kb-mcp eval <data>/eval/sandbox.yaml --config <missing-file> --data-dir <
 ```
 
 It measures the defaults, hybrid search over `windows` with `qwen3-embedding:0.6b`,
-first not reranked, then reranked at depths 10, 20, 30 and 50: 110 texts scored for
-each of the 105 questions, 2.6 to 4.6 million tokens. By the estimate in
-[reranking](reranking.md#why-only-the-first-documents), that takes about 20 to 35
+first not reranked, then reranked at depth 10 gated and at depths 10, 20, 30 and 50:
+up to 120 texts scored for each of the 105 questions, the gated arm's ten only where
+the searches disagree, 2.8 to 5 million tokens. By the estimate in
+[reranking](reranking.md#why-only-the-first-documents), that takes about 20 to 38
 minutes on a laptop's GPU; on a laptop's CPU with llama.cpp 0.6.0, depths 10, 20 and 30
 took 50, 64 and 74 minutes, a run each, and depth 50 could not end. The output has a
 table with a row per depth, `none` the order not reranked, the first ranking's Recall@N,
