@@ -301,22 +301,22 @@ whatever the fetch did. It runs for Confluence here, and reads from `run.source`
 document types that it converts, and from `run.sources` the other sources of the site:
 Jira's issues are placed too, each from Jira's view of the store, so that a link to one
 reaches its file, and only pages and blog posts are built.
-[`read_catalogue`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py) reads the spaces,
+[`read_store`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py) reads the spaces,
 users and listings into a
-[`Catalogue`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py);
-[`place`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py) reads the newest snapshot
-of each document
-([`RawStore.latest`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)),
+[`Catalogue`](../../src/kb_mcp/sources/atlassian/prepare/layout.py), and the newest
+snapshot of each document
+([`RawStore.latest`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py));
+[`place`](../../src/kb_mcp/sources/atlassian/prepare/layout.py), which reads nothing,
 leaves out those confirmed gone, unless a listing taken since names them again, puts a
 page or a post in the space whose freshest listing names it, and names each one's file
-by [`confluence_path`](../../src/kb_mcp/sources/atlassian/prepare/domain/layout.py): the
+by [`confluence_path`](../../src/kb_mcp/sources/atlassian/prepare/layout.py): the
 source's name, the space's key, then the id and the title's
 [`slug`](../../src/kb_mcp/kernel/names.py).
 
 [`document_file`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py) then builds each
 document's file:
 
-- [`front_matter`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py) says what
+- [`front_matter`](../../src/kb_mcp/sources/atlassian/prepare/layout.py) says what
   the mirror says of the document, as a
   [`FrontMatter`](../../src/kb_mcp/mirror/markdown.py) that refuses
   what the layout rules out, such as a title with a line break.
@@ -329,7 +329,7 @@ document's file:
   [`html_link`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py), whose links to
   documents of the mirror name them by their refs; markup that no construct knows stays, as a
   placeholder that names it.
-- [`document_html`](../../src/kb_mcp/sources/atlassian/prepare/domain/layout.py) lays
+- [`document_html`](../../src/kb_mcp/sources/atlassian/prepare/layout.py) lays
   out the title, the body and the attachments (and an issue's comments).
 - [`Conversions.markdown`](../../src/kb_mcp/mirror/conversions.py)
   gives that HTML's Markdown from the rows of its source in the cache of conversions, which
@@ -349,7 +349,7 @@ A document whose conversion fails is reported by its place in the raw store, and
 go on. Each folder of the listings is written as a document without a body
 ([`folder_files`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py)), and the
 space's tree, `_tree.md`, from the listings
-([`Catalogue.tree`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py)). Last,
+([`Catalogue.tree`](../../src/kb_mcp/sources/atlassian/prepare/layout.py)). Last,
 [`write_changed`](../../src/kb_mcp/mirror/files.py) writes each file
 whose bytes differ, through a hidden file renamed into place. Then, when nothing was
 reported, it removes every file that its source owns

@@ -47,18 +47,16 @@ from kb_mcp.sources.atlassian.fetch.domain.content import (
     Page,
 )
 from kb_mcp.sources.atlassian.prepare.adapters.owned import attached, owned, unlinked
-from kb_mcp.sources.atlassian.prepare.domain.catalogue import (
+from kb_mcp.sources.atlassian.prepare.layout import (
     CONTAINERS,
     TYPE_ROLES,
     Catalogue,
-    folder_front_matter,
-    front_matter,
-)
-from kb_mcp.sources.atlassian.prepare.domain.layout import (
     asset_path,
     confluence_path,
     document_html,
-    issue_path,
+    folder_front_matter,
+    front_matter,
+    place,
     tree_path,
 )
 from kb_mcp.sources.atlassian.prepare.site_html import (
@@ -104,10 +102,11 @@ class AtlassianCounts(PrepareCounts):
 
 
 class Placed(Record):
-    """A source's stored snapshot, and its document's file in the mirror."""
+    """A source's stored snapshot, its location in the raw store, and its document's file."""
 
     source: str
     stored: StoredSnapshot
+    location: str
     path: PurePosixPath
 
     @property
@@ -137,11 +136,6 @@ def readable[T](items: Iterable[T | Problem], problems: list[Problem]) -> list[T
     return kept
 
 
-def where(store: RawStore, stored: StoredSnapshot) -> str:
-    """Say where a snapshot is within the store."""
-    return stored.folder.relative_to(store.root).as_posix()
-
-
 def listed_at(store: RawStore, space_id: str, problems: list[Problem]) -> datetime:
     """Say when a space was listed: the epoch when no run said so, or the record is damaged."""
     try:
@@ -152,16 +146,26 @@ def listed_at(store: RawStore, space_id: str, problems: list[Problem]) -> dateti
         return EPOCH
 
 
-def read_catalogue(
-    store: RawStore, problems: list[Problem]
-) -> tuple[Catalogue, set[str], dict[str, datetime], Mapping[Scope, datetime]]:
-    """Read the spaces, site users, listings, the scopes' as-of times and what is gone.
+def read_store(
+    store: RawStore, sources: Mapping[str, Classes], found: Mapping[str, list[Problem]]
+) -> tuple[
+    Catalogue,
+    set[str],
+    dict[str, datetime],
+    Mapping[Scope, datetime],
+    list[Placed],
+    dict[PurePosixPath, PurePosixPath | None],
+]:
+    """Read the raw store as ``store``'s source lists it, and place the documents of ``sources``.
 
-    Also return the spaces whose listing failed, when each space was listed, and each
-    scope's as-of time, as its coverage records it. A record of coverage that cannot be
-    read is a problem, and no as-of time is known; one of tombstones, a problem too, and
-    nothing is known gone.
+    Return the catalogue, the spaces whose listing failed, when each space was listed,
+    each scope's as-of time, the newest snapshot of every document of ``sources`` where it
+    goes, and the files retired, as ``place`` says. Each problem goes to its source's list
+    in ``found``, the catalogue's to ``store``'s. A record of coverage that cannot be read
+    is a problem, and no as-of time is known; one of tombstones, a problem too, and nothing
+    is known gone.
     """
+    problems = found[store.source]
     spaces = {space.id: space for space in readable(store.spaces(), problems)}
     users = readable(store.users(), problems)
     try:
@@ -188,68 +192,23 @@ def read_catalogue(
         if len(problems) > before:
             damaged.add(space_id)
     names = {user.account_id: user.display_name for user in users if user.display_name}
-    catalogue = Catalogue(spaces=spaces, names=names, listed=listed, folders=folders, gone=gone)
-    return catalogue, damaged, times, as_of
-
-
-def place(
-    store: RawStore,
-    sources: Mapping[str, Classes],
-    catalogue: Catalogue,
-    times: Mapping[str, datetime],
-    problems: Mapping[str, list[Problem]],
-) -> tuple[list[Placed], dict[PurePosixPath, PurePosixPath | None]]:
-    """Read the newest snapshot of every document of these sources, and say where each goes.
-
-    ``sources`` gives each source's document classes by its name, each read from its view
-    of the store that ``store`` views. A page or a blog post goes to the space whose
-    freshest listing names it; one whose space is not listed has no folder, and is a problem
-    of its source. Each problem goes to its source's list in ``problems``, by its name. Also
-    return the files that must go even when the source reports problems: those of
-    documents gone (to None), and the old file of a document that moved (to its new file).
-    """
-    placed: list[Placed] = []
-    retired: dict[PurePosixPath, PurePosixPath | None] = {}
-    for source, found in (
-        (name, item)
+    catalogue = Catalogue(spaces=spaces, names=names, listed=listed, folders=folders)
+    stored = {
+        each.folder.relative_to(store.root).as_posix(): (name, each)
         for name, classes in sources.items()
         for document_class in classes
-        for item in readable(RawStore(store.root, name).latest(document_class), problems[name])
-    ):
-        stored, document = found, found.snapshot.document
-        stone = catalogue.gone.get((source, document.document_type.name, document.id))
-        if isinstance(document, Issue):
-            path = issue_path(source, document)
-            if stone is None:
-                placed.append(Placed(source=source, stored=stored, path=path))
-            else:
-                retired[path] = None
-            continue
-        if not isinstance(document, ConfluenceDocument):
-            continue
-        before = catalogue.spaces.get(document.space_id)
-        listed = catalogue.listed.get(document.id)
-        # Gone, unless a listing taken after its first answer of gone names it again.
-        named = times.get(listed.space_id) if listed is not None else None
-        is_gone = stone is not None and (named is None or named <= stone.first_gone)
-        moves = listed is not None and listed.space_id != document.space_id
-        old = confluence_path(source, document, before.key) if before is not None else None
-        if is_gone:
-            if old is not None:
-                retired[old] = None
-            continue
-        if moves:
-            moved = replace(document, space_id=listed.space_id)
-            stored = replace(stored, snapshot=replace(stored.snapshot, document=moved))
-            document = moved
-        if document.space_id in catalogue.spaces:
-            path = confluence_path(source, document, catalogue.spaces[document.space_id].key)
-            placed.append(Placed(source=source, stored=stored, path=path))
-            if moves and old is not None:
-                retired[old] = path
-        else:
-            problems[source].append(Problem(where=where(store, stored), reason="space not listed"))
-    return placed, retired
+        for each in readable(RawStore(store.root, name).latest(document_class), found[name])
+    }
+    snapshots = {where: (name, each.snapshot) for where, (name, each) in stored.items()}
+    kept, retired, unplaced = place(snapshots, catalogue, times, gone)
+    for name, more in unplaced.items():
+        found[name].extend(more)
+    placed = [
+        Placed(source=name, stored=replace(each, snapshot=snapshot), location=where, path=path)
+        for where, (snapshot, path) in kept.items()
+        for name, each in [stored[where]]
+    ]
+    return catalogue, damaged, times, as_of, placed, retired
 
 
 def folder_files(
@@ -355,10 +314,9 @@ def prepare_atlassian(
     problems = found[source]
     lister = next((name for name, classes in placing.items() if Page in classes), source)
     with TRACER.start_as_current_span("prepare.read"):
-        catalogue, damaged, times, as_of = read_catalogue(
-            RawStore(store.root, lister), found[lister]
+        catalogue, damaged, times, as_of, placed, retired = read_store(
+            RawStore(store.root, lister), placing, found
         )
-        placed, retired = place(store, placing, catalogue, times, found)
         # The source's issues, whose titles name their children's parents.
         catalogue = replace(
             catalogue,
@@ -418,7 +376,7 @@ def prepare_atlassian(
                     DOCUMENTS.add(1, {"kb_mcp.outcome": "mirrored"})
                 except DOCUMENT_ERRORS as error:
                     reason = str(error) if isinstance(error, NAMED_ERRORS) else type(error).__name__
-                    problems.append(Problem(where=where(store, each.stored), reason=reason))
+                    problems.append(Problem(where=each.location, reason=reason))
                     DOCUMENTS.add(1, {"kb_mcp.outcome": "failed"})
                 seconds = time.perf_counter() - began
                 CONVERSION_DURATION.record(seconds)

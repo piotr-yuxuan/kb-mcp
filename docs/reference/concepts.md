@@ -80,7 +80,7 @@ each a [`DocumentType`](../../src/kb_mcp/sources/declaration.py), a container by
 [`Connector.login`](../../src/kb_mcp/sources/declaration.py) and
 [`Connector.checks`](../../src/kb_mcp/sources/declaration.py).
 The roles that each document type takes are Confluence's and Jira's
-[`TYPE_ROLES`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py) and the
+[`TYPE_ROLES`](../../src/kb_mcp/sources/atlassian/prepare/layout.py) and the
 work log's [`TYPE_ROLES`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py),
 which each prepare writes into its source's file of the mirror, a
 [`SourceFile`](../../src/kb_mcp/mirror/markdown.py), for the index, with its
@@ -252,7 +252,7 @@ the same document at other stages,
 [`BlogPost`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py),
 [`Issue`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py),
 [`Folder`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py), a container, whose
-front matter [`folder_front_matter`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py)
+front matter [`folder_front_matter`](../../src/kb_mcp/sources/atlassian/prepare/layout.py)
 gives,
 [`WorklogDocument`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py) and
 [`IndexedDocument`](../../src/kb_mcp/search/domain/search.py);
@@ -262,7 +262,7 @@ connector, [`Connector.document_types`](../../src/kb_mcp/sources/declaration.py)
 [`Link`](../../src/kb_mcp/mirror/markdown.py),
 [`Link.document`](../../src/kb_mcp/mirror/markdown.py) and
 [`RELATIONS`](../../src/kb_mcp/mirror/markdown.py);
-[`Catalogue.breadcrumb`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py),
+[`Catalogue.breadcrumb`](../../src/kb_mcp/sources/atlassian/prepare/layout.py),
 which gives a page's and an issue's breadcrumb;
 the work log's
 [`WorklogCopy.revision`](../../src/kb_mcp/sources/worklog/fetch/domain/copies.py);
@@ -392,7 +392,7 @@ and [`ROLES`](../../src/kb_mcp/mirror/markdown.py) and
 [`SOLE`](../../src/kb_mcp/mirror/markdown.py);
 [`ATLASSIAN_ISSUER`](../../src/kb_mcp/kernel/names.py), the issuer that the Atlassian
 connectors give each source, and
-[`identity`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py), which
+[`identity`](../../src/kb_mcp/sources/atlassian/prepare/layout.py), which
 gives a site user's;
 [`Person`](../../src/kb_mcp/search/domain/people.py),
 [`Spelling`](../../src/kb_mcp/search/domain/people.py),

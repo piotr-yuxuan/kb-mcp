@@ -426,7 +426,7 @@ entry is one line of the file
 strictly ([`load`](../../src/kb_mcp/mirror/markdown.py)), as
 [the data layout](../reference/data-layout.md#people) gives it. Names are kept as
 written, never normalised, merged or masked
-([`Catalogue.name`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py)).
+([`Catalogue.name`](../../src/kb_mcp/sources/atlassian/prepare/layout.py)).
 `FrontMatter.author` and `FrontMatter.assignee` name the one person of each role
 ([`FrontMatter.author`](../../src/kb_mcp/mirror/markdown.py)), so
 that what read the two keys, a hit's line among them
@@ -493,7 +493,7 @@ id, `<source>:<id>`, which `read` shows as the other document's ref while it is
 mirrored. A breadcrumb is the titles along the parents: a page's from its space's
 listings, an issue's from its parent's title in its own response, then each further
 parent's from its snapshot in the raw store
-([`Catalogue.breadcrumb`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py)).
+([`Catalogue.breadcrumb`](../../src/kb_mcp/sources/atlassian/prepare/layout.py)).
 
 - **Why.** The concepts know a document by its source and id: a key changes when an
   issue moves, and two sources of one connector, which plan 059 allows, may both hold

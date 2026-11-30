@@ -21,7 +21,7 @@ from kb_mcp.sources.atlassian.fetch.domain.content import (
     Snapshot,
     Space,
 )
-from kb_mcp.sources.atlassian.prepare.domain.catalogue import Catalogue, front_matter
+from kb_mcp.sources.atlassian.prepare.layout import Catalogue, front_matter
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
