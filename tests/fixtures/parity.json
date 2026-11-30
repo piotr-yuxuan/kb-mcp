@@ -447,6 +447,7 @@
   "model KB_MCP_MODEL",
   "rerank.depth KB_MCP_RERANK__DEPTH",
   "rerank.enabled KB_MCP_RERANK__ENABLED",
+  "rerank.gated KB_MCP_RERANK__GATED",
   "rerank.model KB_MCP_RERANK__MODEL",
   "rerank.url KB_MCP_RERANK__URL",
   "search_mode KB_MCP_SEARCH_MODE",

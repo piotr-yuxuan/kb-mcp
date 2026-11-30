@@ -74,5 +74,5 @@ def library_of(
                 endpoint(settings.rerank.url, None, RERANKING, remote_allowed=False)
             )
             score = functools.partial(rerank, reranker, settings.rerank.model, bounds=SEARCH)
-            reranking = Reranking(score, settings.rerank.depth)
+            reranking = Reranking(score, settings.rerank.depth, gated=settings.rerank.gated)
         yield Library(index, settings.docs, meaning, settings.search_mode, reranking)
