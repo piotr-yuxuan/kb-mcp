@@ -1239,6 +1239,7 @@ def test_results_hold_the_passages_and_each_modes_first_30(
             assert ranking[: len(hits)] == hits
             assert len(set(ranking)) == len(ranking) <= RANKED
         assert len(raw[mode]["q4"]["ranking"]) == RANKED
+    assert {each["ref"] for each in raw["semantic"]["q1"]["passages"]} >= {"confluence:4002"}
 
 
 # Each evidence placed by hand, by question and ref, in its document's one section and its
@@ -1251,7 +1252,7 @@ def test_raw_results_place_each_evidence_phrase(data: Path, capsys: CaptureFixtu
     """099, D3: where each hit's section, and each passage, holds its own document's evidence.
 
     Null exactly where it does not hold it, else a span within the text of the length given.
-    Here each section and passage is its document's body whole.
+    Here each section and passage is its document's body whole: a zebra page's, the line "zebra".
     """
     raw, _ = raw_records(data, capsys)
     hits, passages = set(), set()
@@ -1261,6 +1262,7 @@ def test_raw_results_place_each_evidence_phrase(data: Path, capsys: CaptureFixtu
                 at, length = hit["section_evidence_at"], hit["section_characters"]
                 assert (at is not None) == hit["section_evidence"]
                 assert at is None or 0 <= at[0] < at[1] <= length
+                assert length == len("zebra\n") or not hit["ref"].startswith("confluence:41")
                 hits |= {(question, hit["ref"], tuple(at), length)} if at else set()
             for passage in kept["passages"]:
                 at, length = passage["evidence_at"], passage["characters"]
@@ -1268,7 +1270,6 @@ def test_raw_results_place_each_evidence_phrase(data: Path, capsys: CaptureFixtu
                 assert at is None or 0 <= at[0] < at[1] <= length
                 passages |= {(question, passage["ref"], tuple(at), length)} if at else set()
     assert hits == passages == PLACED
-    assert {each["ref"] for each in raw["semantic"]["q1"]["passages"]} >= {"confluence:4002"}
 
 
 def indexed(data: Path, command: list[str], results: str) -> dict:
