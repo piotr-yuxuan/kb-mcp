@@ -343,9 +343,10 @@ def place(
     dict[PurePosixPath, PurePosixPath | None],
     dict[str, list[Problem]],
 ]:
-    """Place each snapshot, by its location, as the data layout's "Markdown mirror" says.
+    """Place each snapshot, by where it is in the raw store, as the data layout says.
 
-    Also return the files retired, to None or to the new file, and the problems by source.
+    Also return the files retired, to None or to the new file, and the problems by source;
+    the data layout's section is "Markdown mirror".
     """
     placed: dict[str, tuple[Snapshot, PurePosixPath]] = {}
     retired: dict[PurePosixPath, PurePosixPath | None] = {}

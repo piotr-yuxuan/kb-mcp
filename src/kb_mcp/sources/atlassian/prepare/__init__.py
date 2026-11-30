@@ -113,11 +113,11 @@ class AtlassianCounts(PrepareCounts):
 
 
 class Placed(Record):
-    """A source's stored snapshot, its location in the raw store, and its document's file."""
+    """A source's stored snapshot, where it is in the raw store, and its document's file."""
 
     source: str
     stored: StoredSnapshot
-    location: str
+    where: str
     path: PurePosixPath
 
     @property
@@ -246,7 +246,7 @@ def read_store(
             Placed(
                 source=name,
                 stored=replace(stored[where], snapshot=snapshot),
-                location=where,
+                where=where,
                 path=path,
             )
             for where, (snapshot, path) in kept.items()
@@ -403,7 +403,7 @@ def prepare_atlassian(
                     DOCUMENTS.add(1, {"kb_mcp.outcome": "mirrored"})
                 except DOCUMENT_ERRORS as error:
                     reason = str(error) if isinstance(error, NAMED_ERRORS) else type(error).__name__
-                    problems.append(Problem(where=each.location, reason=reason))
+                    problems.append(Problem(where=each.where, reason=reason))
                     DOCUMENTS.add(1, {"kb_mcp.outcome": "failed"})
                 seconds = time.perf_counter() - began
                 CONVERSION_DURATION.record(seconds)
