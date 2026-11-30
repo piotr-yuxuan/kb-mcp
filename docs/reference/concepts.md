@@ -161,7 +161,6 @@ tree.
 [`Coverage.whole_read_at`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
 [`whole_read_due`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py), and
 [`FetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py);
-[`ScopeFetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py);
 [`Listed`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py), the stored
 listings, a project's whole read and `listed_at.json`, which are what a scope listed at
 its last whole read. The
@@ -984,7 +983,8 @@ excluded, and why the period starts there.
 - **In the code.**
   [`FetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
   [`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
-  [`ScopeFetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) and
+  each scope's in
+  [`FetchCounts.windows`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), and
   [`Period`](../../src/kb_mcp/sources/atlassian/__init__.py).
 - **Home.** `Period` and `PeriodError`.
 
