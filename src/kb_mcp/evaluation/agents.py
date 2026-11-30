@@ -43,7 +43,7 @@ from kb_mcp.mcp.app.responses import tokens
 from kb_mcp.mcp.app.tools import Library, UnanswerableError
 from kb_mcp.mirror import markdown
 from kb_mcp.observability.progress import task
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex
+from kb_mcp.search.reader import SqliteIndex
 
 if TYPE_CHECKING:
     import argparse

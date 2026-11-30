@@ -10,7 +10,7 @@ from pydantic import ConfigDict, ValidationError, model_validator
 
 from kb_mcp.kernel.names import RefusedError
 from kb_mcp.kernel.records import Record
-from kb_mcp.search.domain.search import ChunkVectors
+from kb_mcp.search.index import ChunkVectors
 
 # A value that no message may hold.
 UNSHOWN = "a-value-never-shown"

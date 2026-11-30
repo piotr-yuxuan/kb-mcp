@@ -21,8 +21,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 from kb_mcp.cli.main import main
-from kb_mcp.search.adapters.aliases import AliasFileError, read_aliases
-from kb_mcp.search.domain.people import (
+from kb_mcp.search.indexing import AliasFileError, read_aliases
+from kb_mcp.search.persons import (
     Ambiguity,
     Joined,
     Person,

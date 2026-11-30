@@ -21,37 +21,63 @@ from kb_mcp.mirror.markdown import PARTICIPANT
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable
 
+
 # A trailing part in brackets, once a key's spaces are collapsed: an annotation of the
 # work log's, such as "Kim (not in the header)", and what it says. It needs a name
 # before it.
 ANNOTATION = re.compile(r"(?<=\S) ?\(([^()]*)\)\Z")
+
+
 # A person's id, as an alias's value may give it.
 PERSON_ID = re.compile(r"p-[0-9a-f]{16}")
+
+
 # How a mention joined its person, as ``person_names.joined`` stores it.
 BY_IDENTITY = "identity"
+
+
 BY_ALIAS = "alias"
+
+
 BY_ATTENDANCE = "attendance"
+
+
 BY_NAME = "name"
+
+
 # What a person's id hashes before an identity, and before a name's key.
 IDENTITY_ANCHOR = "identity"
+
+
 NAME_ANCHOR = "name"
+
+
 # The issuers whose identities hash as account ids did before identities had an issuer:
 # under LEGACY_ANCHOR and by their value alone, so that no id made then changed.
 LEGACY_BARE_ISSUERS = frozenset({ATLASSIAN_ISSUER})
+
+
 LEGACY_ANCHOR = "account"
+
+
 # Why an alias changes nothing.
 UNHELD = "no name without an identity has its key"
+
+
 UNOWNED = "no mention holds this identity"
+
+
 ITSELF = "its value names the identity's own person"
+
+
 NOBODY = "its value names nobody"
+
+
 SEVERAL = "its value names several persons"
 
 
 def written_key(name: str) -> str:
-    """Give a name's key with its annotation: ``name_key`` but for the part in brackets.
-
-    The annotation is written alike however it is spaced; a kana's voicing mark stays.
-    """
+    """Give a name's key with its annotation, spaced alike: ``name_key`` but for the brackets."""
     decomposed = unicodedata.normalize("NFKD", name.casefold())
     plain = "".join(char for char in decomposed if not "\u0300" <= char <= "\u036f").casefold()
     return ANNOTATION.sub(lambda part: f" ({part[1].strip()})", " ".join(plain.split()))
@@ -70,8 +96,7 @@ def first_word(name: str) -> str:
 def person_id(anchor: str, value: str) -> str:
     """Give the opaque id of the person that an identity, or a name's key, anchors.
 
-    ``anchor`` is IDENTITY_ANCHOR or NAME_ANCHOR; the id is stable while what anchors it is.
-    It serves no identity, yet hides none: hashing a known identity finds it again.
+    ``anchor`` is IDENTITY_ANCHOR or NAME_ANCHOR. It serves no identity, yet hides none.
     """
     issuer, _, bare = value.partition(":")
     legacy = anchor == IDENTITY_ANCHOR and issuer in LEGACY_BARE_ISSUERS
@@ -80,18 +105,12 @@ def person_id(anchor: str, value: str) -> str:
 
 
 def aliases_digest(aliases: Mapping[str, str]) -> str:
-    """Give the digest of what an alias file means: its names and values, in their order.
-
-    A comment or a blank line of the file leaves it as it was.
-    """
+    """Give the digest of an alias file's names and values, in order, comments and blanks aside."""
     return hashlib.sha256(json.dumps(list(aliases.items())).encode()).hexdigest()
 
 
 class PersonRow(Record):
-    """A mention, as a row of the index's people holds it.
-
-    ``identity`` is None for a name alone; ``updated`` is the document's last update.
-    """
+    """A mention, as a row of the index's people holds it; ``identity`` None for a name alone."""
 
     document: int  # the document's number, by which rows are ordered
     role: str
@@ -103,8 +122,7 @@ class PersonRow(Record):
 class Ambiguity(Record):
     """A name that could be several persons, which rule 5 gives the person by name of its key.
 
-    Or, beyond the concepts page, a key whose annotations part its names among persons by
-    name alone.
+    Or a key whose annotations part its names among persons by name alone.
     """
 
     name: str  # as the first of its rows in order writes it
@@ -177,10 +195,7 @@ class JoinOutcome(Record):
 
 
 class Joining:
-    """What the rules read, and the person of each row joined so far.
-
-    Names compare by ``compared_key``.
-    """
+    """What the rules read, and the person of each row joined so far, by ``compared_key``."""
 
     def __init__(
         self,
@@ -188,10 +203,7 @@ class Joining:
         summaries: Mapping[int, Collection[int]],
         aliases: Mapping[str, str],
     ) -> None:
-        """Read the rows, the summaries of each document, by number, and the aliases.
-
-        The aliases of identities are read first. No summary may have summaries itself.
-        """
+        """Read the rows, each document's summaries, none with summaries, and the aliases."""
         self.summaries = summaries
         self.persons: dict[PersonRow, str] = {}
         self.rows: dict[int, list[PersonRow]] = {}  # each document's
@@ -210,7 +222,7 @@ class Joining:
             for row in each
             if row.identity is not None
         }
-        # The issuers of the mentions' identities, and the Atlassian connectors'.
+        # The issuers of the mentions' identities, and ATLASSIAN_ISSUER, kept for legacy hashing.
         self.issuers = {each.partition(":")[0] for each in self.owned} | {ATLASSIAN_ISSUER}
         # The name keys that names, of an identity or not, write with two annotations or more.
         self.split = {
@@ -252,10 +264,7 @@ class Joining:
         self.aliases = {read[name].key: read[name] for name in aliases}
 
     def alias(self, name: str, value: str, moved: Mapping[str, str]) -> Alias:
-        """Read a line of the alias file: what it holds, and the person its value means.
-
-        ``moved`` gives the person that an alias of an identity moves its own person to.
-        """
+        """Read a line of the alias file; ``moved`` maps a person to whom an alias moves it."""
         if PERSON_ID.fullmatch(value):
             means: Meant = moved.get(value, value)
         else:
@@ -273,19 +282,15 @@ class Joining:
         return Alias(name=name, key=key, value=value, means=means, held=held, why=why)
 
     def compared_key(self, name: str) -> str:
-        """Give the key by which the join compares a name, and a name alone's id hashes.
-
-        Its written key where two annotations or more tell names of its key apart, else its key.
-        """
+        """Give a name's key, written where two annotations or more tell its key's names apart."""
         written = written_key(name)
         key = ANNOTATION.sub("", written)
         return written if key in self.split else key
 
     def identified(self, name: str, moved: Mapping[str, str] | None = None) -> Meant:
-        """Find the person of the one identity with a name of this name's key.
+        """Find the person of the one identity of this name's key; several an Ambiguity, none None.
 
-        Identities that ``moved``, by default the aliases', makes one are one; several are
-        an Ambiguity, none None.
+        Identities that ``moved``, by default the aliases', makes one are one.
         """
         found = self.identities.get(self.compared_key(name), set())
         made_one = self.moved if moved is None else moved
@@ -296,10 +301,7 @@ class Joining:
 
 
 def by_alias(row: PersonRow, joining: Joining) -> Meant:
-    """Give a name without an identity to the person its alias means (rule 2).
-
-    An alias of an identity is none, even for a name written as that identity.
-    """
+    """Give a name without an identity to its alias's person, an identity's alias aside (rule 2)."""
     alias = joining.aliases.get(name_key(row.name))
     if alias is None or alias.name in joining.owned or alias.reason is not None:
         return None
@@ -308,10 +310,7 @@ def by_alias(row: PersonRow, joining: Joining) -> Meant:
 
 
 def by_name(row: PersonRow, joining: Joining) -> Meant:
-    """Join a name without an identity to the one identity of its key (rule 3).
-
-    An ambiguous participant could be any of its key's identities' persons or rule 4's.
-    """
+    """Join a name without an identity to the one identity of its key, or rule 4's (rule 3)."""
     found = joining.identified(row.name)
     attended = by_attendance(row, joining)
     if attended is None or found is None:
@@ -323,10 +322,7 @@ def by_name(row: PersonRow, joining: Joining) -> Meant:
 
 
 def by_attendance(row: PersonRow, joining: Joining) -> Meant:
-    """Join a participant by the summaries of its document (rule 4).
-
-    The summaries' rows must be joined already.
-    """
+    """Join a participant by its document's summaries, whose rows are joined already (rule 4)."""
     if row.role != PARTICIPANT:
         return None
     key = name_key(row.name)
@@ -454,3 +450,12 @@ def joined(
         unused=tuple(alias for alias in joining.aliases.values() if alias.reason is not None),
         chained=tuple(sorted(chained)),
     )
+
+
+class Activity(Record):
+    """A person as the index holds them, with their documents by role, each once, and by source."""
+
+    person: Person
+    roles: dict[str, int]  # documents per role, the most first, ties by role
+    sources: dict[str, int]  # documents per source, likewise
+    last: datetime  # when the most recently updated of their documents was

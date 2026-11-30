@@ -13,8 +13,8 @@ from kb_mcp.cli.commands._embedding import library_of
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.mcp.app.tools import Library, UnanswerableError
 from kb_mcp.observability.observed import printable
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex
-from kb_mcp.search.domain.indexes import UnavailableIndexError
+from kb_mcp.search.index import UnavailableIndexError
+from kb_mcp.search.reader import SqliteIndex
 
 if TYPE_CHECKING:
     import argparse

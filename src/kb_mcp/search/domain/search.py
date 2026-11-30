@@ -1,31 +1,26 @@
-"""Search's pure rules, and what the index hands back.
+"""Search's pure rules.
 
-How a query becomes expressions for the index, how a body is cut into sections, and in
-which order a scope is browsed. Nothing here reads a file or the index:
-``search.adapters.sqlite_index`` runs the expressions and returns these types.
+How a query becomes expressions for the index, and in which order a scope is browsed and
+a ranking fused. Nothing here reads a file or the index: ``search.reader`` runs the
+expressions and returns the types of ``search.index``.
 """
 
 from __future__ import annotations
 
-import hashlib
 import re
 import string
 import unicodedata
-from collections.abc import Mapping
-from datetime import datetime
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
-import numpy as np
-from numpy.typing import NDArray
-from pydantic import ConfigDict
-
-from kb_mcp.kernel.names import IDENTIFIER, ISSUE_KEY, SOURCE_NAME, Chunking
+from kb_mcp.kernel.names import IDENTIFIER, ISSUE_KEY, SOURCE_NAME
 from kb_mcp.kernel.records import Record
-from kb_mcp.mirror.markdown import FrontMatter, document_id
-from kb_mcp.search.domain.people import Person
+from kb_mcp.mirror.markdown import document_id
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Sequence
+    from collections.abc import Collection, Iterable, Mapping, Sequence
+    from datetime import datetime
+
+    from kb_mcp.search.index import IndexedDocument, Score, Sort
 
 
 WORD = re.compile(r"[^\W_]+")
@@ -58,25 +53,13 @@ REF_IN_TEXT = re.compile(
 )
 # The id in the address of a page or a blog post, as the site's address bar shows it.
 ID_IN_ADDRESS = re.compile(r"(?:/pages/|[?&]pageId=|/blog/[0-9]{4}/[0-9]{2}/[0-9]{2}/)([0-9]+)")
-HEADING = re.compile(r" {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*")
-FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 NUMBER = re.compile(r"([0-9]+)")
-# The version of what a whole build writes from the same files: how ``sections`` cuts a
-# body, how words are tokenized, a document's rows, how people are joined. It changes
-# with any of them, as an update copies the rows of the build before, ``embed`` numbers
-# its chunks by this code's cut, and a run with nothing changed keeps the old persons.
-# ``tests/test_index.py`` pins what it writes, and names it in its failure.
-WORDS = "2"
 # Reciprocal rank fusion's constant: a document's share of a list is 1 / (FUSION + rank).
 FUSION = 20
 # The places, from the first, within which both searches make a document a strong match.
 STRONG_PLACE = 3
-# The characters of a text below which two documents share it by chance, not by copying.
-TWIN_FLOOR = 200
 # The places that an archived document moves down in a ranking by relevance.
 ARCHIVED_DROP = 3
-# How a search orders what it finds: by relevance, or by a date, newest first.
-Sort = Literal["relevance", "updated", "created"]
 # A document's place in its scope's tree: each node from the top down to the document,
 # its title and, for a listed document, its path; empty for an ancestor not listed.
 Place = tuple[tuple[str, str], ...]
@@ -101,197 +84,6 @@ class Plan(Record):
     expressions: tuple[str, ...]
     match: str
     dropped: int  # words beyond MAX_WORDS, not searched
-
-
-class Section(Record):
-    """A part of a body: a heading line and the text up to the next one."""
-
-    number: int  # 1 for the first
-    heading: str  # the heading's words; empty for text before the first heading
-    start: int  # the offset of its first character in the body
-    head: str  # the heading line with its line break; empty before the first heading
-    body: str
-
-    @property
-    def text(self) -> str:
-        """Give the section as the body holds it."""
-        return self.head + self.body
-
-    @property
-    def body_start(self) -> int:
-        """Give the offset in the document's body where this section's body starts."""
-        return self.start + len(self.head)
-
-
-class Chunk(Record):
-    """A chunk of a document that a vector stands for, as ``search.domain.chunking`` cuts it."""
-
-    path: str  # the document's
-    number: int  # the section holding its middle, numbered from 1
-    start: int  # its range in the document's body
-    end: int
-    vector_key: str  # its vector's in the vector cache
-
-
-class Matched(Record):
-    """A document's best chunk by meaning: its section and its range in the body."""
-
-    number: int  # the section holding its middle, numbered from 1
-    start: int
-    end: int
-
-
-class Score(Record):
-    """How well a document matches one expression, by its best section."""
-
-    relevance: float  # higher is better
-    updated: datetime
-    created: datetime | None = None  # by words; a score by meaning has none
-
-
-class Filters(Record):
-    """What narrows a search, each value as the index holds it; None does not narrow.
-
-    A scope, as ``space:ENG``, or by its key alone, in any scope type. A person, by their
-    id: ``person`` in any role, each other in the role it names. The comment dates narrow
-    by one comment: the commenter's, when one is given.
-    """
-
-    source: str | None = None
-    scope: str | None = None
-    status: str | None = None
-    label: str | None = None
-    subtype: str | None = None
-    person: str | None = None
-    author: str | None = None
-    creator: str | None = None
-    assignee: str | None = None
-    commenter: str | None = None
-    participant: str | None = None
-    updated_after: datetime | None = None
-    updated_before: datetime | None = None
-    created_after: datetime | None = None
-    created_before: datetime | None = None
-    commented_after: datetime | None = None
-    commented_before: datetime | None = None
-
-
-class IndexedDocument(Record):
-    """A document as the index holds it, with the roles that its type takes, if declared.
-
-    And its scope's as-of time, None when unknown.
-    """
-
-    path: str  # relative to <data>/docs, with /
-    front: FrontMatter
-    length: int  # characters of the body
-    sections: int
-    type_roles: tuple[str, ...] = ()
-    as_of: datetime | None = None
-
-
-class Passage(Record):
-    """A section of a document, as a search shows it: its number, heading and snippet."""
-
-    number: int
-    heading: str
-    text: str
-
-
-class PersonCounts(Record):
-    """The persons that an index joined, and the names that several identities hold."""
-
-    count: int
-    across: int  # persons with documents in more than one source
-    alone: int  # persons by name alone, of no identity
-    # Each name whose key the identities of two persons or more hold, as one of them writes
-    # it, with the persons holding that key, the most first, ties by name.
-    shared: tuple[tuple[str, int], ...]
-
-
-class IndexStatus(Record):
-    """What an index holds, and when it was built."""
-
-    built_at: datetime
-    skipped: int  # files of the mirror that could not be read
-    types: dict[str, int]  # documents per type: page, blogpost, issue
-    scopes: dict[str, int]  # documents per scope, as space:ENG
-    as_of: dict[str, datetime]  # each scope's as-of time, where known
-    sections: int
-    persons: PersonCounts
-    model: str | None = None  # the model of the vectors, if any
-    chunks: int = 0
-    chunking: Chunking | None = None  # how the chunks were cut, if there are vectors
-    awaiting: int = 0  # documents that want a chunk by its chunking and hold none
-
-
-class Activity(Record):
-    """A person as the index holds them, with their documents by role and by source.
-
-    A document counts once in a role, a commenter's however many their comments.
-    """
-
-    person: Person
-    roles: dict[str, int]  # documents per role, the most first, ties by role
-    sources: dict[str, int]  # documents per source, likewise
-    last: datetime  # when the most recently updated of their documents was
-
-
-class Embedded(Record):
-    """The model that embedded an index's chunks, and how they were cut, as the index records it."""
-
-    model: str
-    fingerprint: str
-    dimensions: int
-    chunking: Chunking = "sections"
-
-
-class ChunkVectors(Record):
-    """Every chunk of an index with its unit vector: what a search by meaning looks through."""
-
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-    # By identity, as before: an array has no truth value to compare by.
-    __eq__ = object.__eq__
-    __hash__ = object.__hash__
-
-    # Columns beside the matrix, one row per chunk, rather than a record per chunk: a
-    # serving process keeps them for every chunk of the index.
-    documents: tuple[int, ...]  # each chunk's document, by rowid
-    sections: tuple[int, ...]  # each chunk's section number
-    starts: tuple[int, ...]  # where each chunk starts in its document's body
-    ends: tuple[int, ...]  # where each chunk ends in its document's body
-    matrix: NDArray[np.float32]  # one row per chunk
-    paths: Mapping[int, str]  # each document's path, by rowid
-    updated: Mapping[str, datetime]  # each document's update, by path
-
-    def nearest(
-        self, query: NDArray[np.float32], kept: Collection[int] | None, limit: int
-    ) -> dict[str, tuple[Score, Matched]]:
-        """Score the documents nearest a query by their best chunk, at most ``limit``.
-
-        Only the documents in ``kept`` count, when it is given. Each path comes with its
-        score, the cosine of its best chunk, and that chunk. Ties, as between documents
-        of one text, go to the newest update, then the path, before the cut.
-        """
-        best: dict[str, int] = {}  # each document's best chunk, by its row
-        similarity = self.matrix @ query.reshape(-1) if self.documents else np.empty(0)
-        for index in np.argsort(-similarity, kind="stable"):
-            document = self.documents[index]
-            if kept is None or document in kept:
-                best.setdefault(self.paths[document], int(index))
-        chosen = sorted(
-            best.items(),
-            key=lambda item: (-similarity[item[1]], -self.updated[item[0]].timestamp(), item[0]),
-        )[:limit]
-        return {
-            path: (
-                Score(relevance=float(similarity[index]), updated=self.updated[path]),
-                Matched(
-                    number=self.sections[index], start=self.starts[index], end=self.ends[index]
-                ),
-            )
-            for path, index in chosen
-        }
 
 
 def quote(text: str) -> str:
@@ -349,51 +141,6 @@ def plan_query(query: str) -> Plan:
         match=" OR ".join(quote(word) for word in words),
         dropped=len(distinct) - len(words),
     )
-
-
-def sections(body: str) -> list[Section]:
-    """Cut a Markdown body before each ATX heading outside fenced code.
-
-    The sections' texts, in order, give back the body exactly.
-    """
-    cuts: list[tuple[int, str, int]] = []  # where, the heading, the heading line's length
-    fence = ""
-    offset = 0
-    for line in body.split("\n"):
-        content = line.removesuffix("\r")
-        opening = FENCE.match(content)
-        if fence:
-            if opening and opening[1].startswith(fence) and not opening[2].strip():
-                fence = ""
-        elif opening:
-            fence = opening[1]
-        elif heading := HEADING.fullmatch(content):
-            cuts.append((offset, (heading[2] or "").strip(), len(line) + 1))
-        offset += len(line) + 1
-    if not cuts or cuts[0][0]:
-        cuts.insert(0, (0, "", 0))
-    ends = [start for start, _, _ in cuts[1:]] + [len(body)]
-    return [
-        Section(
-            number=number,
-            heading=heading,
-            start=start,
-            head=body[start : start + head],
-            body=body[start + head : end],
-        )
-        for number, ((start, heading, head), end) in enumerate(zip(cuts, ends, strict=True), 1)
-    ]
-
-
-def twin_key(title: str, cut: Sequence[Section]) -> str | None:
-    """Give a document's twin key: the SHA-256 of its text, None below TWIN_FLOOR characters.
-
-    Its text is its body past the first section's heading line where that heading is the
-    title, as the index leaves it uncounted.
-    """
-    text = "".join(section.text for section in cut)
-    text = text[len(cut[0].head) :] if cut and cut[0].heading == title else text
-    return hashlib.sha256(text.encode()).hexdigest() if len(text) >= TWIN_FLOOR else None
 
 
 def tree_key(path: tuple[str, ...]) -> tuple[tuple[str | int, ...], ...]:

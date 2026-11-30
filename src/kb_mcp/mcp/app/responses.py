@@ -13,8 +13,8 @@ from itertools import takewhile
 from typing import TYPE_CHECKING
 
 from kb_mcp.mirror.markdown import RELATIONS, ROLES
-from kb_mcp.search.domain import people
 from kb_mcp.search.domain.search import MAX_WORDS, tree_key
+from kb_mcp.search.persons import BY_ALIAS, BY_ATTENDANCE, BY_IDENTITY, BY_NAME
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -22,14 +22,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from kb_mcp.mcp.app.tools import Ranking
-    from kb_mcp.search.domain.search import (
-        Activity,
-        IndexedDocument,
-        IndexStatus,
-        Passage,
-        Place,
-        Plan,
-    )
+    from kb_mcp.search.domain.search import Place, Plan
+    from kb_mcp.search.index import IndexedDocument, IndexStatus, Passage
+    from kb_mcp.search.persons import Activity
 
 BUDGET = 4_000  # estimated tokens of an answer to arguments at or below their defaults
 CEILING = 10_000  # estimated tokens of any answer
@@ -53,10 +48,10 @@ ALSO = "Also section {number}{heading}:"
 SPACES = re.compile(r"\s+")
 # How each name of a person joined them, as a person's answer says it.
 JOINED = {
-    people.BY_IDENTITY: "by its identity",
-    people.BY_ALIAS: "by an alias",
-    people.BY_NAME: "by name",
-    people.BY_ATTENDANCE: "by attendance",
+    BY_IDENTITY: "by its identity",
+    BY_ALIAS: "by an alias",
+    BY_NAME: "by name",
+    BY_ATTENDANCE: "by attendance",
 }
 
 

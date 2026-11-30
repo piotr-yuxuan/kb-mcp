@@ -65,9 +65,9 @@ unit per source's preparer,
 Confluence's and Jira's,
 [`prepare_worklog`](../../src/kb_mcp/sources/worklog/prepare/app/prepare.py) for the work log;
 `index`, the words of the mirror's files that changed, whichever sources were prepared
-([`update_index`](../../src/kb_mcp/search/app/indexing.py)); and `embed`, the vectors of
+([`update_index`](../../src/kb_mcp/search/indexing.py)); and `embed`, the vectors of
 the chunks that the index lacks, then the prune
-([`fill_and_prune`](../../src/kb_mcp/search/app/indexing.py)). One runner runs them
+([`fill_and_prune`](../../src/kb_mcp/search/indexing.py)). One runner runs them
 ([`run_units`](../../src/kb_mcp/cli/recorded.py)). A
 [source](../reference/concepts.md#connector)'s declaration names its table, its fetcher and
 its preparers ([`SOURCES`](../../src/kb_mcp/sources/registry.py)), and the names given
@@ -296,49 +296,49 @@ that no read has taken yet, and its source's file says the store's as-of time.
 
 ## Index and embed: from Markdown to words and vectors
 
-[`update_index`](../../src/kb_mcp/search/app/indexing.py), `index`'s, reads the files
+[`update_index`](../../src/kb_mcp/search/indexing.py), `index`'s, reads the files
 of the mirror alone, never the raw store (an import contract holds it): every source's
 alike, by one rule of which files are documents
 ([`documents`](../../src/kb_mcp/mirror/files.py)), and each source's file
 ([`source_files`](../../src/kb_mcp/mirror/files.py)), whose roles and
 as-of times it holds beside the documents. It digests each file and
 compares it with what the index holds
-([`change_of`](../../src/kb_mcp/search/app/indexing.py)), reads only those added or
+([`change_of`](../../src/kb_mcp/search/indexing.py)), reads only those added or
 changed, cuts each body into sections before each heading
-([`sections`](../../src/kb_mcp/search/domain/search.py)), and indexes them by words.
-[`fill_and_prune`](../../src/kb_mcp/search/app/indexing.py), `embed`'s, reads the index alone,
+([`sections`](../../src/kb_mcp/search/index.py)), and indexes them by words.
+[`fill_and_prune`](../../src/kb_mcp/search/indexing.py), `embed`'s, reads the index alone,
 cuts each document's body again into chunks by the setting `chunking`
-([`CHUNKERS`](../../src/kb_mcp/search/domain/chunking.py)), and gives a vector to each
+([`CHUNKERS`](../../src/kb_mcp/search/index.py)), and gives a vector to each
 chunk that the index lacks
-([`filling`](../../src/kb_mcp/search/app/indexing.py)).
+([`filling`](../../src/kb_mcp/search/indexing.py)).
 
 - **Writes** a new `<data>/index.sqlite` in a file beside the old one, renamed into
-  place once complete ([`aside`](../../src/kb_mcp/search/adapters/sqlite_index.py)); on
+  place once complete ([`aside`](../../src/kb_mcp/search/builds.py)); on
   any failure, the old index stays. `index` copies into it, from the old one attached
   read-only, every document whose file did not change, with its sections and chunks, and
-  adds those read ([`Writer.update`](../../src/kb_mcp/search/adapters/sqlite_index.py));
+  adds those read ([`Writer.update`](../../src/kb_mcp/search/builds.py));
   `embed` copies the old one whole, by SQLite's backup, and adds and removes chunks
-  ([`SqliteIndex.fill`](../../src/kb_mcp/search/adapters/sqlite_index.py)). With nothing
+  ([`fill`](../../src/kb_mcp/search/builds.py)). With nothing
   changed, neither writes. Each holds the index's lock, `<data>/index.sqlite.lock`, from
   its check that the index is still the build it read until the rename, and starts again
   once when another run wrote it meanwhile
-  ([`SqliteIndex.update`](../../src/kb_mcp/search/adapters/sqlite_index.py)). Each write
+  ([`update`](../../src/kb_mcp/search/builds.py)). Each write
   has a random id, its meta row `build`. Vectors are kept in `<data>/vectors.sqlite`,
   committed 256 texts at a time
-  ([`VectorCache.vectors`](../../src/kb_mcp/search/adapters/vector_cache.py)), so that
+  ([`VectorCache.vectors`](../../src/kb_mcp/search/vectors.py)), so that
   an interrupted `embed` loses little; in SQLite's WAL mode, an `embed` and an `eval`
   can share it, a write waiting for the other's
-  ([`opened`](../../src/kb_mcp/search/adapters/vector_cache.py)). `embed` holds the
+  ([`opened`](../../src/kb_mcp/search/vectors.py)). `embed` holds the
   store's lock shared from its read of the vectors until its index is in place
-  ([`shared`](../../src/kb_mcp/search/adapters/vector_cache.py)); then `fill_and_prune` prunes
+  ([`shared`](../../src/kb_mcp/search/vectors.py)); then `fill_and_prune` prunes
   the store (below).
 - **Joins** the documents' people into persons, at each write of `index`, over every
   document, those copied included, in the same transaction
-  ([`Writer.join`](../../src/kb_mcp/search/adapters/sqlite_index.py)):
+  ([`Writer.join`](../../src/kb_mcp/search/builds.py)):
   each row of `people` is given its person by the rules of
-  [`joined`](../../src/kb_mcp/search/domain/people.py), through the
+  [`joined`](../../src/kb_mcp/search/persons.py), through the
   aliases of `<data>/aliases.toml`, which `index` reads first, before the mirror
-  ([`update_index`](../../src/kb_mcp/search/app/indexing.py)); the
+  ([`update_index`](../../src/kb_mcp/search/indexing.py)); the
   persons and their names go into tables of their own, which the filters by person read.
   A document's summaries, which a participant may join by, are the documents that its
   `summary` links name in its source, read by their source and id; the join is a span
@@ -364,7 +364,7 @@ chunk that the index lacks
 The server ([`run`](../../src/kb_mcp/cli/commands/serve.py)) answers the
 tools of [`Library`](../../src/kb_mcp/mcp/app/tools.py) over stdio. It
 writes nothing. Each call opens the index read-only for itself
-([`reading`](../../src/kb_mcp/search/adapters/sqlite_index.py)), so a new
+([`reading`](../../src/kb_mcp/search/reader.py)), so a new
 build is read from the next call on, and each answer stays within its budget, with what
 it copies from the site inside a block marked as untrusted
 ([`answer`](../../src/kb_mcp/mcp/app/responses.py)). Each document is cited by its ref,
@@ -386,14 +386,14 @@ left, at most ten, each a quoted string, so that nothing a query holds is read a
 operator; and the whole phrase too, when it has 2 to 16 words. For each word, and the
 phrase, the index scores each document that matches by its best section's bm25, with
 weights per column, the title first
-([`Reader.scores`](../../src/kb_mcp/search/adapters/sqlite_index.py));
+([`Reader.scores`](../../src/kb_mcp/search/reader.py));
 a document's score is the sum of its scores
 ([`rank`](../../src/kb_mcp/search/domain/search.py)).
 
 In every mode, the ranking is then settled once
 ([`settle`](../../src/kb_mcp/search/domain/search.py)): of twins, documents of one text,
 which the index keeps as a digest of each body past its title
-([`twin_key`](../../src/kb_mcp/search/domain/search.py)), the best-ranked's place is
+([`twin_key`](../../src/kb_mcp/search/index.py)), the best-ranked's place is
 kept, shown by a twin not archived, and the others are named in its hit; by relevance,
 an archived document is placed three places lower, never a strong match past one that is
 not.
@@ -403,7 +403,7 @@ not.
 The query is embedded, with the model's query prefix, and compared with every chunk of
 the index: the vectors are of unit length, so one product of the matrix of chunks by the
 query gives every cosine, exactly, with no approximate index
-([`ChunkVectors.nearest`](../../src/kb_mcp/search/domain/search.py)). A document
+([`ChunkVectors.nearest`](../../src/kb_mcp/search/index.py)). A document
 scores by its best chunk, and the 100 nearest are kept
 ([`Meaning.nearest`](../../src/kb_mcp/search/app/meaning.py)). The model
 is the one the index names, never the setting, and only while the endpoint's fingerprint
@@ -525,29 +525,29 @@ too: its file is rewritten, labelled `ARCHIVE`, or removed when `archives = fals
 
 `index` patches nothing in place. It digests every file of the mirror and compares each
 with the digest that the index records
-([`change_of`](../../src/kb_mcp/search/app/indexing.py)): with no file added, changed or
+([`change_of`](../../src/kb_mcp/search/indexing.py)): with no file added, changed or
 gone, the same alias file and the same sources' files, it writes nothing. Else it reads the files added or
 changed, then builds a new index beside the old one
-([`Writer.update`](../../src/kb_mcp/search/adapters/sqlite_index.py)): every document
+([`Writer.update`](../../src/kb_mcp/search/builds.py)): every document
 whose file did not change is copied with its sections and chunks, and so with its
 vectors; the edited page is read again, and put in place of its old document, with no
 chunks; a deleted page's document is left out, its sections and chunks with it, and a
 renamed file is one document removed and one added. FTS5's index is rebuilt from the
 sections, persons are joined again over every document, and the file is renamed into
 place under the index's lock
-([`SqliteIndex.update`](../../src/kb_mcp/search/adapters/sqlite_index.py)). So nothing
+([`update`](../../src/kb_mcp/search/builds.py)). So nothing
 stale is left in the index, and a run that fails leaves the old one whole. An index that
 cannot be updated, one that records no `WORDS` or another version of it, damaged,
 or on `index --rebuild`, is rebuilt whole, with no chunks.
 
 Until `embed` runs, the edited page has no vectors: search finds its new text by words,
 and misses it by meaning, and `index` counts the documents awaiting vectors. `embed`
-reads the index in one use ([`to_fill`](../../src/kb_mcp/search/app/indexing.py)), cuts
+reads the index in one use ([`to_fill`](../../src/kb_mcp/search/indexing.py)), cuts
 each document's body again into the chunks that the run's chunking and model want, and
 compares them with those that the index holds
-([`filling`](../../src/kb_mcp/search/app/indexing.py)): it adds the edited page's,
+([`filling`](../../src/kb_mcp/search/indexing.py)): it adds the edited page's,
 removes those that no section wants, and writes them into a copy of the index, renamed
-in its turn ([`SqliteIndex.fill`](../../src/kb_mcp/search/adapters/sqlite_index.py));
+in its turn ([`fill`](../../src/kb_mcp/search/builds.py));
 with nothing to add or remove, it writes nothing. It reads the mirror's files for their
 digests alone, compares them with the index's, and when they differ warns, naming
 `kb-mcp index`, then goes on: a chain that leaves out `index` fills the index as it was,
@@ -559,9 +559,9 @@ say why).
 
 Each chunk is embedded as a text that its chunking composes: by `windows`, the default,
 the document's title and the window
-([`windows`](../../src/kb_mcp/search/domain/chunking.py)). Its vector is
+([`windows`](../../src/kb_mcp/search/index.py)). Its vector is
 kept under a key, the SHA-256 of the model's fingerprint and that text
-([`vector_key`](../../src/kb_mcp/search/adapters/vector_cache.py)). `embed` asks
+([`vector_key`](../../src/kb_mcp/search/vectors.py)). `embed` asks
 the vector cache for the key of each chunk that the index lacks, and the endpoint for
 the texts that the store lacks alone. So a chunk whose text did not change is never
 embedded again, and one that the index holds is not even looked up: a page moved to
@@ -584,7 +584,7 @@ changed. What widens the texts embedded again:
   `chunking` embeds the whole mirror, unless an `eval` of that chunking with the same
   model embedded it already.
 - **Another model, or new weights.** The fingerprint
-  ([`ApiEmbedder.fingerprint`](../../src/kb_mcp/search/adapters/embedding.py))
+  ([`ApiEmbedder.fingerprint`](../../src/kb_mcp/search/embedding.py))
   holds the model's name, the digest that Ollama lists for it, its dimensions, its
   prefixes and the adapter's format, so a change to any of them makes every key new. A
   server other than Ollama, any other OpenAI-compatible one, lists no digest: after
@@ -598,7 +598,7 @@ the sandbox's mirror.
 
 The server needs no restart. Each call opens the index anew, so the call after the
 rename reads the new build. The index's handle keeps the vectors of one build in memory
-([`SqliteIndex`](../../src/kb_mcp/search/adapters/sqlite_index.py)), and a search by
+([`SqliteIndex`](../../src/kb_mcp/search/reader.py)), and a search by
 meaning its connection to the model
 ([`Meaning.prepared`](../../src/kb_mcp/search/app/meaning.py)), each made again when the
 build's id changes, as each write of `index` or `embed` gives a new one. A cursor
@@ -611,7 +611,7 @@ against the old vectors until the index's next build.
 ### 6. The vector cache pruned
 
 After each `embed`,
-[`prune`](../../src/kb_mcp/search/app/pruning.py) keeps in
+[`prune`](../../src/kb_mcp/search/vectors.py) keeps in
 `<data>/vectors.sqlite` the vectors that the indexes on disk read, by the keys their
 chunks record: the index in place, the one that `embed` wrote, should an `index` have
 renamed another in meanwhile, and those that `eval` keeps under
@@ -622,7 +622,7 @@ holds it, so that no build loses what it embedded; and it deletes nothing while 
 index lacks a file of the mirror or holds no document, or while an index there cannot
 say what it reads. A store whose auto-vacuum is incremental, as a new one's is, gives
 the space freed back to the file system
-([`VectorCache.prune`](../../src/kb_mcp/search/adapters/vector_cache.py));
+([`VectorCache.prune`](../../src/kb_mcp/search/vectors.py));
 any other is converted at its first prune, by one `VACUUM`. A vector of the
 default model takes about 4.7 KB on disk. Deleting `<data>/vectors.sqlite` costs
 nothing at the next `embed`, as the index holds its own copy of each vector, but one

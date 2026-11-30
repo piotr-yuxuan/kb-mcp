@@ -1,89 +1,206 @@
-"""Embeddings from an OpenAI-compatible API: Ollama on this machine, by default.
-
-Only this module knows the API. The mirror's text leaves this machine only when the run's
-command line allows it: ``model_api.endpoint`` is the only way to a client.
-"""
+"""Embeddings from an OpenAI-compatible API, which only this module knows."""
 
 from __future__ import annotations
 
 import hashlib
 import json
+import ssl
+import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, Self
 
 import httpx
 import numpy as np
-from numpy.typing import NDArray
-from opentelemetry import trace
-from pydantic import ConfigDict
+import truststore
+from opentelemetry import metrics, trace
 
+from kb_mcp.config.settings import SettingsError
+from kb_mcp.kernel.names import loopback, refused_endpoint
 from kb_mcp.kernel.records import Record
-from kb_mcp.observability.http import client_span, server
-from kb_mcp.search.adapters.model_api import (
-    OPERATION_DURATION,
-    REFUSING,
-    TOKEN_USAGE,
-    WAITS_S,
-    Bounds,
-    ModelError,
-    send,
-)
+from kb_mcp.observability.http import ObservedTransport, client_span, server
+from kb_mcp.search.index import Prefixes, ollama_name, prefixes
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
 
-    from kb_mcp.search.adapters.model_api import Endpoint
+    from numpy.typing import NDArray
 
-# The texts' unit vectors, one row each.
-type Vectors = NDArray[np.float32]
+    from kb_mcp.kernel.names import Service
+
+
+MAX_ANSWER_BYTES = 64 * 1024 * 1024
+
+
+# The buckets of an operation's duration, in seconds, that the GenAI conventions advise.
+BUCKETS_S = (0.01, 0.02, 0.04, 0.08, 0.16, 0.32, 0.64, 1.28, 2.56, 5.12, 10.24, 20.48, 40.96, 81.92)
+
+
+# How long each operation of a model server took, an embedding or a reranking, its
+# attempts and waits included, as the GenAI conventions measure an operation.
+OPERATION_DURATION = metrics.get_meter(__name__).create_histogram(
+    "gen_ai.client.operation.duration",
+    unit="s",
+    description="GenAI operation duration.",
+    explicit_bucket_boundaries_advisory=BUCKETS_S,
+)
+
+
+# The tokens that each answer of a model server counted, in the buckets that the GenAI
+# conventions advise, when the server counts them.
+TOKEN_BUCKETS = tuple(4**power for power in range(14))  # 1 to 67,108,864
+
+
+TOKEN_USAGE = metrics.get_meter(__name__).create_histogram(
+    "gen_ai.client.token.usage",
+    unit="{token}",
+    description="Number of input and output tokens used.",
+    explicit_bucket_boundaries_advisory=TOKEN_BUCKETS,
+)
+
+
+# Statuses that may point at what was sent, not at the server: 500 too, as bge-m3 answers
+# to some Markdown and llama.cpp fails a whole request for one document that it cannot
+# score. A gateway's 502, 503 or 504, and a 429, are the server's, never what was sent.
+REFUSING = frozenset({400, 413, 422, 500})
+
+
+# Statuses worth another attempt: the endpoint busy, or failing for a while.
+RETRIED = frozenset({429, 500, 502, 503, 504})
+
+
+# Seconds waited before the second attempt, and before the third.
+WAITS_S = (1.0, 4.0)
+
+
+class Bounds(Record):
+    """How long one attempt may take, in seconds, and how many attempts a request gets."""
+
+    deadline_s: float
+    attempts: int
+
+
+class ModelError(Exception):
+    """An answer that a model server did not give; the message says why and what to do."""
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    """An open client to a model server, what this run allows, its clock; closed on exit."""
+
+    http: httpx.Client
+    service: Service
+    remote_allowed: bool
+    sleep: Callable[[float], None] = field(default=time.sleep)
+    clock: Callable[[], float] = field(default=time.monotonic)
+
+    def __enter__(self) -> Self:
+        """Use the endpoint."""
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        """Close its client."""
+        self.http.close()
+
+
+def endpoint(
+    url: str,
+    key: str | None,
+    service: Service,
+    *,
+    remote_allowed: bool,
+    transport: httpx.BaseTransport | None = None,
+) -> Endpoint:
+    """Open a client to the service's API at ``url``, with ``key`` as its bearer token, if any.
+
+    Raises SettingsError for an address not of this machine unless ``remote_allowed``, and
+    for plain http to one even then. Here proxies are ignored; redirects are never followed.
+    """
+    refusal = refused_endpoint(url, service, remote_allowed=remote_allowed)
+    if refusal is not None:
+        message = f"{service.setting}: {refusal}"
+        raise SettingsError(message)
+    here = loopback(url)
+    network = httpx.Client(
+        verify=truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT),
+        trust_env=not here,
+        transport=transport,
+    )
+    http = httpx.Client(
+        base_url=url,
+        headers={"Authorization": f"Bearer {key}"} if key else {},
+        follow_redirects=False,
+        transport=ObservedTransport(network, httpx.URL(url).host),
+    )
+    return Endpoint(http, service, remote_allowed)
+
+
+def send(
+    endpoint: Endpoint, method: str, url: str, bounds: Bounds, payload: object = None
+) -> tuple[int, bytes]:
+    """Make a request within its bounds; give the status and body of its last answer.
+
+    An attempt and its body of at most MAX_ANSWER_BYTES end by the deadline; a failed one,
+    or a status of RETRIED, is tried again while attempts remain; else ModelError.
+    """
+    reason = "no attempt"
+    for attempt in range(bounds.attempts):
+        if attempt:
+            endpoint.sleep(WAITS_S[attempt - 1])
+        deadline = endpoint.clock() + bounds.deadline_s
+        answer = None
+        try:
+            with endpoint.http.stream(
+                method, url, json=payload, timeout=bounds.deadline_s
+            ) as response:
+                body = bytearray()
+                for chunk in response.iter_bytes():
+                    body += chunk
+                    if len(body) > MAX_ANSWER_BYTES or endpoint.clock() > deadline:
+                        reason = "an answer too large or too slow"
+                        break
+                else:
+                    answer = (response.status_code, bytes(body))
+        except httpx.HTTPError as error:
+            reason = type(error).__name__
+        if answer is not None and (answer[0] not in RETRIED or attempt + 1 == bounds.attempts):
+            return answer
+    message = (
+        f"no answer from {endpoint.service.name} ({reason}); is it running?"
+        f" {endpoint.service.start}"
+    )
+    raise ModelError(message)
+
+
 # The environment variable that holds the endpoint's API key, if it needs one.
 KEY_VARIABLE = "KB_MCP_EMBEDDING_API_KEY"
+
+
 # Texts sent in one request; a chunk is at most about 1,500 characters.
 BATCH = 32
+
+
 MAX_DIMENSIONS = 8192
+
+
 PROBE = "probe"
+
+
 # The version of how this module turns texts into vectors; a change that alters any
 # vector raises it, so that no vector embedded before is reused.
 FORMAT = 1
+
+
 # The provider, as the GenAI conventions name it by the client's best knowledge: the API
 # that this module speaks, whichever server answers.
 PROVIDER = "openai"
 
 
 DOCUMENTS = Bounds(deadline_s=120, attempts=len(WAITS_S) + 1)
+
+
 # Queries, the probe, the list of models and texts tried alone: a search falls back to
 # words at once, and the next one tries again.
 SINGLE = Bounds(deadline_s=30, attempts=1)
-
-
-class Prefixes(Record):
-    """What a model's card asks to put before a query, and before a document."""
-
-    query: str
-    document: str
-
-
-GEMMA = Prefixes(query="task: search result | query: ", document="title: none | text: ")
-NOMIC = Prefixes(query="search_query: ", document="search_document: ")
-# Each known family's prefixes, from its model card; a model of another family, such as
-# bge-m3, whose card asks for none, embeds texts as they are.
-PREFIXES = {
-    "qwen3-embedding": Prefixes(
-        query="Instruct: Given a web search query, retrieve relevant passages that answer the query"
-        "\nQuery:",
-        document="",
-    ),
-    "embeddinggemma": GEMMA,
-    "embeddinggemma-2": GEMMA,
-    "nomic-embed-text": NOMIC,
-    "nomic-embed-text-v2-moe": NOMIC,
-    "snowflake-arctic-embed2": Prefixes(query="query: ", document=""),
-}
-
-
-def prefixes(model: str) -> Prefixes | None:
-    """Give the prefixes that a model's card asks for, or None for a model not known."""
-    return PREFIXES.get(ollama_name(model).partition(":")[0])
 
 
 class EmbeddingRefusedError(ModelError):
@@ -91,10 +208,7 @@ class EmbeddingRefusedError(ModelError):
 
 
 class Embedder(Protocol):
-    """Texts in, unit vectors of float32 out.
-
-    Raises ModelError when the model does not embed.
-    """
+    """Texts in, unit vectors of float32 out; raises ModelError when the model does not embed."""
 
     @property
     def name(self) -> str:
@@ -120,29 +234,18 @@ class Embedder(Protocol):
         """Embed texts to be found: a vector for each, or None for one the model refuses."""
         ...
 
-    def query(self, text: str) -> Vectors:
+    def query(self, text: str) -> NDArray[np.float32]:
         """Embed a query, as a vector of one row."""
         ...
 
 
-class Embeddings(Record):
-    """What the endpoint gave for texts: a unit vector each, and the tokens it counted."""
-
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
-    vectors: Vectors
-    tokens: int | None  # the answer's usage.prompt_tokens, None when it says none
-
-
 def embeddings(
     endpoint: Endpoint, model: str, texts: Sequence[str], bounds: Bounds, dimensions: int = 0
-) -> Embeddings:
-    """Embed texts with a model, each to a unit vector, in the order given.
+) -> tuple[NDArray[np.float32], int | None]:
+    """Embed texts, each to a unit vector, in order; give them and ``usage.prompt_tokens``.
 
-    ``dimensions``, when not 0, is the length that every vector must have. The tokens are
-    ``usage.prompt_tokens``, None when it gives none; a usage that is no count of 0 or more
-    refuses the answer. Raises EmbeddingRefusedError when the answer points at what was
-    sent, and ModelError otherwise.
+    ``dimensions``, when not 0, is every vector's length. Raises EmbeddingRefusedError when
+    the answer points at what was sent, and ModelError otherwise.
     """
     measured = {
         "gen_ai.operation.name": "embeddings",
@@ -197,25 +300,12 @@ def embeddings(
         if not np.all(np.isfinite(norms) & (norms > 0)):
             message = f"{model}: the endpoint gave a vector of no length, or not of numbers"
             raise ModelError(message)
-        return Embeddings(vectors=(vectors / norms).astype(np.float32), tokens=tokens)
-
-
-def ollama_name(name: str) -> str:
-    """Write a model's name as Ollama resolves it, to compare two.
-
-    In lower case, tagged ``latest`` when untagged, without the default registry and namespace.
-    """
-    lower = name.lower()
-    tagged = lower if ":" in lower.rpartition("/")[2] else f"{lower}:latest"
-    # Ollama refuses a default registry without a namespace; so does the embedding then.
-    host = tagged.removeprefix("registry.ollama.ai/").removeprefix("ollama.com/")
-    return host.removeprefix("library/")
+        return (vectors / norms).astype(np.float32), tokens
 
 
 def digest(endpoint: Endpoint, model: str) -> str:
-    """Give the digest that Ollama lists for a model, or "" from a server that lists none.
+    """Give the digests that Ollama lists for a model, joined, or "" from a server listing none.
 
-    The digests of every row of the name are joined, as Ollama has listed one model twice.
     Raises ModelError when the list cannot be read, lacks the model, or serves it from
     elsewhere (a cloud model) unless the run allows it.
     """
@@ -287,52 +377,45 @@ class ApiEmbedder:
         """Embed texts to be found, BATCH at a time; None for a text the endpoint refuses.
 
         A batch refused goes again text by text; every text of several refused alone, or
-        one and the probe, raises ModelError, as any other failure does. The digest is read
-        before and after, so that no vector of other weights is given under this fingerprint.
+        one and the probe, raises ModelError. The digest is read before and after, so that no
+        vector of other weights is given under this fingerprint.
         """
         self.check()
+        endpoint, name, dimensions = self.endpoint, self.name, self.dimensions
         found: list[NDArray[np.float32] | None] = []
         for start in range(0, len(texts), BATCH):
             batch = [self.prefixes.document + text for text in texts[start : start + BATCH]]
             try:
-                answer = embeddings(self.endpoint, self.name, batch, DOCUMENTS, self.dimensions)
-                found += list(answer.vectors)
-                self.counted.append(answer.tokens)
+                vectors, tokens = embeddings(endpoint, name, batch, DOCUMENTS, dimensions)
+                found += list(vectors)
+                self.counted.append(tokens)
             except EmbeddingRefusedError:
                 alone: list[NDArray[np.float32] | None] = []
                 for text in batch:
                     try:
-                        answer = embeddings(
-                            self.endpoint, self.name, [text], SINGLE, self.dimensions
-                        )
-                        alone.append(answer.vectors[0])
-                        self.counted.append(answer.tokens)
+                        vectors, tokens = embeddings(endpoint, name, [text], SINGLE, dimensions)
+                        alone.append(vectors[0])
+                        self.counted.append(tokens)
                     except EmbeddingRefusedError:
                         alone.append(None)
                 if all(vector is None for vector in alone):
                     if len(alone) > 1:
-                        message = f"{self.name}: the endpoint refuses every text, each alone"
+                        message = f"{name}: the endpoint refuses every text, each alone"
                         raise ModelError(message) from None
-                    probe = [self.prefixes.query + PROBE]
-                    embeddings(self.endpoint, self.name, probe, SINGLE, self.dimensions)
+                    embeddings(endpoint, name, [self.prefixes.query + PROBE], SINGLE, dimensions)
                 found += alone
         self.check()
         return found
 
-    def query(self, text: str) -> Vectors:
+    def query(self, text: str) -> NDArray[np.float32]:
         """Embed a query, with the model's query prefix."""
-        return embeddings(
-            self.endpoint, self.name, [self.prefixes.query + text], SINGLE, self.dimensions
-        ).vectors
+        text = self.prefixes.query + text
+        return embeddings(self.endpoint, self.name, [text], SINGLE, self.dimensions)[0]
 
 
 def connect(endpoint: Endpoint, model: str) -> ApiEmbedder:
-    """Connect to a model behind the endpoint: its digest, then a probe for its dimensions.
-
-    Raises ModelError, saying what to do, when the endpoint does not answer, lacks the
-    model, or gives vectors that cannot be used.
-    """
+    """Connect to a model behind the endpoint: its digest, then a probe; else ModelError."""
     known = prefixes(model) or Prefixes(query="", document="")
     found = digest(endpoint, model)
-    probe = embeddings(endpoint, model, [known.query + PROBE], SINGLE).vectors
+    probe = embeddings(endpoint, model, [known.query + PROBE], SINGLE)[0]
     return ApiEmbedder(endpoint, model, found, probe.shape[1], known)

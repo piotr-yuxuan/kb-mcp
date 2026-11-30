@@ -17,7 +17,7 @@ from opentelemetry import trace
 from kb_mcp.kernel.names import LONGEST_QUERY, LONGEST_TEXT, MOST_TEXTS
 from kb_mcp.kernel.records import Record
 from kb_mcp.observability.http import client_span, server
-from kb_mcp.search.adapters.model_api import (
+from kb_mcp.search.embedding import (
     OPERATION_DURATION,
     REFUSING,
     TOKEN_USAGE,
@@ -30,7 +30,7 @@ from kb_mcp.search.adapters.model_api import (
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from kb_mcp.search.adapters.model_api import Endpoint
+    from kb_mcp.search.embedding import Endpoint
 
 # A search makes one attempt: a server that hangs costs one deadline, and the search goes
 # on in its own order. An evaluation, which stops at a failure, tries again, as the

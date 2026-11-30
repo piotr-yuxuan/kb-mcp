@@ -25,7 +25,7 @@ import pytest
 
 from kb_mcp.mirror.conversions import Pandoc
 from kb_mcp.mirror.markdown import load
-from kb_mcp.search.domain.search import sections
+from kb_mcp.search.index import sections
 from kb_mcp.sources.worklog.fetch.domain import org
 from kb_mcp.sources.worklog.fetch.domain.copies import Copies, WorklogCopy
 from kb_mcp.sources.worklog.fetch.domain.worklog import speakers

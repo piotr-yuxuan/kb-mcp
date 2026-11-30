@@ -18,29 +18,29 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
+from structlog.testing import capture_logs
 
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.records import OutcomeWarning
 from kb_mcp.mcp.app.tools import Library
 from kb_mcp.mirror.markdown import RELATIONS, ROLES, Link, Mention, dump
-from kb_mcp.search.adapters import sqlite_index, vector_cache
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
-from kb_mcp.search.app import indexing as indexing_module
-from kb_mcp.search.app.indexing import (
-    Embedding,
-    Indexing,
-    build_index,
-    fill_and_prune,
-    update_index,
+from kb_mcp.search import builds as builds_module
+from kb_mcp.search import index as index_module
+from kb_mcp.search import indexing as indexing_module
+from kb_mcp.search import reader as reader_module
+from kb_mcp.search import vectors as vectors_module
+from kb_mcp.search.index import (
+    WORDS,
+    DamagedIndexError,
+    Filters,
+    PersonCounts,
+    Put,
+    UnavailableIndexError,
+    sections,
 )
-from kb_mcp.search.domain.indexes import Put, UnavailableIndexError
-from kb_mcp.search.domain.people import (
-    Ambiguity,
-    JoinOutcome,
-    Person,
-    Spelling,
-)
-from kb_mcp.search.domain.search import WORDS, Filters, PersonCounts, sections
+from kb_mcp.search.indexing import Embedding, Indexing, build_index, fill_and_prune, update_index
+from kb_mcp.search.persons import Ambiguity, JoinOutcome, Person, Spelling
+from kb_mcp.search.reader import SqliteIndex, reading
 from kb_mcp.sources.worklog import WORKLOG_TYPES
 from tests.answers import hits_of
 from tests.endpoint import DIGEST, Scripted, nothing_listening, scripted, tiny
@@ -81,7 +81,7 @@ if TYPE_CHECKING:
     from _pytest.monkeypatch import MonkeyPatch
 
     from kb_mcp.mirror.markdown import FrontMatter
-    from kb_mcp.search.domain.search import Sort
+    from kb_mcp.search.index import Sort
 
 BAD_SETTINGS = 2
 SKIPPED = 3
@@ -275,7 +275,7 @@ def test_a_failed_build_keeps_the_old_index(data: Path, monkeypatch: MonkeyPatch
     def fail(*_: object) -> None:
         raise RuntimeError
 
-    monkeypatch.setattr(sqlite_index.Writer, "add", fail)
+    monkeypatch.setattr(builds_module.Writer, "add", fail)
     with pytest.raises(RuntimeError):
         build_index(data / "docs", data / "index.sqlite", MOMENT + timedelta(hours=1))
     assert sorted(path.name for path in data.iterdir()) == ["docs", "index.sqlite"]
@@ -330,7 +330,7 @@ def test_a_database_error_is_a_failure_and_keeps_the_old_index(
         message = "database or disk is full"
         raise sqlite3.OperationalError(message)
 
-    monkeypatch.setattr(sqlite_index.Writer, "add", full)
+    monkeypatch.setattr(builds_module.Writer, "add", full)
     status, _, err = index(data, capsys)
     assert status == 1
     assert ("error", "index.not_built") in said(err)
@@ -348,7 +348,7 @@ def test_a_bug_in_the_database_s_use_is_not_taken_for_a_failure_to_write(
         raise sqlite3.ProgrammingError(message)
 
     write(data / "docs", page("196845", "Kafka"))
-    monkeypatch.setattr(sqlite_index.Writer, "add", misused)
+    monkeypatch.setattr(builds_module.Writer, "add", misused)
     indexing = Indexing(
         docs=data / "docs",
         index=data / "index.sqlite",
@@ -969,7 +969,7 @@ def test_a_transcript_s_meetings_are_found_by_source_and_id_not_by_scanning(
     """
     with closing(sqlite3.connect(persons)) as connection:
         plan_query = connection.execute(
-            f"EXPLAIN QUERY PLAN {sqlite_index.SUMMARY_LINKS}"
+            f"EXPLAIN QUERY PLAN {builds_module.SUMMARY_LINKS}"
         ).fetchall()
     steps = [row[3] for row in plan_query]
     meeting = [step for step in steps if step.startswith(("SCAN m", "SEARCH m "))]
@@ -986,7 +986,7 @@ def test_refs_are_found_by_the_indexes_of_keys_and_ids_not_by_scanning(persons: 
     """
     unbound = {"refs": "[]", "paths": "[]", "kept": None}
     with closing(sqlite3.connect(persons)) as connection:
-        plan = connection.execute(f"EXPLAIN QUERY PLAN {sqlite_index.ENTRIES}", unbound)
+        plan = connection.execute(f"EXPLAIN QUERY PLAN {reader_module.ENTRIES}", unbound)
         steps = [row[3] for row in plan.fetchall()]
     assert [step for step in steps if re.match(r"SCAN [de]\b", step)] == []
     searched = {step.partition(" USING INDEX ")[2] for step in steps if step.startswith("SEARCH")}
@@ -1164,7 +1164,7 @@ def test_an_index_that_cannot_be_written_exits_1_and_keeps_the_one_in_place(
     assert index(data, capsys)[0] == 0
     before = (data / "index.sqlite").read_bytes()
     write(data / "docs", page("196846", "Another"), BODY)
-    monkeypatch.setattr(sqlite_index.Writer, "add", full)
+    monkeypatch.setattr(builds_module.Writer, "add", full)
     status, _, err = index(data, capsys)
     assert status == 1
     assert ("error", "index.not_built") in said(err)
@@ -1362,7 +1362,7 @@ def written_backwards(index: Path, fronts: Iterable[FrontMatter]) -> JoinOutcome
     Their rowids then go against their paths, as they do where an edited file comes last.
     """
     cut = tuple(sections(""))
-    with sqlite_index.building(index, MOMENT) as writer:
+    with builds_module.building(index, MOMENT) as writer:
         for front in sorted(fronts, key=location, reverse=True):
             writer.add(Put(path=location(front), digest="d", front=front, sections=cut))
         return writer.join({})
@@ -2001,7 +2001,7 @@ def test_an_index_written_meanwhile_starts_the_update_again_once(
     assert index(data, capsys)[0] == 0
     before = data.parent / "before"
     shutil.copytree(data / "docs", before)
-    update = SqliteIndex.update
+    update = indexing_module.update
     builds: list[str | None] = []
     meanwhile_at = {1}
 
@@ -2011,7 +2011,7 @@ def test_an_index_written_meanwhile_starts_the_update_again_once(
             build_index(before, data / "index.sqlite", MOMENT)
         return update(self, change, expected)
 
-    monkeypatch.setattr(SqliteIndex, "update", meanwhile)
+    monkeypatch.setattr(indexing_module, "update", meanwhile)
     write(data / "docs", KAFKA, BODY)
     status, out, _ = index(data, capsys)
     assert status == 0
@@ -2028,11 +2028,57 @@ def test_an_index_written_meanwhile_starts_the_update_again_once(
     assert len(builds) == len(set(builds)) == len(meanwhile_at)
 
 
+@pytest.mark.parametrize(("steps", "restarts"), [(["written", "damaged"], 1), (["damaged"], 0)])
+def test_a_damaged_index_is_updated_whole_without_spending_the_restart(
+    data: Path,
+    capsys: CaptureFixture[str],
+    monkeypatch: MonkeyPatch,
+    steps: list[str],
+    restarts: int,
+) -> None:
+    """Criterion 8: a damaged index found in the write is updated whole, not restarted.
+
+    Another run's write, which ``index.restarted`` says, may come first; the damaged index
+    found after it is still updated whole, with no restart of its own, and no
+    ChangedMeanwhileError.
+    """
+    fillers(data / "docs", PAGES)
+    assert index(data, capsys)[0] == 0
+    update = indexing_module.update
+    script = list(steps)  # a copy: the parameter outlives this run
+
+    def stepped(self: SqliteIndex, change: object, expected: str | None) -> object:
+        if not script:
+            return update(self, change, expected)
+        if script.pop(0) == "written":
+            return None
+        raise DamagedIndexError(str(data / "index.sqlite"))
+
+    monkeypatch.setattr(indexing_module, "update", stepped)
+    write(data / "docs", KAFKA, BODY)
+    indexing = Indexing(
+        docs=data / "docs",
+        index=data / "index.sqlite",
+        vectors=data / "vectors.sqlite",
+        evaluation_indexes=data / "eval" / "indexes",
+        aliases=data / "aliases.toml",
+        model="tiny",
+        chunking="sections",
+        endpoint=None,
+    )
+    with capture_logs() as events:
+        outcome = update_index(indexing, MOMENT)
+    assert outcome.ending == "done"
+    assert outcome.counts is not None
+    assert outcome.counts.rebuilt == "damaged"
+    assert [each["event"] for each in events].count("index.restarted") == restarts
+
+
 def test_a_lock_held_too_long_fails_naming_it(
     data: Path, capsys: CaptureFixture[str], monkeypatch: MonkeyPatch
 ) -> None:
     """Criterion 8: a wait past WAIT_S, shortened here, said first: exit 1, the index in place."""
-    monkeypatch.setattr(vector_cache, "WAIT_S", 0.3)
+    monkeypatch.setattr(vectors_module, "WAIT_S", 0.3)
     fillers(data / "docs", PAGES)
     assert index(data, capsys)[0] == 0
     before = (data / "index.sqlite").read_bytes()
@@ -2073,7 +2119,7 @@ def test_an_update_that_fails_before_its_rename_leaves_the_index_as_it_was(
         endpoint=None,
     )
     with monkeypatch.context() as patch:
-        patch.setattr(sqlite_index.Writer, "join", fail)
+        patch.setattr(builds_module.Writer, "join", fail)
         with pytest.raises(RuntimeError):
             update_index(indexing, MOMENT)
     assert (data / "index.sqlite").read_bytes() == before
@@ -2100,11 +2146,11 @@ def test_an_update_killed_leaves_the_index_as_it_was_and_its_lock_free(
             (
                 "import sys, time\n"
                 "from kb_mcp.cli.main import main\n"
-                "from kb_mcp.search.adapters import sqlite_index\n"
+                "from kb_mcp.search.builds import Writer\n"
                 "def join(self, aliases):\n"
                 "    print('joining', flush=True)\n"
                 "    time.sleep(60)\n"
-                "sqlite_index.Writer.join = join\n"
+                "Writer.join = join\n"
                 "sys.exit(main(['index', '--yes']))\n"
             ),
         ],
@@ -2161,7 +2207,7 @@ def test_a_whole_update_s_own_damage_is_raised_once_not_retried(
         error.sqlite_errorcode = sqlite3.SQLITE_CORRUPT
         raise error
 
-    monkeypatch.setattr(sqlite_index.Writer, "update", corrupt)
+    monkeypatch.setattr(builds_module.Writer, "update", corrupt)
     indexing = Indexing(
         docs=data / "docs",
         index=data / "index.sqlite",
@@ -2190,8 +2236,13 @@ def test_the_index_s_sql_names_roles_types_and_relations_as_the_mirror_does() ->
     fails here rather than matching nothing.
     """
     sql = "\n".join(
-        [value for value in vars(sqlite_index).values() if isinstance(value, str)]
-        + list(sqlite_index.VALUES.values())
+        [
+            value
+            for module in (builds_module, index_module, reader_module)
+            for value in vars(module).values()
+            if isinstance(value, str)
+        ]
+        + list(reader_module.VALUES.values())
     )
     said = {
         "roles": set(re.findall(r"role = '(\w+)'", sql)),
@@ -2250,11 +2301,12 @@ def test_index_json_keys(data: Path, capsys: CaptureFixture[str]) -> None:
     summaries link each other, and a file skipped, so that each list holds an object; the
     same mirror again, which writes nothing; then no mirror, so that nothing is built. The
     file skipped is a problem, which ends the unit failed. The mirror's types, transcripts
-    7, meetings 3, issues 2 and a page, the most first, which their names would sort the
-    other way, on both runs.
+    7, meetings 3, issues 2 and pages 2, the most first, which their names would sort the
+    other way, then by name, issues before pages, on both runs.
     """
     for front in PERSONS:
         write(data / "docs", front)
+    write(data / "docs", page("196849", "Tied"))
     loop = [
         write(data / "docs", worklog_document("transcript", one, "Loop", (), other))
         for one, other in (("t-20261022-1", "t-20261022-2"), ("t-20261022-2", "t-20261022-1"))
@@ -2454,7 +2506,9 @@ def test_index_meta_rows_are_the_data_layout_s(data: Path) -> None:
     """Their names and forms as the data layout gives them, built by words, then filled.
 
     A digest is of JSON as ``json.dumps`` writes it by default, as the page writes the
-    fingerprint's; that of the sources' files of two sources, by their names in order.
+    fingerprint's and the aliases', each character outside ASCII written as an escape of
+    its code point, so that an alias of an accented name is digested escaped; that of the
+    sources' files of two sources, by their names in order.
     Built by words alone, the embedding's four are empty; embed sets them, with a new
     build, and keeps ``built_at``: the tiny model's name, the embedding's fingerprint, as
     the vector cache's section writes it, of the scripted digest, 16 dimensions and no
@@ -2463,7 +2517,7 @@ def test_index_meta_rows_are_the_data_layout_s(data: Path) -> None:
     write(data / "docs", page("196845", "Kafka"), BODY)
     write(data / "docs", issue("PAY-1", "Ledger export"), BODY)
     (data / "docs" / "confluence" / "ENG" / "1-broken.md").write_text(REFUSED, encoding="utf-8")
-    pairs = [["Sam", "Sam Sample"], ["Kim", "Kim Example"]]
+    pairs = [["Sam", "Sam Sample"], ["Kim", "Kim Example"], ["Zo\u00e9", "Zo\u00e9 Example"]]
     build_index(data / "docs", data / "index.sqlite", MOMENT, aliases=dict(pairs))
     built = {str(name): str(value) for name, value in rows_of(data / "index.sqlite", META)}
     said = {
@@ -2511,13 +2565,13 @@ def test_no_alias_file_nor_one_of_a_comment_alone_means_an_empty_list(
     A file of a comment alone holds no alias, so that it means the same.
     """
     write(data / "docs", page("196845", "Kafka"), BODY)
-    aliases = f"{META} WHERE name = 'aliases'"
+    aliases_row = f"{META} WHERE name = 'aliases'"
     empty = [("aliases", hashlib.sha256(b"[]").hexdigest())]
     assert index(data, capsys)[0] == 0
-    assert rows_of(data / "index.sqlite", aliases) == empty
+    assert rows_of(data / "index.sqlite", aliases_row) == empty
     (data / "aliases.toml").write_text("# Nobody yet.\n", encoding="utf-8")
     assert index(data, capsys)[0] == 0
-    assert rows_of(data / "index.sqlite", aliases) == empty
+    assert rows_of(data / "index.sqlite", aliases_row) == empty
 
 
 # Each refusal of the alias file, as the data layout lists them, and what its reason says
@@ -2579,7 +2633,7 @@ def test_index_refusals_say_what_to_do(
     before = data.parent / "before"
     shutil.copytree(docs, before)
     write(docs, page("196846", "Another"), BODY)
-    monkeypatch.setattr(vector_cache, "WAIT_S", 0.3)
+    monkeypatch.setattr(vectors_module, "WAIT_S", 0.3)
     lock = data / "index.sqlite.lock"
     with lock.open("a") as file:
         fcntl.flock(file, fcntl.LOCK_EX)
@@ -2587,13 +2641,13 @@ def test_index_refusals_say_what_to_do(
     assert where == str(built.resolve())
     assert reason.startswith(f"{lock.resolve()}: ")
     assert "held" in reason
-    update = SqliteIndex.update
+    update = indexing_module.update
 
     def meanwhile(self: SqliteIndex, change: object, expected: str | None) -> object:
         build_index(before, built, MOMENT)
         return update(self, change, expected)
 
-    monkeypatch.setattr(SqliteIndex, "update", meanwhile)
+    monkeypatch.setattr(indexing_module, "update", meanwhile)
     where, reason = refused()
     assert where == str(built.resolve())
     assert "twice" in reason
