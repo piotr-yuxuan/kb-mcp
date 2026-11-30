@@ -154,11 +154,11 @@ holds the layers above. Plan 029 nested them so:
   `site_html.py`. For the work log: the layout of its files, the files it owns, and its
   use case, `prepare.py`.
 
-What the declaration names is each stage's module in its `app/`, or the stage's package:
-`fetch/app/fetcher.py` a `Fetcher`, the work log's `prepare/app/preparer.py` a
-`Preparer`, as the Atlassian `prepare/` is one. Preparing may use what fetching keeps,
-never the reverse, both may read the tables, and no source imports another: contracts J
-and I.
+What the declaration names is each stage's module in its `app/`, or a module or the
+package of a stage laid out as modules: the Atlassian `fetch/fetching.py` a `Fetcher`, the
+work log's `prepare/app/preparer.py` a `Preparer`, as the Atlassian `prepare/` is one.
+Preparing may use what fetching keeps, never the reverse, both may read the tables, and no
+source imports another: contracts J and I.
 
 ## The contracts
 
@@ -173,7 +173,7 @@ checks the ids, in their order, against this table:
 | C | Pure rules, in any context, the pure modules of `kernel`, `config`, `mirror` and `cli` named, with the declarations, the modules beside the sources' packages, the Atlassian prepare's `layout` and `site_html` and its fetch's `apis`, use no effect and no use case, nor any package of T2's list: a rule neither logs, traces nor draws, nor reaches the network, a file, a process or the environment |
 | D | Effects, in any context, use no use case |
 | E | Search, the server and the evaluation, with their commands, `index` and `embed` among them, read the mirror, never a source: the index is built from the mirror alone |
-| F | Use cases and commands, with `cli`'s `recorded` and `planned` and the Atlassian prepare, reach the network through effects only (no `httpx`), and of `kernel`, `config` and `observability`, `observability.http` alone imports it |
+| F | Use cases and commands, with `cli`'s `recorded` and `planned` and the Atlassian prepare and its fetch's `fetching`, reach the network through effects only (no `httpx`), and of `kernel`, `config` and `observability`, `observability.http` alone imports it |
 | G | Declaring the command, `cli.main` and `cli.options`, with the registry, each source's declaration, and what they read of `kernel.names`, `kernel.fields` and `config.file`, imports none of the packages that runs need: the MCP SDK, Playwright, httpx, NumPy, lxml, PyYAML, Pydantic, Rich, OpenTelemetry, requests, structlog and platformdirs |
 | H | Only `observability` and `cli` use Rich, which draws on the terminal, and requests, which OpenTelemetry's exporters bring: the rest reaches the network by httpx. It counts indirect imports, so what the other contexts import of `observability` reaches neither. It names every other context, so a new one joins its list as it joins A's order, and `observability.progress`, through which they all report progress, so that it never imports the display that draws it |
 | I | No source imports another, `sources.atlassian` and `sources.worklog`: a list that a test holds to the packages of the registry's declarations, so a new source's package joins it |
@@ -242,7 +242,7 @@ table is one:
 | `evaluation.rankings.Arms` | It holds a live client, the reranker's |
 | `search.embedding.ApiEmbedder` | It holds a live client, its `Endpoint` |
 | `search.embedding.Endpoint` | It holds a live client, httpx's |
-| `sources.atlassian.fetch.app.fetching.Fetching` | It holds the raw store under its lock and the site's client |
+| `sources.atlassian.fetch.fetching.Fetching` | It holds the raw store under its lock and the site's client |
 | `evaluation.rankings.EvaluatedIndex` | Pydantic cannot build it: a field is typed by the protocol `Embedder` |
 | `observability.progress.Task` | Pydantic cannot build it: a field is typed by the protocol `Display` |
 | `search.indexing.Embedding` | Pydantic cannot build it: a field is typed by the protocol `Embedder` |

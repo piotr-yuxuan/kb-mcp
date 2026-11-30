@@ -32,7 +32,7 @@ from kb_mcp.sources.atlassian.fetch import (
     StoredSnapshot,
 )
 from kb_mcp.sources.atlassian.fetch import site as http
-from kb_mcp.sources.atlassian.fetch.app.fetching import plan_fetch, run_fetch
+from kb_mcp.sources.atlassian.fetch.fetching import plan_fetch, run_fetch
 from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.site import COOKIES, folder_of, write_cookies
 from kb_mcp.sources.declaration import Source

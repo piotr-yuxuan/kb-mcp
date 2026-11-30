@@ -136,7 +136,7 @@ a source's declaration names ([`loaded`](../../src/kb_mcp/cli/planned.py)), refu
 run for one that does not load; [`run_units`](../../src/kb_mcp/cli/recorded.py) then runs
 each unit, writing its entry in the run's record as it ends, each of a source begun by its
 light check of the run's settings, such as a site not set, then by its fetcher's
-[`preflight`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py): here it
+[`preflight`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py): here it
 finds an `--until` before `--since` from the
 [`FetchConfiguration`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) of the
 period's options, one space here.
@@ -153,8 +153,8 @@ interrupted, then sign in again, then failed; else 0.
 
 ### 4. The source and the site's port
 
-The fetcher's [`fetch`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py) calls
-[`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), which
+The fetcher's [`fetch`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) calls
+[`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py), which
 opens the [`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)
 under `<data>/raw/` and takes its lock
 ([`RawStore.writing`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)):
@@ -195,37 +195,37 @@ or a redirect anywhere else, such as to a page to sign in, raises
 [`SignInNeededError`](../../src/kb_mcp/sources/atlassian/fetch/site.py):
 exit 3.
 
-One [`Fetching`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) runs
-the space. [`Fetching.run`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+One [`Fetching`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) runs
+the space. [`Fetching.run`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
 first asks Confluence who is signed in
-([`Fetching.reachable`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)),
+([`Fetching.reachable`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)),
 so that a session that no longer holds stops the run before anything is written. Then
-[`Fetching.space`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) lists
-the space whole: [`Fetching.collect`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+[`Fetching.space`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) lists
+the space whole: [`SiteClient.collect`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
 follows each paged listing to its end, by the Confluence adapter's
 [`listing_request`](../../src/kb_mcp/sources/atlassian/fetch/apis.py)
 and [`listing_page`](../../src/kb_mcp/sources/atlassian/fetch/apis.py).
 It stores the listings whole
 ([`RawStore.put_space`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)),
 after noting what the last listing named and this one does not
-([`Fetching.track`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)).
-[`Fetching.fetch_listed`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+([`Fetching.track`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)).
+[`Fetching.fetch_listed`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
 then splits the documents listed. Updated within the fetch window, and its revision not stored
 ([`RawStore.has`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)),
 a document is fetched by
-[`Fetching.fetch_document`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py),
+[`Fetching.fetch_document`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py),
 by the GETs of
 [`snapshot_requests`](../../src/kb_mcp/sources/atlassian/fetch/apis.py):
 the page in its storage format with its labels, the page as the site renders it, and
 its attachments. Updated within the fetch window and its revision stored,
-[`Fetching.complete`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+[`Fetching.complete`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
 fetches only the files that its snapshot should have and lacks. The progress and the
 counts are of what is fetched, apart from what is listed, as `fetch.listed` says.
 
 Once the space is listed,
-[`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+[`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
 asks after the documents gone from their listing, and
-[`Fetching.users`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+[`Fetching.users`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
 names the authors seen. Last, `run_fetch` extends the coverage of each scope listed whole
 ([`Coverage.extended`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)),
 a project's only to its earliest document not stored whole, so that the next run needs
@@ -249,11 +249,11 @@ otherwise [`RepresentationError`](../../src/kb_mcp/kernel/fields.py) names
 its path and what was expected, never the value found, such as
 `document.json.version.number: expected an integer`.
 
-[`Fetching.documents`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+[`Fetching.documents`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
 reads a listing's entries so, through the
 [`Representation`](../../src/kb_mcp/sources/atlassian/fetch/apis.py) of each document
 class, counting and skipping an entry refused.
-[`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) reads
+[`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) reads
 a fetched snapshot through
 [`REPRESENTATIONS`](../../src/kb_mcp/sources/atlassian/fetch/apis.py),
 whose [`Representation`](../../src/kb_mcp/sources/atlassian/fetch/apis.py)
@@ -271,9 +271,9 @@ reading](trade-offs.md#strict-reading-a-module-per-representation)).
 
 ### 6. The snapshot
 
-[`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) first
+[`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) first
 downloads the files that the snapshot's attachments name and that are kept
-([`Fetching.files`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py),
+([`Fetching.files`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py),
 [`skip_reason`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)), each
 through [`SiteClient.file`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
 and stored once, by its SHA-256
@@ -287,7 +287,7 @@ to `<data>/raw/confluence/pages/<id>/<revision>/`, under its source's name, so t
 snapshot is complete or absent. Its responses are never written again: the next run's
 [`RawStore.has`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)
 finds the revision and asks for none of them. Its files may still grow:
-[`Fetching.complete`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+[`Fetching.complete`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
 downloads the kept files that the snapshot lacks, one that failed, say, and adds them to
 its record
 ([`RawStore.add_blobs`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)).
@@ -628,8 +628,8 @@ from each document fetched, and a call of a tool is one trace:
 |---|---|
 | `fetch`, `prepare`, `index`, `embed`, the run's root | [`observed`](../../src/kb_mcp/observability/observed.py), after the command's name |
 | `fetch.source`, `prepare.source`, one a unit | [`run_stage`](../../src/kb_mcp/cli/recorded.py) |
-| `fetch.space`, `fetch.probes`, `fetch.users` | [`Fetching.space`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), [`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), [`Fetching.users`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) |
-| `fetch.document`, a trace of its own linked to the run's | [`Fetching.fetch_document`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) |
+| `fetch.space`, `fetch.probes`, `fetch.users` | [`Fetching.space`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py), [`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py), [`Fetching.users`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) |
+| `fetch.document`, a trace of its own linked to the run's | [`Fetching.fetch_document`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) |
 | `GET` and `POST`, one a request | [`ObservedTransport`](../../src/kb_mcp/observability/http.py), through [`client_span`](../../src/kb_mcp/observability/http.py) |
 | `prepare.read`, `prepare.build`, `prepare.write` | [`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py) |
 | `index.files` | [`change_of`](../../src/kb_mcp/search/indexing.py) |

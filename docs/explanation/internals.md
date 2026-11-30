@@ -57,7 +57,7 @@ A run is what the program does for one command ([run](../reference/concepts.md#r
 work is units, in pipeline order
 ([`units_of`](../../src/kb_mcp/cli/runs.py)): `fetch`, a unit per source taken that
 has a fetcher, a fetch of the spaces or projects that its table names
-([`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)), or a read of
+([`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)), or a read of
 the work log's folder
 ([`fetch_worklog`](../../src/kb_mcp/sources/worklog/fetch/app/fetching.py)); `prepare`, a
 unit per source's preparer,
@@ -116,7 +116,7 @@ choose among those that a command can take
 
 ## Fetch: from the site to the raw store
 
-[`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) reads the
+[`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) reads the
 site through one port, [`SiteClient`](../../src/kb_mcp/sources/atlassian/fetch/site.py),
 which makes GETs alone, one at a time and paced, signed in by the saved session or an API
 token ([`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/site.py)).
@@ -126,13 +126,13 @@ and, at its first fetch and a week after its last whole read, first reads it who
 issue's id, which it stores as a space's listing
 ([`whole_read_due`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)). What a
 scope's whole read no longer names is probed, by its id
-([`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)).
+([`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)).
 Then it fetches each document updated in the fetch window whose revision the raw store
 lacks, and each that joined a space since its stored listing, or joined before and is
 still to fetch, whatever its update time
-([`Fetching.fetch_listed`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)),
+([`Fetching.fetch_listed`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)),
 its files first, the snapshot last
-([`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)),
+([`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)),
 and counts what it fetches apart from what it lists. Without `--since`, each scope
 fetches what changed since its last fetch
 ([`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)): a scope

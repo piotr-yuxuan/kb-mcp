@@ -750,7 +750,7 @@ are [`without_secrets`](../../src/kb_mcp/config/settings.py) and, read back,
 absolute by [`Option.absolute`](../../src/kb_mcp/sources/declaration.py); a fetch's
 part of it, its scopes, its period's options and the largest file,
 [`FetchConfiguration`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py), read by
-[`configuration_of`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py). The units:
+[`configuration_of`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py). The units:
 [`Unit`](../../src/kb_mcp/cli/runs.py), [`units_of`](../../src/kb_mcp/cli/runs.py),
 [`followed`](../../src/kb_mcp/cli/runs.py) and, for a resume,
 [`attempted`](../../src/kb_mcp/cli/runs.py); each made as its stage does it by

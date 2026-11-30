@@ -1,4 +1,4 @@
-"""Fetching the documents of spaces and projects updated in a period."""
+"""Confluence's and Jira's fetcher: one source's scopes fetched from its site into the raw store."""
 
 from __future__ import annotations
 
@@ -14,10 +14,10 @@ from opentelemetry.context import Context
 from opentelemetry.trace import StatusCode
 
 from kb_mcp.kernel.fields import Fields, RepresentationError
-from kb_mcp.kernel.names import IDENTIFIER
+from kb_mcp.kernel.names import IDENTIFIER, StoreBusyError
 from kb_mcp.kernel.records import Outcome, Problem
 from kb_mcp.observability.progress import task
-from kb_mcp.sources.atlassian import ISSUE, PAGE, SPACE, Period
+from kb_mcp.sources.atlassian import ISSUE, PAGE, SPACE, Period, PeriodError
 from kb_mcp.sources.atlassian.fetch import (
     AFTER_UNTIL,
     CONFLUENCE_CLASSES,
@@ -35,8 +35,10 @@ from kb_mcp.sources.atlassian.fetch import (
     ProbeAnswer,
     Scope,
     ScopeReads,
+    Space,
     answer_of,
     apis,
+    configuration_of,
     skip_reason,
     whole_read_due,
 )
@@ -55,13 +57,17 @@ if TYPE_CHECKING:
 
     from kb_mcp.config.settings import Settings
     from kb_mcp.kernel.names import Ending
-    from kb_mcp.sources.atlassian.fetch import Attachment, Listed, ReadPage, Request
+    from kb_mcp.sources.atlassian.fetch import Attachment, Listed, Request
+    from kb_mcp.sources.stages import SourceRun
 
-# A listing longer than this many pages is refused rather than followed.
-MAX_PAGES = 400
+
 # Folders followed up from the pages of one space, at most.
 MAX_FOLDERS = 1000
 HTTP_NOT_FOUND = 404
+
+# What to do while another run writes the raw store.
+BUSY = "another run is writing it; try again once that run ends"
+
 # Jira reads JQL dates in the signed-in site user's time zone, up to 14 hours off UTC, and
 # a date stands for its midnight: two days on each side always cover the period.
 JQL_MARGIN = timedelta(days=2)
@@ -84,10 +90,8 @@ BYTES = METER.create_counter(
 class Fetching:
     """One fetch of a source over its site, into its view of the store: each scope's read.
 
-    With ``plan``, the fetch lists and decides, and fetches and writes nothing. ``reads``
-    are its scopes' reads, ``absence`` what their whole reads no longer name. ``peers``
-    are the views of the other sources of the site, whose whole reads say, as the
-    source's own do, which scopes are kept.
+    With ``plan``, it lists and decides, and writes nothing; ``peers``, the views of the
+    site's other sources, say with its own which scopes are kept.
     """
 
     site: SiteClient
@@ -110,12 +114,8 @@ class Fetching:
     def run(self, scopes: Sequence[Scope]) -> None:
         """Fetch every space and project named, after checking that the session holds.
 
-        Raises SignInNeededError, before anything is written, when the session no longer
-        holds. A source that does not answer at all is counted as a failure, by its name,
-        and its scopes skipped. A scope without a window is skipped too, and asked nothing.
-        The task ``scopes`` reports those of the sources that answer, each by its key. What
-        the scopes' whole reads no longer name is probed once every scope is read;
-        Confluence's site users follow its spaces alone.
+        Raises SignInNeededError, before anything is written, when it does not; the task
+        ``scopes`` reports the scopes read, each by its key.
         """
         reads = self.reads
         reads.held |= {scope: AFTER_UNTIL for scope, w in reads.windows.items() if w is None}
@@ -139,12 +139,21 @@ class Fetching:
         if SPACE.name in by_type and not self.plan:
             self.users()
 
+    def ended(self, scopes: Sequence[Scope]) -> Ending:
+        """Run, and end as the sign-in or failures in a row stop it, else as its problems say."""
+        try:
+            self.run(scopes)
+        except SignInNeededError:
+            return "sign in again"
+        except TooManyFailuresError:
+            self.counts.add("runs: stopped, too many failures in a row")
+            return "failed"
+        return "failed" if self.problems else "done"
+
     def failed(self, what: str, where: str, error: Exception | str) -> Problem:
         """Count a failure by its kind and reason, and keep it as a problem by its place; give it.
 
-        The reason is the one given, the refused field's path or the failed GET's status:
-        the messages of these two errors hold paths and statuses only; any other error is
-        named by its class, since its message could hold content.
+        Other errors than these two, whose messages hold only paths and statuses, go by their class.
         """
         known = isinstance(error, (str, RepresentationError, SiteError))
         reason = str(error) if known else type(error).__name__
@@ -174,24 +183,6 @@ class Fetching:
             raise SignInNeededError
         return True
 
-    def collect(
-        self, request: Request, read_page: ReadPage, paged: Callable[[], None] = lambda: None
-    ) -> list[object]:
-        """Follow a paged listing to its end, and return every result as received.
-
-        ``paged`` hears of each page read.
-        """
-        results: list[object] = []
-        for _ in range(MAX_PAGES):
-            page, following = read_page(Fields(self.site.json(request), "response"), request)
-            results += [item.value for item in page]
-            paged()
-            if following is None:
-                return results
-            request = following
-        message = f"a listing of more than {MAX_PAGES} pages"
-        raise SiteError(message)
-
     def documents(
         self, document_class: type[FetchedDocument], entries: Iterable[object]
     ) -> list[Listed]:
@@ -211,17 +202,14 @@ class Fetching:
         return found
 
     def space(self, scope: Scope, window: FetchWindow) -> bool:
-        """List a space whole, store its listings, and fetch what changed in its window.
+        """List a space whole, store its listings, fetch what changed in its window or joined it.
 
-        And what joined it since its stored listing, whatever its update time, with what
-        joined before and is not stored whole yet; a space never listed before has none.
-        The listing is stored once its documents are fetched. The task ``listing`` reports
-        the pages of its listings read. Return whether the space was listed whole.
+        The task ``listing`` reports its listings' pages read; return whether it was listed whole.
         """
         key = scope.key
         with TRACER.start_as_current_span("fetch.space", attributes={"kb_mcp.scope": key}) as span:
             try:
-                found = self.collect(apis.space_request(key), apis.listing_page)
+                found = self.site.collect(apis.space_request(key), apis.listing_page)
                 space = apis.space(Fields(found[0], "space")) if found else None
                 if space is None:
                     self.scope_failed(self.label("spaces"), f"space {key}", "not found")
@@ -230,8 +218,8 @@ class Fetching:
                 page_listing = apis.listing_request(space.id, Page)
                 post_listing = apis.listing_request(space.id, BlogPost)
                 with task("listing") as listing:
-                    pages = self.collect(page_listing, apis.listing_page, listing.advance)
-                    posts = self.collect(post_listing, apis.listing_page, listing.advance)
+                    pages = self.site.collect(page_listing, apis.listing_page, listing.advance)
+                    posts = self.site.collect(post_listing, apis.listing_page, listing.advance)
             except (RepresentationError, SiteError) as error:
                 self.scope_failed(self.label("spaces"), f"space {key}", error)
                 span.set_status(StatusCode.ERROR, str(error))
@@ -239,10 +227,7 @@ class Fetching:
             documents = [*self.documents(Page, pages), *self.documents(BlogPost, posts)]
             # By id alone, as the last listing is read: an entry refused for its other
             # fields still names its document, which is then not absent, or joins.
-            listed = {
-                Page: apis.entry_ids(pages),
-                BlogPost: apis.entry_ids(posts),
-            }
+            listed = {Page: apis.entry_ids(pages), BlogPost: apis.entry_ids(posts)}
             entries = listed[Page] | listed[BlogPost]
             held = {each: self.store.listed_ids(space.id, each) for each in CONFLUENCE_CLASSES}
             joined: set[str] = set()
@@ -269,11 +254,7 @@ class Fetching:
         held: Mapping[type[FetchedDocument], set[str]],
         listed: Mapping[type[FetchedDocument], set[str]] | None,
     ) -> None:
-        """Track what the scope held and this fetch's whole read of it does not name; store it.
-
-        As ``Absence.track`` says, the ids that have a snapshot read from the store once a
-        fetch for each document class held.
-        """
+        """Track, as ``Absence.track``, what the scope held and its whole read omits; store it."""
         stored_ids = self.absence.stored_ids
         for document_class in held:
             if document_class not in stored_ids:
@@ -284,12 +265,9 @@ class Fetching:
     def probe_absent(self) -> None:
         """Probe what each scope's whole read no longer names, and record what is gone.
 
-        Those not confirmed are probed, at most ``MAX_PROBES`` a scope and a fetch, those
-        on their way first; the rest stay pending. Raises SignInNeededError when too many
-        answer gone and the session no longer holds; when the site does not answer,
-        nothing is believed. The task ``probes`` reports a scope's probes, each by its
-        document's id. The scopes kept are read once, and each one's whole read once, when
-        a probe first finds a document there.
+        At most ``MAX_PROBES`` a scope; none believed when the site stops answering. Raises
+        SignInNeededError when many answer gone and the session no longer holds. The task
+        ``probes`` reports a scope's probes, each by its document's id.
         """
         stores, absence = (self.store, *self.peers), self.absence
         types = {CLASSES[key[1]] for absent, _, _ in absence.absent.values() for key in absent}
@@ -322,11 +300,8 @@ class Fetching:
     ) -> ProbeAnswer | None:
         """GET a document absent from its scope's whole read, and say what became of it.
 
-        ``kept`` are the scopes, by document type, whose whole reads the site's sources
-        keep, this one's and its peers', so that a scope of another site, whose keys may
-        be the same, is never one; ``listings`` the ids that each kept scope's whole reads
-        name, by scope and type, which a probe that first finds a document there reads. A
-        probe that fails is a problem by its document.
+        ``kept`` are the scopes, by type, that the site's sources keep; ``listings`` the ids that
+        their whole reads name, read once a probe first finds a document there.
         """
         document_class = CLASSES[key[1]]
         api = apis.REPRESENTATIONS[document_class]
@@ -353,8 +328,7 @@ class Fetching:
     def folders(self, pages: Iterable[object]) -> list[object]:
         """GET every folder above the listed pages, following folders' own parents.
 
-        A page entry that the adapter refuses is counted, and passed over here: it only
-        loses its place under a folder in the tree.
+        A page entry refused is counted and passed over: it loses only its place under a folder.
         """
         wanted: list[str | None] = []
         for entry in pages:
@@ -362,9 +336,7 @@ class Fetching:
                 page = apis.document(Fields(entry, PAGE.plural), Page)
             except RepresentationError as error:
                 self.failed(
-                    f"{self.label('pages')} in the tree",
-                    f"{self.label('pages')} listing",
-                    error,
+                    f"{self.label('pages')} in the tree", f"{self.label('pages')} listing", error
                 )
                 continue
             if isinstance(page, Page) and page.parent_type == "folder":
@@ -393,10 +365,7 @@ class Fetching:
     def project(self, scope: Scope, window: FetchWindow) -> bool:
         """Search a project's issues updated in its window, and fetch what changed.
 
-        A fetch that writes first tracks what the project no longer holds, and keeps the
-        ids that the search finds before fetching them. The task ``listing`` reports the
-        pages of the search read. Return whether the search was read whole, each of its
-        entries read.
+        The task ``listing`` reports the search's pages read; return whether each entry was read.
         """
         key = scope.key
         start = (window.period.start - JQL_MARGIN).date()
@@ -408,7 +377,7 @@ class Fetching:
             try:
                 with task("listing") as listing:
                     search = apis.search_request(key, start, end)
-                    entries = self.collect(search, apis.search_page, listing.advance)
+                    entries = self.site.collect(search, apis.search_page, listing.advance)
             except (RepresentationError, SiteError) as error:
                 self.scope_failed(self.label("projects"), f"project {key}", error)
                 span.set_status(StatusCode.ERROR, str(error))
@@ -435,7 +404,7 @@ class Fetching:
             try:
                 with task("listing") as listing:
                     request = apis.project_listing_request(key)
-                    issues = self.collect(request, apis.search_page, listing.advance)
+                    issues = self.site.collect(request, apis.search_page, listing.advance)
             except (RepresentationError, SiteError) as error:
                 self.scope_failed(f"{self.label('projects')} read whole", f"project {key}", error)
         held = {Issue: self.store.listed_ids(key, Issue) | self.store.searched(key)}
@@ -456,12 +425,8 @@ class Fetching:
     ) -> set[str]:
         """Fetch what a scope lists in its window and the raw store lacks; complete what it has.
 
-        A document that ``joined`` names, by id, is taken as if in the window. Return the
-        ids of those taken and stored whole, all in a plan. The counts hold, by type, those
-        in the window and those stored when --since gave the window; else those new or
-        changed since the last fetch. Those stored get the files they lack, without a task;
-        the task ``documents`` reports those to fetch, each by its id. A document listed
-        twice is taken once.
+        ``joined`` ids count as in the window. Return the ids stored whole, all in a plan; the
+        task ``documents`` reports those to fetch, each by its id.
         """
         in_window = list(
             dict.fromkeys(
@@ -527,8 +492,7 @@ class Fetching:
     def fetch_document(self, document: Listed) -> bool:
         """Fetch a listed document whose revision is not stored; say if it is stored whole.
 
-        It is not when its fetch failed, its snapshot was refused, or a file it keeps
-        failed; a plan counts it to fetch, and fails none.
+        A plan counts it to fetch, and fails none.
         """
         what = self.label(document.document_class)
         if self.plan:
@@ -542,7 +506,9 @@ class Fetching:
         ) as span:
             try:
                 responses = {
-                    name: self.site.json(request) if read is None else self.collect(request, read)
+                    name: self.site.json(request)
+                    if read is None
+                    else self.site.collect(request, read)
                     for name, (request, read) in apis.REPRESENTATIONS[document.document_class]
                     .snapshot_requests(document)
                     .items()
@@ -563,9 +529,7 @@ class Fetching:
     def keep(self, document_class: type[FetchedDocument], responses: dict[str, object]) -> bool:
         """Download a snapshot's files, then store it with their digests; say if it is whole.
 
-        A snapshot that its adapter refuses is stored all the same, without files: raw
-        first, so that a fixed adapter reads it, and a later fetch downloads its files. It
-        is whole when read, with every file it keeps.
+        A snapshot refused is stored raw all the same, without files, for a fixed adapter to read.
         """
         try:
             snapshot = apis.REPRESENTATIONS[document_class].snapshot(responses)
@@ -580,9 +544,7 @@ class Fetching:
         except RepresentationError as error:
             self.failed(f"{self.label(document_class)} read", self.label(document_class), error)
             structlog.get_logger().warning(
-                "fetch.document_unread",
-                kind=self.label(document_class),
-                reason=str(error),
+                "fetch.document_unread", kind=self.label(document_class), reason=str(error)
             )
             snapshot = None
         blobs, whole = self.files(snapshot.attachments) if snapshot else ({}, False)
@@ -630,18 +592,17 @@ class Fetching:
                 FILES.add(1, {"kb_mcp.outcome": "skipped"})
                 log.info("fetch.file_skipped", **named, reason=reason)
                 continue
+            failure: SiteError | str | None = None
             try:
                 data = self.site.file(attachment.download, self.max_file_bytes)
+                if len(data) != attachment.size:  # a proxy's page, say, in the file's place
+                    failure = "not the size listed"
             except SiteError as error:
-                self.failed("files", f"file {attachment.id}", error)
+                failure = error
+            if failure is not None:
+                self.failed("files", f"file {attachment.id}", failure)
                 FILES.add(1, {"kb_mcp.outcome": "failed"})
-                log.warning("fetch.file_failed", **named, reason=str(error))
-                whole = False
-                continue
-            if len(data) != attachment.size:  # a proxy's page, say, in the file's place
-                self.failed("files", f"file {attachment.id}", "not the size listed")
-                FILES.add(1, {"kb_mcp.outcome": "failed"})
-                log.warning("fetch.file_failed", **named, reason="not the size listed")
+                log.warning("fetch.file_failed", **named, reason=str(failure))
                 whole = False
                 continue
             blobs[attachment.id] = self.store.put_blob(data)
@@ -658,7 +619,7 @@ class Fetching:
             for batch in batched(authors, apis.USERS_PER_REQUEST, strict=False):
                 request = apis.users_request(batch)
                 try:
-                    users += self.collect(request, apis.users_page)
+                    users += self.site.collect(request, apis.users_page)
                 except (RepresentationError, SiteError) as error:
                     self.failed(self.label("users"), self.label("users"), error)
             try:
@@ -678,8 +639,8 @@ def plan_fetch(
 ) -> Outcome[FetchCounts]:
     """List and decide as a fetch would, and say what it would fetch; write nothing.
 
-    It ends not run, a dry run's, unless it failed or the sign-in no longer holds.
-    Raises PeriodError when --since does not come before the windows' end.
+    It ends not run unless it failed or the sign-in no longer holds. Raises PeriodError
+    when --since does not come before the windows' end.
     """
     store = RawStore(settings.raw, configuration.source)
     windows = configuration.windows(store.coverage(), now())
@@ -689,23 +650,13 @@ def plan_fetch(
     except SignInNeededError:
         return Outcome(ending="sign in again", counts=counts)
     with client:
+        site, reads = SiteClient(client, sleep=sleep), ScopeReads(windows=windows)
         fetching = Fetching(
-            SiteClient(client, sleep=sleep),
-            store,
-            configuration.max_file_bytes,
-            now,
-            counts,
-            plan=True,
-            reads=ScopeReads(windows=windows),
+            site, store, configuration.max_file_bytes, now, counts, plan=True, reads=reads
         )
-        try:
-            fetching.run(configuration.scopes)
-        except SignInNeededError:
-            return Outcome(ending="sign in again", counts=counts, problems=tuple(fetching.problems))
-        except TooManyFailuresError:
-            counts.add("runs: stopped, too many failures in a row")
-            return Outcome(ending="failed", counts=counts, problems=tuple(fetching.problems))
-    return Outcome.of(counts, fetching.problems, otherwise="not run")
+        ending = fetching.ended(configuration.scopes)
+    ending = "not run" if ending == "done" else ending
+    return Outcome(ending=ending, counts=counts, problems=tuple(fetching.problems))
 
 
 def run_fetch(
@@ -716,11 +667,8 @@ def run_fetch(
 ) -> Outcome[FetchCounts]:
     """Run a fetch of one source signed in as the settings say, and give how it ended.
 
-    It ends done when nothing failed, failed when something did, and sign in again when
-    the sign-in no longer holds or no session was saved; Ctrl-C, and any other error that
-    stops it, pass. Raises PeriodError when --since does not come before the windows' end,
-    StoreBusyError when another run writes, and ValueError for scopes of no source or of
-    several, all before anything is written.
+    Raises, before writing, PeriodError for --since not before the windows' end,
+    StoreBusyError when another run writes, ValueError for scopes not of one source.
     """
     counts, problems = FetchCounts(), []
     ending: Ending | None = None
@@ -753,13 +701,7 @@ def run_fetch(
                 )
                 problems = fetching.problems
                 try:
-                    fetching.run(configuration.scopes)
-                    found: Ending = "failed" if problems else "done"
-                except SignInNeededError:
-                    found = "sign in again"
-                except TooManyFailuresError:
-                    found = "failed"
-                    counts.add("runs: stopped, too many failures in a row")
+                    found = fetching.ended(configuration.scopes)
                 finally:
                     signing.keep(client)
                     log = structlog.get_logger()
@@ -780,3 +722,49 @@ def run_fetch(
         counts=replace(counts, windows=windows, coverage=extensions),
         problems=tuple(problems),
     )
+
+
+def preflight(run: SourceRun) -> str | None:
+    """Say why the fetch cannot start: an --until before --since, or a store's record not read.
+
+    Of a source of spaces, it reads the records of the spaces listed alone: another's stops nothing.
+    """
+    store = RawStore(run.settings.raw, run.source.name)
+    try:
+        configuration = configuration_of(run)
+        configuration.windows(store.coverage(), run.now())
+        if SPACE in run.source.connector.scope_types:
+            store.tombstones()
+            keys = {scope.key for scope in configuration.scopes}
+            for space in store.spaces():
+                if isinstance(space, Space) and space.key in keys:
+                    store.pending(space.id)
+    except (PeriodError, RepresentationError) as error:
+        return str(error)
+    return None
+
+
+def fetch(run: SourceRun) -> Outcome[FetchCounts]:
+    """Fetch what changed of the run's source, or in a dry run plan it; say what went wrong.
+
+    A refusal once the run began, or another run writing the raw store, fails this fetch alone.
+    """
+    try:
+        configuration = configuration_of(run)
+        source = configuration.source
+        signing = choose_sign_in(run.settings, source)
+        if not run.dry_run:
+            signing.adopt_former()
+        act = plan_fetch if run.dry_run else run_fetch
+        outcome = act(run.settings, configuration, run.now, run.sleep)
+    except StoreBusyError:
+        structlog.get_logger().error(
+            "fetch.store_busy", source=run.source.name, store=str(run.settings.raw), hint=BUSY
+        )
+        return Outcome.of(problems=(Problem(where="raw store", reason=BUSY),))
+    except (PeriodError, RepresentationError) as error:
+        structlog.get_logger().error("fetch.refused", source=run.source.name, reason=str(error))
+        return Outcome.of(problems=(Problem(where=run.source.name, reason=str(error)),))
+    if outcome.ending == "sign in again":
+        structlog.get_logger().error("fetch.sign_in_needed", source=source, hint=signing.again)
+    return outcome

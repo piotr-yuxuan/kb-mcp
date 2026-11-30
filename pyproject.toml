@@ -191,6 +191,7 @@ type = "forbidden"
 source_modules = [
   "kb_mcp.**.app",
   "kb_mcp.sources.atlassian.prepare",
+  "kb_mcp.sources.atlassian.fetch.fetching",
   "kb_mcp.cli.commands",
   "kb_mcp.cli.planned",
   "kb_mcp.cli.recorded",

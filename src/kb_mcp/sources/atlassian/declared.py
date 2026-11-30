@@ -107,7 +107,7 @@ def described(
 ON_THE_SITE = partial(
     Connector,
     preparers=(PREPARER,),
-    fetcher="kb_mcp.sources.atlassian.fetch.app.fetcher",
+    fetcher="kb_mcp.sources.atlassian.fetch.fetching",
     location=SITE,
     login=LOGIN,
     left_by_login=signs_in_by_token,

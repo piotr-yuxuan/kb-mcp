@@ -111,7 +111,7 @@ issue by its id, at its first fetch and a week after its last whole read
 its last whole read named, or its searches found since, and this one does not is
 tracked and probed by its id, as a space's absent pages are, at each run until it is
 confirmed gone
-([`Fetching.track_project`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)).
+([`Fetching.track_project`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)).
 
 - **Why.** Until plan 061, an issue deleted in Jira stayed in the mirror for ever. Only
   a whole read can start an absence, as [the concepts](../reference/concepts.md#document)
@@ -194,7 +194,7 @@ the mirror, the index and the vectors are all derived from it, offline.
 
 - **Why.** The site's responses and HTML "can and will unexpectedly change", in the
   user's words. A response that a change breaks is still stored
-  ([`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+  ([`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
   stores a snapshot that its adapter refuses), and once the adapter is fixed, `prepare`
   reads it again without fetching anything. A fix to the conversion is a rebuild, never
   a download.
