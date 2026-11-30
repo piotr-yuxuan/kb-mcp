@@ -382,10 +382,10 @@ def arms(results: dict) -> dict[str, dict]:
     """Give each arm of a results file by its label, with what the analysis and tables read.
 
     An arm of eval's is an index's mode, named by its model, chunking and mode; one of
-    eval --depth's, a depth, ``none`` for the order not reranked. A reader of an eval arm's
-    hits reads its search's first answer, then, unless a snippet holds the evidence, each
-    hit's section in rank order until one does: it spends, by question, the tokens read,
-    or infinity when no hit holds it.
+    eval --depth's, a depth, gated or not, ``none`` for the order not reranked. A reader of
+    an eval arm's hits reads its search's first answer, then, unless a snippet holds the
+    evidence, each hit's section in rank order until one does: it spends, by question, the
+    tokens read, or infinity when no hit holds it.
     """
     found = {}
     for index in results.get("indexes", []):
@@ -401,7 +401,8 @@ def arms(results: dict) -> dict[str, dict]:
             label = f"{index['model']}, {index['chunking']}, {mode}"
             found[label] = arm(groups, asked["all"], ranks, times, spent)
     for each in results.get("arms", []):
-        label = f"depth {each['depth']}" if each["depth"] else "none"
+        gated = " gated" * each.get("gated", False)
+        label = f"depth {each['depth']}{gated}" if each["depth"] else "none"
         found[label] = arm(each["groups"], each["asked"]["all"], each["ranks"], each["times"], [])
     return found
 
