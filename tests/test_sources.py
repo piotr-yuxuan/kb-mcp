@@ -36,16 +36,15 @@ from kb_mcp.kernel.records import Outcome, Problem
 from kb_mcp.mirror import conversions as pandoc_adapter
 from kb_mcp.mirror.conversions import Pandoc, PandocError
 from kb_mcp.mirror.files import Changes
+from kb_mcp.sources import atlassian as names
+from kb_mcp.sources.atlassian import prepare as atlassian_prepare
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
 from kb_mcp.sources.atlassian.fetch.app import fetcher
 from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts
-from kb_mcp.sources.atlassian.fetch.domain import names
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
-from kb_mcp.sources.atlassian.prepare.app import prepare as atlassian_prepare
-from kb_mcp.sources.atlassian.prepare.app import preparer
 from kb_mcp.sources.declaration import Option, key_of
 from kb_mcp.sources.registry import SOURCES
 from kb_mcp.sources.stages import SourceRun
@@ -743,7 +742,7 @@ def test_a_prepare_problem_exits_1_with_the_work_log_mirrored(
     tmp_path: Path, worklog: Path, monkeypatch: MonkeyPatch
 ) -> None:
     """Confluence's prepare fails, said by place; the work log's still runs."""
-    monkeypatch.setattr(preparer, "prepare_atlassian", lambda *_: problem_prepared())
+    monkeypatch.setattr(atlassian_prepare, "prepare_atlassian", lambda *_: problem_prepared())
     settings = fetched(chosen_settings(tmp_path, worklog))
     with capture_logs() as logged:
         ran = run_each("prepare", runs(settings, FIRST, CONFLUENCE, WORKLOG))
@@ -1239,7 +1238,7 @@ def test_ctrl_c_in_a_prepare_marks_it_interrupted_and_the_work_log_not_run(
     tmp_path: Path, worklog: Path, monkeypatch: MonkeyPatch
 ) -> None:
     """Confluence's prepare interrupted, the work log's not run: exit 130."""
-    monkeypatch.setattr(preparer, "prepare_atlassian", interrupting)
+    monkeypatch.setattr(atlassian_prepare, "prepare_atlassian", interrupting)
     settings = chosen_settings(tmp_path, worklog)
     with capture_logs() as logged:
         ran = run_each("prepare", runs(settings, FIRST, CONFLUENCE, WORKLOG))

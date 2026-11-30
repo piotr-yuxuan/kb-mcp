@@ -21,6 +21,7 @@ from kb_mcp.kernel.fields import Fields, RepresentationError
 from kb_mcp.kernel.names import IDENTIFIER
 from kb_mcp.kernel.records import Outcome, Problem, Record
 from kb_mcp.observability.progress import task
+from kb_mcp.sources.atlassian import BLOGPOST, ISSUE, PAGE, PROJECT, SPACE
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
 from kb_mcp.sources.atlassian.fetch.adapters.http import (
     SignInNeededError,
@@ -56,7 +57,6 @@ from kb_mcp.sources.atlassian.fetch.domain.deletions import (
     too_many_gone,
 )
 from kb_mcp.sources.atlassian.fetch.domain.files import skip_reason
-from kb_mcp.sources.atlassian.fetch.domain.names import BLOGPOST, ISSUE, PAGE, PROJECT, SPACE
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping
@@ -65,9 +65,9 @@ if TYPE_CHECKING:
 
     from kb_mcp.config.settings import Settings
     from kb_mcp.kernel.names import Detail, Ending
+    from kb_mcp.sources.atlassian import Period
     from kb_mcp.sources.atlassian.fetch.adapters.http import ReadPage, Request
     from kb_mcp.sources.atlassian.fetch.domain.content import Attachment, FetchedDocument, Listed
-    from kb_mcp.sources.atlassian.fetch.domain.period import Period
 
 # A listing longer than this many pages is refused rather than followed.
 MAX_PAGES = 400

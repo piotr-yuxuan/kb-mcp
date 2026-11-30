@@ -61,7 +61,7 @@ has a fetcher, a fetch of the spaces or projects that its table names
 the work log's folder
 ([`fetch_worklog`](../../src/kb_mcp/sources/worklog/fetch/app/fetching.py)); `prepare`, a
 unit per source's preparer,
-[`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py) for
+[`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py) for
 Confluence's and Jira's,
 [`prepare_worklog`](../../src/kb_mcp/sources/worklog/prepare/app/prepare.py) for the work log;
 `index`, the words of the mirror's files that changed, whichever sources were prepared
@@ -97,7 +97,7 @@ choose among those that a command can take
   mirror kept; index and embed run whatever the units before them ended
   ([`followed`](../../src/kb_mcp/cli/runs.py)). What a source's preflight refuses
   fails its unit alone: a space or project with nowhere to start
-  ([`PeriodError`](../../src/kb_mcp/sources/atlassian/fetch/domain/period.py)),
+  ([`PeriodError`](../../src/kb_mcp/sources/atlassian/__init__.py)),
   or a work log that is not a folder; a fetcher or a preparer that does not load refuses the
   run, before its first unit
   ([`SourcesRefusedError`](../../src/kb_mcp/cli/recorded.py)). A source's light check of
@@ -164,7 +164,7 @@ being read whole anyway; a scope never fetched, its last 7 days. A catch-up that
 
 ## Prepare: from the raw store to Markdown
 
-[`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py) reads the newest
+[`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py) reads the newest
 snapshot of each document
 ([`RawStore.latest`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)),
 the listings, the users, the tombstones and the record of coverage, and the source's
@@ -172,18 +172,18 @@ setting `site`, such as `sources.confluence.site`: nothing else shapes its files
 document's front matter names its scope, its parent and its links by document id, and
 its breadcrumb is the titles along its parents, an issue's climbing the parents that
 the raw store holds
-([`Catalogue.breadcrumb`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py));
+([`Catalogue.breadcrumb`](../../src/kb_mcp/sources/atlassian/prepare/layout.py));
 beside the documents, the source's file says the roles that each of its types takes,
 which of them are containers, and its scopes' as-of times, copied from the coverage
 ([`SourceFile`](../../src/kb_mcp/mirror/markdown.py)). Confluence and Jira are prepared apart, Confluence first,
 each its own document types, and each places every document, since a page links an issue, and an
 issue a page. It places each document in the space whose freshest listing names it,
 leaving out those confirmed gone, issues as pages
-([`place`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py)), and writes each folder
+([`place`](../../src/kb_mcp/sources/atlassian/prepare/layout.py)), and writes each folder
 of the spaces as a document without a body
-([`folder_files`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py)); for its own, it turns the site's HTML
+([`folder_files`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)); for its own, it turns the site's HTML
 into plain HTML, the one module that knows the site's markup
-([`normalise`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)); and has
+([`normalise`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)); and has
 pandoc write it as Markdown, one process a document
 ([`Pandoc.markdown`](../../src/kb_mcp/mirror/conversions.py)), unless
 that HTML was converted before.
@@ -210,9 +210,9 @@ trade-offs](trade-offs.md#pandocs-conversions-kept-by-their-input) give the cost
   half of one. A file whose bytes are the same keeps them and its time. No lock: the
   snapshots read are each complete, and each file is replaced whole. Each source writes
   and removes under its own folder
-  ([`owned`](../../src/kb_mcp/sources/atlassian/prepare/adapters/owned.py)), and
+  ([`owned`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)), and
   `docs/assets/` is theirs together
-  ([`attached`](../../src/kb_mcp/sources/atlassian/prepare/adapters/owned.py)). Into
+  ([`attached`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)). Into
   `<data>/conversions.sqlite`, each conversion as soon as it is made, so that an
   interrupted run keeps those it made; once the files are written, the conversions of
   its source that the run did not use are deleted, unless it reported anything

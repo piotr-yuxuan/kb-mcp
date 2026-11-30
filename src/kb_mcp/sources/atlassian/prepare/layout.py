@@ -1,19 +1,26 @@
-"""What the listings and site users say beyond the snapshots, and each document's front matter."""
+"""Confluence's and Jira's files in the mirror: where each goes, and what each says.
+
+The data layout's "Markdown mirror" states these rules; nothing here reads or writes.
+"""
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
+from copy import replace
 from datetime import UTC, datetime
 from functools import cached_property
 from html import escape
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Self
 
 from pydantic import Field, model_validator
 
-from kb_mcp.kernel.names import ATLASSIAN_ISSUER, RefusedError, require
-from kb_mcp.kernel.records import Record
+from kb_mcp.kernel.names import ASSETS, ATLASSIAN_ISSUER, RefusedError, require, slug
+from kb_mcp.kernel.records import Problem, Record
 from kb_mcp.mirror.markdown import FrontMatter, Mention, document_id, one_line, scope_name
+from kb_mcp.sources.atlassian import BLOGPOST, EPOCH, FOLDER, ISSUE, PAGE, PROJECT, SPACE
 from kb_mcp.sources.atlassian.fetch.domain.content import (
     REVISION,
     BlogPost,
@@ -25,21 +32,69 @@ from kb_mcp.sources.atlassian.fetch.domain.content import (
     time_revision,
     version_revision,
 )
-from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
-from kb_mcp.sources.atlassian.fetch.domain.deletions import DocumentKey, Tombstone
-from kb_mcp.sources.atlassian.fetch.domain.names import (
-    BLOGPOST,
-    FOLDER,
-    ISSUE,
-    PAGE,
-    PROJECT,
-    SPACE,
-)
-from kb_mcp.sources.atlassian.fetch.domain.period import EPOCH
-from kb_mcp.sources.atlassian.prepare.domain.layout import NONE
 
 if TYPE_CHECKING:
     from kb_mcp.sources.atlassian.fetch.domain.content import SiteUser, Snapshot
+    from kb_mcp.sources.atlassian.fetch.domain.deletions import DocumentKey, Tombstone
+
+TREE = "_tree.md"
+EXTENSION = re.compile(r"[a-z0-9]{1,8}")
+# The name of an asset: the file's SHA-256, then its extension if it has one.
+ASSET_NAME = re.compile(r"[0-9a-f]{64}(?:\.[a-z0-9]{1,8})?")
+NONE = "<p>None.</p>"
+
+
+def confluence_path(
+    source: str, document: ConfluenceDocument | Folder, space: str
+) -> PurePosixPath:
+    """Return where a source's page, blog post or folder of the space of this key goes."""
+    name = "-".join(part for part in (document.id, slug(document.title)) if part)
+    folder = PurePosixPath(source, space)
+    if isinstance(document, BlogPost):
+        folder /= "blog"
+    return folder / f"{name}.md"
+
+
+def issue_path(source: str, issue: Issue) -> PurePosixPath:
+    """Return where a source's issue goes in the mirror."""
+    return PurePosixPath(source, issue.project, f"{issue.key}.md")
+
+
+def tree_path(source: str, space: str) -> PurePosixPath:
+    """Return where the tree of a source's space with this key is."""
+    return PurePosixPath(source, space, TREE)
+
+
+def asset_path(digest: str, filename: str) -> PurePosixPath:
+    """Return where an attached file goes in the mirror: its digest and its name's extension."""
+    extension = PurePosixPath(filename).suffix.removeprefix(".").lower()
+    if EXTENSION.fullmatch(extension):
+        return PurePosixPath(ASSETS, f"{digest}.{extension}")
+    return PurePosixPath(ASSETS, digest)
+
+
+def document_html(
+    title: str,
+    body: str,
+    attachments: Sequence[tuple[str, str | None]],
+    comments: Sequence[tuple[str, str]] | None,
+) -> str:
+    """Lay out a document's title, normalised body, attachments, then comments (None: none)."""
+    items = [
+        f'<li><a href="{escape(link)}">{escape(one_line(name))}</a></li>'
+        if link is not None
+        else f"<li>{escape(one_line(name))} (not downloaded)</li>"
+        for name, link in attachments
+    ]
+    parts = [f"<h1>{escape(one_line(title))}</h1>", body, "<h2>Attachments</h2>"]
+    parts.append(f"<ul>{''.join(items)}</ul>" if items else NONE)
+    if comments is not None:
+        parts.append("<h2>Comments</h2>")
+        parts.extend(f"<h3>{escape(one_line(heading))}</h3>{html}" for heading, html in comments)
+        if not comments:
+            parts.append(NONE)
+    return "".join(parts)
+
 
 # The roles that each document type takes, by its name, in the order of the roles.
 TYPE_ROLES = {
@@ -88,21 +143,13 @@ class AtlassianFrontMatter(FrontMatter):
 
 
 class Catalogue(Record):
-    """The spaces, the site users' names, the documents and folders last listed, the issues.
-
-    ``spaces`` are by id, ``names`` by account id, ``listed`` pages and blog posts by id,
-    ``folders`` by the id of the space that listed them, ``issues``, those of the raw
-    store, by id, ``as_of`` each scope's as-of time, as its coverage records it, and
-    ``gone`` the tombstones confirmed, by document.
-    """
+    """The spaces, names, documents and issues by id, and the folders by the space listing them."""
 
     spaces: Mapping[str, Space]
     names: Mapping[str, str]
     listed: Mapping[str, Page | BlogPost]
     folders: Mapping[str, Sequence[Folder]]
     issues: Mapping[str, Issue] = Field(default_factory=dict)
-    as_of: Mapping[Scope, datetime] = Field(default_factory=dict)
-    gone: Mapping[DocumentKey, Tombstone] = Field(default_factory=dict)
 
     @cached_property
     def nodes(self) -> dict[str, Page | Folder]:
@@ -125,10 +172,7 @@ class Catalogue(Record):
         return (listed or document).status
 
     def parent(self, document: ConfluenceDocument | Issue | Folder) -> str | None:
-        """Give the id of a page's or a folder's parent, a page or a folder, or an issue's.
-
-        Else None. A page's comes from its listing when it is listed.
-        """
+        """Give the id of a page's, a folder's or an issue's parent, a page's as listed, or None."""
         if isinstance(document, Issue):
             return None if document.parent is None else document.parent.id
         listed = self.listed.get(document.id)
@@ -136,13 +180,7 @@ class Catalogue(Record):
         return node.parent_id if isinstance(node, Page | Folder) else None
 
     def breadcrumb(self, document: ConfluenceDocument | Issue | Folder) -> tuple[str, ...]:
-        """Return the titles above a page, a folder or an issue, root first; else none.
-
-        A page's parent comes from its listing when it is listed, and the walk stops at a
-        parent that is not listed. An issue's parent's title is its own response's, and
-        each further one its parent's, so that the walk stops above a parent not in
-        ``issues``. Either stops at a loop.
-        """
+        """Return the titles above a document or a folder, root first, as the data layout says."""
         if isinstance(document, Issue):
             titles: list[str] = []
             seen, issue = {document.id}, document
@@ -159,11 +197,7 @@ class Catalogue(Record):
         return tuple(one_line(self.nodes[node].title) for node in reversed(above))
 
     def tree(self, space: Space, links: Mapping[str, str]) -> str:
-        """Lay out a space's tree as plain HTML: its pages and folders as a nested list.
-
-        Siblings come by title, then id; a node whose parent is not listed is at the top.
-        A node on a loop is under no root, so it is left out.
-        """
+        """Lay out a space's tree as nested lists by title then id, orphans on top, loops out."""
         pages = [
             page
             for page in self.listed.values()
@@ -240,10 +274,9 @@ def folder_front_matter(
 def front_matter(
     source: str, snapshot: Snapshot, catalogue: Catalogue, site: str | None
 ) -> FrontMatter:
-    """Say what the mirror says of a source's snapshot, as the layout's table does.
+    """Say what the mirror says of a snapshot, as the layout's table does; refuse one unlisted.
 
-    A page whose space is not listed is refused. Raises TypeError for a document that is
-    neither Confluence's nor Jira's.
+    Raises TypeError for a document that is neither Confluence's nor Jira's.
     """
     document, comments = snapshot.document, snapshot.comments
     if not isinstance(document, ConfluenceDocument | Issue):
@@ -298,3 +331,57 @@ def front_matter(
         url=None if site is None else site + document.site_path,
         breadcrumb=catalogue.breadcrumb(document),
     )
+
+
+def place(
+    snapshots: Mapping[str, tuple[str, Snapshot]],
+    catalogue: Catalogue,
+    times: Mapping[str, datetime],
+    gone: Mapping[DocumentKey, Tombstone],
+) -> tuple[
+    dict[str, tuple[Snapshot, PurePosixPath]],
+    dict[PurePosixPath, PurePosixPath | None],
+    dict[str, list[Problem]],
+]:
+    """Place each snapshot, by where it is in the raw store, as the data layout says.
+
+    Also return the files retired, to None or to the new file, and the problems by source;
+    the data layout's section is "Markdown mirror".
+    """
+    placed: dict[str, tuple[Snapshot, PurePosixPath]] = {}
+    retired: dict[PurePosixPath, PurePosixPath | None] = {}
+    problems: defaultdict[str, list[Problem]] = defaultdict(list)
+    for where, (source, found) in snapshots.items():
+        snapshot, document = found, found.document
+        stone = gone.get((source, document.document_type.name, document.id))
+        if isinstance(document, Issue):
+            path = issue_path(source, document)
+            if stone is None:
+                placed[where] = (snapshot, path)
+            else:
+                retired[path] = None
+            continue
+        if not isinstance(document, ConfluenceDocument):
+            continue
+        before = catalogue.spaces.get(document.space_id)
+        listed = catalogue.listed.get(document.id)
+        # Gone, unless a listing taken after its first answer of gone names it again.
+        named = times.get(listed.space_id) if listed is not None else None
+        is_gone = stone is not None and (named is None or named <= stone.first_gone)
+        moves = listed is not None and listed.space_id != document.space_id
+        old = confluence_path(source, document, before.key) if before is not None else None
+        if is_gone:
+            if old is not None:
+                retired[old] = None
+            continue
+        if moves:
+            document = replace(document, space_id=listed.space_id)
+            snapshot = replace(snapshot, document=document)
+        if document.space_id in catalogue.spaces:
+            path = confluence_path(source, document, catalogue.spaces[document.space_id].key)
+            placed[where] = (snapshot, path)
+            if moves and old is not None:
+                retired[old] = path
+        else:
+            problems[source].append(Problem(where=where, reason="space not listed"))
+    return placed, retired, dict(problems)

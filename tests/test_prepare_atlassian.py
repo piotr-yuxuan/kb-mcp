@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import pkgutil
 import shutil
 import sqlite3
 from contextlib import closing
@@ -28,14 +29,15 @@ from kb_mcp.mirror.files import source_files, write_changed
 from kb_mcp.mirror.markdown import FrontMatter, Mention, load
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
 from kb_mcp.search.app.indexing import build_index
+from kb_mcp.sources.atlassian import EPOCH, PROJECT, SPACE, Period
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Issue, Page, time_revision
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Coverage, Scope
-from kb_mcp.sources.atlassian.fetch.domain.names import PROJECT, SPACE
-from kb_mcp.sources.atlassian.fetch.domain.period import EPOCH, Period
-from kb_mcp.sources.atlassian.prepare.app.prepare import prepare_atlassian
-from kb_mcp.sources.atlassian.prepare.app.preparer import prepare_source
+from kb_mcp.sources.atlassian.fetch.domain.deletions import Tombstone
+from kb_mcp.sources.atlassian.prepare import prepare_atlassian
+from kb_mcp.sources.registry import SOURCES
+from kb_mcp.sources.stages import SourceRun
 from kb_mcp.sources.worklog.prepare.adapters.owned import worklog_owned
 from tests.answers import hits_of
 from tests.composed import MODEL
@@ -57,7 +59,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from kb_mcp.kernel.records import Outcome
-    from kb_mcp.sources.atlassian.prepare.app.prepare import AtlassianCounts
+    from kb_mcp.sources.atlassian.prepare import AtlassianCounts
 
 SITE = "https://site.example.invalid"
 FETCHED = datetime(2026, 10, 22, 8, 15, tzinfo=UTC)
@@ -409,6 +411,38 @@ def test_a_coverage_that_does_not_read_is_a_problem_and_says_no_as_of_time(
     }
 
 
+def test_a_confirmed_tombstone_and_a_covered_scope_reach_the_mirror(sandbox: Sandbox) -> None:
+    """A page and an issue confirmed gone are left out, and their files go; MFS's as-of time.
+
+    The data layout: a page with a confirmed tombstone is left out unless a listing taken
+    after its first answer of gone names it again, which none here was; an issue, since
+    plan 061; their files go. A space's as-of time, from the record of coverage, reaches
+    its source's file.
+    """
+    sandbox.run()
+    space = Scope(source="confluence", type=SPACE, key="MFS")
+    project = Scope(source="jira", type=PROJECT, key="PRB")
+    gone = FETCHED.replace(day=23)
+    with sandbox.store.writing():
+        sandbox.store.put_coverage(
+            Coverage(periods={space: Period(EPOCH, FETCHED)}, as_of={space: FETCHED})
+        )
+        sandbox.store.put_tombstones(
+            [
+                Tombstone(scope=space, type="page", id="300", first_gone=gone, confirmed=True),
+                Tombstone(scope=project, type="issue", id="10000", first_gone=gone, confirmed=True),
+            ]
+        )
+    outcomes = sandbox.run()
+    assert each(outcomes, lambda outcome: outcome.problems) == {"confluence": (), "jira": ()}
+    files = sandbox.files()
+    assert [
+        path for path in ("confluence/MFS/300-leaf.md", "jira/PRB/PRB-1.md") if path in files
+    ] == []
+    assert "confluence/MFS/100-home.md" in files
+    assert source_files(sandbox.docs)["confluence"].as_of == {"space:MFS": FETCHED}
+
+
 def test_without_a_site_no_address_is_absolute(sandbox: Sandbox) -> None:
     """The url is null, and links to the site stay site paths."""
     sandbox.run(site=None)
@@ -452,6 +486,37 @@ def test_the_tree_nests_pages_and_folders(sandbox: Sandbox) -> None:
         "  - Listed only (not yet mirrored)\n"
         "  - [Plans](200-plans.md)\n"
         "    - [Leaf](300-leaf.md)\n"
+    )
+
+
+def test_a_space_s_tree_is_laid_out_as_the_data_layout_says(tmp_path: Path) -> None:
+    """One nested item per page and folder listed, under a heading, without front matter.
+
+    The data layout: each item links its file, relative to the tree, but a page whose body
+    was not downloaded, which it names "not yet mirrored"; a page or a folder is under its
+    parent. Each has one child, so that the nesting alone orders them: Home, then Listed
+    only, never downloaded, then the folder Plans, then Leaf.
+    """
+    sandbox = Sandbox(tmp_path / "data")
+    listed = [
+        listing_page("100", "Home", None, None),
+        listing_page("500", "Listed only", "100", "page"),
+        listing_page("300", "Leaf", "200", "folder"),
+    ]
+    plans = v2_folder(id="200", title="Plans", parentId="500", parentType="page")
+    with sandbox.store.writing():
+        sandbox.store.put_space(v2_space(id=SPACE_ID), listed, [], [plans])
+        for page_id, title in (("100", "Home"), ("300", "Leaf")):
+            responses = page_responses(page_id, title, 1, f"<p>{title}.</p>", [])
+            sandbox.store.put(Page, responses, FETCHED, {})
+    assert sandbox.run(sources=("confluence",))["confluence"].problems == ()
+    heading, items = sandbox.text("confluence/MFS/_tree.md").split("\n\n", 1)
+    assert (heading.startswith("# "), "A space" in heading, "MFS" in heading) == (True, True, True)
+    assert items == (
+        "- [Home](100-home.md)\n"
+        "  - Listed only (not yet mirrored)\n"
+        "    - [Plans](200-plans.md)\n"
+        "      - [Leaf](300-leaf.md)\n"
     )
 
 
@@ -1275,11 +1340,25 @@ def issue_damaged(sandbox: Sandbox) -> None:
 def prepared(
     sandbox: Sandbox, source: str
 ) -> tuple[Outcome[AtlassianCounts], list[dict[str, object]]]:
-    """Prepare one source as its preparer does; give how it ended, and what it warned."""
-    settings = MODEL(data_dir=sandbox.data)
+    """Prepare one source by the preparer that its connector names.
+
+    Give how it ended, and what it warned.
+    """
+    settings = MODEL(data_dir=sandbox.data, sources={name: {"site": SITE} for name in ATLASSIAN})
+    (declared,) = [each for each in SOURCES if each.name == source]
+    (path,) = declared.connector.preparers
+    run = SourceRun(
+        source=declared,
+        sources=SOURCES,
+        settings=settings,
+        source_table=getattr(settings.sources, source),
+        options={},
+        now=lambda: FETCHED,
+        sleep=lambda _: None,
+        dry_run=False,
+    )
     with capture_logs() as events:
-        sites = dict.fromkeys(ATLASSIAN, SITE)
-        done = prepare_source(settings, sites, Pandoc.find(), source, ATLASSIAN)
+        done = pkgutil.resolve_name(path).prepare(run)
     return done, [each for each in events if each["log_level"] == "warning"]
 
 

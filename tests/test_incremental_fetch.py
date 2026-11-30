@@ -18,17 +18,17 @@ from kb_mcp.kernel.records import Problem
 from kb_mcp.mirror.conversions import PandocError
 from kb_mcp.search.adapters.sqlite_index import reading
 from kb_mcp.search.app.indexing import Indexing, build_index, update_index
+from kb_mcp.sources import atlassian as names
+from kb_mcp.sources.atlassian import EPOCH, Period, PeriodError
 from kb_mcp.sources.atlassian.declared import JIRA
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore, StoredSnapshot
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
 from kb_mcp.sources.atlassian.fetch.app import fetching
 from kb_mcp.sources.atlassian.fetch.app.fetching import Purview, plan_fetch, run_fetch
-from kb_mcp.sources.atlassian.fetch.domain import names
 from kb_mcp.sources.atlassian.fetch.domain.content import Issue, Page
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Coverage, FetchWindow, Scope
 from kb_mcp.sources.atlassian.fetch.domain.deletions import CONFIRM_AFTER
-from kb_mcp.sources.atlassian.fetch.domain.period import EPOCH, Period, PeriodError
 from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.registry import SOURCES
 from tests.composed import model_of

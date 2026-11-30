@@ -80,7 +80,7 @@ each a [`DocumentType`](../../src/kb_mcp/sources/declaration.py), a container by
 [`Connector.login`](../../src/kb_mcp/sources/declaration.py) and
 [`Connector.checks`](../../src/kb_mcp/sources/declaration.py).
 The roles that each document type takes are Confluence's and Jira's
-[`TYPE_ROLES`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py) and the
+[`TYPE_ROLES`](../../src/kb_mcp/sources/atlassian/prepare/layout.py) and the
 work log's [`TYPE_ROLES`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py),
 which each prepare writes into its source's file of the mirror, a
 [`SourceFile`](../../src/kb_mcp/mirror/markdown.py), for the index, with its
@@ -89,7 +89,7 @@ container types,
 index gives no section
 ([`read_document`](../../src/kb_mcp/search/app/indexing.py)).
 
-**Home.** `Connector`, `ScopeType` and `DocumentType`.
+**Home.** `Connector`, `ScopeType`, `DocumentType` and `Classes`.
 
 ### source
 
@@ -252,7 +252,7 @@ the same document at other stages,
 [`BlogPost`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py),
 [`Issue`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py),
 [`Folder`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py), a container, whose
-front matter [`folder_front_matter`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py)
+front matter [`folder_front_matter`](../../src/kb_mcp/sources/atlassian/prepare/layout.py)
 gives,
 [`WorklogDocument`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py) and
 [`IndexedDocument`](../../src/kb_mcp/search/domain/search.py);
@@ -262,7 +262,7 @@ connector, [`Connector.document_types`](../../src/kb_mcp/sources/declaration.py)
 [`Link`](../../src/kb_mcp/mirror/markdown.py),
 [`Link.document`](../../src/kb_mcp/mirror/markdown.py) and
 [`RELATIONS`](../../src/kb_mcp/mirror/markdown.py);
-[`Catalogue.breadcrumb`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py),
+[`Catalogue.breadcrumb`](../../src/kb_mcp/sources/atlassian/prepare/layout.py),
 which gives a page's and an issue's breadcrumb;
 the work log's
 [`WorklogCopy.revision`](../../src/kb_mcp/sources/worklog/fetch/domain/copies.py);
@@ -279,7 +279,7 @@ and the filter `subtype`; the wrapper `<untrusted-reference-data>` of
 [`answer`](../../src/kb_mcp/mcp/app/responses.py) and the text
 [`UNTRUSTED`](../../src/kb_mcp/mcp/app/surface.py).
 
-**Home.** `FrontMatter` and `Link`.
+**Home.** `FrontMatter`, `Link`, `AtlassianFrontMatter`, `Placed` and `Catalogue`.
 
 ### section
 
@@ -392,7 +392,7 @@ and [`ROLES`](../../src/kb_mcp/mirror/markdown.py) and
 [`SOLE`](../../src/kb_mcp/mirror/markdown.py);
 [`ATLASSIAN_ISSUER`](../../src/kb_mcp/kernel/names.py), the issuer that the Atlassian
 connectors give each source, and
-[`identity`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py), which
+[`identity`](../../src/kb_mcp/sources/atlassian/prepare/layout.py), which
 gives a site user's;
 [`Person`](../../src/kb_mcp/search/domain/people.py),
 [`Spelling`](../../src/kb_mcp/search/domain/people.py),
@@ -759,9 +759,10 @@ extends, with the files that it changed, its
 [`Problem`](../../src/kb_mcp/kernel/records.py).
 
 **Home.** `Invocation`, `Running`, `Level`, `Format`, `ConsoleLines`, `CappedFile`,
-`Outcome`, `Counts`, `PrepareCounts`, `Changes`, `Problem`, `OutcomeWarning`, `Ending`,
-`Check`, `ExitStatus`, `Configuration`, `Unit`, `Recorded`, `Outcomes`, `Planned`,
-`Progress`, `Done`, `Ran`, `Row`, `Ended`, `RunRecord` and `SourcesRefusedError`.
+`Outcome`, `Counts`, `PrepareCounts`, `AtlassianCounts`, `Changes`, `Problem`,
+`OutcomeWarning`, `Ending`, `Check`, `ExitStatus`, `Configuration`, `Unit`, `Recorded`,
+`Outcomes`, `Planned`, `Progress`, `Done`, `Ran`, `Row`, `Ended`, `RunRecord` and
+`SourcesRefusedError`.
 
 ### store
 
@@ -962,7 +963,8 @@ excluded, and why the period starts there.
   [`FetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
   [`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
   [`ScopeFetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) and
-  [`Period`](../../src/kb_mcp/sources/atlassian/fetch/domain/period.py).
+  [`Period`](../../src/kb_mcp/sources/atlassian/__init__.py).
+- **Home.** `Period` and `PeriodError`.
 
 ### work log
 
@@ -1146,7 +1148,7 @@ value.
 ## Mechanics
 
 The types that carry no concept: the base of the records, the strict reader of JSON,
-the writer of YAML, and how a run tells of itself.
+the writer of YAML, the site's HTML made plain, and how a run tells of itself.
 
 | Role | Home | Why |
 |---|---|---|
@@ -1157,9 +1159,15 @@ the writer of YAML, and how a run tells of itself.
 | telemetry | `ObservedTransport` | each request to another program, as a span, a duration and an event |
 | telemetry | `Task` and `Display` | a long task's progress, as events, and as bars where a display draws them |
 | telemetry | `Bars` and `Remaining` | the bars that Rich draws on a terminal |
+| adapter | `LinkTargets` and `RenderContext` | what a body of the site can point to in the mirror, and the one document whose HTML is made plain |
+| adapter | `Construct` | a construct: a function that rewrites one element of the site's HTML in place |
+| adapter | `MarkupError` | a body of the site that the parser cannot read whole, named without its content |
 
 ## Kept apart
 
+- `LinkTargets` and `RenderContext`: the one, what every body of a prepare can point to,
+  built once; the other, one document whose HTML is made plain, which holds them, as a
+  record copies the mappings that it is given.
 - `Problem` and `OutcomeWarning`: the one fails its unit; the other changes neither its
   ending nor what it removes.
 - `GoldenQuestion` and `Question`: the one is a golden question as its author writes it,

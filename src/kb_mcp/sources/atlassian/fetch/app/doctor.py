@@ -6,10 +6,10 @@ from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from kb_mcp.kernel.fields import Fields, RepresentationError
+from kb_mcp.sources.atlassian import CONFLUENCE, JIRA
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, http, jira_v3
 from kb_mcp.sources.atlassian.fetch.adapters.http import SignInNeededError, SiteClient, SiteError
 from kb_mcp.sources.atlassian.fetch.adapters.sign_in import choose_sign_in
-from kb_mcp.sources.atlassian.fetch.domain.names import CONFLUENCE, JIRA
 from kb_mcp.sources.stages import Check
 
 if TYPE_CHECKING:

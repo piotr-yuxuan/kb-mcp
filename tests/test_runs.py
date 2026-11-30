@@ -43,11 +43,11 @@ from kb_mcp.config.settings import with_secrets, without_secrets
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import ExitStatus, RefusedError
 from kb_mcp.kernel.records import Outcome, Problem
+from kb_mcp.sources.atlassian import prepare as atlassian_preparer
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
 from kb_mcp.sources.atlassian.fetch.app import fetcher
 from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts
-from kb_mcp.sources.atlassian.prepare.app import preparer as atlassian_preparer
 from kb_mcp.sources.worklog.prepare.app import preparer as worklog_preparer
 from tests.composed import MODEL
 from tests.endpoint import Scripted, nothing_listening, serving
@@ -706,11 +706,11 @@ def test_a_resume_after_an_interruption_runs_only_the_units_not_done(
     kept = (tree(data / "raw"), tree(data / "copies"), tree(data / "docs" / "jira"))
     asked = len(site.asked)
     prepared: list[str] = []
-    original = atlassian_preparer.prepare_source
+    original = atlassian_preparer.prepare_atlassian
     monkeypatch.setattr(
         atlassian_preparer,
-        "prepare_source",
-        lambda *each: prepared.append(each[3]) or original(*each),
+        "prepare_atlassian",
+        lambda *each: prepared.append(each[0].source) or original(*each),
     )
     assert (
         main(["refresh", "--yes", "--resume", run, *options, "--since", "1d"]) == ExitStatus.REFUSED

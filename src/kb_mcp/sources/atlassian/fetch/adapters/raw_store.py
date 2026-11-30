@@ -21,6 +21,16 @@ import structlog
 from kb_mcp.kernel.fields import Fields, RepresentationError
 from kb_mcp.kernel.names import BLOBS, IDENTIFIER, RefusedError, StoreBusyError, require
 from kb_mcp.kernel.records import Problem, Record
+from kb_mcp.sources.atlassian import (
+    BLOGPOST,
+    CONFLUENCE,
+    JIRA,
+    PAGE,
+    PROJECT,
+    SPACE,
+    Period,
+    PeriodError,
+)
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
 from kb_mcp.sources.atlassian.fetch.domain.content import (
     CONFLUENCE_CLASSES,
@@ -36,15 +46,6 @@ from kb_mcp.sources.atlassian.fetch.domain.content import (
 )
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Coverage, Scope
 from kb_mcp.sources.atlassian.fetch.domain.deletions import DocumentKey, Tombstone
-from kb_mcp.sources.atlassian.fetch.domain.names import (
-    BLOGPOST,
-    CONFLUENCE,
-    JIRA,
-    PAGE,
-    PROJECT,
-    SPACE,
-)
-from kb_mcp.sources.atlassian.fetch.domain.period import Period, PeriodError
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator
