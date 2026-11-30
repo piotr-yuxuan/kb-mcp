@@ -11,6 +11,7 @@ import threading
 from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime
+from functools import cached_property
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
@@ -320,11 +321,7 @@ VALUES = {
 
 
 def awaiting(connection: sqlite3.Connection, chunking: Chunking) -> int:
-    """Count the documents that hold no chunk and want one, as ``chunking`` cuts them.
-
-    One whose body gives no text to embed by that chunking, such as a page of a title
-    alone cut by sections, or of white space alone, wants none, and never awaits.
-    """
+    """Count the documents that hold no chunk and want one: ``chunking`` cuts text of their body."""
     rows = connection.cursor()
     rows.row_factory = sqlite3.Row
     wanting = 0
@@ -337,10 +334,8 @@ def awaiting(connection: sqlite3.Connection, chunking: Chunking) -> int:
 class Reader:
     """One use's reads of an open index: its documents, its chunks and their vectors.
 
-    A document is named by its path. Its body is the text after its front matter, cut
-    into sections as ``search.sections`` cuts it, numbered from 1. An expression is what
-    ``search.quote`` writes, and a match such expressions joined with OR. A list is
-    bounded by a limit, or else by what one scope or filter holds.
+    A document is named by its path; its sections are numbered from 1. An expression is what
+    ``search.quote`` writes, and a match such expressions joined with OR.
     """
 
     def __init__(
@@ -350,6 +345,10 @@ class Reader:
         self._connection = connection
         self._searched = searched
         self._kept: dict[Filters, str | None] = {}
+
+    @cached_property
+    def _meta(self) -> dict[str, str]:
+        return dict(self._connection.execute("SELECT name, value FROM meta").fetchall())
 
     def kept(self, filters: Filters) -> str | None:
         """Name the documents that pass the filters, or None when nothing is filtered."""
@@ -368,8 +367,7 @@ class Reader:
     ) -> tuple[dict[str, Score], bool]:
         """Score each document passing the filters by its best section for one expression.
 
-        Only the PER_EXPRESSION best documents are kept, unless ``every`` is asked; the
-        flag says whether every document that matches is there.
+        The PER_EXPRESSION best, unless ``every``; the flag says whether every match is there.
         """
         parameters = {
             **WEIGHTS,
@@ -388,10 +386,9 @@ class Reader:
         return found, every or len(found) < PER_EXPRESSION
 
     def snippet(self, path: str, match: str) -> Passage | None:
-        """Find the section of a document that best matches, with a snippet of its body.
+        """Find the section of a document that best matches, by heading and body, with a snippet.
 
-        Sections are judged by their heading and body alone: a match on the title alone
-        gives the first section. None when the document does not match.
+        A match on the title alone gives the first section; None when the document does not match.
         """
         parameters = {**SECTION_WEIGHTS, "match": match, "path": path, "tokens": SNIPPET_TOKENS}
         row = self._connection.execute(PASSAGE, parameters).fetchone()
@@ -402,16 +399,11 @@ class Reader:
         )
 
     def indexed_documents(
-        self,
-        *,
-        paths: Iterable[str] = (),
-        refs: Iterable[str] = (),
-        filters: Filters | None = None,
+        self, *, paths: Iterable[str] = (), refs: Iterable[str] = (), filters: Filters | None = None
     ) -> list[IndexedDocument]:
         """Find the documents of these paths and refs, by path.
 
-        A ref is a document's key or id, alone or after its source and a colon, as
-        ``jira:PRB-12``: alone, it finds that key or id in every source.
+        A ref is a key or id, alone, in every source, or after its source, as ``jira:PRB-12``.
         """
         parameters = {
             "paths": json.dumps(list(paths)),
@@ -425,8 +417,7 @@ class Reader:
     ) -> tuple[int, list[IndexedDocument]]:
         """Count the documents that pass the filters, and list a page of them, newest first.
 
-        Newest by created date, or else by update; ties go to the newest update, then the
-        path. A document of no section, a container, is never one of them.
+        Newest by ``by``; ties go to the newest update, then the path. No container is one.
         """
         kept = self.kept(filters)
         total = self._connection.execute(COUNT, {"kept": kept}).fetchone()[0]
@@ -443,9 +434,8 @@ class Reader:
     def settling(self, paths: Iterable[str]) -> tuple[dict[str, str], set[str]]:
         """Give, of these documents, what settles their ranking: their twins and the archived.
 
-        Each path whose twin key (``search.twin_key``) another of them holds, with that
-        key; then the paths whose status is archived, without regard to case. An index
-        built before twin keys gives no key.
+        Each path whose twin key another of them holds, with that key, none from an index
+        built before twin keys; then the paths whose status is archived, in any case.
         """
         rows = self._connection.execute(SETTLING, {"paths": json.dumps(list(paths))}).fetchall()
         keys = {row["path"]: dict(row).get("twin_key") for row in rows}
@@ -477,8 +467,7 @@ class Reader:
     ) -> list[str]:
         """Give the ids of the persons with a name of this key, as ``name_key`` gives it, sorted.
 
-        ``joined``, if given, keeps the names that joined so, such as ``people.BY_IDENTITY``;
-        ``identified`` keeps those that a mention with an identity writes, however it joined.
+        ``joined`` keeps the names that joined so; ``identified`` those that an identity writes.
         """
         rows = self._connection.execute(
             "SELECT DISTINCT person FROM person_names n"
@@ -490,10 +479,7 @@ class Reader:
         return [row[0] for row in rows]
 
     def person(self, person: str) -> Activity | None:
-        """Give the person of this id, with their documents by role and by source; else None.
-
-        Their spellings in the order that ``people.Person`` has them.
-        """
+        """Give the person of this id, with their documents by role and by source; else None."""
         found = self._connection.execute("SELECT name FROM persons WHERE id = ?", (person,))
         name = found.fetchone()
         if name is None:
@@ -518,8 +504,7 @@ class Reader:
     ) -> dict[str, list[tuple[str, int, datetime | None]]]:
         """Give a person's roles on each of these documents where they hold one, by path.
 
-        Each role with the count of its rows, a commenter's being their comments, and the
-        time of the last comment, None for any other role.
+        Each with its rows, a commenter's comments, and the last comment's time, else None.
         """
         parameters = {"person": person, "paths": json.dumps(list(paths))}
         held: dict[str, list[tuple[str, int, datetime | None]]] = {}
@@ -531,21 +516,12 @@ class Reader:
     def held(self) -> Held:
         """Say what the index holds of the mirror's files, by path, and what wrote it.
 
-        One built before plan 035 records no ``words``, nor its files' digests: an update
-        keeps nothing of it. A table of it that cannot be read raises DamagedIndexError
-        through ``SqliteIndex.reading``.
+        One built before plan 035 records no ``words``, nor its files' digests.
         """
-        meta = dict(self._connection.execute("SELECT name, value FROM meta").fetchall())
+        meta = self._meta
         if "words" not in meta:
             return Held(
-                build=meta["build"],
-                words=None,
-                aliases=None,
-                sources=None,
-                documents={},
-                skipped={},
-                typed={},
-                containers=frozenset(),
+                build=meta["build"], documents={}, skipped={}, typed={}, containers=frozenset()
             )
         documents = self._connection.execute(
             "SELECT path, digest, source, type, last_section < first_section FROM documents"
@@ -566,11 +542,7 @@ class Reader:
         )
 
     def documents(self) -> list[Put]:
-        """Give every document as put, its digest, front matter and body's sections, by path.
-
-        The body is each section's heading line and body, in order, which give it back, cut
-        again by ``sections``.
-        """
+        """Give every document as put, its digest, front matter and body's sections, by path."""
         bodies: dict[str, list[str]] = {}
         for path, text in self._connection.execute(BODIES):
             bodies.setdefault(path, []).append(text)
@@ -587,17 +559,15 @@ class Reader:
 
     def built_at(self) -> datetime:
         """Say when the index was built."""
-        row = self._connection.execute("SELECT value FROM meta WHERE name = 'built_at'").fetchone()
-        return datetime.fromisoformat(row[0])
+        return datetime.fromisoformat(self._meta["built_at"])
 
     def build(self) -> str:
         """Name this build of the index, unlike any other, even one of the same second."""
-        row = self._connection.execute("SELECT value FROM meta WHERE name = 'build'").fetchone()
-        return row[0]
+        return self._meta["build"]
 
     def embedded(self) -> Embedded | None:
         """Name the model of the index's vectors, or None when it was built without one."""
-        meta = dict(self._connection.execute("SELECT name, value FROM meta").fetchall())
+        meta = self._meta
         if not meta["model"]:
             return None
         # Indexes of 011 and 018 have no chunking: their chunks were cut by sections.
@@ -612,11 +582,9 @@ class Reader:
     def keys(self) -> set[str]:
         """Give the vector cache's keys of the chunks' vectors: what the index reads of it.
 
-        An index built by words alone names no vector, and cannot say which vectors a prune
-        must keep: raise UnavailableIndexError, and a prune then keeps them all.
+        Raise UnavailableIndexError for an index built by words alone: a prune keeps them all.
         """
-        model = self._connection.execute("SELECT value FROM meta WHERE name = 'model'").fetchone()
-        if not model or not model[0]:
+        if not self._meta.get("model"):
             message = "built by words alone"
             raise UnavailableIndexError(message)
         return {row[0] for row in self._connection.execute("SELECT DISTINCT key FROM chunks")}
@@ -651,19 +619,14 @@ class Reader:
     ) -> dict[str, tuple[Score, Matched]]:
         """Give at most ``depth`` documents passing the filters, nearest a unit vector first.
 
-        A document is as near as its best chunk, of chunks tied the first by section
-        number and start. Each path comes with its score, the cosine of that chunk, then
-        the chunk. Ties go to the newest update, then the path, before the cut.
+        As ``ChunkVectors.nearest``; of chunks tied, the first by section number and start.
         """
         kept = self.kept(filters)
         allowed = None if kept is None else set(json.loads(kept))
         return self._searched(self).nearest(vector, allowed, depth)
 
     def heading(self, path: str, number: int) -> str:
-        """Give the heading of a document's section; empty when it has no such section.
-
-        Empty too for the first section's heading when it is the document's title.
-        """
+        """Give the heading of a document's section; empty when it has none, or it is the title."""
         row = self._connection.execute(
             "SELECT s.heading FROM sections s JOIN documents d ON d.rowid = s.document"
             " WHERE d.path = :path AND s.number = :number",
@@ -673,7 +636,7 @@ class Reader:
 
     def index_status(self) -> IndexStatus:
         """Say what the index holds and when it was built."""
-        meta = dict(self._connection.execute("SELECT name, value FROM meta").fetchall())
+        meta = self._meta
         sections = self._connection.execute("SELECT count(*) FROM sections").fetchone()[0]
         chunks = self._connection.execute("SELECT count(*) FROM chunks").fetchone()[0]
         persons, alone = self._connection.execute(PERSON_COUNTS).fetchone()
@@ -703,9 +666,8 @@ class Reader:
 def reading(
     path: Path, searched: Callable[[Reader], ChunkVectors] = Reader.vectors
 ) -> Iterator[Reader]:
-    """Open the index at ``path`` read-only, for one use; never write to it.
+    """Open the index at ``path`` read-only, for one use; ``searched`` gives what meaning searches.
 
-    ``searched`` gives ``Reader.nearest`` what it searches: by default, read at each search.
     Raise UnavailableIndexError when there is none, or when this version cannot read it.
     """
     unread = f"{path} is not an index that this version reads: rebuild it with"
@@ -738,10 +700,8 @@ def reading(
 class SqliteIndex:
     """One index file, in this process: the documents by their words, their chunks by vectors.
 
-    A use is opened once: ``reading()`` opens one and gives its reader, and no other
-    method opens one, so that all that a call reads comes through one reader. It keeps
-    the vectors of the last build read, so that a search reads them once a build.
-    ``tests/test_index_contract.py`` holds it to these docstrings.
+    Only ``reading()`` opens a use, so that all that a call reads comes through one reader.
+    It keeps the vectors of the last build read, which a search reads once a build.
     """
 
     def __init__(self, path: Path) -> None:
@@ -754,9 +714,8 @@ class SqliteIndex:
     def reading(self) -> Iterator[Reader]:
         """Open one use of the index, as ``reading`` does, its vectors kept here; give its reader.
 
-        Raises UnavailableIndexError when there is no index, or one this version cannot
-        read, and DamagedIndexError, naming ``kb-mcp index --rebuild``, when a read of the
-        use finds a table damaged.
+        Raises UnavailableIndexError as ``reading`` does, and DamagedIndexError, naming
+        ``kb-mcp index --rebuild``, when a read finds a table damaged.
         """
         try:
             with reading(self.path, self._vectors) as reader:

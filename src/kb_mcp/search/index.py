@@ -611,9 +611,9 @@ class Held(Record):
     """What a words index holds of the mirror's files: what an update compares them with."""
 
     build: str
-    words: str | None  # the ``search.WORDS`` of the code that wrote it; None if unrecorded
-    aliases: str | None  # what the alias file meant, as ``people.aliases_digest`` gives it
-    sources: str | None  # what the sources' files said, as ``sources_digest`` gives it
+    words: str | None = None  # the ``search.WORDS`` of the code that wrote it; None if unrecorded
+    aliases: str | None = None  # what the alias file meant, as ``people.aliases_digest`` gives it
+    sources: str | None = None  # what the sources' files said, as ``sources_digest`` gives it
     documents: dict[str, str]  # each document's path, and its file's digest
     skipped: dict[str, Skipped]  # each file skipped, by path
     typed: dict[str, tuple[str, str]]  # each document's path, and its source and type
