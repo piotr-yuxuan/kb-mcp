@@ -29,8 +29,8 @@ from kb_mcp.sources.atlassian.fetch import (
     Tombstone,
     apis,
 )
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES
 from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
+from kb_mcp.sources.atlassian.fetch.site import COOKIES
 from tests.fetched import STARTS, fetched
 from tests.samples import (
     v1_user,

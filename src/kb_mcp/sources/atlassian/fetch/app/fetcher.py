@@ -22,9 +22,9 @@ from kb_mcp.sources.atlassian import (
     moment,
 )
 from kb_mcp.sources.atlassian.fetch import MEBIBYTE, FetchConfiguration, Scope, Space
-from kb_mcp.sources.atlassian.fetch.adapters.sign_in import choose_sign_in
 from kb_mcp.sources.atlassian.fetch.app.fetching import plan_fetch, run_fetch
 from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
+from kb_mcp.sources.atlassian.fetch.site import choose_sign_in
 
 if TYPE_CHECKING:
     from kb_mcp.sources.atlassian.fetch import FetchCounts

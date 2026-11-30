@@ -117,9 +117,9 @@ choose among those that a command can take
 ## Fetch: from the site to the raw store
 
 [`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) reads the
-site through one port, [`SiteClient`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py),
+site through one port, [`SiteClient`](../../src/kb_mcp/sources/atlassian/fetch/site.py),
 which makes GETs alone, one at a time and paced, signed in by the saved session or an API
-token ([`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py)).
+token ([`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/site.py)).
 For each Confluence space, it lists every page, blog post and folder, and stores the
 listings whole; for each Jira project, it searches the issues updated in its fetch window,
 and, at its first fetch and a week after its last whole read, first reads it whole, every
@@ -156,9 +156,9 @@ being read whole anyway; a scope never fetched, its last 7 days. A catch-up that
 - **One document's failure** is counted, logged with its id, and skipped; the run goes
   on. A response that its adapter refuses is stored all the same, raw, for a fixed
   adapter to read. Only ten GETs in a row without an answer
-  ([`MAX_FAILED_IN_A_ROW`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)),
+  ([`MAX_FAILED_IN_A_ROW`](../../src/kb_mcp/sources/atlassian/fetch/site.py)),
   or a session that no longer holds
-  ([`SignInNeededError`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)),
+  ([`SignInNeededError`](../../src/kb_mcp/sources/atlassian/fetch/site.py)),
   stop a run; its report is saved even then.
 - **Offline**, nothing: this is the one stage that reads the site.
 

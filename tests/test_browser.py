@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Self
 import pytest
 from playwright.sync_api import Error
 
-from kb_mcp.sources.atlassian.fetch.adapters import browser
-from kb_mcp.sources.atlassian.fetch.adapters.browser import SignInFailedError, open_sign_in_window
+from kb_mcp.sources.atlassian.fetch import site as browser
+from kb_mcp.sources.atlassian.fetch.site import SignInFailedError, open_sign_in_window
 
 if TYPE_CHECKING:
     from pathlib import Path

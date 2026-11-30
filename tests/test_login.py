@@ -17,10 +17,14 @@ from pydantic import BaseModel
 from kb_mcp.cli.main import main
 from kb_mcp.config.settings import TABLE
 from kb_mcp.sources.atlassian.declared import CONFLUENCE
-from kb_mcp.sources.atlassian.fetch.adapters import http
-from kb_mcp.sources.atlassian.fetch.adapters.browser import SignInFailedError
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, read_cookies
-from kb_mcp.sources.atlassian.fetch.app.login import SignedIn
+from kb_mcp.sources.atlassian.fetch import site as http
+from kb_mcp.sources.atlassian.fetch.site import (
+    COOKIES,
+    SignedIn,
+    SignInFailedError,
+    folder_of,
+    read_cookies,
+)
 from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.registry import SOURCES
 from kb_mcp.sources.stages import Check

@@ -36,7 +36,7 @@ from kb_mcp.mirror.markdown import load
 from kb_mcp.sources import atlassian as names
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
 from kb_mcp.sources.atlassian.fetch import FetchCounts, Issue, Page, Scope
-from kb_mcp.sources.atlassian.fetch.adapters import http
+from kb_mcp.sources.atlassian.fetch import site as http
 from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
 from kb_mcp.sources.atlassian.prepare.layout import TREE
 from kb_mcp.sources.declaration import Source

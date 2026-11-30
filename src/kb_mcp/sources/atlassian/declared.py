@@ -61,7 +61,7 @@ SINCE, UNTIL, MAX_FILE_MB = PERIOD = (
 
 
 PREPARER = "kb_mcp.sources.atlassian.prepare"
-LOGIN = "kb_mcp.sources.atlassian.fetch.app.login:login"
+LOGIN = "kb_mcp.sources.atlassian.fetch.site:login"
 
 
 def period_refused(options: Mapping[str, object]) -> str | None:
@@ -111,7 +111,7 @@ ON_THE_SITE = partial(
     location=SITE,
     login=LOGIN,
     left_by_login=signs_in_by_token,
-    checks="kb_mcp.sources.atlassian.fetch.app.doctor:checks",
+    checks="kb_mcp.sources.atlassian.fetch.site:checks",
     options=PERIOD,
     refused=refused,
     options_refused=period_refused,

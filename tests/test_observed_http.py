@@ -28,8 +28,8 @@ from kb_mcp.search.embedding import (
 )
 from kb_mcp.search.index import Prefixes
 from kb_mcp.sources.atlassian.fetch import Request
-from kb_mcp.sources.atlassian.fetch.adapters import http
-from kb_mcp.sources.atlassian.fetch.adapters.http import RETRIES, SiteClient, SiteError
+from kb_mcp.sources.atlassian.fetch import site as http
+from kb_mcp.sources.atlassian.fetch.site import RETRIES, SiteClient, SiteError
 from tests.endpoint import DIGEST, DIMENSIONS, URL, Scripted, proxied, scripted
 from tests.test_fetching import HOST, PICTURE, SITE, FakeSite
 

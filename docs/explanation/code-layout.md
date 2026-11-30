@@ -142,10 +142,10 @@ Each source's package holds one sub-package per stage that it takes part in, and
 holds the layers above. Plan 029 nested them so:
 
 - **`fetch/`** reaches a system and keeps the store it owns. For Confluence and Jira:
-  the sign-in, HTTP, the one reader of the two APIs' JSON, `apis.py`, pure, the browser
-  and the session file, the raw store; the records that the fetch stores and the prepare
-  reads, with the rules of coverage, deletions and files kept, in the package's root,
-  pure by contract N; and the use cases, `fetching.py`, `login.py` and `doctor.py`. For
+  the site, `site.py`, its HTTP, sign-ins, session file, browser, `login` and `doctor`;
+  the one reader of the two APIs' JSON, `apis.py`, pure; the raw store; the records that
+  the fetch stores and the prepare reads, with the rules of coverage, deletions and files
+  kept, in the package's root, pure by contract N; and the use case, `fetching.py`. For
   the work log: org's syntax, its folder's reader, its documents, the
   records of its copy store, `copies.py`, the store, and the use case, `fetching.py`.
 - **`prepare/`** writes documents through the mirror, from its source's store. For

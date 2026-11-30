@@ -1845,7 +1845,7 @@ none when that source signs in by an API token. A move that fails is a warning o
 source that tries it, and a run signed in by the session not moved keeps its cookies there,
 for the next run to move.
 
-`sources.atlassian.fetch.adapters.sign_in` chooses how each source signs in (015, 059): by
+`sources.atlassian.fetch.site` chooses how each source signs in (015, 059): by
 an API token when its setting `api_token`, such as `sources.jira.api_token`, is set, else
 by the saved session of its site, whose cookies a run writes back as the site renews them. A run signed in by a token reads and writes
 nothing under `<data>/session/`, and keeps nothing of the token, which the environment

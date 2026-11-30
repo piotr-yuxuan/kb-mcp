@@ -10,8 +10,8 @@ so that the next person to weigh it knows what was paid.
 ## Reads only
 
 Every request to the site is a GET, and nothing is ever written to Confluence or Jira.
-[`SiteClient`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py), the one
-port for the session and the token, builds no other request ([`SiteClient.once`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)),
+[`SiteClient`](../../src/kb_mcp/sources/atlassian/fetch/site.py), the one
+port for the session and the token, builds no other request ([`SiteClient.once`](../../src/kb_mcp/sources/atlassian/fetch/site.py)),
 and the server's tools are read-only too.
 
 - **Why.** A mirror needs nothing more, and a program that only reads can do the site no
@@ -162,7 +162,7 @@ folder's pages under it by its id, and `read` lists its children
 ## Cookies and API tokens
 
 A run signs in by the session saved from the user's own browser, or by an API token with
-its account's email: [`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py)
+its account's email: [`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
 takes the token when one is set, else the session.
 
 - **Why.** On a managed network, single sign-on in the user's own browser is the route. Chrome opens
