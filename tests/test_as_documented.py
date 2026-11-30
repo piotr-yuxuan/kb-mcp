@@ -40,8 +40,8 @@ from kb_mcp.sources.atlassian.declared import CONFLUENCE
 from kb_mcp.sources.atlassian.fetch import Page
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.browser import SignInFailedError
-from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
+from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
 from kb_mcp.sources.worklog.prepare.app import preparer as worklog_preparer
 from tests import reference
 from tests.collector import Collector, collecting

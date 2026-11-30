@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 import structlog
 
 from kb_mcp.kernel.fields import Fields
-from kb_mcp.sources.atlassian.fetch.adapters.raw_store import replace_synced
+from kb_mcp.sources.atlassian.fetch.raw_store import replace_synced
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
