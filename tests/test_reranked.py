@@ -19,7 +19,7 @@ from kb_mcp.search.domain.reranking import PLACES, split_order, written
 from kb_mcp.search.reader import SqliteIndex
 from tests.answers import NO_STRONG, built, continuation, follow, header_of, hits_of, parts
 from tests.endpoint import Reranks, nothing_listening, relevance, serving
-from tests.endpoint import Scripted as Embeddings
+from tests.endpoint import Scripted as ScriptedEmbeddings
 from tests.mirrors import issue, location, page
 from tests.test_meaning import Ordered, titles
 from tests.test_serve import guarded, served_home, served_over_stdio, talk
@@ -538,7 +538,7 @@ def test_serve_gates_its_reranking_by_the_setting(tmp_path: Path) -> None:
     (home / ".config" / "kb-mcp").mkdir(parents=True)
     built(data, list(GATED), "tiny")
     answers = Reranks()
-    with serving(Embeddings()) as url, serving(answers) as rerank_url:
+    with serving(ScriptedEmbeddings()) as url, serving(answers) as rerank_url:
         (home / ".config" / "kb-mcp" / "config.toml").write_text(
             f'data_dir = {json.dumps(str(data))}\nmodel = "tiny"\nsearch_mode = "hybrid"\n'
             f"embedding_url = {json.dumps(url)}\n[rerank]\nenabled = true\n"
