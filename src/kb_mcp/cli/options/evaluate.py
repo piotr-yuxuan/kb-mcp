@@ -112,7 +112,7 @@ def reranked(arguments: argparse.Namespace, settings: Mapping[str, object]) -> t
         f" by {settings['rerank.model']} at {settings['rerank.url']}"
     )
     costs = (
-        f"each question: a search not reranked, then {sum(depths) + gated} texts scored in all;"
+        f"each question: a search not reranked, then at most {sum(depths) + gated} texts scored;"
         f" the default rule weighs those of depths {', '.join(map(str, BAR_DEPTHS))} that run"
     )
     return measures, costs
