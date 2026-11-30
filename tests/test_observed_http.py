@@ -18,15 +18,15 @@ from opentelemetry.trace import SpanKind, StatusCode
 from structlog.testing import capture_logs
 
 from kb_mcp.kernel.names import EMBEDDINGS
-from kb_mcp.search.adapters.embedding import (
+from kb_mcp.search.embedding import (
     DOCUMENTS,
     ApiEmbedder,
     EmbeddingRefusedError,
-    Prefixes,
     connect,
     embeddings,
+    endpoint,
 )
-from kb_mcp.search.adapters.model_api import endpoint
+from kb_mcp.search.index import Prefixes
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.http import (
     RETRIES,

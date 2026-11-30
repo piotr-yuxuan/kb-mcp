@@ -22,7 +22,7 @@ from structlog.testing import capture_logs
 from kb_mcp.cli.commands.serve import served
 from kb_mcp.cli.main import main
 from kb_mcp.mcp.app.tools import SearchFilters, UnanswerableError
-from kb_mcp.search.app.indexing import Embedding, build_index
+from kb_mcp.search.indexing import Embedding, build_index
 from tests.answers import TOOLS, estimate, parts
 from tests.collector import Collector, attributes, collecting
 from tests.endpoint import Scripted, serving, tiny

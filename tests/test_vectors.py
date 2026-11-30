@@ -26,21 +26,24 @@ from kb_mcp.cli.main import main
 from kb_mcp.kernel.names import CHUNKINGS
 from kb_mcp.mcp.app import responses
 from kb_mcp.mcp.app.tools import Library
-from kb_mcp.search.adapters import sqlite_index, vector_cache
-from kb_mcp.search.adapters.model_api import ModelError
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
-from kb_mcp.search.app import indexing as indexing_module
-from kb_mcp.search.app.indexing import (
-    Embedding,
-    Indexing,
-    build_index,
-    fill_and_prune,
-    update_index,
-)
+from kb_mcp.search import builds as builds_module
+from kb_mcp.search import indexing as indexing_module
+from kb_mcp.search import reader as reader_module
+from kb_mcp.search import vectors as vectors_module
 from kb_mcp.search.app.meaning import Meaning
-from kb_mcp.search.domain.chunking import CHUNKERS
-from kb_mcp.search.domain.indexes import Put, UnavailableIndexError
-from kb_mcp.search.domain.search import Chunk, Embedded, Filters, Matched, sections
+from kb_mcp.search.embedding import ModelError
+from kb_mcp.search.index import (
+    CHUNKERS,
+    Chunk,
+    Embedded,
+    Filters,
+    Matched,
+    Put,
+    UnavailableIndexError,
+    sections,
+)
+from kb_mcp.search.indexing import Embedding, Indexing, build_index, fill_and_prune, update_index
+from kb_mcp.search.reader import SqliteIndex, reading
 from tests.answers import header_of, parts
 from tests.endpoint import (
     DIGEST,
@@ -67,10 +70,8 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
 
     from kb_mcp.kernel.names import Chunking
-    from kb_mcp.search.adapters.embedding import ApiEmbedder
-    from kb_mcp.search.app.indexing import Filled
-    from kb_mcp.search.app.pruning import Pruned
-    from kb_mcp.search.domain.search import ChunkVectors
+    from kb_mcp.search.embedding import ApiEmbedder
+    from kb_mcp.search.index import ChunkVectors, Filled, Pruned
 
 BODY = "# Rollback\n\nUndo the payout.\n\n## Release\n\nThe deploy of the seller service.\n"
 FILLER_PAGES = 5
@@ -172,7 +173,7 @@ def test_chunks_are_read_by_path_section_and_start_whatever_their_rowids(data: P
     embedded = Embedded(model="tiny", fingerprint="f", dimensions=1)
     first, second = page("1", "First"), page("2", "Second")
     cut = tuple(sections("# Top\n\nOne two.\n\n## Next\n\nThree.\n"))
-    with sqlite_index.building(data / "index.sqlite", MOMENT, embedded) as writer:
+    with builds_module.building(data / "index.sqlite", MOMENT, embedded) as writer:
         rows = {
             front: writer.add(Put(path=location(front), digest="d", front=front, sections=cut))
             for front in (second, first)
@@ -185,7 +186,7 @@ def test_chunks_are_read_by_path_section_and_start_whatever_their_rowids(data: P
                 start,
                 start + 1,
                 f"k{at}",
-                vector_cache.as_bytes(np.array([at], dtype=np.float32)),
+                vectors_module.as_bytes(np.array([at], dtype=np.float32)),
             )
             for at, (front, number, start) in enumerate(written)
         )
@@ -205,14 +206,14 @@ def test_a_handle_reads_an_index_s_vectors_once_a_build(
     """Searches at once wait for one read; only the next build's search reads them again."""
     build(data, counting())
     reads: list[str] = []
-    read = sqlite_index.Reader.vectors
+    read = reader_module.Reader.vectors
 
-    def slowly(reader: sqlite_index.Reader) -> ChunkVectors:
+    def slowly(reader: reader_module.Reader) -> ChunkVectors:
         reads.append(reader.build())
         time.sleep(0.2)
         return read(reader)
 
-    monkeypatch.setattr(sqlite_index.Reader, "vectors", slowly)
+    monkeypatch.setattr(reader_module.Reader, "vectors", slowly)
     index = SqliteIndex(data / "index.sqlite")
     query = tiny().query("deploy")
 
@@ -281,12 +282,12 @@ def test_an_interrupted_build_keeps_the_batches_it_finished(
     data: Path, monkeypatch: MonkeyPatch
 ) -> None:
     """A model failing after its first batch: the old index stays, that batch is kept."""
-    monkeypatch.setattr(vector_cache, "BATCH", 2)
+    monkeypatch.setattr(vectors_module, "BATCH", 2)
     failing = Counting(tiny(), fail_after=2)
     with pytest.raises(ModelError):
         build(data, failing)
     assert not (data / "index.sqlite").exists()
-    assert len(failing.texts) == vector_cache.BATCH
+    assert len(failing.texts) == vectors_module.BATCH
     resumed = counting()
     build(data, resumed)
     (data / "v.db").unlink()
@@ -477,8 +478,8 @@ def test_a_chunk_the_model_refuses_is_named_and_asked_again(
 def test_two_runs_share_the_store_at_once(tmp_path: Path) -> None:
     """A read leaves no lock behind: another run writes while the first is open."""
     with (
-        vector_cache.opened(tmp_path / "v.db") as first,
-        vector_cache.opened(tmp_path / "v.db") as second,
+        vectors_module.opened(tmp_path / "v.db") as first,
+        vectors_module.opened(tmp_path / "v.db") as second,
     ):
         assert second.get(["a"]) == {}
         first.put({"a": b"1234"})
@@ -493,7 +494,7 @@ def test_a_cache_written_before_its_rename_is_read_and_reused(tmp_path: Path) ->
     Its table made by the former code's statement, in the default journal mode: a text
     whose key it holds is not embedded again.
     """
-    key = vector_cache.vector_key("fingerprint", "Undo the payout.")
+    key = vectors_module.vector_key("fingerprint", "Undo the payout.")
     with closing(sqlite3.connect(tmp_path / "vectors.sqlite")) as connection:
         connection.execute("CREATE TABLE vectors (key TEXT PRIMARY KEY, vector BLOB NOT NULL)")
         connection.execute("INSERT INTO vectors VALUES (?, ?)", (key, b"1234"))
@@ -502,7 +503,7 @@ def test_a_cache_written_before_its_rename_is_read_and_reused(tmp_path: Path) ->
     def refused(texts: Sequence[str]) -> list[NDArray[np.float32] | None]:
         raise AssertionError(texts)
 
-    with vector_cache.opened(tmp_path / "vectors.sqlite") as cache:
+    with vectors_module.opened(tmp_path / "vectors.sqlite") as cache:
         found, embedded = cache.vectors({key: "Undo the payout."}, refused)
     assert (found, embedded) == ({key: b"1234"}, 0)
 
@@ -550,7 +551,7 @@ def test_an_index_names_the_store_s_key_of_each_chunk_s_vector(
     embedder = counting()
     chunked(data, embedder, chunking)
     keys = read_by(data / "index.sqlite")
-    assert keys == {vector_cache.vector_key(tiny().fingerprint, text) for text in embedder.texts}
+    assert keys == {vectors_module.vector_key(tiny().fingerprint, text) for text in embedder.texts}
 
 
 def test_a_window_belongs_to_the_section_of_its_middle_and_reads_the_body(data: Path) -> None:
@@ -783,7 +784,9 @@ def test_a_change_of_chunking_embeds_only_what_the_store_lacks(
         before = stored_keys(data / "v.db")
         answers = Scripted()
         filled = filled_by(data, answers, cut)
-        asked = {vector_cache.vector_key(tiny().fingerprint, text) for text in texts_asked(answers)}
+        asked = {
+            vectors_module.vector_key(tiny().fingerprint, text) for text in texts_asked(answers)
+        }
         assert asked.isdisjoint(before)
         assert filled.embedded == len(asked)
         assert chunks_of(data / "index.sqlite") == whole_chunks(data, cut)
@@ -826,7 +829,7 @@ def test_a_chunk_s_vector_key_stays_what_it_was(chunking: Chunking) -> None:
     front = page("196845", "Rollback", breadcrumb=("Handbook", "Payments"))
     texts = [text for *_, text in CHUNKERS[chunking].cut(front, sections(LONG_BODY))]
     assert len(texts) == CHUNKS_OF_LONG_BODY[chunking]
-    first, last = (vector_cache.vector_key("tiny", text) for text in (texts[0], texts[-1]))
+    first, last = (vectors_module.vector_key("tiny", text) for text in (texts[0], texts[-1]))
     assert (first, last) == KEYS[chunking]
 
 
@@ -911,7 +914,7 @@ def unrecorded(data: Path, monkeypatch: MonkeyPatch) -> None:
 def recut(_: Path, monkeypatch: MonkeyPatch) -> None:
     """Change the code's cut, as a change of ``search.sections`` would, by its constant."""
     monkeypatch.setattr(indexing_module, "WORDS", "another")
-    monkeypatch.setattr(sqlite_index, "WORDS", "another")
+    monkeypatch.setattr(builds_module, "WORDS", "another")
 
 
 @pytest.mark.parametrize("made", [unrecorded, recut])
@@ -982,7 +985,7 @@ def test_an_index_written_between_embed_s_read_and_write_starts_it_again(
     filled_by(data)
     write(data / "docs", page("196846", "Added"), BODY.replace("payout", "refund"))
     assert update_index(indexing(data), MOMENT).counts is not None
-    fill = SqliteIndex.fill
+    fill = indexing_module.fill
     builds: list[str] = []
 
     def meanwhile(self: SqliteIndex, expected: str, *rest: object) -> str | None:
@@ -992,7 +995,7 @@ def test_an_index_written_between_embed_s_read_and_write_starts_it_again(
             assert update_index(indexing(data), MOMENT, rebuild=rebuild).counts is not None
         return fill(self, expected, *rest)
 
-    monkeypatch.setattr(SqliteIndex, "fill", meanwhile)
+    monkeypatch.setattr(indexing_module, "fill", meanwhile)
     filled = fill_and_prune(indexing(data)).counts
     assert filled is not None
     assert len(builds) == len(set(builds)) == TWICE
@@ -1002,13 +1005,13 @@ def test_an_index_written_between_embed_s_read_and_write_starts_it_again(
 def test_an_index_written_at_each_attempt_stops_embed(data: Path, monkeypatch: MonkeyPatch) -> None:
     """Criterion 8: twice, ``embed`` stops, ``index.not_built`` naming the other run."""
     assert update_index(indexing(data), MOMENT).counts is not None
-    fill = SqliteIndex.fill
+    fill = indexing_module.fill
 
     def meanwhile(self: SqliteIndex, *arguments: object) -> str | None:
         assert update_index(indexing(data), MOMENT, rebuild=True).counts is not None
         return fill(self, *arguments)
 
-    monkeypatch.setattr(SqliteIndex, "fill", meanwhile)
+    monkeypatch.setattr(indexing_module, "fill", meanwhile)
     with capture_logs() as logs:
         assert fill_and_prune(indexing(data)).counts is None
     (failed,) = [each for each in logs if each["event"] == "index.not_built"]
@@ -1036,7 +1039,7 @@ def test_index_and_embed_started_together_take_turns(data: Path) -> None:
 
 def test_a_lock_held_too_long_stops_embed_naming_it(data: Path, monkeypatch: MonkeyPatch) -> None:
     """Criterion 8: a wait past WAIT_S, shortened here: ``index.not_built`` naming the lock."""
-    monkeypatch.setattr(vector_cache, "WAIT_S", 0.3)
+    monkeypatch.setattr(vectors_module, "WAIT_S", 0.3)
     assert update_index(indexing(data), MOMENT).counts is not None
     before = (data / "index.sqlite").read_bytes()
     lock = data / "index.sqlite.lock"
@@ -1087,7 +1090,7 @@ def test_a_fill_killed_leaves_the_index_as_it_was(data: Path, capsys: CaptureFix
                 (
                     "import sys, time\n"
                     "from kb_mcp.cli.main import main\n"
-                    "from kb_mcp.search.domain.search import Chunk\n"
+                    "from kb_mcp.search.index import Chunk\n"
                     "def model_dump(self):\n"
                     "    print('filling', flush=True)\n"
                     "    time.sleep(60)\n"
@@ -1150,7 +1153,7 @@ def test_the_prune_keeps_what_embed_wrote_when_an_index_ran_since(
         stored = {row[0] for row in connection.execute("SELECT key FROM vectors")}
     assert filled.kept <= stored
     assert (
-        vector_cache.vector_key(
+        vectors_module.vector_key(
             tiny().fingerprint, "Rollback\nRelease\nThe deploy of the buyer service."
         )
         in stored
@@ -1407,20 +1410,20 @@ def damaged(data: Path, _: MonkeyPatch, stack: ExitStack) -> list[str]:
 def changed_meanwhile(data: Path, monkeypatch: MonkeyPatch, stack: ExitStack) -> list[str]:
     """Index the data directory; have another run rebuild it before each of embed's writes."""
     options = indexed(data, stack, Scripted())
-    fill = SqliteIndex.fill
+    fill = indexing_module.fill
 
     def meanwhile(self: SqliteIndex, *arguments: object) -> str | None:
         assert update_index(indexing(data), MOMENT, rebuild=True).counts is not None
         return fill(self, *arguments)
 
-    monkeypatch.setattr(SqliteIndex, "fill", meanwhile)
+    monkeypatch.setattr(indexing_module, "fill", meanwhile)
     return options
 
 
 def lock_held(data: Path, monkeypatch: MonkeyPatch, stack: ExitStack) -> list[str]:
     """Index the data directory, then hold its lock, for longer than a run waits."""
     options = indexed(data, stack, Scripted())
-    monkeypatch.setattr(vector_cache, "WAIT_S", 0.3)
+    monkeypatch.setattr(vectors_module, "WAIT_S", 0.3)
     lock = stack.enter_context((data / "index.sqlite.lock").open("a"))
     fcntl.flock(lock, fcntl.LOCK_EX)
     return options
@@ -1470,8 +1473,8 @@ def of_sections_the_index_lacks(
     """Index the data directory; have embed cut each body into one section more."""
     monkeypatch.setenv("KB_MCP_CHUNKING", "sections")
     options = indexed(data, stack, Scripted())
-    cut = sqlite_index.sections
-    monkeypatch.setattr(sqlite_index, "sections", lambda body: cut(f"{body}\n## More\n\nMore.\n"))
+    cut = reader_module.sections
+    monkeypatch.setattr(reader_module, "sections", lambda body: cut(f"{body}\n## More\n\nMore.\n"))
     return options
 
 

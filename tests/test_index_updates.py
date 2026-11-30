@@ -20,16 +20,16 @@ import pytest
 from kb_mcp.mcp.app.tools import Library
 from kb_mcp.mirror.files import SOURCE_FILE, dumped
 from kb_mcp.mirror.markdown import Mention, SourceFile
-from kb_mcp.search.adapters.aliases import read_aliases
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
-from kb_mcp.search.app.indexing import (
+from kb_mcp.search.app.meaning import Meaning
+from kb_mcp.search.indexing import (
     Embedding,
     Indexing,
     build_index,
     fill_and_prune,
+    read_aliases,
     update_index,
 )
-from kb_mcp.search.app.meaning import Meaning
+from kb_mcp.search.reader import SqliteIndex, reading
 from tests.endpoint import Scripted, connect_scripted, scripted, tiny
 from tests.mirrors import (
     DECLARED,

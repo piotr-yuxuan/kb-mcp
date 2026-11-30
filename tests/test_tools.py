@@ -20,9 +20,9 @@ from kb_mcp.mcp.app.tools import (
 )
 from kb_mcp.mirror.files import SOURCE_FILE, dumped
 from kb_mcp.mirror.markdown import ROLES, Link, Mention
-from kb_mcp.search.adapters import sqlite_index
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex
-from kb_mcp.search.app.indexing import build_index
+from kb_mcp.search import reader as reader_module
+from kb_mcp.search.indexing import build_index
+from kb_mcp.search.reader import SqliteIndex
 from tests.answers import (
     NO_STRONG,
     built,
@@ -243,13 +243,13 @@ def test_a_query_without_a_colon_reads_no_source(tmp_path: Path, monkeypatch: Mo
     """
     library = built(tmp_path, [(issue("PROJ-7", "Kafka upgrade"), None)])
     asked: list[str] = []
-    values = sqlite_index.Reader.values
+    values = reader_module.Reader.values
 
-    def counting(reader: sqlite_index.Reader, name: str) -> list[tuple[str, int]]:
+    def counting(reader: reader_module.Reader, name: str) -> list[tuple[str, int]]:
         asked.append(name)
         return values(reader, name)
 
-    monkeypatch.setattr(sqlite_index.Reader, "values", counting)
+    monkeypatch.setattr(reader_module.Reader, "values", counting)
     assert refs(library.search("kafka PROJ-7"))[0] == "PROJ-7"
     assert asked == []
     assert refs(library.search("kafka jira:PROJ-7"))[0] == "PROJ-7"
@@ -303,7 +303,7 @@ def test_a_capped_expression_keeps_its_best_and_says_at_least(
     titled = [(page(str(197800 + n), f"Zeta {n}"), None) for n in range(3)]
     mentioned = [(page(str(196900 + n), f"Other {n}"), f"# Other {n}\n\nZeta.\n") for n in range(5)]
     library = built(tmp_path, titled + mentioned)
-    monkeypatch.setattr(sqlite_index, "PER_EXPRESSION", 3)
+    monkeypatch.setattr(reader_module, "PER_EXPRESSION", 3)
     answer = library.search("zeta")
     assert header_of(answer)[0] == "Found: at least 3 by words (1 searched)"
     assert sorted(refs(answer)) == ["197800", "197801", "197802"]

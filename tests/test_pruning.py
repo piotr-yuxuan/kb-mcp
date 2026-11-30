@@ -27,18 +27,11 @@ from kb_mcp.cli.main import main
 from kb_mcp.config.settings import Settings
 from kb_mcp.evaluation.rankings import EvaluatedIndex, evaluate
 from kb_mcp.kernel.names import ExitStatus
-from kb_mcp.search.adapters import vector_cache
-from kb_mcp.search.adapters.sqlite_index import reading
-from kb_mcp.search.app import pruning
-from kb_mcp.search.app.indexing import (
-    Embedding,
-    Filled,
-    Indexing,
-    build_index,
-    fill_and_prune,
-    update_index,
-)
-from kb_mcp.search.app.pruning import Pruned, prune
+from kb_mcp.search import vectors as vectors_module
+from kb_mcp.search.index import Filled, Pruned
+from kb_mcp.search.indexing import Embedding, Indexing, build_index, fill_and_prune, update_index
+from kb_mcp.search.reader import reading
+from kb_mcp.search.vectors import prune
 from tests.endpoint import DIGEST, DIMENSIONS, Scripted, scripted, serving, tiny, vector
 from tests.mirrors import MOMENT, fillers, issue, page, write
 from tests.test_evaluate import GOLDEN, golden, ticking
@@ -54,7 +47,7 @@ if TYPE_CHECKING:
 
     from kb_mcp.kernel.names import Chunking
     from kb_mcp.kernel.records import Outcome
-    from kb_mcp.search.adapters.embedding import Embedder
+    from kb_mcp.search.embedding import Embedder
     from tests.conftest import InMemory
 
 FILLER_PAGES = 5
@@ -225,7 +218,7 @@ def test_a_build_started_during_a_prune_waits_then_embeds_nothing_kept(data: Pat
     built(data)
     embedder = Counting(tiny())
     with capture_logs() as events:
-        with vector_cache.exclusive(data / "v.db"):
+        with vectors_module.exclusive(data / "v.db"):
             assert prune_now(data / "v.db") == "deferred"
             build = threading.Thread(target=built, args=(data, embedder))
             build.start()
@@ -244,9 +237,9 @@ def test_a_build_waits_for_a_prune_at_most_wait_s_then_names_the_lock(
     data: Path, monkeypatch: MonkeyPatch
 ) -> None:
     """Past the wait, the build gives up, its index not built, naming the lock it waited on."""
-    monkeypatch.setattr(vector_cache, "WAIT_S", 0.3)
+    monkeypatch.setattr(vectors_module, "WAIT_S", 0.3)
     lock = re.escape(str(data / "v.db.lock"))
-    with vector_cache.exclusive(data / "v.db"):
+    with vectors_module.exclusive(data / "v.db"):
         assert prune_now(data / "v.db") == "deferred"
         with pytest.raises(TimeoutError, match=lock):
             built(data)
@@ -293,16 +286,16 @@ def made_before_023(path: Path) -> None:
     """Make an empty store as ``opened`` made one before plan 023: WAL, then the table."""
     with closing(sqlite3.connect(path)) as connection:
         connection.execute("PRAGMA journal_mode = WAL")
-        connection.execute(vector_cache.CREATE)
+        connection.execute(vectors_module.CREATE)
         connection.commit()
 
 
 def test_a_new_store_gives_space_back_and_an_older_one_keeps_its_mode(tmp_path: Path) -> None:
     """Incremental for a store made now, WAL either way; one made before 023 stays as it was."""
-    with vector_cache.opened(tmp_path / "new.db"):
+    with vectors_module.opened(tmp_path / "new.db"):
         pass
     made_before_023(tmp_path / "old.db")
-    with vector_cache.opened(tmp_path / "old.db"):
+    with vectors_module.opened(tmp_path / "old.db"):
         pass
     assert modes(tmp_path / "new.db") == (INCREMENTAL, "wal")
     assert modes(tmp_path / "old.db") == (0, "wal")
@@ -314,8 +307,8 @@ def seeded(path: Path, count: int) -> list[str]:
     The fakes' 16 dimensions fit inside B-tree pages, so that deleting some of them frees
     no whole page. Return the keys, in the order put.
     """
-    keys = [vector_cache.vector_key("fingerprint", f"text {number}") for number in range(count)]
-    with vector_cache.opened(path) as store:
+    keys = [vectors_module.vector_key("fingerprint", f"text {number}") for number in range(count)]
+    with vectors_module.opened(path) as store:
         store.put({key: os.urandom(4 * 1024) for key in keys})
     return keys
 
@@ -327,10 +320,12 @@ def keeping(done: Filled, store: Path, keys: Iterable[str]) -> Pruned:
 
 
 @contextmanager
-def opened_by(factory: type[sqlite3.Connection], path: Path) -> Iterator[vector_cache.VectorCache]:
+def opened_by(
+    factory: type[sqlite3.Connection], path: Path
+) -> Iterator[vectors_module.VectorCache]:
     """Open a store whose table exists by a connection of ``factory``, for a prune to use."""
     with closing(sqlite3.connect(path, factory=factory)) as connection:
-        yield vector_cache.VectorCache(connection)
+        yield vectors_module.VectorCache(connection)
 
 
 def freelist(path: Path) -> int:
@@ -344,7 +339,7 @@ def test_a_prune_deletes_what_is_not_kept_and_gives_its_pages_back(data: Path) -
     fill = filled(data)
     keys = seeded(data / "v.db", 2000)
     done = keeping(fill, data / "v.db", keys[::2])
-    with vector_cache.opened(data / "v.db") as store:
+    with vectors_module.opened(data / "v.db") as store:
         assert store.get(keys) == store.get(keys[::2])
         assert len(store.get(keys)) == len(keys[::2])
     assert (done.deleted, done.kept) == (len(keys[1::2]), len(keys[::2]))
@@ -388,11 +383,11 @@ def test_a_conversion_that_fails_keeps_the_deletions_and_is_tried_again(
     made_before_023(data / "v.db")
     keys = seeded(data / "v.db", 2000)
     with monkeypatch.context() as patch:
-        patch.setattr(vector_cache, "opened", partial(opened_by, FailingAtConversion))
+        patch.setattr(vectors_module, "opened", partial(opened_by, FailingAtConversion))
         done = keeping(fill, data / "v.db", keys[::2])
     assert (done.deleted, done.converted, done.shrinks) == (len(keys[1::2]), False, False)
     assert done.reason == "database or disk is full"
-    with vector_cache.opened(data / "v.db") as store:
+    with vectors_module.opened(data / "v.db") as store:
         assert len(store.get(keys)) == len(keys[::2])
     again = keeping(fill, data / "v.db", keys[::2])
     assert (again.deleted, again.converted, again.shrinks) == (0, True, True)
@@ -434,8 +429,8 @@ def test_a_prune_interrupted_before_its_commit_deletes_nothing(tmp_path: Path) -
         closing(sqlite3.connect(tmp_path / "v.db", factory=InterruptedAtCommit)) as connection,
         pytest.raises(KeyboardInterrupt),
     ):
-        vector_cache.VectorCache(connection).prune(keys[:10])
-    with vector_cache.opened(tmp_path / "v.db") as store:
+        vectors_module.VectorCache(connection).prune(keys[:10])
+    with vectors_module.opened(tmp_path / "v.db") as store:
         assert len(store.get(keys)) == len(keys)
 
 
@@ -447,9 +442,9 @@ def test_a_prune_interrupted_before_its_vacuum_is_finished_by_the_next(data: Pat
         closing(sqlite3.connect(data / "v.db", factory=InterruptedAtVacuum)) as connection,
         pytest.raises(KeyboardInterrupt),
     ):
-        vector_cache.VectorCache(connection).prune(keys[::2])
+        vectors_module.VectorCache(connection).prune(keys[::2])
     assert freelist(data / "v.db") > 0
-    with vector_cache.opened(data / "v.db") as store:
+    with vectors_module.opened(data / "v.db") as store:
         assert len(store.get(keys)) == len(keys[::2])
     assert keeping(fill, data / "v.db", keys[::2]).deleted == 0
     assert freelist(data / "v.db") == 0
@@ -462,12 +457,12 @@ def test_a_vacuum_that_fails_leaves_the_deletions_and_says_why(
     fill = filled(data)
     keys = seeded(data / "v.db", 2000)
     with monkeypatch.context() as patch:
-        patch.setattr(vector_cache, "opened", partial(opened_by, FailingAtVacuum))
+        patch.setattr(vectors_module, "opened", partial(opened_by, FailingAtVacuum))
         done = keeping(fill, data / "v.db", keys[::2])
     assert done.deleted == len(keys[1::2])
     assert done.reason == "database or disk is full"
     assert freelist(data / "v.db") > 0
-    with vector_cache.opened(data / "v.db") as store:
+    with vectors_module.opened(data / "v.db") as store:
         assert len(store.get(keys)) == len(keys[::2])
 
 
@@ -491,7 +486,7 @@ def test_a_reader_keeps_its_snapshot_while_a_prune_runs(tmp_path: Path) -> None:
                 return super().execute(sql, parameters)
 
         with closing(sqlite3.connect(tmp_path / "v.db", factory=Watched)) as connection:
-            vector_cache.VectorCache(connection).prune(keys[::2])
+            vectors_module.VectorCache(connection).prune(keys[::2])
         seen.append(reader.execute(count).fetchone()[0])
     assert seen == [before, len(keys[::2]), before]
     assert before == len(keys)
@@ -576,8 +571,8 @@ def test_a_prune_keeps_what_the_indexes_read_and_nothing_else(
     for each in (store, fresh):
         evaluated(data, each, "windows")
         evaluated(data, each, "section-paths")
-    other = vector_cache.vector_key("another model", "a text")
-    with vector_cache.opened(store) as opened:
+    other = vectors_module.vector_key("another model", "a text")
+    with vectors_module.opened(store) as opened:
         opened.put({other: bytes(64)})
     gone.unlink()
     write(data / "docs", page("200", "Edited", breadcrumb=HOME), f"{EDITED}The text after.\n")
@@ -655,10 +650,10 @@ def held_back(data: Path, capsys: CaptureFixture[str]) -> tuple[int, dict[str, A
 
     A vector of another model is put in the store first, which no index reads.
     """
-    with vector_cache.opened(data / "vectors.sqlite") as opened:
-        opened.put({vector_cache.vector_key("another model", "a text"): bytes(64)})
+    with vectors_module.opened(data / "vectors.sqlite") as opened:
+        opened.put({vectors_module.vector_key("another model", "a text"): bytes(64)})
     status, result, err = command(data, capsys)
-    assert vector_cache.vector_key("another model", "a text") in stored(data / "vectors.sqlite")
+    assert vectors_module.vector_key("another model", "a text") in stored(data / "vectors.sqlite")
     return status, result["counts"]["pruned"], err
 
 
@@ -775,8 +770,8 @@ class Paused(Counting):
 def test_a_prune_during_a_build_is_deferred_and_done_by_the_next(data: Path) -> None:
     """While an evaluation's build embeds, nothing is deleted; once it is in, its vectors stay."""
     pruned(index_then_embed(indexing(data)))
-    other = vector_cache.vector_key("another model", "a text")
-    with vector_cache.opened(data / "vectors.sqlite") as opened:
+    other = vectors_module.vector_key("another model", "a text")
+    with vectors_module.opened(data / "vectors.sqlite") as opened:
         opened.put({other: bytes(64)})
     paused, windows = Paused(tiny()), data / "eval" / "indexes" / "windows" / "tiny.sqlite"
     windows.parent.mkdir(parents=True)
@@ -804,11 +799,11 @@ def test_a_store_that_cannot_delete_fails_the_prune_not_the_index(
 ) -> None:
     """Its error is the reason, nothing is deleted, and the index is in place."""
 
-    def locked(*_: object) -> vector_cache.Swept:
+    def locked(*_: object) -> vectors_module.Swept:
         message = "database is locked"
         raise sqlite3.OperationalError(message)
 
-    monkeypatch.setattr(vector_cache.VectorCache, "prune", locked)
+    monkeypatch.setattr(vectors_module.VectorCache, "prune", locked)
     indexed = index_then_embed(indexing(data))
     assert indexed is not None
     assert indexed.ending == "done"
@@ -827,10 +822,10 @@ def test_an_index_interrupted_while_it_prunes_is_in_place(
     with reading(data / "index.sqlite") as reader:
         (updated, awaiting) = (reader.build(), reader.index_status().awaiting)
 
-    def interrupted(*_: object) -> vector_cache.Swept:
+    def interrupted(*_: object) -> vectors_module.Swept:
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(vector_cache.VectorCache, "prune", interrupted)
+    monkeypatch.setattr(vectors_module.VectorCache, "prune", interrupted)
     with pytest.raises(KeyboardInterrupt):
         fill_and_prune(indexing(data))
     assert awaiting == 1
@@ -840,8 +835,8 @@ def test_an_index_interrupted_while_it_prunes_is_in_place(
 
 def kept_whole(data: Path) -> str:
     """Put in the store a vector that no index reads; give its key, which a prune deletes."""
-    other = vector_cache.vector_key("another model", "a text")
-    with vector_cache.opened(data / "vectors.sqlite") as opened:
+    other = vectors_module.vector_key("another model", "a text")
+    with vectors_module.opened(data / "vectors.sqlite") as opened:
         opened.put({other: bytes(64)})
     return other
 
@@ -1001,7 +996,7 @@ def test_a_store_not_yet_converted_is_said_so_with_the_reason(
 ) -> None:
     """Its conversion failed for want of space: the summary says why, and that it is retried."""
     pruned(index_then_embed(indexing(data)))
-    swept = vector_cache.Swept(
+    swept = vectors_module.Swept(
         deleted=1,
         kept=10,
         bytes_before=8192,
@@ -1009,7 +1004,7 @@ def test_a_store_not_yet_converted_is_said_so_with_the_reason(
         shrinks=False,
         unreclaimed="disk is full",
     )
-    monkeypatch.setattr(vector_cache.VectorCache, "prune", lambda *_: swept)
+    monkeypatch.setattr(vectors_module.VectorCache, "prune", lambda *_: swept)
     indexed = index_then_embed(indexing(data))
     assert indexed is not None
     said_fully = indexed.text("detailed")
@@ -1019,7 +1014,7 @@ def test_a_store_not_yet_converted_is_said_so_with_the_reason(
 def test_a_vacuum_that_fails_is_said_with_its_reason(data: Path, monkeypatch: MonkeyPatch) -> None:
     """Pruned, the space not reclaimed: the outcome holds why, and so does the summary."""
     pruned(index_then_embed(indexing(data)))
-    swept = vector_cache.Swept(
+    swept = vectors_module.Swept(
         deleted=1,
         kept=10,
         bytes_before=8192,
@@ -1027,7 +1022,7 @@ def test_a_vacuum_that_fails_is_said_with_its_reason(data: Path, monkeypatch: Mo
         shrinks=True,
         unreclaimed="disk is full",
     )
-    monkeypatch.setattr(vector_cache.VectorCache, "prune", lambda *_: swept)
+    monkeypatch.setattr(vectors_module.VectorCache, "prune", lambda *_: swept)
     indexed = index_then_embed(indexing(data))
     done = pruned(indexed)
     assert (done.outcome, done.reclaimed, done.reason) == ("pruned", False, "disk is full")
@@ -1073,9 +1068,9 @@ def test_an_evaluation_that_waits_too_long_for_a_prune_is_not_evaluated(
     evaluable(data)
     golden_file = tmp_path / "golden.yaml"
     golden_file.write_text(GOLDEN, encoding="utf-8")
-    monkeypatch.setattr(vector_cache, "WAIT_S", 0.3)
+    monkeypatch.setattr(vectors_module, "WAIT_S", 0.3)
     config = tmp_path / "config.toml"
-    with serving(Scripted()) as url, vector_cache.exclusive(data / "vectors.sqlite"):
+    with serving(Scripted()) as url, vectors_module.exclusive(data / "vectors.sqlite"):
         assert prune_now(data / "vectors.sqlite") == "deferred"
         config.write_text(f'model = "tiny"\nembedding_url = {json.dumps(url)}\n', encoding="utf-8")
         arguments = ["eval", str(golden_file), "--yes", "--chunking", "sections"]
@@ -1170,6 +1165,6 @@ def test_vectors_sqlite_is_the_data_layout_s(
 
 def test_what_a_prune_says_to_run_is_what_prunes_and_what_has_vectors() -> None:
     """Plans 031 and 035: ``embed`` prunes; ``index --rebuild`` rebuilds, then ``embed`` fills."""
-    assert "the next embed prunes it" in pruning.DEFERRED
-    assert "rebuild the index with index --rebuild, then embed," in pruning.UNREADABLE
-    assert "index prunes" not in pruning.DEFERRED
+    assert "the next embed prunes it" in vectors_module.DEFERRED
+    assert "rebuild the index with index --rebuild, then embed," in vectors_module.UNREADABLE
+    assert "index prunes" not in vectors_module.DEFERRED

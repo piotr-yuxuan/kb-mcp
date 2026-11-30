@@ -26,9 +26,6 @@ from kb_mcp.kernel.records import Record
 from kb_mcp.mcp.app import responses
 from kb_mcp.mirror.markdown import ROLES, document_id
 from kb_mcp.search.app.meaning import Nearest
-from kb_mcp.search.domain import people
-from kb_mcp.search.domain.chunking import CHUNKERS, PASSAGE_CHARS, around
-from kb_mcp.search.domain.indexes import UnavailableIndexError
 from kb_mcp.search.domain.reranking import (
     BODY_CHARS,
     HEADING_CHARS,
@@ -38,11 +35,7 @@ from kb_mcp.search.domain.reranking import (
     written,
 )
 from kb_mcp.search.domain.search import (
-    Filters,
-    Matched,
-    Passage,
     Plan,
-    Sort,
     fuse,
     identifiers,
     plan_query,
@@ -51,15 +44,26 @@ from kb_mcp.search.domain.search import (
     strong,
     tree_order,
 )
+from kb_mcp.search.index import (
+    CHUNKERS,
+    PASSAGE_CHARS,
+    Filters,
+    Matched,
+    Passage,
+    Sort,
+    UnavailableIndexError,
+    around,
+)
+from kb_mcp.search.persons import BY_NAME, PERSON_ID, first_word, name_key, written_key
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
     from pathlib import Path
 
-    from kb_mcp.search.adapters.sqlite_index import Reader, SqliteIndex
     from kb_mcp.search.app.meaning import Meaning
     from kb_mcp.search.app.reranking import Reranking
-    from kb_mcp.search.domain.search import IndexedDocument
+    from kb_mcp.search.index import IndexedDocument
+    from kb_mcp.search.reader import Reader, SqliteIndex
 
 SEARCH_LIMIT = 8
 SEARCH_LIMITS = (1, 50)
@@ -545,17 +549,17 @@ def who(reader: Reader, name: str, value: str | None) -> str | None:
     """
     if value is None:
         return None
-    role, wanted = PERSON_FILTERS[name], people.name_key(value)
-    ids = [value] if people.PERSON_ID.fullmatch(value) else reader.persons(wanted)
+    role, wanted = PERSON_FILTERS[name], name_key(value)
+    ids = [value] if PERSON_ID.fullmatch(value) else reader.persons(wanted)
     found = [
         each for each in map(reader.person, ids) if each and (role is None or role in each.roles)
     ]
-    written = people.written_key(value)
+    written = written_key(value)
     exact = [
         each
         for each in found
         if written != wanted
-        and written in {people.written_key(spelling.name) for spelling in each.person.spellings}
+        and written in {written_key(spelling.name) for spelling in each.person.spellings}
     ]
     if len(found) == 1 or len(exact) == 1:
         return (exact or found)[0].person.id
@@ -569,7 +573,7 @@ def who(reader: Reader, name: str, value: str | None) -> str | None:
         raise UnanswerableError(responses.answer(message, listed, more))
     message = f"{name}: no document has {quoted}; the valid values:"
     valid = [candidate for candidate, _ in reader.values(name)]
-    listed = sorted(valid, key=lambda each: wanted not in people.name_key(each))
+    listed = sorted(valid, key=lambda each: wanted not in name_key(each))
     raise UnanswerableError(responses.refusal(message, listed[:VALUES_SHOWN], len(valid)))
 
 
@@ -583,9 +587,9 @@ def about(reader: Reader, filters: Filters, paths: Sequence[str]) -> tuple[str, 
     if filters.person is None:
         return "", {}
     found = reader.person(filters.person)
-    words = sorted({people.first_word(spelling.name) for spelling in found.person.spellings})
+    words = sorted({first_word(spelling.name) for spelling in found.person.spellings})
     moved = [
-        (word, reader.persons(word, people.BY_NAME))
+        (word, reader.persons(word, BY_NAME))
         for word in words
         if not reader.persons(word, identified=True)
     ]

@@ -279,7 +279,7 @@ now read, and the index reports it as a file without front matter. It yields the
 path, and search breaks its ties by path, so one thing served follows that order alone: where
 two spellings of one person tie, on one identity's documents of one second or by their counts,
 the first in the order of the documents names the person
-([`joined`](../../src/kb_mcp/search/domain/people.py)). So such a name can change at the first
+([`joined`](../../src/kb_mcp/search/persons.py)). So such a name can change at the first
 index since the rule.
 
 **Each source says which files it may remove**, in its prepare
@@ -412,7 +412,7 @@ through the entry, with no line of `src/` naming it.
 - **The server's words for sources.** Its instructions, the `source` filter's values
   ([`SearchFilters`](../../src/kb_mcp/mcp/app/tools.py)), the id that `read` looks up, for
   Confluence's and the work log's documents alone
-  ([`ENTRIES`](../../src/kb_mcp/search/adapters/sqlite_index.py)), and the front matter's
+  ([`ENTRIES`](../../src/kb_mcp/search/reader.py)), and the front matter's
   Atlassian-shaped keys stay, until the first plan that adds a source composes them from the
   declarations: until a fourth source there is nothing to compose, and changing the keys
   rebuilds every file and the index.
@@ -519,7 +519,7 @@ a meeting's names as its `:PARTICIPANTS:` writes them
 a transcript's speakers
 ([`speakers`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py)).
 So the filters by person read every source alike
-([`KEPT`](../../src/kb_mcp/search/adapters/sqlite_index.py)), and a role
+([`KEPT`](../../src/kb_mcp/search/reader.py)), and a role
 that a source adds is one more value of `role`, where a key of its own would change
 every file and the index's schema, as the work log's own keys would. No other source
 holds `participant`, and the work log holds no other role
@@ -555,7 +555,7 @@ one identity. The work log names nobody by identity:
 a meeting as its `:PARTICIPANTS:` writes them, often with an annotation, and a
 transcript as its caption tool heard its speakers, often by a first name. The files keep
 every name as written, and each build of the index joins them into persons
-([`joined`](../../src/kb_mcp/search/domain/people.py)), so that an agent
+([`joined`](../../src/kb_mcp/search/persons.py)), so that an agent
 asks about one colleague once, whichever source named them.
 
 The join takes what the sources and the user say, and guesses nothing, by the rules of
@@ -563,19 +563,19 @@ The join takes what the sources and the user say, and guesses nothing, by the ru
 its names, and two identities are two persons, even of one name, unless the user's
 alias of one names the other: the origin says they are two. A name without an identity
 goes, by the first rule that answers
-([`RULES`](../../src/kb_mcp/search/domain/people.py)), to the person
+([`RULES`](../../src/kb_mcp/search/persons.py)), to the person
 that the user's alias names; to the one identity with a name of its key; for a
 participant of a document that links by `summary` to others of its source, as a
 transcript links to its meeting, to the one participant of those whose name's first
 word is its own, whole
-([`by_attendance`](../../src/kb_mcp/search/domain/people.py)), "Sam" to the
+([`by_attendance`](../../src/kb_mcp/search/persons.py)), "Sam" to the
 stand-up's "Sam Sample", but "Rob" to no "Robin Example"; else it is a person by name
 alone, one for every name of its key. A key leaves out case, accents, runs of spaces
 and a trailing part in brackets
-([`name_key`](../../src/kb_mcp/search/domain/people.py)), so that
+([`name_key`](../../src/kb_mcp/search/persons.py)), so that
 `Kim (not in the header)`, which the work log keeps as a meeting writes it, is `Kim`; but where two
 such parts tell names apart, `Alex (Ops)` and `Alex (Sales)`, the join keeps them
-([`Joining.compared_key`](../../src/kb_mcp/search/domain/people.py)), as the
+([`Joining.compared_key`](../../src/kb_mcp/search/persons.py)), as the
 user or the site wrote them apart. It cannot tell such a part from a note, so that two
 notes of one name part it too, and the build says so. A name that could be several
 persons, the name of two identities, a participant whose word is two participants'
@@ -586,7 +586,7 @@ alias.
 A speaker is joined within its meeting alone, as the user wrote that meeting's
 participants for it: there, one "Sam" is one person, and no alias, written for a name
 anywhere, takes the speaker from that person
-([`by_alias`](../../src/kb_mcp/search/domain/people.py)). Over the
+([`by_alias`](../../src/kb_mcp/search/persons.py)). Over the
 whole mirror, a new colleague of the same first name would move the old one's meetings
 without a word. Outside it, an answer narrowed to a person shows a one-word name alone
 as perhaps the same, with the alias that would join them, unless an identity is named
@@ -594,15 +594,15 @@ by that word, from which the alias would take it too, or annotations keep that w
 names apart, which the alias would join as well
 ([`about`](../../src/kb_mcp/mcp/app/tools.py)). The aliases are a file
 that the user writes in the data directory, `aliases.toml`, read at each build
-([`read_aliases`](../../src/kb_mcp/search/adapters/aliases.py)), rather
+([`read_aliases`](../../src/kb_mcp/search/indexing.py)), rather
 than a setting, which holds no mapping of names and is logged by every run.
 
 Persons live in the index alone, joined whole at each build
-([`Writer.join`](../../src/kb_mcp/search/adapters/sqlite_index.py)):
+([`Writer.join`](../../src/kb_mcp/search/builds.py)):
 one identity fetched late can make a name of the work log ambiguous, so persons cannot
 be patched one document at a time. The files, which other programs read, name people as
 their sources write them. A person's id, `p-` and a digest of its identity or its
-name's key ([`person_id`](../../src/kb_mcp/search/domain/people.py)),
+name's key ([`person_id`](../../src/kb_mcp/search/persons.py)),
 lets an agent choose between two namesakes without seeing an identity; it hides
 nothing, since hashing a known identity gives it. Every filter by person then means a
 person ([`PERSON_FILTERS`](../../src/kb_mcp/mcp/app/tools.py)): `person`

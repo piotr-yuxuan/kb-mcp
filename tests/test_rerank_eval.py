@@ -22,11 +22,11 @@ from kb_mcp.evaluation.rankings import Counted, EvaluatedIndex, evaluate
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.mcp.app.tools import Library
 from kb_mcp.observability.progress import drawn
-from kb_mcp.search.adapters import vector_cache
+from kb_mcp.search import vectors as vectors_module
 from kb_mcp.search.adapters.reranking import Reranked, RerankError
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex
-from kb_mcp.search.app.indexing import build_index
 from kb_mcp.search.app.meaning import Meaning
+from kb_mcp.search.indexing import build_index
+from kb_mcp.search.reader import SqliteIndex
 from tests.endpoint import (
     Reranks,
     Scripted,
@@ -846,11 +846,11 @@ def test_eval_rerank_refuses_a_damaged_source_or_a_held_cache(
     vector cache's lock, held by a prune past the wait, is named with what to do, in both
     commands.
     """
-    monkeypatch.setattr(vector_cache, "WAIT_S", 0)
+    monkeypatch.setattr(vectors_module, "WAIT_S", 0)
     if cause == "source":
         (data / "docs" / "confluence" / "_source.json").write_text("{not json", encoding="utf-8")
     store = data / "vectors.sqlite"
-    with vector_cache.exclusive(store) if cause == "lock" else contextlib.nullcontext():
+    with vectors_module.exclusive(store) if cause == "lock" else contextlib.nullcontext():
         assert read_by(data, command, GOLDEN) == ExitStatus.FAILED
     err = capsys.readouterr().err
     assert ("error", "eval.not_evaluated") in said(err)
@@ -929,7 +929,7 @@ def test_eval_rerank_refusals_keep_their_substance(
     Refused, exit 2, or unable to measure, exit 1, it writes no results; the default rule
     without a verdict says why, and the run goes on to its results. Depth 2 alone.
     """
-    monkeypatch.setattr(vector_cache, "WAIT_S", 0)
+    monkeypatch.setattr(vectors_module, "WAIT_S", 0)
     assert refused_by(data, READERS[1][0], case) == case.status
     out, err = capsys.readouterr()
     golden = {"golden": str(data / "golden.yaml")}

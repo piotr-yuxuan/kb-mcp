@@ -14,9 +14,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kb_mcp.mcp.app.tools import Library
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex
-from kb_mcp.search.app.indexing import Embedding, build_index
 from kb_mcp.search.app.meaning import Meaning
+from kb_mcp.search.indexing import Embedding, build_index
+from kb_mcp.search.reader import SqliteIndex
 from tests.endpoint import connect_scripted, tiny
 from tests.mirrors import MOMENT, fillers, write
 

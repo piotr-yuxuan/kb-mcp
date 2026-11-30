@@ -19,14 +19,14 @@ import pytest
 
 from kb_mcp.kernel.names import EMBEDDINGS
 from kb_mcp.mcp.app.tools import Asked, Library, ranking
-from kb_mcp.search.adapters.embedding import connect
-from kb_mcp.search.adapters.model_api import ModelError, endpoint
 from kb_mcp.search.adapters.reranking import SEARCH, rerank
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
-from kb_mcp.search.app.indexing import Embedding, build_index
 from kb_mcp.search.app.meaning import Meaning, Nearest
 from kb_mcp.search.app.reranking import Reranking
-from kb_mcp.search.domain.search import Filters, Matched, Score, plan_query
+from kb_mcp.search.domain.search import plan_query
+from kb_mcp.search.embedding import ModelError, connect, endpoint
+from kb_mcp.search.index import Filters, Matched, Score
+from kb_mcp.search.indexing import Embedding, build_index
+from kb_mcp.search.reader import SqliteIndex, reading
 from tests.answers import NO_STRONG, header_of, hits_of, parts
 from tests.endpoint import (
     DIGEST,
@@ -49,9 +49,9 @@ if TYPE_CHECKING:
 
     from kb_mcp.config.settings import SearchMode
     from kb_mcp.mcp.app.tools import SearchFilters
-    from kb_mcp.search.adapters.embedding import Embedder
-    from kb_mcp.search.adapters.sqlite_index import Reader
-    from kb_mcp.search.domain.search import Sort
+    from kb_mcp.search.embedding import Embedder
+    from kb_mcp.search.index import Sort
+    from kb_mcp.search.reader import Reader
 
 # Where "Mixed notes" comes by words for "4002 revert release": after the issue and
 # the page holding both words.

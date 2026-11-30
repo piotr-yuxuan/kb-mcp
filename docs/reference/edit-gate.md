@@ -124,7 +124,7 @@ For example, take a page that holds
 ### ranking
 
 **In the code.** [`Ranking`](../../src/kb_mcp/mcp/app/tools.py), and the chunk that
-matched, [`Matched`](../../src/kb_mcp/search/domain/search.py).
+matched, [`Matched`](../../src/kb_mcp/search/index.py).
 ```
 
 with `class Matched` and `class RankedPassage` in `src/kb_mcp/search/domain/search.py` at

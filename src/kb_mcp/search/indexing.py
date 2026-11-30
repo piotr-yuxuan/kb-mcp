@@ -1,7 +1,9 @@
 """Build the search index from the Markdown mirror, and from nothing else.
 
 ``update_index`` is ``index``'s, ``fill_and_prune`` is ``embed``'s, and ``build_index``
-builds an index whole, as ``eval`` does.
+builds an index whole, as ``eval`` does. Only ``read_aliases`` reads the alias file,
+which the program never writes, and only to check it; each build of the index reads it
+again, so that a change takes effect at the next.
 """
 
 from __future__ import annotations
@@ -10,6 +12,7 @@ import contextlib
 import hashlib
 import os
 import sqlite3
+import tomllib
 from collections import Counter
 from collections.abc import Callable
 from copy import replace
@@ -20,7 +23,6 @@ from typing import TYPE_CHECKING
 import numpy as np
 import structlog
 from opentelemetry import metrics, trace
-from pydantic import Field
 
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import Chunking
@@ -28,39 +30,109 @@ from kb_mcp.kernel.records import Outcome, OutcomeWarning, Problem, Record
 from kb_mcp.mirror import markdown
 from kb_mcp.mirror.files import documents, source_files
 from kb_mcp.observability.progress import task
-from kb_mcp.search.adapters import sqlite_index, vector_cache
-from kb_mcp.search.adapters.aliases import AliasFileError, read_aliases
-from kb_mcp.search.adapters.embedding import connect, prefixes
-from kb_mcp.search.adapters.model_api import Endpoint, ModelError
-from kb_mcp.search.app.pruning import Pruned, prune
-from kb_mcp.search.domain.chunking import CHUNKERS
-from kb_mcp.search.domain.indexes import (
+from kb_mcp.search.builds import building, fill, update
+from kb_mcp.search.embedding import Endpoint, ModelError, connect
+from kb_mcp.search.index import (
+    CHUNKERS,
+    LAYOUT,
     OUTCOMES,
+    WORDS,
     Change,
+    Chunk,
     DamagedIndexError,
+    DuplicateDocumentError,
+    Embedded,
+    Filled,
     IndexCounts,
     Put,
     Skipped,
     UnavailableIndexError,
     Whole,
+    sections,
     sources_digest,
 )
-from kb_mcp.search.domain.people import JoinOutcome, aliases_digest
-from kb_mcp.search.domain.search import WORDS, Chunk, Embedded, sections
+from kb_mcp.search.persons import JoinOutcome, aliases_digest, name_key
+from kb_mcp.search.reader import SqliteIndex
+from kb_mcp.search.vectors import opened, prune, shared, vector_key
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
     from datetime import datetime
 
-    from kb_mcp.kernel.names import Detail
     from kb_mcp.mirror.markdown import SourceFile
-    from kb_mcp.search.adapters.embedding import Embedder
-    from kb_mcp.search.domain.indexes import Held
+    from kb_mcp.search.embedding import Embedder
+    from kb_mcp.search.index import Held
+
+
+# The most characters of a name or a value: a name, never a text.
+LONGEST = 200
+
+
+# What makes a name or a value unusable, each with what a refusal says of it. Empty is
+# of an empty key, such as white space or accents alone, which no name holds. A line
+# break is any of str.splitlines' line boundaries, as the front matter refuses them.
+UNUSABLE: tuple[tuple[Callable[[str], bool], str], ...] = (
+    (lambda text: not name_key(text), "is empty"),
+    (lambda text: text.splitlines() != [text], "holds a line break"),
+    (lambda text: len(text) > LONGEST, f"is longer than {LONGEST} characters"),
+)
+
+
+class AliasFileError(ValueError):
+    """An alias file that cannot be read as aliases: the message names it and the alias."""
+
+
+def read_aliases(path: Path) -> dict[str, str]:
+    """Read each alias's name and value as the file writes them, in its order.
+
+    No file holds no alias. Raises AliasFileError, naming the file and the alias, quoted
+    as Python writes it, for a file that is not UTF-8 TOML; a value that is a table or not
+    text; a name or a value of an empty key, that holds a line break or is longer than
+    LONGEST; and two names of one key. Raises OSError for a file that cannot be read.
+    """
+    try:
+        values = tomllib.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        message = f"{path}: not UTF-8 TOML ({error})"
+        raise AliasFileError(message) from error
+    names: dict[str, str] = {}  # each name's key, and the name as written
+    for name, value in values.items():
+        if not isinstance(value, str):
+            what = "a table" if isinstance(value, dict) else "not text"
+            message = (
+                f"{path}: {name!r}: its value is {what};"
+                " write a name, an identity or a person's id in quotes"
+            )
+            raise AliasFileError(message)
+        said = [
+            f"{side} {problem}"
+            for side, text in (("the name", name), ("its value", value))
+            for refused, problem in UNUSABLE
+            if refused(text)
+        ]
+        if said:
+            message = f"{path}: {name!r}: {said[0]}"
+            raise AliasFileError(message)
+        key = name_key(name)
+        if key in names:
+            message = f"{path}: {names[key]!r} and {name!r} are one name: keep one alias"
+            raise AliasFileError(message)
+        names[key] = name
+    return values
+
 
 TRACER = trace.get_tracer(__name__)
+
+
 METER = metrics.get_meter(__name__)
+
+
 # The files and the chunks by meaning that each build counts, by outcome.
 FILES = METER.create_counter("kb_mcp.index.files", unit="{file}", description="Files, by outcome")
+
+
 CHUNKS = METER.create_counter(
     "kb_mcp.index.chunks", unit="{chunk}", description="Chunks by meaning, by outcome"
 )
@@ -68,6 +140,8 @@ CHUNKS = METER.create_counter(
 
 # Why a run stops that found the index written by another, twice, as it was about to.
 CHANGED_MEANWHILE = "another kb-mcp index or kb-mcp embed wrote the index during this run, twice"
+
+
 # Why a document with a chunk without a vector is a problem.
 REFUSED = "the model refused a chunk's text"
 
@@ -242,8 +316,8 @@ def build_index(
     texts: dict[str, str] = {}  # what each key's vector embeds
     log = structlog.get_logger()
     with (
-        vector_cache.shared(embedding.store) if embedding else contextlib.nullcontext(),
-        sqlite_index.building(index, built_at, embedded) as writer,
+        shared(embedding.store) if embedding else contextlib.nullcontext(),
+        building(index, built_at, embedded) as writer,
     ):
         with TRACER.start_as_current_span("index.files"), task("files", len(files)) as indexed:
             for path in indexed.each(files, str):
@@ -251,7 +325,7 @@ def build_index(
                 if isinstance(read, Put):
                     try:
                         first = writer.add(read)
-                    except sqlite_index.DuplicateDocumentError as error:
+                    except DuplicateDocumentError as error:
                         reason = str(error).removeprefix(f"{path}: ")
                         read = Skipped(path=path, digest=read.digest, reason=reason)
                 if isinstance(read, Skipped):
@@ -266,7 +340,7 @@ def build_index(
                 for number, start, end, text in (
                     CHUNKERS[embedded.chunking].cut(front, cut) if embedded else ()
                 ):
-                    key = vector_cache.vector_key(model.fingerprint, text)
+                    key = vector_key(model.fingerprint, text)
                     pending.append((first + number, start, end, key, path))
                     texts[key] = text
                 FILES.add(1, {"kb_mcp.outcome": "indexed"})
@@ -275,7 +349,7 @@ def build_index(
         report.persons = writer.join(aliases or {})
         if embedding is not None:
             with TRACER.start_as_current_span("index.embed"):
-                with vector_cache.opened(embedding.store) as store:
+                with opened(embedding.store) as store:
                     found, report.embedded = store.vectors(texts, embedding.embedder.documents)
                 kept = [(*chunk[:4], found[chunk[3]]) for chunk in pending if chunk[3] in found]
                 writer.add_chunks(kept)
@@ -374,7 +448,7 @@ def updated(
     ChangedMeanwhileError.
     """
     files, sources = document_files(docs), source_files(docs)
-    index = sqlite_index.SqliteIndex(path)
+    index = SqliteIndex(path)
     restarted = False
     while True:
         held = state = None
@@ -406,7 +480,7 @@ def updated(
                 ),
             )
         try:
-            done = index.update(change, None if held is None else held.build)
+            done = update(index, change, None if held is None else held.build)
         except DamagedIndexError:
             whole = "damaged"
             continue
@@ -487,54 +561,6 @@ def update_index(
 type Wanted = dict[Chunk, str]
 
 
-class Filled(Record):
-    """What ``embed`` did to the index's chunks, then what the prune that followed did.
-
-    ``kept`` holds the keys of the chunks that the index then holds, which the prune keeps
-    whatever an ``index`` renamed meanwhile; it is not shown.
-    """
-
-    index: Path
-    model: str
-    chunks: int
-    documents: int
-    skipped: int = 0
-    added: int = 0
-    removed: int = 0
-    embedded: int = 0
-    found: int = 0
-    unchanged: bool = False
-    kept: frozenset[str] = Field(default_factory=frozenset, exclude=True)
-    pruned: Pruned | None = None
-
-    def text(self, detail: Detail) -> str:
-        """Write the chunks that the index holds and what changed of them, then the prune."""
-        if detail == "short":
-            written = f"chunks: {self.chunks}\n"
-            written += (
-                "nothing written\n"
-                if self.unchanged
-                else f"added: {self.added}\nremoved: {self.removed}\n"
-            )
-            written += f"embedded now: {self.embedded}\n"
-        else:
-            model = f"{self.model} ({prefixes_said(self.model)})"
-            holds = f"{self.index} holds {self.chunks} chunks by meaning, with {model}"
-            written = (
-                f"nothing changed: {holds}\n"
-                if self.unchanged
-                else f"{self.chunks} chunks by meaning in {self.index}, with {model}:"
-                f" {self.added} added, {self.removed} removed; {self.embedded} texts embedded"
-                f" now, {self.found} found in the vector cache\n"
-            )
-        return written + ("" if self.pruned is None else self.pruned.text(detail))
-
-
-def prefixes_said(model: str) -> str:
-    """Say whether the prefixes that a model's card asks for are known here."""
-    return "its prefixes known" if prefixes(model) else "no prefixes known: texts as they are"
-
-
 def filled_outcome(
     filled: Filled, refused: Iterable[str], warned: Iterable[OutcomeWarning], held: Held
 ) -> Outcome[Filled]:
@@ -547,7 +573,7 @@ def filled_outcome(
     return Outcome.of(filled, problems, warned)
 
 
-def to_fill(index: sqlite_index.SqliteIndex) -> tuple[Held, Embedded | None, list[Put], set[Chunk]]:
+def to_fill(index: SqliteIndex) -> tuple[Held, Embedded | None, list[Put], set[Chunk]]:
     """Read in one use what ``embed`` fills: what is held, the model, documents and chunks.
 
     Raises UnavailableIndexError, naming ``kb-mcp index``, for an index that this code's
@@ -565,7 +591,7 @@ def to_fill(index: sqlite_index.SqliteIndex) -> tuple[Held, Embedded | None, lis
         return held, reader.embedded(), reader.documents(), set(reader.chunks())
 
 
-def filling(index: sqlite_index.SqliteIndex, indexing: Indexing) -> Outcome[Filled]:
+def filling(index: SqliteIndex, indexing: Indexing) -> Outcome[Filled]:
     """Fill the chunks that the index's documents want, by the run's model and chunking.
 
     Before the endpoint is opened, the index is read and the mirror's files compared
@@ -612,7 +638,7 @@ def filling(index: sqlite_index.SqliteIndex, indexing: Indexing) -> Outcome[Fill
                     number=number + 1,
                     start=start,
                     end=end,
-                    vector_key=vector_cache.vector_key(model.fingerprint, text),
+                    vector_key=vector_key(model.fingerprint, text),
                 ): text
                 for each in stored
                 for number, start, end, text in CHUNKERS[model.chunking].cut(
@@ -634,19 +660,19 @@ def filling(index: sqlite_index.SqliteIndex, indexing: Indexing) -> Outcome[Fill
                 log.info("embed.unchanged", chunks=filled.chunks)
                 return filled_outcome(replace(filled, unchanged=True), (), warned, held)
             texts = {chunk.vector_key: text for chunk, text in add.items()}
-            with vector_cache.shared(indexing.vectors):
+            with shared(indexing.vectors):
                 with (
                     TRACER.start_as_current_span("index.embed"),
-                    vector_cache.opened(indexing.vectors) as store,
+                    opened(indexing.vectors) as store,
                 ):
                     vectors, embedded = store.vectors(texts, embedder.documents)
                 given = {
-                    chunk: np.frombuffer(vectors[chunk.vector_key], dtype=vector_cache.LAYOUT)
+                    chunk: np.frombuffer(vectors[chunk.vector_key], dtype=LAYOUT)
                     for chunk in add
                     if chunk.vector_key in vectors
                 }
                 build = (
-                    index.fill(held.build, model, given, remove)
+                    fill(index, held.build, model, given, remove)
                     if given or remove or before != model
                     else held.build  # every chunk to add refused: nothing to write
                 )
@@ -695,7 +721,7 @@ def fill_and_prune(indexing: Indexing) -> Outcome[Filled]:
     of the index.
     """
     try:
-        outcome = filling(sqlite_index.SqliteIndex(indexing.index), indexing)
+        outcome = filling(SqliteIndex(indexing.index), indexing)
     except (
         UnavailableIndexError,
         ModelError,

@@ -16,8 +16,8 @@ from structlog.testing import capture_logs
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.records import Problem
 from kb_mcp.mirror.conversions import PandocError
-from kb_mcp.search.adapters.sqlite_index import reading
-from kb_mcp.search.app.indexing import Indexing, build_index, update_index
+from kb_mcp.search.indexing import Indexing, build_index, update_index
+from kb_mcp.search.reader import reading
 from kb_mcp.sources import atlassian as names
 from kb_mcp.sources.atlassian import EPOCH, Period, PeriodError
 from kb_mcp.sources.atlassian.declared import JIRA
