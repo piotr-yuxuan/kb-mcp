@@ -782,10 +782,6 @@ class Absence(Record):
         absent, _ = self.still_absent(scope)
         return probing_order(absent, self.absent[scope][2])[:MAX_PROBES]
 
-    def doubtful(self, scope: Scope, answers: Mapping[DocumentId, ProbeAnswer]) -> bool:
-        """Say whether so many of the scope's answers are gone that the session must be checked."""
-        return too_many_gone(answers, self.absent[scope][1])
-
     def answered(
         self, scope: Scope, answers: Mapping[DocumentId, ProbeAnswer], now: datetime
     ) -> int:
