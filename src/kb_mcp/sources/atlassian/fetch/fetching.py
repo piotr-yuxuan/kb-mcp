@@ -40,6 +40,7 @@ from kb_mcp.sources.atlassian.fetch import (
     apis,
     configuration_of,
     skip_reason,
+    too_many_gone,
     whole_read_due,
 )
 from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
@@ -283,7 +284,7 @@ class Fetching:
                         if (a := self.probe(k, kept, listings))
                     }
                 canary = apis.SIGNED_IN[CONFLUENCE if scope.type == SPACE else JIRA]
-                gone = absence.doubtful(scope, answers)
+                gone = too_many_gone(answers, absence.absent[scope][1])
                 if gone and not self.reachable(scope.source, canary):
                     answers = {}  # the site stopped answering: believe none of these answers
                 waiting = absence.answered(scope, answers, self.now())
