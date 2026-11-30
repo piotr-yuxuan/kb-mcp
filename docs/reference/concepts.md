@@ -1160,7 +1160,7 @@ the writer of YAML, the site's HTML made plain, and how a run tells of itself.
 | telemetry | `Task` and `Display` | a long task's progress, as events, and as bars where a display draws them |
 | telemetry | `Bars` and `Remaining` | the bars that Rich draws on a terminal |
 | adapter | `LinkTargets` and `RenderContext` | what a body of the site can point to in the mirror, and the one document whose HTML is made plain |
-| adapter | `Rewrite` | a construct: a function that rewrites one element of the site's HTML in place |
+| adapter | `Construct` | a construct: a function that rewrites one element of the site's HTML in place |
 | adapter | `MarkupError` | a body of the site that the parser cannot read whole, named without its content |
 
 ## Kept apart

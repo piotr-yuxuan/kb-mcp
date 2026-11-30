@@ -205,7 +205,7 @@ class RenderContext(Record):
         return address if scheme in KEPT_SCHEMES else None
 
 
-type Rewrite = Callable[[HtmlElement, RenderContext], None]
+type Construct = Callable[[HtmlElement, RenderContext], None]
 
 
 def replace(element: HtmlElement, new: HtmlElement) -> None:
@@ -373,7 +373,7 @@ def issue_macro(element: HtmlElement, context: RenderContext) -> None:
 
 
 # What each macro of the site becomes; a macro absent from this table is unsupported.
-MACROS: dict[str, Rewrite] = {
+MACROS: dict[str, Construct] = {
     "info": partial(panel, kind="Info", body=INFORMATION_BODY, header=INFORMATION_TITLE),
     "note": partial(panel, kind="Note", body=INFORMATION_BODY, header=INFORMATION_TITLE),
     "warning": partial(panel, kind="Warning", body=INFORMATION_BODY, header=INFORMATION_TITLE),
@@ -569,7 +569,7 @@ def attributes(element: HtmlElement, context: RenderContext) -> None:
 # Each pass: what it finds, by XPath from the body's root, and the construct that
 # rewrites each element found, in document order. Outer elements come first, so a
 # construct finds its own parts before the constructs it holds rewrite theirs.
-PASSES: tuple[tuple[str, Rewrite], ...] = (
+PASSES: tuple[tuple[str, Construct], ...] = (
     ("descendant-or-self::*|//comment()|//processing-instruction()", made_visible),
     (REMOVED, removed),
     (f"//*[@{JIRA_KEY}]", issue_macro),
