@@ -115,6 +115,10 @@ class Question(Record):
         """Say whether a document's text holds its evidence; False for one without."""
         return path in self.evidence and holds(text, self.evidence[path])
 
+    def evidence_at(self, path: str, text: str) -> tuple[int, int] | None:
+        """Give where a document's text holds its evidence, as ``placed``; None for one without."""
+        return placed(text, self.evidence[path]) if path in self.evidence else None
+
 
 class GoldenQuestion(BaseModel):
     """A golden question as its author writes it, its refs as given, by plan 011's rules."""

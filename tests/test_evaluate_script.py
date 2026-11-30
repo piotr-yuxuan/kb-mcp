@@ -100,6 +100,7 @@ def eval_results(golden: str = GOLDEN_SHA256, shift: float = 0, day: str = "2026
         question: [
             {"ref": "confluence:1", "section": 1, "read_tokens": read}
             | {"snippet_evidence": snippet, "section_evidence": section}
+            | {"section_characters": 40, "section_evidence_at": [0, 6] if section else None}
             for read, snippet, section in each
         ]
         for question, each in HITS.items()

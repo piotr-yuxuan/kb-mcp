@@ -285,6 +285,10 @@ def evaluate(
                                     // CHARACTERS_PER_TOKEN,
                                     "snippet_evidence": question.evidenced(each.path, each.snippet),
                                     "section_evidence": question.evidenced(each.path, each.text),
+                                    "section_characters": len(each.text),
+                                    "section_evidence_at": question.evidence_at(
+                                        each.path, each.text
+                                    ),
                                 }
                                 for each in shown[:SEARCH_LIMIT]
                             ],
@@ -293,6 +297,7 @@ def evaluate(
                                     "ref": each.ref,
                                     "characters": len(each.text),
                                     "evidence": question.evidenced(each.path, each.text),
+                                    "evidence_at": question.evidence_at(each.path, each.text),
                                 }
                                 for each in quoted
                             ],
