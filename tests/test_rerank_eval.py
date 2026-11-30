@@ -420,8 +420,12 @@ def test_a_gated_arm_is_measured_at_depth_ten_in_hybrid(
     """D4: after the order not reranked, depth 10 gated, then depth 10; by words, no gated arm.
 
     The gated arm asks the server for q2 alone, whose searches disagree, and ranks q1 as
-    not reranked; depth 10, after it, asks once a question. The cost said counts its texts.
+    not reranked; depth 10, after it, asks once a text. q3 shares q2's text, asked once
+    an arm, and each arm counts both questions reranked. The cost said counts its texts.
     """
+    golden = gated / "golden.yaml"
+    third = f'- id: q3\n  question: "{DISAGREEING}"\n  expected: ["4400"]\n'
+    golden.write_text(GATED_GOLDEN + third, encoding="utf-8")
     answers = Reranks()
     with serving(Scripted()) as url, serving(answers) as rerank_url:
         assert at_depth_ten(gated, (url, rerank_url), "hybrid", "--format", "json") == 0
@@ -438,7 +442,7 @@ def test_a_gated_arm_is_measured_at_depth_ten_in_hybrid(
         plain["ranks"]["q1"],
         plain["per"]["q1"],
     )
-    assert [each["reranked"] for each in arms] == [0, 1, 2]
+    assert [each["reranked"] for each in arms] == [0, 2, 3]
     assert "then 20 texts scored in all" in err
     with serving(Scripted()) as url, serving(Reranks()) as rerank_url:
         assert at_depth_ten(gated, (url, rerank_url), "lexical", "--format", "json") == 0
