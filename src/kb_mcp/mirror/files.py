@@ -1,9 +1,4 @@
-"""The mirror's files under ``<data>/docs/``: its documents, each source's file, their writer.
-
-This is the only code that writes there: a file only when its bytes differ, through a
-hidden file renamed into place, so that a reader never sees half of it. A prepare's counts
-and the instruments of the documents that it builds are here too.
-"""
+"""The mirror's files under ``<data>/docs/``: its documents, each source's file, their writer."""
 
 from __future__ import annotations
 
