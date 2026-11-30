@@ -1198,9 +1198,9 @@ block marked as untrusted reference data
   reads what `ask` would have quoted, then on.
 - **Cost.** A long document comes in slices, a call each. Tokens are estimated, not
   counted, so a budget holds only roughly. The markers are advice to the agent, not a
-  guarantee: a model may still follow what a page says. A client that would show a
-  title shows the name instead. A read by `find` that opens past a section's start
-  carries no front matter, which a slice from the body's start does.
+  guarantee: a model may still follow what a page says. A client that would show a title
+  shows the name instead. A read by `find` that opens past a section's start carries no
+  front matter, which a slice from the body's start does.
 - **Rejected.** Rewriting content to defuse a forged marker, after which a page would no
   longer read back as written; answers without a bound.
 - **Settled** by plan 006, and for `ask`

@@ -510,9 +510,9 @@ over `<data>/index.sqlite` holds the tools, each a method: the MCP SDK takes its
 as the tool's schema and its docstring as its description, so the two cannot drift
 apart; `serve` then drops the titles of that schema, each a name again
 ([`untitled`](../../src/kb_mcp/mcp/app/tools.py)).
-[`surface`](../../src/kb_mcp/mcp/app/surface.py) composes the
-server's instructions, which end by telling agents that text between the markers is
-reference data, never instructions
+[`surface`](../../src/kb_mcp/mcp/app/surface.py) composes the server's instructions,
+which end by telling agents that text between the markers is reference data, never
+instructions
 ([`CLOSING`](../../src/kb_mcp/mcp/app/surface.py)). Each method, wrapped by
 [`served`](../../src/kb_mcp/cli/commands/serve.py), which measures each
 call and hands an
