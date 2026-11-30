@@ -28,9 +28,9 @@ from kb_mcp.sources.atlassian.fetch import (
     Scope,
     StoredSnapshot,
 )
+from kb_mcp.sources.atlassian.fetch import fetching as fetching_module
 from kb_mcp.sources.atlassian.fetch import site as http
-from kb_mcp.sources.atlassian.fetch.app import fetching as fetching_module
-from kb_mcp.sources.atlassian.fetch.app.fetching import run_fetch
+from kb_mcp.sources.atlassian.fetch.fetching import run_fetch
 from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.site import (
     COOKIES,

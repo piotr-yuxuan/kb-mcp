@@ -24,14 +24,19 @@ from kb_mcp.kernel.names import IDENTIFIER, ISSUE_KEY, SOURCE_NAME, RefusedError
 from kb_mcp.kernel.records import Record
 from kb_mcp.sources.atlassian import (
     BLOGPOST,
+    DEFAULT_MAX_FILE_MB,
     EPOCH,
     FIRST_FETCH,
     FOLDER,
     ISSUE,
+    MAX_FILE_MB_FLAG,
     PAGE,
     PROJECT_KEY,
+    SINCE_FLAG,
     SPACE_KEY,
+    UNTIL_FLAG,
     Period,
+    moment,
 )
 from kb_mcp.sources.declaration import DocumentType, ScopeType
 
@@ -42,6 +47,7 @@ if TYPE_CHECKING:
 
     from kb_mcp.kernel.fields import Fields
     from kb_mcp.kernel.names import Detail
+    from kb_mcp.sources.stages import SourceRun
 
 # A path on the site, never another host's: one slash, no second one, no backslash, no
 # control character.
@@ -826,3 +832,24 @@ class FetchConfiguration(Record):
             message = f"a fetch is of one source: scopes {[str(each) for each in self.scopes]}"
             raise ValueError(message)
         return sources.pop()
+
+
+def configuration_of(run: SourceRun) -> FetchConfiguration:
+    """Read what ``run`` fetches: each key of each scope type that its table lists, its period.
+
+    The list is the setting that the scope type's option replaces. Raises KeyError for an
+    option that ``run.options`` does not hold, so that a flag renamed cannot read as not given.
+    """
+    options, now = run.options, run.now()
+    since, until = options[SINCE_FLAG], options[UNTIL_FLAG]
+    return FetchConfiguration(
+        scopes=[
+            Scope(source=run.source.name, type=scope_type, key=key)
+            for scope_type in run.source.connector.scope_types
+            if scope_type.option is not None and scope_type.option.setting is not None
+            for key in getattr(run.source_table, scope_type.option.setting)
+        ],
+        max_file_bytes=(options[MAX_FILE_MB_FLAG] or DEFAULT_MAX_FILE_MB) * MEBIBYTE,
+        since=moment(since, now, SINCE_FLAG) if since else None,
+        until=moment(until, now, UNTIL_FLAG) if until else None,
+    )

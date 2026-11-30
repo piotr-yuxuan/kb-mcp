@@ -38,6 +38,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Sequence
 
     from kb_mcp.config.settings import Settings
+    from kb_mcp.sources.atlassian.fetch import ReadPage
     from kb_mcp.sources.declaration import Source
 
 
@@ -51,6 +52,8 @@ MAX_REDIRECTS = 5
 MAX_WAIT_S = 60.0
 TIMEOUT_S = 30.0
 MAX_JSON_BYTES = 25 * 1024 * 1024
+# A listing longer than this many pages is refused rather than followed.
+MAX_PAGES = 400
 INTERVAL_S = 0.2
 # GETs in a row that got no answer, after which a run stops.
 MAX_FAILED_IN_A_ROW = 10
@@ -183,6 +186,24 @@ class SiteClient:
         except SignInNeededError:
             message = "refused, or sent to an unknown host"
             raise SiteError(message) from None
+
+    def collect(
+        self, request: Request, read_page: ReadPage, paged: Callable[[], None] = lambda: None
+    ) -> list[object]:
+        """Follow a paged listing to its end, and return every result as received.
+
+        ``paged`` hears of each page read.
+        """
+        results: list[object] = []
+        for _ in range(MAX_PAGES):
+            page, following = read_page(Fields(self.json(request), "response"), request)
+            results += [item.value for item in page]
+            paged()
+            if following is None:
+                return results
+            request = following
+        message = f"a listing of more than {MAX_PAGES} pages"
+        raise SiteError(message)
 
     def get(self, request: Request, max_bytes: int) -> bytes:
         """GET a body, retrying throttling, gateway and transport failures four times.
@@ -627,11 +648,7 @@ def save_session(settings: Settings, site: str, chrome: Path | None, *, extensio
 
 
 def login(
-    settings: Settings,
-    sources: Sequence[Source],
-    chrome: Path | None,
-    *,
-    extensions: bool,
+    settings: Settings, sources: Sequence[Source], chrome: Path | None, *, extensions: bool
 ) -> tuple[tuple[SignedIn, ...], bool]:
     """Sign in to the site of each source, once a site, one after another; say if all did.
 
