@@ -179,6 +179,9 @@ read by [`scope_of`](../../src/kb_mcp/mcp/app/tools.py), and
 [`tree_order`](../../src/kb_mcp/search/domain/search.py) places its documents by their
 parents.
 
+**Home.** `Scope`, `Space`, `Coverage`, `CoverageChange`, `ScopeReads`, `Listed`, `SpaceKey`
+and `ProjectKey`.
+
 ### document
 
 **Definition.** A unit of content that an origin holds and a scope lists, known by its
@@ -283,7 +286,10 @@ and the filter `subtype`; the wrapper `<untrusted-reference-data>` of
 [`answer`](../../src/kb_mcp/mcp/app/responses.py) and the text
 [`UNTRUSTED`](../../src/kb_mcp/mcp/app/surface.py).
 
-**Home.** `FrontMatter`, `Link`, `AtlassianFrontMatter`, `Placed`, `Catalogue` and `IndexedDocument`.
+**Home.** `FrontMatter`, `Link`, `AtlassianFrontMatter`, `Placed`, `Catalogue`,
+`IndexedDocument`, `FetchedDocument`, `ConfluenceDocument`, `Page`, `BlogPost`,
+`Folder`, `Issue`, `IssueParent`, `Attachment`, `Comment`, `DocumentId`, `Absence`,
+`Tombstone` and `ProbeAnswer`.
 
 ### section
 
@@ -424,7 +430,7 @@ hashed before identities had an issuer, the word `account` and its value alone
 identity under the word `identity`.
 
 **Home.** `Mention`, `PersonRow`, `Ambiguity`, `Meant`, `Alias`, `Spelling`, `Person`,
-`Joined`, `JoinOutcome`, `Joining`, `Activity` and `AliasFileError`.
+`Joined`, `JoinOutcome`, `Joining`, `Activity`, `AliasFileError` and `SiteUser`.
 
 ### ranking
 
@@ -784,8 +790,9 @@ extends, with the files that it changed, its
 **Home.** `Invocation`, `Running`, `Level`, `Format`, `ConsoleLines`, `CappedFile`,
 `Outcome`, `Counts`, `PrepareCounts`, `AtlassianCounts`, `Changes`, `Problem`,
 `OutcomeWarning`, `Ending`, `Check`, `ExitStatus`, `Configuration`, `Unit`, `Recorded`,
-`Outcomes`, `Planned`, `Progress`, `Done`, `Ran`, `Row`, `Ended`, `RunRecord` and
-`SourcesRefusedError`.
+`Outcomes`, `Planned`, `Progress`, `Done`, `Ran`, `Row`, `Ended`, `RunRecord`,
+`SourcesRefusedError`, `FetchConfiguration`, `FetchCounts`, `Fetching` and
+`TooManyFailuresError`.
 
 ### store
 
@@ -934,7 +941,12 @@ The Atlassian user, by email and API token or by a saved session, that a
 site is a mention's identity (see [person](#person)).
 
 - **In the code.** The settings `site`, `email` and `api_token` of each Atlassian
-  source's table, such as `sources.jira.site`.
+  source's table, such as `sources.jira.site`;
+  [`SignIn`](../../src/kb_mcp/sources/atlassian/fetch/site.py), either way to sign in,
+  which a site refuses by
+  [`SignInNeededError`](../../src/kb_mcp/sources/atlassian/fetch/site.py).
+- **Home.** `SignIn`, `SignInNeededError`, `SiteSetting`, `EmailSetting` and
+  `TokenSetting`.
 
 ### saved session
 
@@ -948,7 +960,11 @@ writes the cookies back as the site renews them.
   [`folder_of`](../../src/kb_mcp/sources/atlassian/fetch/site.py),
   [`read_cookies`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
   and
-  [`write_cookies`](../../src/kb_mcp/sources/atlassian/fetch/site.py).
+  [`write_cookies`](../../src/kb_mcp/sources/atlassian/fetch/site.py);
+  [`login`](../../src/kb_mcp/sources/atlassian/fetch/site.py), each site signed in to a
+  [`SignedIn`](../../src/kb_mcp/sources/atlassian/fetch/site.py), a sign-in not done a
+  [`SignInFailedError`](../../src/kb_mcp/sources/atlassian/fetch/site.py).
+- **Home.** `SavedSession`, `SignedIn` and `SignInFailedError`.
 
 ### API token
 
@@ -959,6 +975,7 @@ and that no store keeps.
 - **In the code.**
   [`ApiToken`](../../src/kb_mcp/sources/atlassian/fetch/site.py) and
   [`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/site.py).
+- **Home.** `ApiToken`.
 
 ### raw store
 
@@ -971,6 +988,7 @@ store's own records.
   source's view of it, which holds the source's name,
   [`StoredSnapshot`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) and,
   for what its adapter refuses, a [`Problem`](../../src/kb_mcp/kernel/records.py).
+- **Home.** `RawStore` and `StoredSnapshot`.
 
 ### snapshot
 
@@ -979,7 +997,10 @@ or not at all.
 
 - **In the code.**
   [`Snapshot`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) and
-  [`StoredSnapshot`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py).
+  [`StoredSnapshot`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py);
+  [`Representation`](../../src/kb_mcp/sources/atlassian/fetch/apis.py), what the site's
+  API gives of one document class, a snapshot's responses among it.
+- **Home.** `Snapshot` and `Representation`.
 
 ### fetch window
 
@@ -992,7 +1013,7 @@ excluded, and why the period starts there.
   each scope's in
   [`FetchCounts.windows`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py), and
   [`Period`](../../src/kb_mcp/sources/atlassian/__init__.py).
-- **Home.** `Period` and `PeriodError`.
+- **Home.** `Period`, `PeriodError`, `FetchWindow` and `Reason`.
 
 ### work log
 
@@ -1166,7 +1187,8 @@ setting refuses; a value that a stronger layer replaces; a value that the comman
 does not apply or does not read. The echo names each, with its layer and why, never its
 value.
 
-- **In the code.** [`Settings`](../../src/kb_mcp/config/settings.py), its tables and
+- **In the code.** [`Settings`](../../src/kb_mcp/config/settings.py), its tables, such
+  as [`JiraTable`](../../src/kb_mcp/sources/atlassian/settings.py), and
   its kinds ([`SettingKind`](../../src/kb_mcp/config/settings.py)),
   [`Loaded`](../../src/kb_mcp/config/settings.py) and
   [`Ignored`](../../src/kb_mcp/config/settings.py), by
@@ -1175,18 +1197,22 @@ value.
   [`Option`](../../src/kb_mcp/sources/declaration.py), which may replace a setting for one
   run.
 - **Home.** `Settings`, `Sources`, `Logs`, `Telemetry`, `Rerank`, `LocalPath`,
-  `SettingKind`, `Loaded`, `Ignored`, `SettingsError` and `Option`.
+  `SettingKind`, `Loaded`, `Ignored`, `SettingsError`, `Option`, `ConfluenceTable` and
+  `JiraTable`.
 
 ## Mechanics
 
 The types that carry no concept: the base of the records, the strict reader of JSON,
-the writer of YAML, the site's HTML made plain, and how a run tells of itself.
+the writer of YAML, the site's GETs, the site's HTML made plain, and how a run tells of
+itself.
 
 | Role | Home | Why |
 |---|---|---|
 | utility | `Record` | the base of every record: built by keyword, checked, frozen |
 | utility | `RefusedError` | a value that a record's rule refuses, named by its field, never its value |
 | adapter | `Fields` and `RepresentationError` | the strict reader of decoded JSON, and what it refuses |
+| adapter | `Request` and `ReadPage` | a GET on the site, and the reader of one page of the listing that it answers |
+| adapter | `SiteClient` and `SiteError` | the one port to the site: GETs paced and retried within bounds; and one that did not succeed, named by its status or error class |
 | adapter | `Dumper` | the writer of a front matter's YAML: each person and link on one line, times in UTC |
 | telemetry | `ObservedTransport` | each request to another program, as a span, a duration and an event |
 | telemetry | `Task` and `Display` | a long task's progress, as events, and as bars where a display draws them |
