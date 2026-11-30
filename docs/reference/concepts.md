@@ -475,7 +475,9 @@ counting for a document only where its scores keep it among that word's best
 place by meaning, `by_meaning`; and the number of searched words, `searched`, 0 in a
 ranking that judges none;
 [`ranking`](../../src/kb_mcp/mcp/app/tools.py),
-[`reranked`](../../src/kb_mcp/mcp/app/tools.py) and
+[`reranked`](../../src/kb_mcp/mcp/app/tools.py), which a
+[`Reranking`](../../src/kb_mcp/search/app/reranking.py) whose `gated` is true leaves
+alone unless the searches [`disagree`](../../src/kb_mcp/search/domain/reranking.py), and
 [`Reader.recent`](../../src/kb_mcp/search/adapters/sqlite_index.py); its count, written
 by [`found`](../../src/kb_mcp/mcp/app/responses.py); a strong match, judged by
 [`Ranking.strength`](../../src/kb_mcp/mcp/app/tools.py) by the rule

@@ -43,9 +43,15 @@ class Reranking:
         score: Callable[[str, Sequence[str]], Reranked],
         depth: int,
         clock: Callable[[], float] = time.monotonic,
+        *,
+        gated: bool = False,
     ) -> None:
-        """Score with ``score``, a query and its texts; rerank ``depth`` documents at most."""
+        """Score with ``score``, a query and its texts; rerank ``depth`` documents at most.
+
+        Gated, rerank only the rankings whose searches disagree, as ``disagree`` says.
+        """
         self.depth = depth
+        self.gated = gated
         self._score = score
         self._clock = clock
         self._lock = threading.Lock()  # the SDK runs tools in worker threads
