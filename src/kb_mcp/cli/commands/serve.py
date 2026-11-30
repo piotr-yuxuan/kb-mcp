@@ -119,9 +119,8 @@ def checking(render: Callable[..., str]) -> Callable[..., str]:
 def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, None]:
     """Serve the tools named, and the prompts that they allow, until the client closes stdin.
 
-    Their filter ``source`` takes the sources that a prepare takes by default, then those
-    that the index holds. The lexical mode never opens the embedding endpoint, nor a
-    server not reranking the reranking server's. The protocol is the output: no result.
+    The lexical mode never opens the embedding endpoint, nor a server not reranking the
+    reranking server's. The protocol is the output: no result.
     """
     settings = loaded.settings
     FALLBACKS.add(0, {"kb_mcp.mode": settings.search_mode})
