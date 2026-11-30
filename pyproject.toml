@@ -297,6 +297,11 @@ source_modules = ["kb_mcp.evaluation.golden", "kb_mcp.evaluation.measures"]
 forbidden_modules = [
   "kb_mcp.evaluation.rankings",
   "kb_mcp.evaluation.agents",
+  "kb_mcp.search.builds",
+  "kb_mcp.search.embedding",
+  "kb_mcp.search.indexing",
+  "kb_mcp.search.reader",
+  "kb_mcp.search.vectors",
   "kb_mcp.**.adapters",
   "kb_mcp.**.app",
   "kb_mcp.observability",
