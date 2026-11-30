@@ -97,7 +97,7 @@ The site's responses and its HTML change without notice. So that a change stays 
 
 ## The raw store
 
-Owned by `sources.atlassian.fetch.adapters.raw_store.RawStore`; nothing else reads or
+Owned by `sources.atlassian.fetch.raw_store.RawStore`; nothing else reads or
 writes under `<data>/raw/`. One run at a time writes, inside `RawStore.writing()`, which
 holds a lock on `<data>/raw/.lock` and raises `StoreBusyError` when another run holds
 it; every method that writes refuses to run outside it.

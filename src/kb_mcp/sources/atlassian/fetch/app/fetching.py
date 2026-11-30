@@ -46,8 +46,8 @@ from kb_mcp.sources.atlassian.fetch.adapters.http import (
     SiteError,
     TooManyFailuresError,
 )
-from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.sign_in import choose_sign_in, sites_of
+from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping, Sequence

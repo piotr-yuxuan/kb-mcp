@@ -24,7 +24,7 @@ by the question asked. A [`Fetcher`](../../src/kb_mcp/sources/stages.py) and a
 [`Preparer`](../../src/kb_mcp/sources/stages.py) are an interface each; the serving side
 reads documents alone, and imports no source ([contract
 E](code-layout.md#the-contracts)). Their seams are data, not calls: the store that a
-fetcher keeps ([`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)),
+fetcher keeps ([`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)),
 whose items each have an id, a revision and dates, and are present or gone; and documents
 with their front matter ([`FrontMatter`](../../src/kb_mcp/mirror/markdown.py)).
 [The trade-offs](trade-offs.md#three-roles-not-a-bundle) give what this costs.

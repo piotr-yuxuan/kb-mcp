@@ -30,7 +30,6 @@ from kb_mcp.sources.atlassian.fetch import (
 )
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.http import MAX_FAILED_IN_A_ROW
-from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import (
     COOKIES,
     folder_of,
@@ -40,6 +39,7 @@ from kb_mcp.sources.atlassian.fetch.adapters.session_file import (
 )
 from kb_mcp.sources.atlassian.fetch.app import fetching as fetching_module
 from kb_mcp.sources.atlassian.fetch.app.fetching import run_fetch
+from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
 from tests.composed import MODEL
 from tests.samples import (
     v1_user,

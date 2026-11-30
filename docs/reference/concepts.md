@@ -842,7 +842,7 @@ store by `login` and by a fetch whose sign-in is renewed; prepare also reads the
 as it was, and the conversion cache.
 
 **In the code.**
-[`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py) and
+[`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py) and
 [`StoredSnapshot`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py);
 the work log's copy store,
 [`CopyStore`](../../src/kb_mcp/sources/worklog/fetch/adapters/copy_store.py), with
@@ -967,7 +967,7 @@ Confluence's and Jira's sources share: the origin's responses as received, with 
 store's own records.
 
 - **In the code.**
-  [`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py), one
+  [`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py), one
   source's view of it, which holds the source's name,
   [`StoredSnapshot`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) and,
   for what its adapter refuses, a [`Problem`](../../src/kb_mcp/kernel/records.py).

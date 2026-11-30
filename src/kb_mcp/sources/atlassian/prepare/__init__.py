@@ -42,7 +42,7 @@ from kb_mcp.sources.atlassian.fetch import (
     Page,
     StoredSnapshot,
 )
-from kb_mcp.sources.atlassian.fetch.adapters.raw_store import (
+from kb_mcp.sources.atlassian.fetch.raw_store import (
     COVERAGE,
     TOMBSTONES,
     UNREADABLE,

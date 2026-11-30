@@ -189,7 +189,7 @@ takes the token when one is set, else the session.
 ## Raw first
 
 `fetch` keeps each response exactly as received, in the raw store
-([`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py));
+([`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py));
 the mirror, the index and the vectors are all derived from it, offline.
 
 - **Why.** The site's responses and HTML "can and will unexpectedly change", in the
@@ -201,7 +201,7 @@ the mirror, the index and the vectors are all derived from it, offline.
 - **Cost.** Disk: every revision fetched stays as received, a page with both its bodies,
   storage and view, and each attached file once, by its digest. A snapshot's responses are
   never rewritten, and no snapshot is removed; its record gains the files that a later run
-  fetches ([`RawStore.add_blobs`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)).
+  fetches ([`RawStore.add_blobs`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)).
 - **Rejected.** Converting while downloading, which would fetch everything again after
   each fix of the conversion.
 - **Settled** by plan 003.

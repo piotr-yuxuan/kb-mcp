@@ -40,7 +40,7 @@ from kb_mcp.sources.atlassian.fetch import (
     apis,
     time_revision,
 )
-from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
+from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
 from kb_mcp.sources.atlassian.prepare import prepare_atlassian
 from kb_mcp.sources.registry import SOURCES
 from kb_mcp.sources.stages import SourceRun

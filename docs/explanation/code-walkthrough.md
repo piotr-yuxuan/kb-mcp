@@ -155,9 +155,9 @@ interrupted, then sign in again, then failed; else 0.
 
 The fetcher's [`fetch`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py) calls
 [`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), which
-opens the [`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)
+opens the [`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)
 under `<data>/raw/` and takes its lock
-([`RawStore.writing`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)):
+([`RawStore.writing`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)):
 a second run stops at once with
 [`StoreBusyError`](../../src/kb_mcp/kernel/names.py),
 and its unit fails while the next one runs.
@@ -206,12 +206,12 @@ follows each paged listing to its end, by the Confluence adapter's
 [`listing_request`](../../src/kb_mcp/sources/atlassian/fetch/apis.py)
 and [`listing_page`](../../src/kb_mcp/sources/atlassian/fetch/apis.py).
 It stores the listings whole
-([`RawStore.put_space`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)),
+([`RawStore.put_space`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)),
 after noting what the last listing named and this one does not
 ([`Fetching.track`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)).
 [`Fetching.fetch_listed`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
 then splits the documents listed. Updated within the fetch window, and its revision not stored
-([`RawStore.has`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)),
+([`RawStore.has`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)),
 a document is fetched by
 [`Fetching.fetch_document`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py),
 by the GETs of
@@ -277,20 +277,20 @@ downloads the files that the snapshot's attachments name and that are kept
 [`skip_reason`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)), each
 through [`SiteClient.file`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)
 and stored once, by its SHA-256
-([`RawStore.put_blob`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)).
-Then [`RawStore.put`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)
+([`RawStore.put_blob`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)).
+Then [`RawStore.put`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)
 stores the responses exactly as received. It reads only the id and the revision, by
 [`id_and_revision`](../../src/kb_mcp/sources/atlassian/fetch/apis.py),
 which also checks that the view is of the page's version, as two GETs may straddle an
 edit; writes each response and the store's record into a hidden folder; and renames it
 to `<data>/raw/confluence/pages/<id>/<revision>/`, under its source's name, so that a
 snapshot is complete or absent. Its responses are never written again: the next run's
-[`RawStore.has`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)
+[`RawStore.has`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)
 finds the revision and asks for none of them. Its files may still grow:
 [`Fetching.complete`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
 downloads the kept files that the snapshot lacks, one that failed, say, and adds them to
 its record
-([`RawStore.add_blobs`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)).
+([`RawStore.add_blobs`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)).
 The layout: [snapshots](../reference/data-layout.md#snapshots).
 
 ### 7. HTML, pandoc and front matter
@@ -305,7 +305,7 @@ reaches its file, and only pages and blog posts are built.
 users and listings into a
 [`Catalogue`](../../src/kb_mcp/sources/atlassian/prepare/layout.py), and the newest
 snapshot of each document
-([`RawStore.latest`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py));
+([`RawStore.latest`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py));
 [`place`](../../src/kb_mcp/sources/atlassian/prepare/layout.py), which reads nothing,
 leaves out those confirmed gone, unless a listing taken since names them again, puts a
 page or a post in the space whose freshest listing names it, and names each one's file
