@@ -26,13 +26,8 @@ if TYPE_CHECKING:
 def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, dict[str, str] | None]:
     """Call the tool of the command's name with the arguments given, the rest its defaults.
 
-    The library is the one that ``serve`` makes of the settings, its method called
-    itself, so that nothing of the server is recorded; a command declared without the
-    endpoint's options, as ``cli.options.tools`` says which, opens none. The index is
-    opened first: none, a file that cannot be read, or one that is no index that this
-    version reads, exits 1, its reason saying which and what to do. What the tool cannot
-    answer as asked exits 2, its message on stderr alone, never in the log file, as it
-    may quote a query, a filter's value or a ref. The result: the tool, and its answer.
+    A command declared without the endpoint's options, as ``cli.options.tools`` says which,
+    opens none.
     """
     settings = loaded.settings
     tool = arguments.command.name
