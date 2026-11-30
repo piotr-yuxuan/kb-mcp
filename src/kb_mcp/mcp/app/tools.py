@@ -160,6 +160,8 @@ class Ranking(Record):
     whole: bool  # every document matching the words is counted
     # Each document that meaning placed, and the chunk that matched.
     matched: dict[str, Matched] = Field(default_factory=dict)
+    # Each document that meaning found, those named too, and its best chunk.
+    nearest: dict[str, Matched] = Field(default_factory=dict)
     note: str = ""  # the sentences saying why meaning, or reranking, was not used
     pinned: int = 0  # the documents that the query names, first, by identifier
     order: tuple[int, ...] = ()  # how the documents after those were reranked, by place
@@ -263,6 +265,7 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
                     paths=ordered,
                     whole=True,
                     matched=matched,
+                    nearest=matched,
                     pinned=len(first),
                     by_meaning=meant,
                     mode="semantic",
@@ -279,7 +282,12 @@ def ranking(reader: SearchReader, meaning: Meaning | None, asked: Asked) -> Rank
                     if path not in lexical.by_words or at < lexical.by_words[path][0]
                 }
                 ranked = replace(
-                    lexical, paths=fused, matched=higher, by_meaning=meant, mode="hybrid"
+                    lexical,
+                    paths=fused,
+                    matched=higher,
+                    nearest=matched,
+                    by_meaning=meant,
+                    mode="hybrid",
                 )
     # One place per text; an archived document lower, by relevance alone.
     keys, archived = reader.settling(ranked.paths)
@@ -328,22 +336,27 @@ def folded(text: str) -> str:
     return "".join(unicodedata.normalize("NFD", char)[0] for char in text)
 
 
+def question_words(planned: Plan) -> re.Pattern[str]:
+    """Match the question's words, as ``place_of`` finds them, in a text written by ``folded``."""
+    alone = (rf"(?<![^\W_]){re.escape(folded(word))}(?![^\W_])" for word in planned.words)
+    return re.compile("|".join(alone), re.IGNORECASE)
+
+
 def place_of(
-    reader: SearchReader, ranked: Ranking, planned: Plan, path: str
+    reader: SearchReader, chunks: dict[str, Matched], planned: Plan, path: str
 ) -> tuple[int, tuple[int, int]]:
     """Give a document's section, by its number, and its best place there, as a range of the body.
 
-    A document ranked by meaning gives its best chunk. One ranked by words gives the
+    A document that ``chunks`` holds gives its chunk there. Any other gives the
     occurrence of the question's rarest word with the most other words within UNIT / 2
     of it, in its best section for the question's words, or the start of its first.
     Words are found as the index finds them: without regard to case or accents, between
     characters that are no letter nor digit. Candidates being the rarest word's
     occurrences, a section of many hits costs as many bisections.
     """
-    if chunk := ranked.matched.get(path):
+    if chunk := chunks.get(path):
         return chunk.number, (chunk.start, chunk.end)
-    alone = (rf"(?<![^\W_]){re.escape(folded(word))}(?![^\W_])" for word in planned.words)
-    words = re.compile("|".join(alone), re.IGNORECASE)
+    words = question_words(planned)
     best = reader.snippet(path, planned.match) if planned.words else None
     number = best.number if best else 1
     first, last = reader.bounds(path)[number - 1]
@@ -362,22 +375,28 @@ def place_of(
 
 
 def passages(
-    reader: SearchReader, ranked: Ranking, planned: Plan, paths: list[str]
+    reader: SearchReader, ranked: Ranking, planned: Plan, paths: list[str], *, first_page: bool
 ) -> list[Passage]:
     """Give the passage that ask quotes of each document, verbatim, in the order given.
+
+    On an answer's first page, the first document's passage adds its other candidate, by
+    words or by its best chunk, after a blank line and ``responses.ALSO``, unless the two
+    quotes share a character of the body.
 
     About each document's best place (``place_of``): by meaning, the unit of its best
     chunk, by the index's chunking; by words, its section whole up to UNIT characters,
     else UNIT of it about the place, by ``around``, then cut to whole lines where a line
     break falls in the half that the cut shortens.
     """
+    chunks = ranked.matched
     embedded = reader.embedded()
     quoted = CHUNKERS[embedded.chunking].quoted if embedded else None
     found = []
-    for path in paths:
-        number, place = place_of(reader, ranked, planned, path)
+
+    def quote(path: str, by: dict[str, Matched]) -> tuple[Passage, int, int]:
+        number, place = place_of(reader, by, planned, path)
         first, last = reader.bounds(path)[number - 1]
-        if quoted and path in ranked.matched:
+        if quoted and path in by:
             start, end = quoted(place, (first, last))
             text = reader.text(path, start, end)
         else:
@@ -388,9 +407,30 @@ def passages(
                 if end == last
                 else text[: text.rfind("\n", PASSAGE_CHARS // 2) + 1 or PASSAGE_CHARS]
             )
+            end = start + len(text)
             text = text if start == first else text[text.find("\n", 0, PASSAGE_CHARS // 2) + 1 :]
-        found.append(Passage(number=number, heading=reader.heading(path, number), text=text))
-    return found
+            start = end - len(text)
+        return Passage(number=number, heading=reader.heading(path, number), text=text), start, end
+
+    found.extend(quote(path, chunks) for path in paths)
+    if first_page and paths:
+        (passage, start, end), path = found[0], paths[0]
+        by_chunk = bool(quoted) and path in chunks
+        # Quoted by its chunk: its place by words, if words found it; else its best chunk.
+        found_too, other = (ranked.by_words, {}) if by_chunk else (ranked.nearest, ranked.nearest)
+        if path in found_too:
+            also, after, before = quote(path, other)
+            apart = max(start, after) >= min(end, before)
+            # Words found by the title alone leave the place by words at the body's start.
+            worded = not by_chunk or question_words(planned).search(folded(also.text))
+            if apart and worded:
+                same = also.number == passage.number
+                line = responses.ALSO.format(
+                    number=also.number, heading="" if same else responses.headed(also)
+                )
+                text = f"{passage.text.rstrip('\n')}\n\n{line}\n{also.text}"
+                found[0] = (replace(passage, text=text), start, end)
+    return [passage for passage, _, _ in found]
 
 
 def reranked(
@@ -416,7 +456,7 @@ def reranked(
         indexed = {entry.path: entry for entry in reader.indexed_documents(paths=candidates)}
         texts = []
         for path in candidates:
-            number, place = place_of(reader, ranked, asked.planned, path)
+            number, place = place_of(reader, ranked.matched, asked.planned, path)
             first, last = around(place, reader.bounds(path)[number - 1], BODY_CHARS)
             title, heading = indexed[path].front.title, reader.heading(path, number)
             texts.append(
@@ -855,7 +895,7 @@ class Library:
             ranked = reranked(reader, asked, ranking(reader, self._meaning, asked), self._reranking)
             paths = ranked.paths[offset : offset + clamp(max_passages, ASK_PASSAGES_LIMITS)]
             indexed = {entry.path: entry for entry in reader.indexed_documents(paths=paths)}
-            chosen = passages(reader, ranked, planned, paths)
+            chosen = passages(reader, ranked, planned, paths, first_page=not offset)
             person, held = about(reader, kept, paths)
         pairs = [(indexed[path], passage) for path, passage in zip(paths, chosen, strict=True)]
         items = [

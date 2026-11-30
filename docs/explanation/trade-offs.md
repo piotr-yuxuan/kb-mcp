@@ -1240,6 +1240,42 @@ answer gives for each scope.
   one scope.
 - **Settled** by plan 087.
 
+## Quotes by meaning, and a second for the first hit
+
+`ask` quotes a document by the chunk that placed it, else by words. In a fused ranking,
+on an answer's first page, the first hit's passage may also quote its other candidate,
+its best place by words or its best chunk by meaning, when the other search found it too,
+after a line that names its section, unless the two quotes overlap
+([the reference](../reference/mcp-tools.md#ask)). Quoting every document that
+meaning found by its best chunk, whichever search placed it, was measured and left out.
+
+- **Why.** An answer that quotes the right document without its evidence costs its
+  tokens and an agent's `read`. On a real site's 100 questions, 25 expected documents
+  were quoted without their evidence, 18 of them as the first hit, and the first hit's
+  other candidate held the evidence in 11 of those 18: the first hit is where an agent
+  reads first, and one more quote there, and nowhere else, is where the replays measured
+  a gain. On the sandbox's golden set, hybrid, the second quote raised Evidence@ask from
+  0.343 to 0.419, and the evidence per thousand tokens from 0.166 to 0.191, with no
+  question down.
+- **Cost.** The second quote takes room from the later hits: the first hit is shown
+  whole, so the last hit may move to the next page. The overlap rule keeps a text from
+  being paid twice, at the price of a rule to state. A ranking keeps the best chunk of
+  every document that meaning found, which the second quote of a first hit quoted by
+  words reads.
+- **Rejected.** Quoting every document that meaning found by its best chunk: a replay
+  with the documents quoted held fixed promised Evidence@ask 0.429 against 0.362, since
+  words had chosen a short section that lacked the evidence where meaning's chunk held
+  it, but measured on the sandbox it lost more than 0.05 in a group of questions, 0.067
+  in French and 0.094 in identifiers, with or without the second quote, for longer
+  quotes. A chooser by the question's word coverage and cosine, which gave 0.414 in the
+  same replay, less than the chunk, for a count per candidate and a rule for ties; a
+  cosine threshold, which would be tuned on the questions that judge it; a second quote
+  for every hit, which costs a hit's room each for gains that no replay measured;
+  trimming a quote to its best sentences, before the evaluation records where the
+  evidence sits in a quote.
+- **Settled** by plan 095: of three variants measured on the sandbox, the second quote
+  alone met every bar with the most evidence per token.
+
 ## argparse with argcomplete
 
 The command line is the standard library's argparse, completed in bash and zsh by

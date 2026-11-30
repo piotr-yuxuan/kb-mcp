@@ -310,7 +310,9 @@ placed the document.
 [`CHUNKERS`](../../src/kb_mcp/search/domain/chunking.py),
 [`Cut`](../../src/kb_mcp/search/domain/chunking.py) and
 [`windows`](../../src/kb_mcp/search/domain/chunking.py), one chunking;
-[`place_of`](../../src/kb_mcp/mcp/app/tools.py),
+[`place_of`](../../src/kb_mcp/mcp/app/tools.py), with
+[`question_words`](../../src/kb_mcp/mcp/app/tools.py), which matches the question's words
+as the index finds them,
 [`snippet_of`](../../src/kb_mcp/mcp/app/tools.py) and
 [`around`](../../src/kb_mcp/search/domain/chunking.py), which place the other ranges at
 a section. The index's table `chunks` holds the chunks, and its table `section_words`
@@ -436,12 +438,13 @@ section is the one that placed it. Meaning places every document that a ranking 
 meaning alone finds, and, in a fused ranking, a document that it ranks higher than words
 do or that words did not find; the section is then that of the document's best chunk,
 which the ranking names. Else it is the document's best section by words, else its
-first. Documents that the query names by ref or by URL come first, pinned. A ranking
-records how it was made: its mode (words, meaning, or both fused by reciprocal rank, each
-list giving a document 1 / (20 + its rank));
-whether its first sections were reranked; a note of why meaning or reranking was not
-used; and, by relevance, how it found each document that the query does not name: its
-place in each search, by words and by meaning, and how many of the query's searched
+first. Beside the chunk that placed a document, a ranking keeps the best chunk of every
+document that meaning found, whichever search placed it. Documents that the query names
+by ref or by URL come first, pinned. A ranking records how it was made: its mode (words,
+meaning, or both fused by reciprocal rank, each list giving a document 1 / (20 + its
+rank)); whether its first sections were reranked; a note of why meaning or reranking was
+not used; and, by relevance, how it found each document that the query does not name:
+its place in each search, by words and by meaning, and how many of the query's searched
 words found it. A ranking by relevance with words, by words alone or fused, judges each
 document a **strong match** or not: one that the query names, that every searched word
 found, or that both searches place within their first three. A ranking by meaning
@@ -452,14 +455,17 @@ named, those found by words, whole or a lower bound, and the nearest by meaning.
 holds no score, since the modes' scores cannot be compared and only a reranker's judges
 relevance, and nothing of how it is shown.
 
-**Composes.** Tools show rankings as hits (see [tool](#tool)). Embedding the query
-and reranking are calls to services; a reranker reads each candidate's title, heading
-and the text about its best place. The evaluation scores rankings (MRR@10, Section@10).
+**Composes.** Tools show rankings as hits (see [tool](#tool)). Embedding the query and
+reranking are calls to services; a reranker reads each candidate's title, heading and
+the text about its best place. `ask`'s first hit, quoted by words, may add a quote of
+its best chunk, kept by the ranking. The evaluation scores rankings (MRR@10,
+Section@10).
 
 **In the code.** [`Ranking`](../../src/kb_mcp/mcp/app/tools.py), which holds the
 documents' paths and its mode, `mode`, a
 [`SearchMode`](../../src/kb_mcp/config/settings.py); for those that meaning placed, the
-chunk that matched ([`Matched`](../../src/kb_mcp/search/domain/search.py)); and, by
+chunk that matched ([`Matched`](../../src/kb_mcp/search/domain/search.py)), `matched`;
+for every document that meaning found, its best chunk, `nearest`; and, by
 relevance, each place by words with its count of searched words, `by_words`, a word
 counting for a document only where its scores keep it among that word's best
 ([`PER_EXPRESSION`](../../src/kb_mcp/search/adapters/sqlite_index.py), 5,000); each
@@ -493,17 +499,20 @@ and is not a stage. Each answer fits a token budget, which sets the length of a 
 cursor continues a list answer: it holds a position, the build of the index that it is
 valid under, and the reranked order of a ranking's first sections, so that the next page
 asks no reranker; `read` pages through a whole body, or one section, by offset instead.
-A **passage** is what a tool shows of one ranked section: its number, its heading and
-some of its text, made as the answer is written and never stored. `search` shows a
-snippet: the opening of the chunk that matched, else lines about the words matched, else
-the body's opening. `ask` shows a quote, verbatim: what the chunking quotes of the chunk
-that matched, else a bounded part of the section about its best place. A **hit** is one
-ranked document as `search` or `ask` shows it: its passage, and, by relevance, how the
-ranking found it; a hit whose place stands for twins names them, a bounded number, then
-how many more. An answer on a ranking that judges, whose first document is not a
-strong match or that holds none, says so. `ask` quotes at most `max_passages` hits, one
-passage each. The **surface** is what the server says of its tools: its instructions,
-their descriptions and its prompts.
+A **passage** is what a tool shows of one ranked document: a section's number, its
+heading and some of its text, made as the answer is written and never stored. `search`
+shows a snippet of the section that placed the document: the opening of the chunk that
+matched, else lines about the words matched, else the body's opening. `ask` shows a
+quote, verbatim: what the chunking quotes of the chunk that placed the document, else a
+bounded part of its best section by words about its best place; and the first hit of an
+answer's first page may add a second quote, in a fused ranking, of its other candidate:
+its best place by words, or what the chunking quotes of its best chunk by meaning. A
+**hit** is one ranked document as `search` or `ask` shows it: its passage, and, by
+relevance, how the ranking found it; a hit whose place stands for twins names them, a
+bounded number, then how many more. An answer on a ranking that judges, whose first
+document is not a strong match or that holds none, says so. `ask` quotes at most
+`max_passages` hits, one passage each. The **surface** is what the server says of its
+tools: its instructions, their descriptions and its prompts.
 
 **Composes.** Tools read the index only. Beside them, the mirror is served as files: an
 agent that reads files, or another program, reads them read-only, one file per document,
@@ -528,7 +537,11 @@ and when it was built.
 [`hit`](../../src/kb_mcp/mcp/app/responses.py), which writes the hits of both, and
 [`TWINS_NAMED`](../../src/kb_mcp/mcp/app/responses.py), the twins' refs that a hit names,
 [`as_of_days`](../../src/kb_mcp/mcp/app/responses.py), the as-of line that opens them,
-and [`NO_STRONG`](../../src/kb_mcp/mcp/app/responses.py), the line of an answer on a
+[`ALSO`](../../src/kb_mcp/mcp/app/responses.py), the line before the second quote of
+`ask`'s first hit, which `passages` fills,
+[`headed`](../../src/kb_mcp/mcp/app/responses.py), which writes a section's heading after
+its number unless the heading's line opens the quote, and
+[`NO_STRONG`](../../src/kb_mcp/mcp/app/responses.py), the line of an answer on a
 ranking that judges, whose first document is not a strong match or that holds none, which
 [`notes`](../../src/kb_mcp/mcp/app/responses.py) writes;
 [`BUDGET`](../../src/kb_mcp/mcp/app/responses.py),
@@ -538,7 +551,7 @@ ranking that judges, whose first document is not a strong match or that holds no
 [`ServedPrompt`](../../src/kb_mcp/mcp/app/surface.py) and
 [`prompts`](../../src/kb_mcp/mcp/app/surface.py); the command `serve`; the
 telemetry attributes `kb_mcp.hits`, which counts the places that a ranking holds, for
-`search` and `ask` alike, and `kb_mcp.passages`, the quotes of `ask`.
+`search` and `ask` alike, and `kb_mcp.passages`, the passages of `ask`, one per hit quoted.
 
 **Home.** `Tool`.
 

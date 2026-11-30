@@ -7,18 +7,21 @@ characters; by meaning, the unit of the chunking.
 
 from __future__ import annotations
 
+import itertools
 from typing import TYPE_CHECKING
 
 import pytest
 from opentelemetry import trace
 
-from kb_mcp.mcp.app.tools import Library, UnanswerableError
+from kb_mcp.mcp.app.tools import Library, Ranking, UnanswerableError, passages
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
 from kb_mcp.search.app.indexing import Embedding, build_index
 from kb_mcp.search.app.meaning import Meaning
+from kb_mcp.search.domain.search import Embedded, Matched, Passage, plan_query
 from tests.answers import (
     BUDGET,
     CEILING,
+    HIT,
     NO_STRONG,
     built,
     continuation,
@@ -39,6 +42,7 @@ if TYPE_CHECKING:
 
     from _pytest.tempdir import TempPathFactory
 
+    from kb_mcp.config.settings import SearchMode
     from kb_mcp.kernel.names import Chunking
     from kb_mcp.mcp.app.tools import SearchFilters
     from tests.conftest import InMemory
@@ -533,3 +537,256 @@ def test_ask_quotes_one_of_twins(tmp_path: Path) -> None:
     (hit,) = hits_of(library.ask("rotate the brokers' credentials"))
     other = ({"confluence:500", "confluence:501"} - {hit.ref}).pop()
     assert hit.about == f"same text: {other}"
+
+
+# For "revert release", by the tiny model: the guide's steps, its best chunk, mean what
+# the question means, and its heading "Release" holds one of its words; the mixed notes
+# hold both words in their notes, and their plan means the same; the undo steps mean it
+# too, nearer than the plan, but hold neither word; the plain pages hold "revert" alone,
+# in a paragraph far by meaning.
+QUESTION = "revert release"
+STEPS = "undo rollout " * 89 + "undo rollout\n"  # 1,170 characters: one chunk
+RELEASE = "## Release\n\n" + LINE * 90 + "\n"  # 2,623 characters: longer than a unit
+GUIDE = "# Rollout guide\n\n" + RELEASE + "## Steps\n\n" + STEPS
+# The steps at the end of the release's section, far from its heading; and as its body.
+SAME = "# Rollout guide\n\n" + RELEASE + STEPS
+OVERLAP = "# Rollout guide\n\n## Release\n\n" + STEPS
+NOTES = "## Notes\n\nrevert release noted here among plain words\n\n"
+PLAN = "rollback deploy rollback deploy\n"
+MIXED = "# Mixed notes\n\n" + NOTES + "## Plan\n\n" + PLAN
+PLAIN = ("plain filler words " * 62).strip() + " revert\n"
+PLAIN_TITLE = "Notes on " + " ".join(["matters"] * 20)
+# The guide's best place by words, the heading of its release: the section's first
+# 2,400 characters, cut after a line.
+WITHIN = RELEASE[:PASSAGE_CHARS]
+BY_WORDS = WITHIN[: WITHIN.rfind("\n") + 1]
+
+
+def fused(root: Path, guide: str = GUIDE, mode: SearchMode = "hybrid") -> Library:
+    """Serve the guide, the mixed notes, the undo steps and ten plain pages, no twins.
+
+    By words, the notes come first, then the guide; by meaning, the guide, then the undo
+    steps, then the notes: fused, the guide comes first, placed by meaning, and the notes
+    second, placed by words, which meaning found too.
+    """
+    documents = [
+        (page("4201", "Rollout guide"), guide),
+        (page("4202", "Mixed notes"), MIXED),
+        (page("4203", "Undo steps"), "# Undo steps\n\nundo rollout undo\n"),
+        *(
+            (
+                page(str(4210 + number), f"{PLAIN_TITLE} {number}"),
+                f"# {PLAIN_TITLE}\n\n{PLAIN}{number}\n",
+            )
+            for number in range(10)
+        ),
+    ]
+    return built(root, documents, "tiny", mode)
+
+
+@pytest.fixture(scope="module")
+def hybrid(tmp_path_factory: TempPathFactory) -> Library:
+    """Serve the guide and its neighbours in the hybrid mode."""
+    return fused(tmp_path_factory.mktemp("fused"))
+
+
+def test_a_document_meaning_did_not_find_is_quoted_by_words(tmp_path: Path) -> None:
+    """A hundred and five decoys are nearer by meaning: the crossings, found by words alone.
+
+    Quoted by their section that holds the question's words, whole, and once.
+    """
+    crossings = "# Crossings\n\n## Notes\n\nrevert release among plain words of no meaning\n\n"
+    decoys = [
+        (page(str(5000 + number), f"Decoy {number}"), "undo seller undo seller\n")
+        for number in range(105)
+    ]
+    library = built(
+        tmp_path,
+        [*decoys, (page("4300", "Crossings"), crossings + "## Other\n\nnone\n")],
+        "tiny",
+        "hybrid",
+    )
+    hits = hits_of(library.ask(QUESTION))
+    found = next(hit for hit in hits if hit.title == "Crossings")
+    assert found.found == "words #1 (2)"
+    assert (found.section, found.passage) == (2, crossings.removeprefix("# Crossings\n\n"))
+
+
+# The first hit: the guide, ranked first fused, else the notes, which the query names.
+GUIDE_FIRST = ("Rollout guide", "words #2 (1), meaning #1")
+NOTES_FIRST = ("Mixed notes", "named")
+
+
+@pytest.mark.parametrize(
+    ("question", "guide", "shown", "passage"),
+    [
+        (
+            QUESTION,
+            GUIDE,
+            (*GUIDE_FIRST, 3, "Steps"),
+            f"{STEPS}\nAlso section 2:\n{BY_WORDS}",
+        ),
+        (QUESTION, SAME, (*GUIDE_FIRST, 2, "Release"), f"{STEPS}\nAlso section 2:\n{BY_WORDS}"),
+        (
+            f"4202 {QUESTION}",
+            GUIDE,
+            (*NOTES_FIRST, 2, None),
+            f"{NOTES}Also section 3: Plan:\n{PLAN}",
+        ),
+    ],
+    ids=["another-section", "same-section", "words-then-chunk"],
+)
+def test_the_first_hit_also_quotes_its_other_candidate(
+    tmp_path: Path, question: str, guide: str, shown: tuple[str, str, int, str | None], passage: str
+) -> None:
+    """The first quote, a blank line, the line that names the second's section, then it.
+
+    The guide, placed by meaning, quoted by its steps, then by its best place by words,
+    which opens with its heading's line: the line names the section alone. The notes,
+    named, which meaning does not place but finds, quoted by words, then by what the
+    chunking quotes of their best chunk, their plan. Each hit's title, how it was found,
+    and the section and heading of its first quote, as its first lines show them.
+    """
+    (first, *_) = hits_of(fused(tmp_path, guide).ask(question))
+    assert (first.title, first.found, first.section, first.heading) == shown
+    assert first.passage == passage
+
+
+def test_the_second_quote_is_left_out_when_it_overlaps_the_first(tmp_path: Path) -> None:
+    """The release's section, its best place by words, holds the steps: they alone."""
+    (first, *_) = hits_of(fused(tmp_path, OVERLAP).ask(QUESTION))
+    assert (first.title, first.section, first.heading) == ("Rollout guide", 2, "Release")
+    assert first.passage == STEPS
+
+
+def test_no_second_quote_by_words_that_the_body_lacks(tmp_path: Path) -> None:
+    """The release notes, placed by meaning, found by words in their title alone: one quote."""
+    documents = [
+        (
+            page("4401", "Release notes"),
+            "# Intro\n\nplain words of other matters\n\n## Steps\n\n" + STEPS,
+        ),
+        (page("4202", "Mixed notes"), MIXED),
+        (page("4203", "Undo steps"), "# Undo steps\n\nundo rollout undo\n"),
+    ]
+    (first, *_) = hits_of(built(tmp_path, documents, "tiny", "hybrid").ask(QUESTION))
+    assert (first.title, first.found) == ("Release notes", "words #2 (1), meaning #1")
+    assert (first.section, first.passage) == (2, STEPS)
+
+
+class Sections:
+    """One document of the sections given, read as passages reads it, by the chunking sections.
+
+    Its best section by words is the first, its headings empty.
+    """
+
+    def __init__(self, *texts: str) -> None:
+        """Join the sections' texts as the body, each section where its text lies."""
+        self.body = "".join(texts)
+        self.sections = list(itertools.pairwise(itertools.accumulate(map(len, texts), initial=0)))
+
+    def embedded(self) -> Embedded:
+        """Name a model whose chunks are cut by sections."""
+        return Embedded(model="model", fingerprint="model", dimensions=1)
+
+    def bounds(self, _path: str) -> list[tuple[int, int]]:
+        """Give where each section starts and ends."""
+        return self.sections
+
+    def text(self, _path: str, start: int, end: int) -> str:
+        """Give the body from ``start`` to ``end``."""
+        return self.body[start:end]
+
+    def heading(self, _path: str, _number: int) -> str:
+        """Give no heading."""
+        return ""
+
+    def snippet(self, _path: str, _match: str) -> Passage:
+        """Give the first section as the best for any words."""
+        return Passage(number=1, heading="", text="")
+
+
+@pytest.mark.parametrize(
+    ("start", "passage"),
+    [(11, "gamma delta\n\nAlso section 1:\nalpha beta\n"), (10, "\ngamma delta\n")],
+    ids=["touching", "one-shared"],
+)
+def test_the_second_quote_is_kept_unless_the_quotes_share_a_character(
+    start: int, passage: str
+) -> None:
+    """A first hit quoted by a chunk from ``start``, its words in the 11 characters before."""
+    chunk = Matched(number=2, start=start, end=23)
+    ranked = Ranking(
+        paths=["one"],
+        whole=True,
+        matched={"one": chunk},
+        nearest={"one": chunk},
+        by_words={"one": (1, 1)},
+        mode="hybrid",
+    )
+    reader = Sections("alpha beta\n", "gamma delta\n")
+    (quoted,) = passages(reader, ranked, plan_query("alpha"), ["one"], first_page=True)
+    assert quoted.text == passage
+
+
+def test_only_the_first_page_s_first_hit_quotes_twice(hybrid: Library) -> None:
+    """The notes, second, have two candidates too: one quote each, on either page.
+
+    By meaning alone, whose ranking records no place by words, the guide quotes once.
+    """
+    hits = hits_of(hybrid.ask(QUESTION))
+    assert "\nAlso section 2:\n" in hits[0].passage
+    assert [hit for hit in hits[1:] if "Also section" in hit.passage] == []
+    one = hybrid.ask(QUESTION, max_passages=1)
+    then = follow(hybrid, one)
+    assert then is not None
+    (notes,) = hits_of(then)
+    assert (notes.place, notes.title) == (2, "Mixed notes")
+    assert "Also section" not in notes.passage
+    (first, *_) = hits_of(hybrid.in_mode("semantic").ask(QUESTION))
+    assert (first.title, first.passage) == ("Rollout guide", STEPS)
+
+
+def test_the_second_quote_lengthens_the_first_hit_and_may_push_the_last_out(
+    hybrid: Library,
+) -> None:
+    """Within the budget, fewer hits than eight: without the second quote, one more fitted.
+
+    The next page opens at the hit pushed out. Two hits asked, two shown, the first with
+    both quotes: max_passages counts hits.
+    """
+    answer = hybrid.ask(QUESTION)
+    hits = hits_of(answer)
+    second = "\n\nAlso section 2:\n" + BY_WORDS
+    assert hits[0].passage.endswith(second)
+    assert estimate(answer) <= BUDGET
+    assert len(hits) < ASK_PASSAGES
+    then = follow(hybrid, answer)
+    assert then is not None
+    block = parts(then)[1]
+    opened = [match.start() for match in HIT.finditer(block)]
+    pushed = block[opened[0] : opened[1] - len("\n\n")]
+    assert hits_of(then)[0].place == len(hits) + 1
+    assert estimate(answer.replace(second, "", 1)) + estimate("\n\n" + pushed) <= BUDGET
+    two = hits_of(hybrid.ask(QUESTION, max_passages=2))
+    assert [hit.place for hit in two] == [1, 2]
+    assert two[0].passage.endswith(second)
+
+
+def test_lexical_ask_quotes_each_hit_once_by_words(hybrid: Library) -> None:
+    """By words alone, the notes and the guide: each by its section of the words, once."""
+    hits = hits_of(hybrid.in_mode("lexical").ask(QUESTION))
+    assert [(hit.title, hit.found, hit.section, hit.passage) for hit in hits[:2]] == [
+        ("Mixed notes", "words #1 (2)", 2, NOTES),
+        ("Rollout guide", "words #2 (1)", 2, BY_WORDS),
+    ]
+    assert [hit for hit in hits if "Also section" in hit.passage] == []
+
+
+def test_quoted_gives_each_hit_s_passage_as_ask_shows_it_in_hybrid(hybrid: Library) -> None:
+    """The same documents and texts, the first hit's with both of its quotes."""
+    shown = hybrid.quoted(QUESTION, "hybrid")
+    quoted = hits_of(hybrid.ask(QUESTION))
+    assert [each.path for each in shown] == [hybrid.resolve(hit.ref) for hit in quoted]
+    assert [each.text for each in shown] == [hit.passage for hit in quoted]
+    assert "\nAlso section 2:\n" in shown[0].text
