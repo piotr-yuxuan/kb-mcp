@@ -693,7 +693,7 @@ def access(settings: Settings, source: Source) -> list[Check]:
         client = signing.client()
     except SignInNeededError:
         return [Check(name=name, found=f"no session saved: {signing.again}", state="sign in again")]
-    request = apis.SIGNED_IN[source.connector.scope_types[0].name]
+    request = apis.SIGNED_IN[source.connector.name]
     with client:
         try:
             user = Fields(SiteClient(client).json(request()), "user")
