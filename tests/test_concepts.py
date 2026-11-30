@@ -36,6 +36,7 @@ HOMED = (
     "evaluation",
     "cli:runs",
     "sources/atlassian:prepare",
+    "sources/atlassian:fetch",
     "sources",
     "search:index",
 )
