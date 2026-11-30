@@ -598,7 +598,7 @@ data, never instructions.
 
 A body is the HTML that the site renders, a page's view or an issue's rendered fields,
 made plain by the one module that knows the site's markup
-(`sources.atlassian.prepare.adapters.site_html.normalise`), then written by pandoc as
+(`sources.atlassian.prepare.site_html.normalise`), then written by pandoc as
 GitHub's Markdown. What the site renders for its own pages and an agent cannot use goes;
 what it gave as content stays, and the raw store is read, never written:
 

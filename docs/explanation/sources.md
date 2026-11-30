@@ -310,9 +310,9 @@ set of files of its own.
 - **Each placing both.** A page links an issue, and an issue a page, by its ref while
   the mirror holds it, else by its address on the site, through one map of the mirror's
   documents to their refs
-  ([`LinkTargets.documents`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py))
+  ([`LinkTargets.documents`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py))
   and one to their titles
-  ([`LinkTargets.titles`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)),
+  ([`LinkTargets.titles`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)),
   and both attach files in `docs/assets/`. So each prepare reads the whole raw store and
   places every document, and converts only its own document types
   ([`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py)): pages and blog
@@ -379,7 +379,7 @@ No extra is built, by the user's word. What makes them, later, a change of `pypr
 alone is kept: Playwright (138 MB installed) and lxml (12 MB) stay inside the Atlassian
 package, by [contract K](code-layout.md#the-contracts). Of `sources/atlassian/`,
 [its browser](../../src/kb_mcp/sources/atlassian/fetch/adapters/browser.py) alone imports
-Playwright, for `login`, and [the site's HTML](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)
+Playwright, for `login`, and [the site's HTML](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)
 alone lxml; `fetch`, `doctor`, the work log's prepare and `check` import neither. A
 forbidden contract cannot leave one package out of a wildcard, so K names each context, and
 a test holds it to them

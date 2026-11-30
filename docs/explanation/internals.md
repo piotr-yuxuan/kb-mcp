@@ -183,7 +183,7 @@ leaving out those confirmed gone, issues as pages
 of the spaces as a document without a body
 ([`folder_files`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py)); for its own, it turns the site's HTML
 into plain HTML, the one module that knows the site's markup
-([`normalise`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)); and has
+([`normalise`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)); and has
 pandoc write it as Markdown, one process a document
 ([`Pandoc.markdown`](../../src/kb_mcp/mirror/conversions.py)), unless
 that HTML was converted before.
