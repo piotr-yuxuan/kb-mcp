@@ -564,7 +564,7 @@ def depth_verdict(found: Sequence[Arm], questions: Sequence[Question]) -> Verdic
     failing = ", ".join(
         f"{arm.failed} of {len(questions)} at depth {arm.name}"
         for arm in found
-        if arm.failed > FAILING * len(questions)
+        if not arm.gated and arm.failed > FAILING * len(questions)
     )
     if failing:
         reason = f"the reranking failed on more than {FAILING:.0%} of the questions: {failing}"

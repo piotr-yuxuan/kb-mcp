@@ -266,6 +266,17 @@ def test_too_many_failures_give_no_verdict(failed: int, kept: str | None) -> Non
         assert ruled.lines()[0].startswith("Reranking depth, by the default rule: no verdict")
 
 
+def test_a_failing_gated_arm_leaves_the_verdict_as_without_it() -> None:
+    """D4: the gated arm, failing on more than 5% of the questions, withholds no verdict."""
+    questions = [Question(id=f"q{number}", text="", expected=("a.md",)) for number in range(20)]
+    plain, depth_ten = depth_arm(0, 0.0, questions), depth_arm(10, 1.0, questions)
+    failing = depth_arm(10, 1.0, questions, 5, gated=True)
+    alone = measuring.depth_verdict([plain, depth_ten], questions)
+    beside = measuring.depth_verdict([plain, failing, depth_ten], questions)
+    assert alone.kept == "10"
+    assert (beside.kept, beside.reason) == (alone.kept, alone.reason)
+
+
 def test_a_failed_reranking_keeps_the_plain_order_and_is_counted(data: Path) -> None:
     """D6, E9: q1's reranking refused at depth 2; it keeps its order not reranked, counted.
 
