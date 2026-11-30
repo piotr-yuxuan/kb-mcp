@@ -378,13 +378,10 @@ MACROS: dict[str, Construct] = {
     "code": code_block,
     "status": status,
     "expand": expand,
-    "include": as_rendered,
-    "excerpt": as_rendered,
+    **dict.fromkeys(
+        ("include", "excerpt", "children", "details", "jira", "blog-posts"), as_rendered
+    ),
     "excerpt-include": partial(html_part, name=PANEL_CONTENT),
-    "children": as_rendered,
-    "details": as_rendered,
-    "jira": as_rendered,
-    "blog-posts": as_rendered,
     "detailssummary": partial(computed, name="page properties report", query=REPORT_QUERY),
     # Marks that carry nothing that the text, or the attachments' section, lacks.
     **dict.fromkeys(("anchor", "toc", "view-file"), removed),
