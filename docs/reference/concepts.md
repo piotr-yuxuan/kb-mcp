@@ -161,7 +161,6 @@ tree.
 [`Coverage.whole_read_at`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
 [`whole_read_due`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py), and
 [`FetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py);
-[`Purview`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), a run's scopes, and
 [`ScopeFetchWindow`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py);
 [`Listed`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py), the stored
 listings, a project's whole read and `listed_at.json`, which are what a scope listed at
@@ -743,7 +742,10 @@ enables a stage, [`Command.stages`](../../src/kb_mcp/cli/domain/command.py), rec
 read back by [`RunRecord`](../../src/kb_mcp/cli/recorded.py), whose settings
 are [`without_secrets`](../../src/kb_mcp/config/settings.py) and, read back,
 [`with_secrets`](../../src/kb_mcp/config/settings.py), relative values made
-absolute by [`Option.absolute`](../../src/kb_mcp/sources/declaration.py). The units:
+absolute by [`Option.absolute`](../../src/kb_mcp/sources/declaration.py); a fetch's
+part of it, its scopes, its period's options and the largest file,
+[`FetchConfiguration`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), read by
+[`configuration_of`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py). The units:
 [`Unit`](../../src/kb_mcp/cli/runs.py), [`units_of`](../../src/kb_mcp/cli/runs.py),
 [`followed`](../../src/kb_mcp/cli/runs.py) and, for a resume,
 [`attempted`](../../src/kb_mcp/cli/runs.py); each made as its stage does it by

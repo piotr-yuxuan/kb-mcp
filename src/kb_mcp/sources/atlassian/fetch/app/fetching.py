@@ -828,8 +828,8 @@ class Fetching:
             self.counts.add(f"{self.label('users')}: named", len(users))
 
 
-class Purview(Record):
-    """What a fetch takes: its purview, scopes of one source, from when, the largest file kept.
+class FetchConfiguration(Record):
+    """A fetch's part of its run's configuration: scopes of one source, from when, the largest file.
 
     ``since`` starts every scope's window there; without it, each scope catches up on
     what changed since its last fetch, as ``window`` rules. ``until`` ends the windows,
@@ -903,7 +903,7 @@ def windows_of(
 
 def plan_fetch(
     settings: Settings,
-    purview: Purview,
+    configuration: FetchConfiguration,
     now: Callable[[], datetime],
     sleep: Callable[[float], None],
 ) -> Outcome[FetchCounts]:
@@ -912,25 +912,25 @@ def plan_fetch(
     It ends not run, a dry run's, unless it failed or the sign-in no longer holds.
     Raises PeriodError when --since does not come before the windows' end.
     """
-    store = RawStore(settings.raw, purview.source)
-    windows = purview.windows(store.coverage(), now())
+    store = RawStore(settings.raw, configuration.source)
+    windows = configuration.windows(store.coverage(), now())
     counts = FetchCounts(windows=windows_of(windows, {}), dry_run=True)
     try:
-        client = choose_sign_in(settings, purview.source).client()
+        client = choose_sign_in(settings, configuration.source).client()
     except SignInNeededError:
         return Outcome(ending="sign in again", counts=counts)
     with client:
         fetching = Fetching(
             SiteClient(client, sleep=sleep),
             store,
-            purview.max_file_bytes,
+            configuration.max_file_bytes,
             now,
             counts,
             windows=windows,
             plan=True,
         )
         try:
-            fetching.run(purview.scopes)
+            fetching.run(configuration.scopes)
         except SignInNeededError:
             return Outcome(ending="sign in again", counts=counts, problems=tuple(fetching.problems))
         except TooManyFailuresError:
@@ -941,7 +941,7 @@ def plan_fetch(
 
 def run_fetch(
     settings: Settings,
-    purview: Purview,
+    configuration: FetchConfiguration,
     now: Callable[[], datetime],
     sleep: Callable[[float], None],
 ) -> Outcome[FetchCounts]:
@@ -956,23 +956,23 @@ def run_fetch(
     counts, problems = FetchCounts(), []
     ending: Ending | None = None
     extensions: dict[Scope, CoverageChange] = {}
-    store, started = RawStore(settings.raw, purview.source), now()
+    store, started = RawStore(settings.raw, configuration.source), now()
     coverage = store.coverage()
-    windows = purview.windows(coverage, started)
-    signing = choose_sign_in(settings, purview.source)
+    windows = configuration.windows(coverage, started)
+    signing = choose_sign_in(settings, configuration.source)
     with store.writing():
         try:
             with signing.client() as client:
                 fetching = Fetching(
                     SiteClient(client, sleep=sleep),
                     store,
-                    purview.max_file_bytes,
+                    configuration.max_file_bytes,
                     now,
                     counts,
                     windows=windows,
                     tombstones=store.tombstones(),
                     due=frozenset(
-                        s for s in purview.scopes if whole_read_due(coverage, s, started)
+                        s for s in configuration.scopes if whole_read_due(coverage, s, started)
                     ),
                     peers=tuple(
                         RawStore(settings.raw, name)
@@ -982,7 +982,7 @@ def run_fetch(
                 )
                 problems = fetching.problems
                 try:
-                    fetching.run(purview.scopes)
+                    fetching.run(configuration.scopes)
                     found: Ending = "failed" if problems else "done"
                 except SignInNeededError:
                     found = "sign in again"

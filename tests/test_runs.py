@@ -65,7 +65,7 @@ if TYPE_CHECKING:
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
 
-    from kb_mcp.sources.atlassian.fetch.app.fetching import Purview
+    from kb_mcp.sources.atlassian.fetch.app.fetching import FetchConfiguration
 
 # The fetcher that Confluence and Jira name.
 fetcher = pkgutil.resolve_name(CONFLUENCE.fetcher)
@@ -856,7 +856,7 @@ def test_since_7d_is_recorded_as_a_time_which_the_first_attempt_and_the_resume_u
     """
     seen: list[datetime | None] = []
 
-    def fetched(_settings: object, purview: Purview, *_: object) -> Outcome[FetchCounts]:
+    def fetched(_settings: object, purview: FetchConfiguration, *_: object) -> Outcome[FetchCounts]:
         seen.append(purview.since)
         return Outcome(ending="failed", problems=(Problem(where="jira", reason="told"),))
 
@@ -899,7 +899,7 @@ def test_the_settings_recorded_are_those_that_the_first_attempt_and_the_resume_u
     """
     seen: list[list[str]] = []
 
-    def fetched(_settings: object, purview: Purview, *_: object) -> Outcome[FetchCounts]:
+    def fetched(_settings: object, purview: FetchConfiguration, *_: object) -> Outcome[FetchCounts]:
         seen.append([scope.key for scope in purview.scopes])
         if len(seen) == 1:
             raise KeyboardInterrupt
@@ -938,7 +938,7 @@ def test_since_7d_is_recorded_as_the_time_7_days_before_the_run_s_start(
     """Criterion 4: the recorded --since is the start, less 7 days; the units use it."""
     seen: list[datetime | None] = []
 
-    def fetched(_settings: object, purview: Purview, *_: object) -> Outcome[FetchCounts]:
+    def fetched(_settings: object, purview: FetchConfiguration, *_: object) -> Outcome[FetchCounts]:
         seen.append(purview.since)
         return Outcome(ending="done", counts=FetchCounts())
 

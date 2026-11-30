@@ -21,7 +21,7 @@ from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, write_cookies
-from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts, Purview, run_fetch
+from kb_mcp.sources.atlassian.fetch.app.fetching import FetchConfiguration, FetchCounts, run_fetch
 from kb_mcp.sources.registry import SOURCES, refuse
 from kb_mcp.sources.worklog.declared import WORKLOG
 from tests.composed import sourced
@@ -479,7 +479,7 @@ def counted(
             chosen,
             monkeypatch,
             first,
-            Purview(scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=SINCE),
+            FetchConfiguration(scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=SINCE),
             LISTED_AT,
         )
         == "done"
@@ -487,7 +487,7 @@ def counted(
     if first_fetch:
         (chosen.raw / "coverage.json").unlink()
     monkeypatch.setattr(http, "client", lambda *_: RefreshSite(listing=pages, posts={}).client())
-    targets = Purview(scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=since)
+    targets = FetchConfiguration(scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=since)
     with capture_logs() as events:
         outcome = run_fetch(chosen, targets, lambda: COUNTED_AT, lambda _: None)
     return outcome, events

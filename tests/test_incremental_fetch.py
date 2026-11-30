@@ -25,7 +25,7 @@ from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore, StoredSnapshot
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
 from kb_mcp.sources.atlassian.fetch.app import fetching
-from kb_mcp.sources.atlassian.fetch.app.fetching import Purview, plan_fetch, run_fetch
+from kb_mcp.sources.atlassian.fetch.app.fetching import FetchConfiguration, plan_fetch, run_fetch
 from kb_mcp.sources.atlassian.fetch.domain.content import Issue, Page
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Coverage, FetchWindow, Scope
 from kb_mcp.sources.atlassian.fetch.domain.deletions import CONFIRM_AFTER
@@ -152,7 +152,7 @@ def run(
     chosen: Settings,
     monkeypatch: MonkeyPatch,
     fake: FakeSite,
-    purview: Purview,
+    purview: FetchConfiguration,
     now: datetime,
 ) -> Ending:
     """Run one download at ``now`` over the fake site, and return how it ended."""
@@ -160,14 +160,16 @@ def run(
     return run_fetch(chosen, purview, lambda: now, lambda _: None).ending
 
 
-def first_week(spaces: list[str], projects: list[str]) -> Purview:
+def first_week(spaces: list[str], projects: list[str]) -> FetchConfiguration:
     """Return the purview of a first run over the week before ``FIRST``."""
-    return Purview(scopes=scopes(spaces, projects), max_file_bytes=CAP, since=FIRST - WEEK)
+    return FetchConfiguration(
+        scopes=scopes(spaces, projects), max_file_bytes=CAP, since=FIRST - WEEK
+    )
 
 
-def catch_up(spaces: list[str], projects: list[str]) -> Purview:
+def catch_up(spaces: list[str], projects: list[str]) -> FetchConfiguration:
     """Return the purview of a later run, from what is covered."""
-    return Purview(scopes=scopes(spaces, projects), max_file_bytes=CAP)
+    return FetchConfiguration(scopes=scopes(spaces, projects), max_file_bytes=CAP)
 
 
 def stored_pages(chosen: Settings) -> dict[str, str]:
@@ -380,7 +382,9 @@ def test_an_earlier_since_reaches_further_and_moves_the_covered_start(
     """--since 1y, where --back went: the old page comes, and the coverage starts a year back."""
     chosen = settings(tmp_path)
     run(chosen, monkeypatch, RefreshSite(), first_week(["MFS"], []), FIRST)
-    targets = Purview(scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=SECOND - YEAR)
+    targets = FetchConfiguration(
+        scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=SECOND - YEAR
+    )
     assert run(chosen, monkeypatch, RefreshSite(), targets, SECOND) == "done"
     assert stored_pages(chosen)["1003"] == "000003"
     covered = RawStore(chosen.raw, "confluence").coverage().periods[MFS]
@@ -393,7 +397,7 @@ def test_an_until_before_since_is_refused_before_anything_runs(
     """Refused by name, before any request, and nothing is written."""
     chosen = settings(tmp_path)
     fake = RefreshSite()
-    backwards = Purview(
+    backwards = FetchConfiguration(
         scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=FIRST, until=FIRST - WEEK
     )
     with pytest.raises(PeriodError, match=r"^--until: must come after --since"):
@@ -794,7 +798,7 @@ def test_a_moved_page_whose_new_file_fails_keeps_its_old_file(tmp_path: Path) ->
 
 def test_a_window_never_ends_past_the_run() -> None:
     """An --until in the future stops at now: coverage never claims time not yet seen."""
-    later = Purview(
+    later = FetchConfiguration(
         scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=FIRST - WEEK, until=FIRST + WEEK
     )
     window = later.windows(Coverage(), FIRST)[MFS]
@@ -840,7 +844,7 @@ def test_a_stale_listing_never_brings_back_a_page_confirmed_gone(
 
 def test_a_since_before_the_epoch_starts_at_the_epoch() -> None:
     """Nothing on the site is older; the dates searched stay within the calendar."""
-    early = Purview(
+    early = FetchConfiguration(
         scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=datetime(1, 1, 2, tzinfo=UTC)
     )
     window = early.windows(Coverage(), FIRST)[MFS]
@@ -912,7 +916,7 @@ def test_a_failure_ends_a_project_s_coverage_at_its_update_time(
             chosen,
             monkeypatch,
             failing,
-            Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
+            FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
             RUN,
         )
     assert RawStore(chosen.raw, "confluence").coverage() == exactly(START, FAILING)
@@ -935,11 +939,11 @@ def test_a_stored_snapshot_that_cannot_be_read_ends_the_coverage_at_it(
         chosen,
         monkeypatch,
         whole,
-        Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
+        FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
         RUN,
     )
     stored_issue(chosen, "20001").write_text("{}", "utf-8")
-    again = Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START)
+    again = FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START)
     with capture_logs() as events:
         run(chosen, monkeypatch, RefreshSite(issues=two_issues()), again, NEXT)
     assert RawStore(chosen.raw, "confluence").coverage() == exactly(START, FAILING)
@@ -966,7 +970,7 @@ def test_what_failed_is_asked_for_again_and_the_coverage_then_reaches_the_run(
         chosen,
         monkeypatch,
         failing,
-        Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
+        FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
         RUN,
     )
     again = RefreshSite(issues=two_issues())
@@ -991,7 +995,7 @@ def test_a_snapshot_refused_holds_the_coverage_until_the_adapter_reads_it(
         chosen,
         monkeypatch,
         refused,
-        Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
+        FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
         RUN,
     )
     run(chosen, monkeypatch, RefreshSite(issues=two_issues()), catch_up([], ["PRB"]), NEXT)
@@ -1016,7 +1020,7 @@ def test_among_several_failures_the_earliest_ends_the_coverage(
         chosen,
         monkeypatch,
         failing,
-        Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
+        FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
         RUN,
     )
     assert RawStore(chosen.raw, "confluence").coverage() == exactly(START, earlier)
@@ -1093,7 +1097,7 @@ def test_an_entry_from_before_034_met_by_a_later_since_stays_inexact(
     old = [{"source": "jira", "key": "PRB", "start": START.isoformat(), "end": RUN.isoformat()}]
     (chosen.raw / "coverage.json").write_text(json.dumps(old), "utf-8")
     failing = RefreshSite(issues=two_issues(), failing_issues={"20001": 500})
-    inside = Purview(
+    inside = FetchConfiguration(
         scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=FAILING - timedelta(hours=1)
     )
     run(chosen, monkeypatch, failing, inside, NEXT)
@@ -1131,7 +1135,7 @@ def test_a_project_catches_up_from_a_day_before_its_last_fetch(
         chosen,
         monkeypatch,
         first,
-        Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
+        FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
         LAST_FETCH,
     )
     assert RawStore(chosen.raw, "confluence").coverage() == exactly(START, LAST_FETCH, LAST_FETCH)
@@ -1160,7 +1164,7 @@ def test_a_catch_up_until_a_moment_reaches_that_moment(
         chosen,
         monkeypatch,
         first,
-        Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
+        FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
         LAST_FETCH,
     )
     until = datetime(2026, 10, 28, 6, tzinfo=UTC)
@@ -1170,7 +1174,7 @@ def test_a_catch_up_until_a_moment_reaches_that_moment(
         chosen,
         monkeypatch,
         later,
-        Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, until=until),
+        FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, until=until),
         CATCH_UP,
     )
     assert jira_asked(later) == []
@@ -1186,7 +1190,7 @@ def test_a_failure_at_the_start_of_a_catch_up_ends_the_coverage_there(
         chosen,
         monkeypatch,
         RefreshSite(issues={}),
-        Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
+        FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
         RUN,
     )
     start_of_catch_up = RUN - timedelta(days=1)
@@ -1227,7 +1231,7 @@ def test_a_target_never_fetched_fetches_its_last_week_while_the_others_catch_up(
         chosen,
         monkeypatch,
         RefreshSite(issues={}),
-        Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
+        FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
         RUN,
     )
     targets = catch_up(["MFS"], ["PRB"])
@@ -1255,16 +1259,16 @@ def test_a_target_whose_catch_up_starts_after_until_is_skipped_and_asked_nothing
         chosen,
         monkeypatch,
         RefreshSite(issues={}),
-        Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
+        FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
         RUN,
     )
     before = RawStore(chosen.raw, "confluence").coverage().periods[PRB]
     until = RUN - timedelta(days=1)
     fake = RefreshSite(issues=two_issues())
     with capture_logs() as events:
-        space = Purview(scopes=scopes(["MFS"], []), max_file_bytes=CAP, until=until)
+        space = FetchConfiguration(scopes=scopes(["MFS"], []), max_file_bytes=CAP, until=until)
         run(chosen, monkeypatch, fake, space, NEXT)
-        project = Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, until=until)
+        project = FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, until=until)
         run(chosen, monkeypatch, fake, project, NEXT)
     assert not [url for url in fake.asked if url.path.startswith("/rest/api/3/search")]
     periods = RawStore(chosen.raw, "confluence").coverage().periods
@@ -1286,7 +1290,7 @@ def test_a_kept_file_that_fails_again_keeps_the_coverage_at_its_issue(
         chosen,
         monkeypatch,
         failing,
-        Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
+        FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
         RUN,
     )
     again = RefreshSite(issues=two_issues(), media_fails=True)
@@ -1306,7 +1310,7 @@ def test_a_space_whose_catch_up_starts_after_until_is_skipped_and_said_so(
     before = RawStore(chosen.raw, "confluence").coverage()
     fake = RefreshSite()
     monkeypatch.setattr(http, "client", lambda *_: fake.client())
-    early = Purview(scopes=scopes(["MFS"], []), max_file_bytes=CAP, until=FIRST - WEEK)
+    early = FetchConfiguration(scopes=scopes(["MFS"], []), max_file_bytes=CAP, until=FIRST - WEEK)
     outcome = run_fetch(chosen, early, lambda: SECOND, lambda _: None)
     assert not [url for url in fake.asked if url.path.startswith("/wiki/api/v2/spaces")]
     assert RawStore(chosen.raw, "confluence").coverage() == before
@@ -1330,10 +1334,12 @@ def test_a_run_apart_from_what_is_covered_leaves_it_and_says_why(
         chosen,
         monkeypatch,
         RefreshSite(issues={}),
-        Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
+        FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
         RUN,
     )
-    apart = Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=RUN + timedelta(days=1))
+    apart = FetchConfiguration(
+        scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=RUN + timedelta(days=1)
+    )
     with capture_logs() as events:
         run(chosen, monkeypatch, RefreshSite(issues={}), apart, RUN + timedelta(days=2))
     assert RawStore(chosen.raw, "confluence").coverage() == exactly(START, RUN)
@@ -1356,7 +1362,7 @@ def test_a_coverage_record_of_pre_kb_mcp_is_written_anew_by_the_next_fetch(
         {"source": "jira", "key": "PRB", **period, "exact": True},
     ]
     (chosen.raw / "coverage.json").write_text(json.dumps(former), "utf-8")
-    apart = Purview(scopes=[PRB], max_file_bytes=CAP, since=RUN + timedelta(days=1))
+    apart = FetchConfiguration(scopes=[PRB], max_file_bytes=CAP, since=RUN + timedelta(days=1))
     run(chosen, monkeypatch, RefreshSite(issues={}), apart, RUN + timedelta(days=2))
     written = json.loads((chosen.raw / "coverage.json").read_text("utf-8"))
     assert written == [
@@ -1386,7 +1392,7 @@ def test_an_issue_that_the_search_names_twice_is_fetched_once(
             chosen,
             monkeypatch,
             twice,
-            Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
+            FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
             RUN,
         )
     assert jira_asked(twice).count("/rest/api/3/issue/20002") == 1
@@ -1406,7 +1412,7 @@ def test_a_dry_run_counts_once_an_issue_that_the_search_names_twice(
     monkeypatch.setattr(http, "client", lambda *_: twice.client())
     planned = plan_fetch(
         chosen,
-        Purview(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
+        FetchConfiguration(scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=START),
         lambda: RUN,
         lambda _: None,
     )
@@ -1601,7 +1607,7 @@ def test_an_issue_moved_to_a_project_is_followed_only_where_a_source_of_its_site
 
     def fetched(source: str, key: str, now: datetime) -> None:
         scope = Scope(source=source, type=names.PROJECT, key=key)
-        purview = Purview(scopes=[scope], max_file_bytes=CAP, since=FIRST - WEEK)
+        purview = FetchConfiguration(scopes=[scope], max_file_bytes=CAP, since=FIRST - WEEK)
         assert run_fetch(chosen, purview, lambda: now, lambda _: None).ending == "done"
 
     fetched("jira", "PRB", FIRST)

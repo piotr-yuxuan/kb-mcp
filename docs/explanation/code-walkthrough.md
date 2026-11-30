@@ -138,9 +138,9 @@ each unit, writing its entry in the run's record as it ends, each of a source be
 light check of the run's settings, such as a site not set, then by its fetcher's
 [`preflight`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py): here it
 finds an `--until` before `--since` from the
-[`Purview`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) of the
+[`FetchConfiguration`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) of the
 period's options, one space here.
-[`Purview.windows`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+[`FetchConfiguration.windows`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
 asks [`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
 from the coverage that the raw store holds, for each scope's fetch window and why it
 starts there, here `given`; a `--since` that does not come before the fetch windows' end raises
