@@ -29,7 +29,7 @@ type Target = tuple[int, int, int, int]  # lines, files, types, largest
 # Each context's ceilings: no measure may pass its own, nor a ceiling stand above its
 # bound, so that they fall as the context shrinks; a plan raises one on the user's word.
 CEILINGS = {
-    "sources/atlassian": (4_900, 35, 79, 1_000, 170),
+    "sources/atlassian": (4_700, 26, 59, 1_000, 160),
     "search": (4_250, 20, 77, 1_250, 220),
     "cli": (3_350, 44, 24, 300, 60),
     "sources/worklog": (2_000, 24, 24, 650, 90),
@@ -60,6 +60,7 @@ TARGETS = {
     "(root)": (10, 2, 0, 700),
     "sources:shared": (120, 3, 6, 700),
     "cli:evaluate": (259, 1, 0, 700),
+    "sources/atlassian:prepare": (1_080, 5, 12, 700),
 }
 BUDGET = (12_000, 70, 160, 700)
 # Each part of a context that a plan converges apart, as "<context>:<part>", by the paths
@@ -68,6 +69,11 @@ PARTS = {
     "sources:shared": ("sources/__init__", "sources/declaration", "sources/stages"),
     "cli:evaluate": ("cli/options/evaluate",),
     "cli:runs": ("cli/runs", "cli/planned", "cli/recorded"),
+    "sources/atlassian:prepare": (
+        "sources/atlassian/prepare",
+        "sources/atlassian/declared",
+        "sources/atlassian/__init__",
+    ),
 }
 # The contexts and parts that plans have converged, which their targets hold.
 CONVERGED = ("cli:evaluate",)

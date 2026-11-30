@@ -2,19 +2,10 @@
 
 from __future__ import annotations
 
+from functools import partial
 from typing import TYPE_CHECKING
 
-from kb_mcp.sources.atlassian.fetch.domain import names
-from kb_mcp.sources.atlassian.fetch.domain.period import (
-    DEFAULT_MAX_FILE_MB,
-    EPOCH,
-    MAX_FILE_MB_FLAG,
-    SINCE_FLAG,
-    UNTIL_FLAG,
-    PeriodError,
-    moment,
-    period_rule,
-)
+from kb_mcp.sources import atlassian
 from kb_mcp.sources.declaration import Connector, Option
 
 if TYPE_CHECKING:
@@ -24,13 +15,6 @@ if TYPE_CHECKING:
     from kb_mcp.sources.declaration import Source
 
 SITE, EMAIL, API_TOKEN = SIGN_IN = ("site", "email", "api_token")
-
-
-def token_without_email(source: Source, settings: Mapping[str, object]) -> str | None:
-    """Refuse an API token without the email of its account, with which it signs in."""
-    if settings[source.path(API_TOKEN)] is None or settings[source.path(EMAIL)] is not None:
-        return None
-    return f"{source.path(EMAIL)}: not set; an API token signs in with its account's email"
 
 
 def signs_in_by_token(source: Source, settings: Mapping[str, object]) -> bool:
@@ -49,44 +33,41 @@ def email_without_token(
 
 def since_at(text: object, start: datetime) -> str | None:
     """Give --since as a time as of a run's start; not given, it stays a rule: none."""
-    return None if text is None else moment(str(text), start, SINCE_FLAG).isoformat()
+    return None if text is None else atlassian.moment(str(text), start, SINCE.flag).isoformat()
 
 
 def until_at(text: object, start: datetime) -> str:
     """Give --until as a time as of a run's start; not given, the period ends at that start."""
-    return (start if text is None else moment(str(text), start, UNTIL_FLAG)).isoformat()
+    return (start if text is None else atlassian.moment(str(text), start, UNTIL.flag)).isoformat()
 
 
 SINCE, UNTIL, MAX_FILE_MB = PERIOD = (
     Option(
-        flag=SINCE_FLAG,
+        flag=atlassian.SINCE_FLAG,
         help="12h, 7d, 6mo, an ISO date or time, or all; by default, each scope's last fetch",
         absolute=since_at,
     ),
     Option(
-        flag=UNTIL_FLAG,
+        flag=atlassian.UNTIL_FLAG,
         help="12h, 7d, or an ISO date or time, excluded; by default, now",
         absolute=until_at,
     ),
     Option(
-        flag=MAX_FILE_MB_FLAG,
-        help=f"the largest file kept, in MiB; {DEFAULT_MAX_FILE_MB} by default",
+        flag=atlassian.MAX_FILE_MB_FLAG,
+        help=f"the largest file kept, in MiB; {atlassian.DEFAULT_MAX_FILE_MB} by default",
         parse=int,
     ),
 )
 
 
-FETCHER = "kb_mcp.sources.atlassian.fetch.app.fetcher"
-PREPARER = "kb_mcp.sources.atlassian.prepare.app.preparer"
+PREPARER = "kb_mcp.sources.atlassian.prepare"
 LOGIN = "kb_mcp.sources.atlassian.fetch.app.login:login"
-CHECKS = "kb_mcp.sources.atlassian.fetch.app.doctor:checks"
 
 
 def period_refused(options: Mapping[str, object]) -> str | None:
-    """Refuse a largest file under 1 MB, or an option of the period that does not read.
+    """Refuse a largest file under 1 MB, or an option of the period, by flag, that does not read.
 
-    ``options`` holds the period's by flag, None when not given. Whether one reads does
-    not depend on when the run starts, so the epoch stands for it.
+    Whether one reads does not depend on when the run starts, so the epoch stands for it.
     """
     largest = options[MAX_FILE_MB.flag]
     if isinstance(largest, int) and largest < 1:
@@ -95,18 +76,19 @@ def period_refused(options: Mapping[str, object]) -> str | None:
         for option in (SINCE, UNTIL):
             text = options[option.flag]
             if isinstance(text, str):
-                moment(text, EPOCH, option.flag)
-    except PeriodError as error:
+                atlassian.moment(text, atlassian.EPOCH, option.flag)
+    except atlassian.PeriodError as error:
         return str(error)
     return None
 
 
 def refused(source: Source, settings: Mapping[str, object]) -> str | None:
-    """Refuse the settings that no fetch of a source's site runs with: the first found.
-
-    No site, its location (``Source.unlocated``); an API token without its email.
-    """
-    return source.unlocated(settings) or token_without_email(source, settings)
+    """Refuse a site not set (``Source.unlocated``), then an API token without its email."""
+    email = source.path(EMAIL)
+    alone = settings[source.path(API_TOKEN)] is not None and settings[email] is None
+    return source.unlocated(settings) or (
+        f"{email}: not set; an API token signs in with its account's email" if alone else None
+    )
 
 
 def described(
@@ -117,46 +99,38 @@ def described(
     by = "an API token" if token else "the session saved by login"
     return (
         f"source {source.name}: signs in by {by}",
-        period_rule(since=options[SINCE.flag] is not None),
+        atlassian.period_rule(since=options[SINCE.flag] is not None),
     )
 
 
-CONFLUENCE = Connector(
-    name=names.CONFLUENCE,
+# What Confluence and Jira share: the site, its sign-in, the period and the stages.
+ON_THE_SITE = partial(
+    Connector,
+    preparers=(PREPARER,),
+    fetcher="kb_mcp.sources.atlassian.fetch.app.fetcher",
+    location=SITE,
+    login=LOGIN,
+    left_by_login=signs_in_by_token,
+    checks="kb_mcp.sources.atlassian.fetch.app.doctor:checks",
+    options=PERIOD,
+    refused=refused,
+    options_refused=period_refused,
+    unapplied=email_without_token,
+    described=described,
+)
+CONFLUENCE = ON_THE_SITE(
+    name=atlassian.CONFLUENCE,
     help="Confluence, on the Atlassian site: the pages and blog posts of its spaces,"
     " with their files",
-    scope_types=(names.SPACE,),
+    scope_types=(atlassian.SPACE,),
     settings=("spaces", *SIGN_IN),
     table_path="kb_mcp.sources.atlassian.settings:ConfluenceTable",
-    preparers=(PREPARER,),
-    fetcher=FETCHER,
-    location=SITE,
-    login=LOGIN,
-    left_by_login=signs_in_by_token,
-    checks=CHECKS,
-    options=PERIOD,
-    refused=refused,
-    options_refused=period_refused,
-    unapplied=email_without_token,
-    described=described,
 )
-JIRA = Connector(
-    name=names.JIRA,
+JIRA = ON_THE_SITE(
+    name=atlassian.JIRA,
     help="Jira, on the Atlassian site: the issues of its projects, with their comments and files",
-    scope_types=(names.PROJECT,),
+    scope_types=(atlassian.PROJECT,),
     settings=("projects", *SIGN_IN),
     table_path="kb_mcp.sources.atlassian.settings:JiraTable",
-    preparers=(PREPARER,),
-    fetcher=FETCHER,
-    location=SITE,
-    login=LOGIN,
-    left_by_login=signs_in_by_token,
-    checks=CHECKS,
-    options=PERIOD,
-    refused=refused,
-    options_refused=period_refused,
-    unapplied=email_without_token,
-    described=described,
 )
-# The package's connectors, which the registry declares.
 CONNECTORS = (CONFLUENCE, JIRA)

@@ -23,7 +23,7 @@ from kb_mcp import sources
 from kb_mcp.kernel.names import RefusedError
 from kb_mcp.kernel.records import Record
 from kb_mcp.sources.atlassian.fetch.domain.content import Space
-from kb_mcp.sources.atlassian.prepare.domain.catalogue import Catalogue
+from kb_mcp.sources.atlassian.prepare.layout import Catalogue
 from kb_mcp.sources.registry import SOURCES
 
 PACKAGE = Path(kb_mcp.__file__).parent

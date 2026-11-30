@@ -55,7 +55,7 @@ and the settings may name others of its connectors.
 | Declaration | `sources/<package>/declared.py` | its name, summary, scope types and options, its settings' names and location, its table, its fetcher, preparers, login and checks by module path, and its light checks | at every parse: standard library alone |
 | Tables | `sources/<package>/settings.py` | the Pydantic model of `[sources.<name>]`, its sign-in's settings included | with the settings |
 | Fetcher | `sources/<package>/fetch/app/` | a `Fetcher`; none for a source read in place | by the run that uses it |
-| Preparers | `sources/<package>/prepare/app/` | a `Preparer` each, one per source today | by the run that uses it |
+| Preparers | `sources/<package>/prepare/`, or its `app/` | a `Preparer` each, one per source today | by the run that uses it |
 
 `--help` builds the whole parser, as a completion does at every Tab, so a declaration
 stays light, and names the rest by module path, which the entry loads for its tables
@@ -67,7 +67,7 @@ and the declaration imports neither ([contract
 J](code-layout.md#the-contracts)). A declaration's light checks are functions that it
 holds, which `fetch` asks before anything is asked of the user: what a source's settings
 refuse, such as an API token without its email
-([`token_without_email`](../../src/kb_mcp/sources/atlassian/declared.py)), which fails
+([`refused`](../../src/kb_mcp/sources/atlassian/declared.py)), which fails
 that source's fetch alone, or refuses a run that names it; what its options refuse, such
 as a period that does not read, which refuses the run; what its run does not apply, and
 what its echo says.
@@ -77,7 +77,7 @@ what its echo says.
   `run.source` ([`purview_of`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py)), as
   their one preparer reads the document types that it converts, and the source whose rows
   of the cache of conversions it reads
-  ([`prepare_source`](../../src/kb_mcp/sources/atlassian/prepare/app/preparer.py)).
+  ([`prepare`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)).
   Git, once re-planned, will name one fetcher and two preparers, which is why a
   declaration's preparers are a tuple. Until then no source names two, and two would share
   one unit's name, `git`, told apart by their order alone.
@@ -145,13 +145,13 @@ are its fetch's:
 | `worklog` | `folder`, its one scope the whole source | read whole, in place | `entry`, `transcript`, `day`, `meeting` | none |
 
 The Atlassian scope types are declared beside the names that the fetch reads
-([`SPACE`](../../src/kb_mcp/sources/atlassian/fetch/domain/names.py),
-[`PROJECT`](../../src/kb_mcp/sources/atlassian/fetch/domain/names.py)), since contract J
+([`SPACE`](../../src/kb_mcp/sources/atlassian/__init__.py),
+[`PROJECT`](../../src/kb_mcp/sources/atlassian/__init__.py)), since contract J
 keeps the fetch from importing the declaration. A source's scope types are read whole:
 the Atlassian fetcher lists every document type of a space, and its preparer, which
 removes the files of every document type of its source, refuses a connector whose scope
 types hold some of them
-([`preflight`](../../src/kb_mcp/sources/atlassian/prepare/app/preparer.py)). How each scope
+([`preflight`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)). How each scope
 type is enumerated is said in the groups of `fetch --help` and `prepare --help`, each
 opening with its connector's help.
 
@@ -169,9 +169,11 @@ Its rules hold for any registry that the entry is given
 ([`refuse`](../../src/kb_mcp/sources/registry.py)), and refuse, naming the source: a
 name off `[a-z][a-z0-9]*` ([`SOURCE_NAME`](../../src/kb_mcp/kernel/names.py)), or one of
 [`RESERVED`](../../src/kb_mcp/kernel/names.py), `assets`, `blobs`, `http` and `https`; two of one
-name; a connector naming no setting, or neither a fetcher nor a preparer, or a login
-without a location among its settings; an option that another connector declares otherwise, or that
-takes a flag of `fetch`'s own
+name; a connector naming no setting, or neither a fetcher nor a preparer, or a location
+that is none of its settings, or a login without a location; an option whose flag is not
+one dash and a letter or two dashes and a lower-case word
+([`FLAG`](../../src/kb_mcp/sources/registry.py)), that another connector declares
+otherwise, or that takes a flag of `fetch`'s own
 ([`add_source_options`](../../src/kb_mcp/cli/options/_sources.py)); a scope type enumerated
 in a way that the help has no words for
 ([`source_groups`](../../src/kb_mcp/cli/options/_sources.py)). An
@@ -261,7 +263,7 @@ links, which name no source. A document that names a participant names no other 
 that `read` stays within its budget. What `load` checks is this alone, so that a document of
 a source that no registry names loads. Each builder checks its own, each by a subclass:
 which source fills which key, its types, ids and revisions
-([`AtlassianFrontMatter`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py),
+([`AtlassianFrontMatter`](../../src/kb_mcp/sources/atlassian/prepare/layout.py),
 [`WorklogFrontMatter`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py)). The keys
 and their order do not change. The names follow: the Atlassian revision's rule moved to
 the fetch's records ([`REVISION`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py)),
@@ -280,8 +282,8 @@ the first in the order of the documents names the person
 ([`joined`](../../src/kb_mcp/search/domain/people.py)). So such a name can change at the first
 index since the rule.
 
-**Each source says which files it may remove**, in its `owned.py`
-([`owned`](../../src/kb_mcp/sources/atlassian/prepare/adapters/owned.py),
+**Each source says which files it may remove**, in its prepare
+([`owned`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py),
 [`worklog_owned`](../../src/kb_mcp/sources/worklog/prepare/adapters/owned.py)), and the
 writer removes those alone
 ([`write_changed`](../../src/kb_mcp/mirror/files.py)). A source is code that the user
@@ -310,12 +312,12 @@ set of files of its own.
 - **Each placing both.** A page links an issue, and an issue a page, by its ref while
   the mirror holds it, else by its address on the site, through one map of the mirror's
   documents to their refs
-  ([`LinkTargets.documents`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py))
+  ([`LinkTargets.documents`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py))
   and one to their titles
-  ([`LinkTargets.titles`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)),
+  ([`LinkTargets.titles`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)),
   and both attach files in `docs/assets/`. So each prepare reads the whole raw store and
   places every document, and converts only its own document types
-  ([`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py)): pages and blog
+  ([`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)): pages and blog
   posts, with the spaces' trees, for Confluence; issues for Jira. Prepared in name order,
   Confluence then Jira, after any fetch, every link is what one prepare of both would
   make. `prepare confluence` prepares Confluence alone, so Jira's files whose links
@@ -323,10 +325,10 @@ set of files of its own.
 - **What each owns.** Each source writes and removes under the folder of its name,
   Confluence's under `docs/confluence/` and Jira's under `docs/jira/` by default, the
   files of its own document types
-  ([`owned`](../../src/kb_mcp/sources/atlassian/prepare/adapters/owned.py)). `docs/assets/` is theirs together: each writes the files of its own
+  ([`owned`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)). `docs/assets/` is theirs together: each writes the files of its own
   documents, and removes a file that no placed document of either wants and no document
   file left links, since the last good copy of a document not rebuilt still shows it
-  ([`unlinked`](../../src/kb_mcp/sources/atlassian/prepare/adapters/owned.py)).
+  ([`unlinked`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)).
 - **Problems.** Each reports the problems of its own document types. A snapshot or listing that
   cannot be read stops the removals of the source that it belongs to, and every removal
   under `docs/assets/`, since the files wanted are then unknown; each source's conversion
@@ -334,7 +336,7 @@ set of files of its own.
   Confluence's stale pages still go. What a prepare could not read of the other source
   fails nothing of its own, yet its files may then link the document's address on the site:
   it says so, by that source, under a unit that stays done
-  ([`prepare_source`](../../src/kb_mcp/sources/atlassian/prepare/app/preparer.py)).
+  ([`prepare`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)).
 - **The conversion cache.** Each prepare looks up and prunes its own rows
   ([`Conversions`](../../src/kb_mcp/mirror/conversions.py)), keyed by source and
   key, so that a text that both convert is a row of each, which neither prune takes from the
@@ -379,7 +381,7 @@ No extra is built, by the user's word. What makes them, later, a change of `pypr
 alone is kept: Playwright (138 MB installed) and lxml (12 MB) stay inside the Atlassian
 package, by [contract K](code-layout.md#the-contracts). Of `sources/atlassian/`,
 [its browser](../../src/kb_mcp/sources/atlassian/fetch/adapters/browser.py) alone imports
-Playwright, for `login`, and [the site's HTML](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)
+Playwright, for `login`, and [the site's HTML](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)
 alone lxml; `fetch`, `doctor`, the work log's prepare and `check` import neither. A
 forbidden contract cannot leave one package out of a wildcard, so K names each context, and
 a test holds it to them
@@ -507,7 +509,7 @@ rather than a key for each of Atlassian's fields. The roles are a closed set, as
 types of document are
 ([`ROLES`](../../src/kb_mcp/mirror/markdown.py)): `author`,
 `creator`, `assignee`, `commenter` and `participant`. Each source fills the roles that
-it has ([`front_matter`](../../src/kb_mcp/sources/atlassian/prepare/domain/catalogue.py)): a
+it has ([`front_matter`](../../src/kb_mcp/sources/atlassian/prepare/layout.py)): a
 page or a blog post, its author; an issue, its reporter as its author, its creator, its
 assignee, and each commenter with the times of their comments. The work log fills
 `participant` alone

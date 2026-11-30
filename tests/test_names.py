@@ -1,6 +1,6 @@
 """Names spelt once mean the same everywhere, and copies that a contract keeps apart agree.
 
-``sources.atlassian.fetch.domain.names`` names the connectors and their document and scope
+``sources.atlassian`` names the connectors and their document and scope
 types, which the declarations, the fetch and the prepare read. Where a contract forbids an
 import, the copy stays and is held here, as plan 052 settled; the server, the index, the
 mirror and the command, which read no source (contract E), spell no source's name, as plan
@@ -21,7 +21,7 @@ from urllib.parse import parse_qs
 import pytest
 
 from kb_mcp.search.domain.search import ID_IN_ADDRESS
-from kb_mcp.sources.atlassian.prepare.adapters.site_html import (
+from kb_mcp.sources.atlassian.prepare.site_html import (
     DOCUMENT_ADDRESSES,
     VIEW_PAGE,
     VIEW_PAGE_ID,

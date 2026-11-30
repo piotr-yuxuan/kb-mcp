@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from kb_mcp.kernel.names import RefusedError
-from kb_mcp.sources.atlassian.fetch.domain import names
+from kb_mcp.sources import atlassian as names
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
 from kb_mcp.sources.atlassian.fetch.domain.deletions import (
     ProbeAnswer,

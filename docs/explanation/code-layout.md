@@ -51,9 +51,10 @@ Some choices are not obvious:
   which imports nothing and holds the figures that the declarations read. Its commands
   are declared together, in `cli/options/evaluate.py`, and their runs import no `cli`:
   `rankings` opens the embedding endpoint itself, through `search`'s `endpoint`.
-- **`site_html.py` is in `sources/atlassian/prepare/adapters/`**, in the package it
-  serves, beside its only user, the prepare of Confluence and Jira. It is still an
-  adapter: a fix for the real site's HTML goes there.
+- **`site_html.py` is in `sources/atlassian/prepare/`**, in the package it serves,
+  beside its only user, the prepare of Confluence and Jira, outside B's layers and pure
+  under C. It is still the one module that knows the site's HTML: a fix for the real
+  site's HTML goes there.
 - **A run's units are three modules at the top of `cli`**, laid out as
   [where the layout is going](#where-the-layout-is-going) has it, outside B's layers:
   `cli/runs.py`, pure, a run's configuration, its units, their entries and what its
@@ -126,6 +127,7 @@ name them. Each source's package holds:
 
 | Module | What it holds | Loaded |
 |---|---|---|
+| `__init__.py` | What its declaration, stages and settings share: for Confluence and Jira, the connectors' names, document types and scope types, and the period that a fetch covers | with `declared.py`: contract G keeps it light |
 | `declared.py` | The declaration of each connector: its name, scope types, table, location, fetcher, preparers, login and checks by module path | at every parse: contract G keeps it light |
 | `settings.py` | The Pydantic model of its table, its sign-in's settings included | with the settings, by the path that its declaration names |
 | `fetch/` | Its fetcher, if any, and all that it uses | by the run that uses it |
@@ -142,18 +144,19 @@ holds the layers above. Plan 029 nested them so:
 
 - **`fetch/`** reaches a system and keeps the store it owns. For Confluence and Jira:
   the sign-in, HTTP, the two APIs' adapters, the browser and the session file, the raw
-  store, a fetch's period, coverage, deletions and files kept; the records that the
-  fetch stores and the prepare reads, `content.py`, and their names, `names.py`; and the
-  use cases, `fetching.py`, `login.py` and `doctor.py`. For the work log: org's syntax,
-  its folder's reader, its documents, the records of its copy store, `copies.py`, the
-  store, and the use case, `fetching.py`.
+  store, coverage, deletions and files kept; the records that the fetch stores and the
+  prepare reads, `content.py`; and the use cases, `fetching.py`, `login.py` and
+  `doctor.py`. For the work log: org's syntax, its folder's reader, its documents, the
+  records of its copy store, `copies.py`, the store, and the use case, `fetching.py`.
 - **`prepare/`** writes documents through the mirror, from its source's store. For
-  Confluence and Jira: the site's HTML, the catalogue, the layout of their files, the
-  files they own, and the use case, `prepare.py`. For the work log: the layout of its
-  files, the files it owns, and its use case, `prepare.py`.
+  Confluence and Jira, modules and no layers (T2): the preparer, `__init__.py`, the
+  layout of their files with the catalogue, `layout.py`, and the site's HTML,
+  `site_html.py`. For the work log: the layout of its files, the files it owns, and its
+  use case, `prepare.py`.
 
-Each stage's module in its `app/` is what the declaration names: `fetch/app/fetcher.py` a
-`Fetcher`, `prepare/app/preparer.py` a `Preparer`. Preparing may use what fetching keeps,
+What the declaration names is each stage's module in its `app/`, or the stage's package:
+`fetch/app/fetcher.py` a `Fetcher`, the work log's `prepare/app/preparer.py` a
+`Preparer`, as the Atlassian `prepare/` is one. Preparing may use what fetching keeps,
 never the reverse, both may read the tables, and no source imports another: contracts J
 and I.
 
@@ -166,11 +169,11 @@ checks the ids, in their order, against this table:
 | | What it protects |
 |---|---|
 | A | Contexts use those below them, never those above, and `search` and `sources`, side by side, never use each other. It is exhaustive: a new top-level package breaks it until it is placed in the order |
-| B | Within each context that holds layers, and within each stage of a source, the layers' order. It is exhaustive too: a module outside a layer breaks it, but those that its ignores name, `cli`'s `runs`, `recorded` and `planned`, laid out as modules. A module put directly in a source's package, but `declared` and `settings`, breaks J; one put directly in `sources/` is outside B and J: A still orders it with `sources`, and `declaration`, `registry` and `stages` are named under C, the first two under G too, so a new one joins their lists, or no contract checks its layer or its use of `httpx` |
-| C | Pure rules, in any context, the pure modules of `kernel`, `config`, `mirror` and `cli` named, with the declarations and the modules beside the sources' packages, use no effect and no use case, nor any package of T2's list: a rule neither logs, traces nor draws, nor reaches the network, a file, a process or the environment |
+| B | Within each context that holds layers, and within each stage of a source that holds them, all but the Atlassian prepare, the layers' order. It is exhaustive too: a module outside a layer breaks it, but those that its ignores name, `cli`'s `runs`, `recorded` and `planned`, laid out as modules. A module put directly in a source's package, but `declared` and `settings`, breaks J; one put directly in `sources/` is outside B and J: A still orders it with `sources`, and `declaration`, `registry` and `stages` are named under C, the first two under G too, so a new one joins their lists, or no contract checks its layer or its use of `httpx` |
+| C | Pure rules, in any context, the pure modules of `kernel`, `config`, `mirror` and `cli` named, with the declarations, the modules beside the sources' packages and the Atlassian prepare's `layout` and `site_html`, use no effect and no use case, nor any package of T2's list: a rule neither logs, traces nor draws, nor reaches the network, a file, a process or the environment |
 | D | Effects, in any context, use no use case |
 | E | Search, the server and the evaluation, with their commands, `index` and `embed` among them, read the mirror, never a source: the index is built from the mirror alone |
-| F | Use cases and commands, with `cli`'s `recorded` and `planned`, reach the network through effects only (no `httpx`), and of `kernel`, `config` and `observability`, `observability.http` alone imports it |
+| F | Use cases and commands, with `cli`'s `recorded` and `planned` and the Atlassian prepare, reach the network through effects only (no `httpx`), and of `kernel`, `config` and `observability`, `observability.http` alone imports it |
 | G | Declaring the command, `cli.main` and `cli.options`, with the registry, each source's declaration, and what they read of `kernel.names`, `kernel.fields` and `config.file`, imports none of the packages that runs need: the MCP SDK, Playwright, httpx, NumPy, lxml, PyYAML, Pydantic, Rich, OpenTelemetry, requests, structlog and platformdirs |
 | H | Only `observability` and `cli` use Rich, which draws on the terminal, and requests, which OpenTelemetry's exporters bring: the rest reaches the network by httpx. It counts indirect imports, so what the other contexts import of `observability` reaches neither. It names every other context, so a new one joins its list as it joins A's order, and `observability.progress`, through which they all report progress, so that it never imports the display that draws it |
 | I | No source imports another, `sources.atlassian` and `sources.worklog`: a list that a test holds to the packages of the registry's declarations, so a new source's package joins it |
@@ -210,8 +213,8 @@ never print a value. Plan 028 made the program's dataclasses records. Their rule
 - A record has no order: a sort of records takes a `key=`. A frozen record hashes by its
   fields; one that accumulates has no hash, as a dataclass that was not frozen.
 - A protocol is never a record's base, as its metaclass and Pydantic's conflict: a
-  record that implements one, such as `site_html.HtmlPart` a `Construct`, has `Record`
-  for its base and meets the protocol by its methods.
+  record that implements one, such as `mirror.files.PrepareCounts` a `Counts`, has
+  `Record` for its base and meets the protocol by its methods.
 - Pydantic reads a record's annotations, so the types they name are imported at run
   time, never under `TYPE_CHECKING`, and so is a `type` alias that they name. Ruff
   knows records by their base, `kb_mcp.kernel.records.Record`, which `ruff.toml` names
@@ -227,7 +230,7 @@ table is one:
 |---|---|
 | `cli.domain.command.Command` | G: `--help` imports it |
 | `kernel.names.Service` | G: `--help` imports it |
-| `sources.atlassian.fetch.domain.period.Period` | G: `--help` imports it |
+| `sources.atlassian.__init__.Period` | G: `--help` imports it |
 | `sources.declaration.Connector` | G: `--help` imports it |
 | `sources.declaration.DocumentType` | G: `--help` imports it |
 | `sources.declaration.Option` | G: `--help` imports it |
