@@ -143,8 +143,9 @@ holds the layers above. Plan 029 nested them so:
 
 - **`fetch/`** reaches a system and keeps the store it owns. For Confluence and Jira:
   the sign-in, HTTP, the two APIs' adapters, the browser and the session file, the raw
-  store, coverage, deletions and files kept; the records that the fetch stores and the
-  prepare reads, `content.py`; and the use cases, `fetching.py`, `login.py` and
+  store; the records that the fetch stores and the prepare reads, with the rules of
+  coverage, deletions and files kept, in the package's root, pure by contract N; and the
+  use cases, `fetching.py`, `login.py` and
   `doctor.py`. For the work log: org's syntax, its folder's reader, its documents, the
   records of its copy store, `copies.py`, the store, and the use case, `fetching.py`.
 - **`prepare/`** writes documents through the mirror, from its source's store. For
@@ -161,7 +162,7 @@ and I.
 
 ## The contracts
 
-`pyproject.toml` declares thirteen contracts, A to M, each with its letter as its id, so
+`pyproject.toml` declares fourteen contracts, A to N, each with its letter as its id, so
 that `uv run lint-imports --contract J` checks one alone; `tests/test_code_layout.py`
 checks the ids, in their order, against this table:
 
@@ -180,11 +181,13 @@ checks the ids, in their order, against this table:
 | K | Only `sources.atlassian` uses lxml and Playwright, so that an extra can hold them later: every other context, the modules beside the sources' packages, `sources.worklog` and `sources.atlassian.settings`, which every command loads by its path, import neither, as `cli` loads what uses them by the declarations' paths. It names every other context, so a new one, or a new source, joins its list, as H's does |
 | L | The evaluation's pure modules, `golden` and `measures`, use neither of its effect modules, `rankings` and `agents`, nor any effect of another context or package of T2's list: the evaluation's own contract of [where the layout is going](#where-the-layout-is-going) |
 | M | Within the index's modules, flat in `search/`, each uses those below it: `indexing`, `builds`, `vectors`, `reader`, `embedding`, `index`, `persons`. It is not exhaustive, so `search`'s other modules stay under B alone, which ignores these seven |
+| N | The Atlassian fetch's root, the records that its prepare reads, uses no effect and no use case, nor any package of T2's list: the fetch's effect modules, `site`, `raw_store` and `fetching`, among them. Import-linter's `as_packages = false`, which reads a package as its `__init__` alone, belongs to a whole contract, so the root has a contract of its own |
 
 A orders the contexts, which B, applied per context, does not; C and D carry the order
 of the layers across contexts, which B cannot; I keeps the sources apart, and J the
 stages of each in their order, which A, ordering whole contexts, cannot; L keeps a
-converged context's decisions apart from its effects, as C keeps the layers'. All but F count
+converged context's decisions apart from its effects, as C keeps the layers', and N the
+Atlassian fetch's records apart from its effects. All but F count
 indirect imports too. None sees an import by name, as `main` makes of the entry and the
 run, or of the run alone: a test of `tests/test_cli.py` checks, in a fresh interpreter,
 that `--help` and a completion import none of G's packages. And a contract forbids only

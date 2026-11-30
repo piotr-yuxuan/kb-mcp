@@ -29,13 +29,7 @@ from kb_mcp.config.settings import TABLE, settings_model
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.sources.atlassian import BLOGPOST, PAGE, SPACE
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA, LOGIN, SINCE
-from kb_mcp.sources.atlassian.fetch.domain.content import (
-    DOCUMENT_CLASSES,
-    BlogPost,
-    Folder,
-    Issue,
-    Page,
-)
+from kb_mcp.sources.atlassian.fetch import DOCUMENT_CLASSES, BlogPost, Folder, Issue, Page
 from kb_mcp.sources.declaration import DocumentType, Option, ScopeType, Source
 from kb_mcp.sources.registry import SOURCES, refuse
 from kb_mcp.sources.worklog.declared import WORKLOG

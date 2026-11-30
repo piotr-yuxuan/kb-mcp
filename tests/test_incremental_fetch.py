@@ -19,16 +19,22 @@ from kb_mcp.mirror.conversions import PandocError
 from kb_mcp.search.indexing import Indexing, build_index, update_index
 from kb_mcp.search.reader import reading
 from kb_mcp.sources import atlassian as names
-from kb_mcp.sources.atlassian import EPOCH, Period, PeriodError
+from kb_mcp.sources.atlassian import EPOCH, Period, PeriodError, fetch
 from kb_mcp.sources.atlassian.declared import JIRA
+from kb_mcp.sources.atlassian.fetch import (
+    CONFIRM_AFTER,
+    Coverage,
+    FetchConfiguration,
+    FetchWindow,
+    Issue,
+    Page,
+    Scope,
+    StoredSnapshot,
+)
 from kb_mcp.sources.atlassian.fetch.adapters import http
-from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore, StoredSnapshot
+from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
-from kb_mcp.sources.atlassian.fetch.app import fetching
-from kb_mcp.sources.atlassian.fetch.app.fetching import FetchConfiguration, plan_fetch, run_fetch
-from kb_mcp.sources.atlassian.fetch.domain.content import Issue, Page
-from kb_mcp.sources.atlassian.fetch.domain.coverage import Coverage, FetchWindow, Scope
-from kb_mcp.sources.atlassian.fetch.domain.deletions import CONFIRM_AFTER
+from kb_mcp.sources.atlassian.fetch.app.fetching import plan_fetch, run_fetch
 from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.registry import SOURCES
 from tests.composed import model_of
@@ -540,7 +546,7 @@ def test_a_page_on_its_way_is_probed_before_one_newly_absent(
     run(chosen, monkeypatch, RefreshSite(), first_week(["MFS"], []), FIRST)
     gone = RefreshSite(listing=without("1002"), gone={"1002"})
     run(chosen, monkeypatch, gone, catch_up(["MFS"], []), SECOND)
-    monkeypatch.setattr(fetching, "MAX_PROBES", 1)
+    monkeypatch.setattr(fetch, "MAX_PROBES", 1)
     both = RefreshSite(listing={"1003": PAGES["1003"]}, gone={"1001", "1002"})
     run(chosen, monkeypatch, both, catch_up(["MFS"], []), SECOND + timedelta(days=1))
     stones = RawStore(chosen.raw, "confluence").tombstones()
@@ -1846,7 +1852,7 @@ def test_a_run_probes_at_most_max_probes_issues_of_a_project(
     """Review of 061: the cap holds for issues; those over it wait, pending, for a later run."""
     chosen = settings(tmp_path)
     gone_from_prb(chosen, monkeypatch, ("1", "2", "3"))
-    monkeypatch.setattr(fetching, "MAX_PROBES", 2)
+    monkeypatch.setattr(fetch, "MAX_PROBES", 2)
     deleted = ProjectSite(projects={"PRB": {}})
     run(chosen, monkeypatch, deleted, catch_up([], ["PRB"]), FIRST + WEEK)
     assert jira_asked(deleted) == ["/rest/api/3/issue/1", "/rest/api/3/issue/2"]
@@ -1960,12 +1966,12 @@ def test_an_issue_found_moved_loses_the_tombstone_of_another_project(
     in_zed = ProjectSite(
         projects={"OPS": {}, "PRB": {}, "ZED": {"20002": in_project("20002", "ZED")}}
     )
-    cap = fetching.MAX_PROBES
-    monkeypatch.setattr(fetching, "MAX_PROBES", 0)
+    cap = fetch.MAX_PROBES
+    monkeypatch.setattr(fetch, "MAX_PROBES", 0)
     run(chosen, monkeypatch, in_zed, catch_up([], ["OPS"]), FIRST + WEEK)
     [stone] = RawStore(chosen.raw, "jira").tombstones().values()
     assert (stone.scope.key, stone.first_gone) == ("OPS", None)
-    monkeypatch.setattr(fetching, "MAX_PROBES", cap)
+    monkeypatch.setattr(fetch, "MAX_PROBES", cap)
     run(chosen, monkeypatch, in_zed, catch_up([], ["PRB"]), FIRST + timedelta(days=1) + WEEK)
     assert "/rest/api/3/issue/20002" in jira_asked(in_zed)
     assert RawStore(chosen.raw, "jira").tombstones() == {}

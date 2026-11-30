@@ -19,9 +19,18 @@ from kb_mcp.kernel.names import StoreBusyError
 from kb_mcp.kernel.records import Outcome, Problem
 from kb_mcp.sources import atlassian as names
 from kb_mcp.sources.atlassian import SINCE_FLAG, UNTIL_FLAG, Period, moment
+from kb_mcp.sources.atlassian.fetch import (
+    BlogPost,
+    FetchConfiguration,
+    FetchCounts,
+    Issue,
+    Page,
+    Scope,
+    StoredSnapshot,
+)
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.http import MAX_FAILED_IN_A_ROW
-from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore, StoredSnapshot
+from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import (
     COOKIES,
     folder_of,
@@ -30,9 +39,7 @@ from kb_mcp.sources.atlassian.fetch.adapters.session_file import (
     write_cookies,
 )
 from kb_mcp.sources.atlassian.fetch.app import fetching as fetching_module
-from kb_mcp.sources.atlassian.fetch.app.fetching import FetchConfiguration, FetchCounts, run_fetch
-from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Issue, Page
-from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
+from kb_mcp.sources.atlassian.fetch.app.fetching import run_fetch
 from tests.composed import MODEL
 from tests.samples import (
     v1_user,

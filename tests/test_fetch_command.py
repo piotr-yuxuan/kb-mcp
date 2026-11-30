@@ -18,10 +18,11 @@ from structlog.testing import capture_logs
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.records import Outcome, Problem
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
+from kb_mcp.sources.atlassian.fetch import FetchConfiguration, FetchCounts
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, write_cookies
-from kb_mcp.sources.atlassian.fetch.app.fetching import FetchConfiguration, FetchCounts, run_fetch
+from kb_mcp.sources.atlassian.fetch.app.fetching import run_fetch
 from kb_mcp.sources.registry import SOURCES, refuse
 from kb_mcp.sources.worklog.declared import WORKLOG
 from tests.composed import sourced

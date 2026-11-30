@@ -27,13 +27,9 @@ from kb_mcp.search.embedding import (
     endpoint,
 )
 from kb_mcp.search.index import Prefixes
+from kb_mcp.sources.atlassian.fetch import Request
 from kb_mcp.sources.atlassian.fetch.adapters import http
-from kb_mcp.sources.atlassian.fetch.adapters.http import (
-    RETRIES,
-    Request,
-    SiteClient,
-    SiteError,
-)
+from kb_mcp.sources.atlassian.fetch.adapters.http import RETRIES, SiteClient, SiteError
 from tests.endpoint import DIGEST, DIMENSIONS, URL, Scripted, proxied, scripted
 from tests.test_fetching import HOST, PICTURE, SITE, FakeSite
 

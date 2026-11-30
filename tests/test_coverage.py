@@ -11,7 +11,7 @@ import pytest
 from kb_mcp.kernel.names import RefusedError
 from kb_mcp.sources import atlassian as names
 from kb_mcp.sources.atlassian import Period, PeriodError
-from kb_mcp.sources.atlassian.fetch.domain.coverage import (
+from kb_mcp.sources.atlassian.fetch import (
     Coverage,
     FetchWindow,
     Scope,

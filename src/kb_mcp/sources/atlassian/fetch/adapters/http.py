@@ -5,23 +5,19 @@ from __future__ import annotations
 import json
 import ssl
 import time
-from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 import certifi
 import httpx
 import structlog
 import truststore
-from pydantic import Field
 
-from kb_mcp.kernel.records import Record
 from kb_mcp.observability.http import ObservedTransport
-from kb_mcp.sources.atlassian.fetch.domain.content import SITE_PATH
+from kb_mcp.sources.atlassian.fetch import SITE_PATH, Request
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Mapping
 
-    from kb_mcp.kernel.fields import Fields
 
 # Atlassian serves attached files from these hosts, after a redirect from the site.
 MEDIA_HOSTS = ("media.atlassian.com", "media-cdn.atlassian.com")
@@ -38,21 +34,6 @@ INTERVAL_S = 0.2
 MAX_FAILED_IN_A_ROW = 10
 # How many causes to follow to find a certificate error within a connection error.
 CAUSE_DEPTH = 10
-
-
-class Request(Record):
-    """A GET on the site: a site-relative path, perhaps with a query, and parameters.
-
-    A parameter with a list of values is repeated, once per value.
-    """
-
-    path: str
-    params: Mapping[str, str | list[str]] = Field(default_factory=dict)
-
-
-# How a representation reads one page of a paged listing: its entries, and the request
-# for the next page, or None on the last.
-type ReadPage = Callable[[Fields, Request], tuple[list[Fields], Request | None]]
 
 
 class TooManyFailuresError(Exception):

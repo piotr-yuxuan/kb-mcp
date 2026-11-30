@@ -9,14 +9,15 @@ from typing import TYPE_CHECKING
 
 from kb_mcp.kernel.fields import Fields, RepresentationError
 from kb_mcp.kernel.names import IDENTIFIER, require
-from kb_mcp.sources.atlassian.fetch.adapters.http import ReadPage, Request
-from kb_mcp.sources.atlassian.fetch.domain.content import (
+from kb_mcp.sources.atlassian.fetch import (
     SITE_PATH,
     Attachment,
     BlogPost,
     Folder,
     Listed,
     Page,
+    ReadPage,
+    Request,
     SiteUser,
     Snapshot,
     Space,

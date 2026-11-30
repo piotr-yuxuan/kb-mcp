@@ -16,9 +16,9 @@ import pytest
 from kb_mcp.cli.main import main
 from kb_mcp.mirror import conversions as pandoc_adapter
 from kb_mcp.mirror.conversions import Pandoc, PandocError
+from kb_mcp.sources.atlassian.fetch import BlogPost, Page
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
-from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Page
 from kb_mcp.sources.atlassian.prepare import NOT_COUNTED
 from tests.recorded import unrun
 from tests.reference import STANDARD

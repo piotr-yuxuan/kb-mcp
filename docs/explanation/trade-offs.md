@@ -32,7 +32,7 @@ server never fetches from the site.
 - **Why.** The user chooses when the site is read, and is there when a session has
   expired: through single sign-on, only a person can sign in again. Coverage makes a run
   by hand cheap: without `--since`, a run fetches what changed since each scope's last
-  fetch ([`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py)),
+  fetch ([`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)),
   so nobody keeps track of when the last run was, and a scope never fetched takes its
   last 7 days rather than refusing the run. A project's search starts a day before its
   covered end, which stops at its first document not stored whole, so that what failed
@@ -107,7 +107,7 @@ not end done, and each that follows one of those
 
 A search by update time sees no deletion. So a project is also read whole, every
 issue by its id, at its first fetch and a week after its last whole read
-([`whole_read_due`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py)); what
+([`whole_read_due`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)); what
 its last whole read named, or its searches found since, and this one does not is
 tracked and probed by its id, as a space's absent pages are, at each run until it is
 confirmed gone
