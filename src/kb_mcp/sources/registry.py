@@ -88,6 +88,7 @@ def tables(sources: Iterable[Source]) -> dict[str, tuple[str, type]]:
     """Load each source's table by its path, with its connector's name, by the source's name.
 
     Raises ValueError, naming the source, for a table whose fields are not its settings, in order.
+    A path that does not load raises as it does.
     """
     loaded: dict[str, tuple[str, type]] = {}
     for each in sources:
