@@ -458,7 +458,7 @@ class RawStore:
 
     def users(self) -> list[SiteUser | Problem]:
         """Read every site user kept."""
-        return self._entries(self.root / self.source / USERS, apis.person)
+        return self._entries(self.root / self.source / USERS, apis.site_user)
 
     def _entries[T](self, path: Path, read: Callable[[Fields], T]) -> list[T | Problem]:
         if not path.exists():

@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from datetime import date
 
 
-def person(fields: Fields) -> SiteUser:
+def site_user(fields: Fields) -> SiteUser:
     """Read a site user; the email address, when there is one, is left behind."""
     with fields.refusals():
         return SiteUser(
@@ -322,7 +322,7 @@ def issue(fields: Fields) -> Issue:
         return Issue(
             id=fields.text("id"),
             title=values.text("summary"),
-            author=None if reporter is None else person(reporter),
+            author=None if reporter is None else site_user(reporter),
             created=values.time("created"),
             updated=values.time("updated"),
             site_path=f"/browse/{key}",
@@ -331,8 +331,8 @@ def issue(fields: Fields) -> Issue:
             project=values.object("project").text("key"),
             issue_type=values.object("issuetype").text("name"),
             status=values.object("status").text("name"),
-            creator=None if creator is None else person(creator),
-            assignee=None if assignee is None else person(assignee),
+            creator=None if creator is None else site_user(creator),
+            assignee=None if assignee is None else site_user(assignee),
             parent=None
             if parent is None
             else IssueParent(id=parent.text("id"), title=parent.object("fields").text("summary")),
@@ -345,7 +345,7 @@ def comment(fields: Fields) -> Comment:
     with fields.refusals():
         return Comment(
             id=fields.text("id"),
-            author=None if author is None else person(author),
+            author=None if author is None else site_user(author),
             created=fields.time("created"),
             html=fields.text("renderedBody"),
         )
@@ -415,7 +415,7 @@ def search_page(response: Fields, request: Request) -> tuple[list[Fields], Reque
     return response.objects("issues"), following
 
 
-def listed_issue(fields: Fields) -> Listed:
+def issue_listed(fields: Fields) -> Listed:
     """Read of a search's entry only what decides a fetch: id and update time."""
     updated = fields.object("fields").time("updated")
     with fields.refusals():
@@ -514,7 +514,7 @@ REPRESENTATIONS: dict[type[FetchedDocument], Representation] = {
     },
     Issue: Representation(
         files=(ISSUE, COMMENTS),
-        listed=listed_issue,
+        listed=issue_listed,
         snapshot_requests=issue_snapshot_requests,
         probe=issue_probe_request,
         whereabouts=issue_whereabouts,

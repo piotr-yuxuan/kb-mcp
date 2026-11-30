@@ -478,7 +478,7 @@ class Fetching:
         counted: set[Listed] = set()
         for entry in entries:
             try:
-                listed = apis.listed_issue(Fields(entry, ISSUE.plural))
+                listed = apis.issue_listed(Fields(entry, ISSUE.plural))
                 files = apis.listed_attachments(Fields(entry, ISSUE.plural))
             except RepresentationError:
                 continue  # counted by documents() already
