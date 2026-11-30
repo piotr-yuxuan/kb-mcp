@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
+from structlog.testing import capture_logs
 
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.records import OutcomeWarning
@@ -33,7 +34,7 @@ from kb_mcp.search.app.indexing import (
     fill_and_prune,
     update_index,
 )
-from kb_mcp.search.domain.indexes import Put, UnavailableIndexError
+from kb_mcp.search.domain.indexes import DamagedIndexError, Put, UnavailableIndexError
 from kb_mcp.search.domain.people import (
     Ambiguity,
     JoinOutcome,
@@ -2026,6 +2027,51 @@ def test_an_index_written_meanwhile_starts_the_update_again_once(
     assert ("error", "index.not_built") in said(err)
     assert "another kb-mcp index or kb-mcp embed wrote the index during this run, twice" in err
     assert len(builds) == len(set(builds)) == len(meanwhile_at)
+
+
+@pytest.mark.parametrize(("steps", "restarts"), [(["written", "damaged"], 1), (["damaged"], 0)])
+def test_a_damaged_index_is_updated_whole_without_spending_the_restart(
+    data: Path,
+    capsys: CaptureFixture[str],
+    monkeypatch: MonkeyPatch,
+    steps: list[str],
+    restarts: int,
+) -> None:
+    """Criterion 8: a damaged index found in the write is updated whole, not restarted.
+
+    Another run's write, which ``index.restarted`` says, may come first; the damaged index
+    found after it is still updated whole, with no restart of its own, and no
+    ChangedMeanwhileError.
+    """
+    fillers(data / "docs", PAGES)
+    assert index(data, capsys)[0] == 0
+    update = SqliteIndex.update
+
+    def stepped(self: SqliteIndex, change: object, expected: str | None) -> object:
+        if not steps:
+            return update(self, change, expected)
+        if steps.pop(0) == "written":
+            return None
+        raise DamagedIndexError(str(data / "index.sqlite"))
+
+    monkeypatch.setattr(SqliteIndex, "update", stepped)
+    write(data / "docs", KAFKA, BODY)
+    indexing = Indexing(
+        docs=data / "docs",
+        index=data / "index.sqlite",
+        vectors=data / "vectors.sqlite",
+        evaluation_indexes=data / "eval" / "indexes",
+        aliases=data / "aliases.toml",
+        model="tiny",
+        chunking="sections",
+        endpoint=None,
+    )
+    with capture_logs() as events:
+        outcome = update_index(indexing, MOMENT)
+    assert outcome.ending == "done"
+    assert outcome.counts is not None
+    assert outcome.counts.rebuilt == "damaged"
+    assert [each["event"] for each in events].count("index.restarted") == restarts
 
 
 def test_a_lock_held_too_long_fails_naming_it(
