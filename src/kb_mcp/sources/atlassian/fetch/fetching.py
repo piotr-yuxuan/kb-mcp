@@ -17,7 +17,7 @@ from kb_mcp.kernel.fields import Fields, RepresentationError
 from kb_mcp.kernel.names import IDENTIFIER, StoreBusyError
 from kb_mcp.kernel.records import Outcome, Problem
 from kb_mcp.observability.progress import task
-from kb_mcp.sources.atlassian import CONFLUENCE, ISSUE, JIRA, PAGE, SPACE, Period, PeriodError
+from kb_mcp.sources.atlassian import ISSUE, PAGE, SPACE, Period, PeriodError
 from kb_mcp.sources.atlassian.fetch import (
     AFTER_UNTIL,
     CONFLUENCE_CLASSES,
@@ -120,12 +120,12 @@ class Fetching:
         """
         reads = self.reads
         reads.held |= {scope: AFTER_UNTIL for scope, w in reads.windows.items() if w is None}
-        by_connector: dict[str, list[Scope]] = {}
+        by_type: dict[str, list[Scope]] = {}
         for scope in scopes:
-            by_connector.setdefault(CONFLUENCE if scope.type == SPACE else JIRA, []).append(scope)
+            by_type.setdefault(scope.type.name, []).append(scope)
         answered = [
             scope
-            for name, group in by_connector.items()
+            for name, group in by_type.items()
             if self.reachable(group[0].source, apis.SIGNED_IN[name])
             for scope in group
         ]
@@ -137,7 +137,7 @@ class Fetching:
                     reads.covered[scope] = window.period
             if self.absence.absent and not self.plan:
                 self.probe_absent()
-        if CONFLUENCE in by_connector and not self.plan:
+        if SPACE.name in by_type and not self.plan:
             self.users()
 
     def ended(self, scopes: Sequence[Scope]) -> Ending:
@@ -283,7 +283,7 @@ class Fetching:
                         for k in probes.each(order, lambda key: key[2])
                         if (a := self.probe(k, kept, listings))
                     }
-                canary = apis.SIGNED_IN[CONFLUENCE if scope.type == SPACE else JIRA]
+                canary = apis.SIGNED_IN[scope.type.name]
                 gone = too_many_gone(answers, absence.absent[scope][1])
                 if gone and not self.reachable(scope.source, canary):
                     answers = {}  # the site stopped answering: believe none of these answers
