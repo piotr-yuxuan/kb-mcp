@@ -23,12 +23,7 @@ if TYPE_CHECKING:
 def run(
     arguments: argparse.Namespace, loaded: Loaded, run: str, started: datetime
 ) -> tuple[ExitStatus, Ran | None]:
-    """Run each source taken in this stage, as a run recorded; exit as its units' endings fold.
-
-    The configuration is recorded as of ``started``, then run from its record, exit 2 when
-    refused. What a ``preflight`` refuses fails its unit alone. Each unit's problems are
-    said as it runs, by place and reason, never content.
-    """
+    """Run each source taken in this stage, as a run recorded; exit as its units' endings fold."""
     stage = arguments.command.name
     taken, _ = chosen(arguments, values_of(loaded.settings), stage)
     configuration = Configuration(
@@ -51,10 +46,7 @@ def run(
 
 
 def text(ran: Ran, detail: Detail) -> str:
-    """Write the run's id, then a row per source, how it ended, its outcome's own text, indented.
-
-    A run not recorded, a dry run, says so after its id, which no resume takes.
-    """
+    """Write the run's id, then a row per source, how it ended, its outcome's own text, indented."""
     written = [f"run {ran.run}{'' if ran.recorded else ', not recorded'}\n"]
     for row in ran.sources:
         written.append(f"{row.source}: {row.ending}\n")
