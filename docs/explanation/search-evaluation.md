@@ -215,18 +215,20 @@ layout](../reference/data-layout.md#evaluation-results) lists the keys.
 
 Where the evidence sits is kept too, so that a trim of `ask`'s passages or of `search`'s
 snippets is sized from it rather than guessed: each hit's `section_characters`, the length
-of the section that it points to, with `section_evidence_at`, the span of the evidence in
-that section, and each passage's `evidence_at`, its span in the passage beside its
-`characters`. Spans are `[start, end]` in characters of the text as served, the first
-place where the evidence is found as Evidence@ask finds it, and null where it is not.
-Against a snippet's length, a section's span says how far into it the evidence lies; a
-passage's says how much of it lies before and after the evidence, which a trim would cut.
+of the section that it points to, with `section_evidence_at`, the offsets of the evidence
+in that section, and each passage's `evidence_at`, its offsets in the passage beside its
+`characters`. Offsets are `[start, end]`, the end excluded, in characters of the text as
+served, of the first place where the evidence is found as Evidence@ask finds it, and null
+where it is not. Against a snippet's length, a section's offsets say how far into it the
+evidence lies; a passage's say how much of it lies before and after the evidence, which a
+trim would cut.
 A first passage may hold two quotes of its document, the second after a line of its own,
 so what lies before or after the evidence there may span both. This prints, for hybrid,
-how far into each passage that holds it the evidence starts and how much follows it:
+how far into each passage that holds it the evidence starts and how much follows it,
+from a results file of plan 099 on:
 
 ```bash
-uv run python -c 'import json, sys; [print(question, each["ref"], each["evidence_at"][0], each["characters"] - each["evidence_at"][1]) for run in json.load(open(sys.argv[1]))["indexes"] for question, raw in run["raw"]["hybrid"].items() for each in raw["passages"] if each["evidence_at"]]' <data>/eval/results/<time>.json
+uv run python -c 'import json, sys; [print(question, each["ref"], each["evidence_at"][0], each["characters"] - each["evidence_at"][1]) for run in json.load(open(sys.argv[1]))["indexes"] for question, raw in run["raw"]["hybrid"].items() for each in raw["passages"] if each.get("evidence_at")]' <data>/eval/results/<time>.json
 ```
 
 ### Reading MRR@10 with Success@1 and Recall@10
