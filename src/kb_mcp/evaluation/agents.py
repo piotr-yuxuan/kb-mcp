@@ -1,8 +1,4 @@
-"""``eval-agents``, an effect: agents' runs prepared, their calls bridged, their answers graded.
-
-An agent run is a golden question on a surface, A without ``ask`` or B with; its calls reach
-the server through the MCP SDK's client over stdio, the evaluation's only use of the SDK.
-"""
+"""``eval-agents``, an effect: agent runs prepared, their calls bridged, their answers graded."""
 
 from __future__ import annotations
 
@@ -96,9 +92,6 @@ MODULE_COMMAND = (sys.executable, "-m", "kb_mcp")
 OWN = ConfigDict(strict=True, extra="forbid", frozen=True)
 TRACER = trace.get_tracer(__name__)
 METER = metrics.get_meter(__name__)
-# Each call through the bridge, by surface, tool and status; its seconds, its server's
-# start included, and the estimated tokens that it handed over, by surface and tool;
-# each run judged, by surface and outcome.
 CALLED = METER.create_counter(
     "kb_mcp.eval.agent.calls", unit="{call}", description="Calls through the bridge, by status"
 )
@@ -324,12 +317,7 @@ def prepare(
                 )
             )
     written = Runs(
-        model=asking.model,
-        golden_sha256=asking.golden_sha256,
-        server=asking.server,
-        remote_embeddings=asking.remote_embeddings,
-        calls=asking.calls,
-        call_s=asking.call_s,
+        **asking.model_dump(exclude={"program", "home"}),
         runs=tuple(runs),
         questions=tuple(
             Expected(**question.model_dump(include={"id", "expected", "partial", "evidence"}))
@@ -389,8 +377,6 @@ def call(directory: Path, name: str, tool: str, given: str, *, consented: bool) 
     """Make one call of an agent run: start its server, call the tool, log it, give its answer.
 
     ``consented``, this call's consent to remote embeddings, reaches its server alone.
-    Refused before any server starts, and logged as ``outdated`` or ``unconsented`` when
-    the runs hold the consent in their server's command, or need it without it.
     """
     runs = readied(directory)
     run = runs.run(name)
@@ -509,11 +495,7 @@ def judged(
     resolve: Callable[[str], str | None],
     body: Callable[[str], str],
 ) -> AgentRunOutcome:
-    """Judge an agent run from its harness file, its call log and its answer.
-
-    Pending without a harness file; no result when it did not return or a call broke;
-    returned without an answer accepted, the agent's failure; else graded.
-    """
+    """Judge an agent run from its harness file, its call log and its answer."""
     harness_file = directory / "harness" / f"{run.id}.json"
     kept = directory / "answers" / f"{run.id}.json"
     named = harness_file  # the file being read, for a refusal
@@ -591,17 +573,12 @@ def concluded(directory: Path, runs: Runs, outcomes: Sequence[AgentRunOutcome]) 
         for each in settled
         if {"A", "B"} <= set(each) and not {o.reason for o in each.values()} & UNATTEMPTED
     ]
-    verdict = ask_verdict(
-        {
-            "success": [
-                (float(a.result == "success"), float(b.result == "success")) for a, b in pairs
-            ],
-            "calls": [
-                (float(sum(a.calls.values())), float(sum(b.calls.values()))) for a, b in pairs
-            ],
-            "tokens": [(float(a.handed), float(b.handed)) for a, b in pairs],
-        }
-    )
+    values = {
+        "success": lambda each: float(each.result == "success"),
+        "calls": lambda each: float(sum(each.calls.values())),
+        "tokens": lambda each: float(each.handed),
+    }
+    verdict = ask_verdict({name: [(of(a), of(b)) for a, b in pairs] for name, of in values.items()})
     results = Results(
         model=runs.model,
         outcomes=list(outcomes),
