@@ -1072,7 +1072,6 @@ class Library:
                 given = section
                 section, place = place_of(reader, {}, planned, entry.path, given)
                 held = reader.text(entry.path, *bounds[section - 1])
-                # The title heading the body is none of its text, as the index has it.
                 if not question_words(planned).search(
                     folded(held.removeprefix(f"# {front.title}\n"))
                 ):
@@ -1082,7 +1081,6 @@ class Library:
                         " read(ref) opens it whole, search() finds by words"
                     )
                     raise UnanswerableError(message)
-                # Within a slice shorter than ask's quote, about the words, so that it holds them.
                 (offset, _) = quote_by_words(
                     reader,
                     entry.path,
