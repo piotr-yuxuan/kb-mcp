@@ -799,7 +799,7 @@ def test_a_store_that_cannot_delete_fails_the_prune_not_the_index(
 ) -> None:
     """Its error is the reason, nothing is deleted, and the index is in place."""
 
-    def locked(*_: object) -> vectors_module.Swept:
+    def locked(*_: object) -> tuple[int, int, int, int, bool, bool, str]:
         message = "database is locked"
         raise sqlite3.OperationalError(message)
 
@@ -822,7 +822,7 @@ def test_an_index_interrupted_while_it_prunes_is_in_place(
     with reading(data / "index.sqlite") as reader:
         (updated, awaiting) = (reader.build(), reader.index_status().awaiting)
 
-    def interrupted(*_: object) -> vectors_module.Swept:
+    def interrupted(*_: object) -> tuple[int, int, int, int, bool, bool, str]:
         raise KeyboardInterrupt
 
     monkeypatch.setattr(vectors_module.VectorCache, "prune", interrupted)
@@ -996,14 +996,7 @@ def test_a_store_not_yet_converted_is_said_so_with_the_reason(
 ) -> None:
     """Its conversion failed for want of space: the summary says why, and that it is retried."""
     pruned(index_then_embed(indexing(data)))
-    swept = vectors_module.Swept(
-        deleted=1,
-        kept=10,
-        bytes_before=8192,
-        bytes_after=8192,
-        shrinks=False,
-        unreclaimed="disk is full",
-    )
+    swept = (1, 10, 8192, 8192, False, False, "disk is full")
     monkeypatch.setattr(vectors_module.VectorCache, "prune", lambda *_: swept)
     indexed = index_then_embed(indexing(data))
     assert indexed is not None
@@ -1014,14 +1007,7 @@ def test_a_store_not_yet_converted_is_said_so_with_the_reason(
 def test_a_vacuum_that_fails_is_said_with_its_reason(data: Path, monkeypatch: MonkeyPatch) -> None:
     """Pruned, the space not reclaimed: the outcome holds why, and so does the summary."""
     pruned(index_then_embed(indexing(data)))
-    swept = vectors_module.Swept(
-        deleted=1,
-        kept=10,
-        bytes_before=8192,
-        bytes_after=8192,
-        shrinks=True,
-        unreclaimed="disk is full",
-    )
+    swept = (1, 10, 8192, 8192, True, False, "disk is full")
     monkeypatch.setattr(vectors_module.VectorCache, "prune", lambda *_: swept)
     indexed = index_then_embed(indexing(data))
     done = pruned(indexed)

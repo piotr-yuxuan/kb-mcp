@@ -1,13 +1,7 @@
 """The vectors embedded so far, kept across index builds, in one SQLite file, and its prune.
 
-A vector is keyed by its model's fingerprint and its text, never reused for another model.
-Its lock, beside it, is held shared by each build and exclusive by a prune; ``flock``
-releases it when its file is closed or its process ends, killed included.
-
-The prune keeps what the indexes on disk read, after an index by meaning. The files are
-the truth: deleting an evaluation's index lets the next prune drop its vectors. A prune
-holds the store's lock exclusive, which no build in progress holds, so that it never
-deletes what a build embeds.
+Its lock, beside it, is held shared by each build and exclusive by a prune, so that a prune
+never deletes what a build embeds; the prune keeps what the indexes on disk read.
 """
 
 from __future__ import annotations
@@ -27,7 +21,6 @@ from typing import TYPE_CHECKING
 import structlog
 from opentelemetry import metrics, trace
 
-from kb_mcp.kernel.records import Record
 from kb_mcp.mirror.conversions import WAIT_S
 from kb_mcp.observability.progress import task
 from kb_mcp.search.index import BUILDING, LAYOUT, Pruned, UnavailableIndexError
@@ -73,22 +66,6 @@ def as_bytes(vector: NDArray[np.float32]) -> bytes:
     return vector.astype(LAYOUT).tobytes()
 
 
-class Swept(Record):
-    """What a prune of the store did: the vectors deleted and those left, and its size.
-
-    ``shrinks`` says whether the store gives freed pages back at all; ``unreclaimed``, why
-    this prune's stayed in the file, empty when they did not.
-    """
-
-    deleted: int
-    kept: int
-    bytes_before: int
-    bytes_after: int
-    shrinks: bool
-    converted: bool = False
-    unreclaimed: str = ""
-
-
 class VectorCache:
     """Vectors by key, in an open store."""
 
@@ -118,8 +95,8 @@ class VectorCache:
     ) -> tuple[dict[str, bytes], int]:
         """Give the vector of each text, by key, embedding and keeping those the store lacks.
 
-        Texts are embedded BATCH at a time, each batch committed before the next; a text
-        that ``embed`` gives None for has no vector. Also return how many were embedded.
+        BATCH at a time, each committed before the next; a text that ``embed`` gives None for
+        has no vector. Also return how many were embedded.
         """
         found = self.get(texts)
         missing = sorted((each for each in texts if each not in found), key=lambda k: len(texts[k]))
@@ -139,14 +116,14 @@ class VectorCache:
                 embedding.advance(len(chosen))
         return found, embedded
 
-    def prune(self, kept: Iterable[str]) -> Swept:
+    def prune(self, kept: Iterable[str]) -> tuple[int, int, int, int, bool, bool, str]:
         """Delete every vector whose key is not kept, then give the pages freed back.
 
-        The deletions commit first, as no vacuum runs in a transaction: when they fail,
-        sqlite3.Error is raised and nothing is deleted. A store of another mode is converted
-        once, by a ``VACUUM`` that needs about the kept vectors' size free.
-        ``incremental_vacuum`` is read to its end, as each of its steps frees one page. A
-        vacuum that fails leaves the deletions standing, and says why.
+        The deletions commit first: when they fail, sqlite3.Error is raised, nothing deleted.
+        A store of another mode is converted once, by a ``VACUUM``. A vacuum that fails
+        leaves the deletions standing. Give the vectors deleted and kept, the sizes before
+        and after, whether the store gives pages back, whether it was converted, and why
+        this prune's pages stayed, if they did.
         """
         connection = self._connection
         before = connection.execute(SIZE).fetchone()[0]
@@ -167,15 +144,7 @@ class VectorCache:
         kept = connection.execute("SELECT count(*) FROM vectors").fetchone()[0]
         after = connection.execute(SIZE).fetchone()[0]
         shrinks = connection.execute("PRAGMA auto_vacuum").fetchone()[0] == INCREMENTAL
-        return Swept(
-            deleted=deleted,
-            kept=kept,
-            bytes_before=before,
-            bytes_after=after,
-            shrinks=shrinks,
-            converted=converted,
-            unreclaimed=unreclaimed,
-        )
+        return deleted, kept, before, after, shrinks, converted, unreclaimed
 
     def count(self, keys: Iterable[str]) -> int:
         """Count the vectors that the store holds for these keys."""
@@ -189,10 +158,7 @@ class VectorCache:
 def opened(path: Path) -> Iterator[VectorCache]:
     """Open the store at ``path``, creating it when there is none; close it after use.
 
-    In WAL mode two runs may use it at once, a write waiting for the other's. Setting its
-    mode takes the write lock: opening waits for another run's write, and refuses a
-    read-only file, which every run that opens the store writes to anyway. Only a
-    ``VACUUM`` changes an existing store's mode, which its first prune runs.
+    In WAL mode, a write waiting for another run's; opening refuses a read-only file.
     """
     connection = sqlite3.connect(path, timeout=WAIT_S)
     try:
@@ -213,10 +179,9 @@ def lock_of(store: Path) -> Path:
 
 @contextmanager
 def locked(lock: Path, operation: int, event: str, holder: str) -> Iterator[None]:
-    """Hold a lock file by ``flock``'s ``operation``, shared or exclusive, waiting for it.
+    """Hold a lock file by ``flock``'s ``operation``, logging ``event`` once if it waits.
 
-    A lock found held is logged once as ``event``; raise TimeoutError, naming the lock and
-    ``holder``, after WAIT_S seconds.
+    Raise TimeoutError, naming the lock and ``holder``, after WAIT_S seconds.
     """
     with lock.open("a") as file:
         for attempt in itertools.count():
@@ -236,20 +201,14 @@ def locked(lock: Path, operation: int, event: str, holder: str) -> Iterator[None
 
 @contextmanager
 def shared(store: Path) -> Iterator[None]:
-    """Hold the store's lock shared, as a build does from its start until its index is in.
-
-    Wait for a prune; raise TimeoutError, naming the lock, after WAIT_S seconds.
-    """
+    """Hold the store's lock shared, as a build does until its index is in, waiting for a prune."""
     with locked(lock_of(store), fcntl.LOCK_SH, "vectors.lock_wait", "a prune of the vector cache"):
         yield
 
 
 @contextmanager
 def exclusive(store: Path) -> Iterator[bool]:
-    """Hold the store's lock exclusive, as a prune does, unless a build holds it.
-
-    Never wait: say whether the lock is held.
-    """
+    """Hold the store's lock exclusive, as a prune does, never waiting; say whether it is held."""
     with lock_of(store).open("a") as file:
         try:
             fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -267,10 +226,8 @@ LINK = "a link, which is not followed"
 def indexes_in(folder: Path) -> list[Path]:
     """List the indexes under a folder, at any depth, in order; none if it does not exist.
 
-    A folder that cannot be reached or listed, an entry below the folder that is a link,
-    which is not followed, and a parent that is a dangling link raise OSError naming it;
-    the folder itself and its parent may be links. Only regular files are indexes, and
-    the file of a build is none.
+    A folder that cannot be listed, a link below the folder and a dangling parent raise
+    OSError naming it. Only regular files are indexes, and the file of a build is none.
     """
     try:
         folder.lstat()
@@ -351,12 +308,10 @@ def said(pruned: Pruned, span: Span, started: float) -> Pruned:
 
 
 def prune(store: Path, index: Path, evaluation_indexes: Path, filled: Filled) -> Pruned:
-    """Delete from the store every vector that neither the index nor the evaluation reads.
+    """Delete from the store every vector that neither the indexes nor ``filled.kept`` read.
 
-    Nor any of ``filled.kept``, which the index that the run wrote reads. A file skipped,
-    no document, an index that cannot say which vectors it reads, or a folder of the
-    evaluation's that cannot be listed holds it back; a build holding the store's lock
-    defers it; the store's own failure fails it, nothing deleted.
+    A file skipped, no document, an index or a folder that cannot be read holds it back; a
+    build holding the lock defers it; the store's own failure fails it, nothing deleted.
     """
     started = time.monotonic()
     with TRACER.start_as_current_span("index.prune") as span:
@@ -386,22 +341,22 @@ def prune(store: Path, index: Path, evaluation_indexes: Path, filled: Filled) ->
             try:
                 with opened(store) as cache:
                     alone = cache.count(evaluation)
-                    swept = cache.prune(kept)
+                    deleted, left, before, after, shrinks, converted, why = cache.prune(kept)
             except sqlite3.Error as error:
                 return said(Pruned(outcome="failed", reason=str(error)), span, started)
-        VECTORS.add(swept.kept, {"kb_mcp.outcome": "kept"})
-        VECTORS.add(swept.deleted, {"kb_mcp.outcome": "pruned"})
-        STORE_SIZE.set(swept.bytes_after)
+        VECTORS.add(left, {"kb_mcp.outcome": "kept"})
+        VECTORS.add(deleted, {"kb_mcp.outcome": "pruned"})
+        STORE_SIZE.set(after)
         pruned = Pruned(
             outcome="pruned",
-            kept=swept.kept,
+            kept=left,
             kept_for_evaluation=alone,
-            deleted=swept.deleted,
-            bytes_before=swept.bytes_before,
-            bytes_after=swept.bytes_after,
-            shrinks=swept.shrinks,
-            converted=swept.converted,
-            reclaimed=swept.shrinks and not swept.unreclaimed,
-            reason=swept.unreclaimed,
+            deleted=deleted,
+            bytes_before=before,
+            bytes_after=after,
+            shrinks=shrinks,
+            converted=converted,
+            reclaimed=shrinks and not why,
+            reason=why,
         )
         return said(pruned, span, started)
