@@ -436,6 +436,7 @@
   "tool browse scope",
   "tool browse source",
   "tool read",
+  "tool read find",
   "tool read max_chars",
   "tool read offset",
   "tool read ref",

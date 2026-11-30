@@ -532,7 +532,9 @@ index: what it holds and when it was built.
 [`continued`](../../src/kb_mcp/mcp/app/tools.py),
 [`start_of`](../../src/kb_mcp/mcp/app/tools.py),
 [`snippet_of`](../../src/kb_mcp/mcp/app/tools.py),
-[`passages`](../../src/kb_mcp/mcp/app/tools.py) and
+[`passages`](../../src/kb_mcp/mcp/app/tools.py),
+[`quote_by_words`](../../src/kb_mcp/mcp/app/tools.py), the range that `ask` quotes by
+words and where `read` opens by them, and
 [`Shown`](../../src/kb_mcp/mcp/app/tools.py);
 [`written`](../../src/kb_mcp/search/domain/reranking.py);
 [`Passage`](../../src/kb_mcp/search/domain/search.py);
@@ -551,7 +553,8 @@ ranking that judges, whose first document is not a strong match or that holds no
 [`Chunker.quoted`](../../src/kb_mcp/search/domain/chunking.py);
 [`Surface`](../../src/kb_mcp/mcp/app/surface.py),
 [`ServedPrompt`](../../src/kb_mcp/mcp/app/surface.py) and
-[`prompts`](../../src/kb_mcp/mcp/app/surface.py); the command `serve`; the
+[`prompts`](../../src/kb_mcp/mcp/app/surface.py); the command `serve`, which drops the
+titles of the tools' schemas by [`untitled`](../../src/kb_mcp/mcp/app/tools.py); the
 telemetry attributes `kb_mcp.hits`, which counts the places that a ranking holds, for
 `search` and `ask` alike, and `kb_mcp.passages`, the passages of `ask`, one per hit quoted.
 
