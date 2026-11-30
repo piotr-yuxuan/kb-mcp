@@ -357,16 +357,16 @@ def prepare_atlassian(
         )
         linked, assets = link_targets(placed, store, site)
     own = [each for each in placed if each.source == source]
-    _, files = link_targets(own, store, site)
+    _, own_assets = link_targets(own, store, site)
     log.info(
         "prepare.placed",
         source=source,
         documents=len(own),
-        assets=len(files),
+        assets=len(own_assets),
         problems=len(problems),
     )
     folders = folder_files(source, catalogue, times, problems) if Page in document_classes else {}
-    wanted: dict[PurePosixPath, bytes | Path] = {**files, **dict(folders.values())}
+    wanted: dict[PurePosixPath, bytes | Path] = {**own_assets, **dict(folders.values())}
     if own or folders:
         wanted[PurePosixPath(source, SOURCE_FILE)] = dumped(
             SourceFile(
