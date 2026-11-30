@@ -118,6 +118,7 @@ source_modules = [
   "kb_mcp.search.index",
   "kb_mcp.search.persons",
   "kb_mcp.sources.atlassian.fetch.apis",
+  "kb_mcp.sources.atlassian.settings",
 ]
 forbidden_modules = [
   "kb_mcp.**.adapters",
