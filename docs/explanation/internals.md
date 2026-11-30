@@ -416,7 +416,9 @@ list gives a document 1 / (20 + its rank), and the sums order them
 ([`fuse`](../../src/kb_mcp/search/domain/search.py)). Ranks, not scores,
 are added, as a bm25 and a cosine have no common scale. With 20, a first place in one
 list, 1 / 21, outweighs the 25th in both, 2 / 45. A document is shown by the
-section of whichever list ranks it higher.
+section of whichever list ranks it higher. On an answer's first page, `ask`'s first hit
+may add a second quote, of its other candidate, when the other search found it too and
+the two quotes do not overlap ([`ask`](../reference/mcp-tools.md#ask)).
 
 ### Falling back to words
 
