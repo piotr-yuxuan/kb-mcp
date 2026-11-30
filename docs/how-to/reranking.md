@@ -153,6 +153,23 @@ then the same 30 seconds without asking. A refusal of one request (400, 413, 422
 `rerank.url` takes an address of this machine alone: any other is refused, and no flag
 allows one, so that the mirror's text stays here.
 
+To rerank only the searches where words and meaning disagree, those whose searches share
+at most one document within their first ten, add `gated`, false by default:
+
+```toml
+[rerank]
+enabled = true
+gated = true
+```
+
+Or `KB_MCP_RERANK__GATED=true`. It acts in the hybrid mode alone: a search by words or by
+meaning alone has nothing to disagree with, and is reranked as any. A search that the
+gate leaves alone answers at once, in its order not reranked, with no note. It was
+measured only at depth 10, on the questions that chose its threshold
+([the gate](../explanation/reranking.md#a-gate-reranking-where-words-and-meaning-disagree)):
+leave it off until the arm `10 gated` of a measure on your machine says otherwise. Off,
+`serve` says when it starts that `rerank.gated`, if set, is not applied.
+
 ## Measure it
 
 The reranking depth's default rule, written before any run, says that reranking at a
@@ -271,6 +288,14 @@ good, and the smallest is kept:
 
 The verdict holds for the model, the server's version, the golden questions and the
 machine it was measured with: measure again when one of them changes.
+
+In the hybrid mode, with depth 10 among the depths, the measure adds the arm `10 gated`
+after the order not reranked: depth 10, reranking only the questions whose searches by
+words and by meaning disagree, at most ten texts more a question. Its row stands beside
+the verdict, not in it: compare its `MRR@10`, `Success@1` and `Search, 95th` with those
+of `none` and `10`, and, in the results file, its `reranked`, the questions it
+reranked, of which its cost follows. A gain there is a reason to try `gated = true`,
+not a verdict: the gate's threshold was chosen on such questions.
 
 ## On the machine that serves agents, with your own mirror
 

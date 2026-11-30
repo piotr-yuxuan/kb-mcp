@@ -1797,7 +1797,7 @@ Each of `verdicts`:
 | `reranker` | the setting `rerank.model` |
 | `served` | the ids that the reranking server lists |
 | `sample` | `{"questions", "seed"}`, or null for every question |
-| `arms` | each depth measured, 0 for the order not reranked, as below |
+| `arms` | each depth measured, 0 for the order not reranked, then, in the hybrid mode with depth 10 measured, depth 10 gated after the order not reranked, as below |
 | `verdicts` | the reranking depth's verdict, as `eval`'s verdicts, its values `none` and the depths |
 
 Each of `arms`:
@@ -1805,6 +1805,8 @@ Each of `arms`:
 | Key | Value |
 |---|---|
 | `depth` | the depth, 0 for the order not reranked |
+| `gated` | whether the arm reranked only the questions whose searches by words and by meaning disagree, `10 gated` in the table and the verdict's arms; absent from files written before plan 096 |
+| `reranked` | the questions that the arm reranked, the server having scored their texts: 0 for the order not reranked |
 | `groups`, `asked` | by group: the means of `search`'s measures and of `ask`'s, as in `eval`'s, but their `tokens`, not counted: 0, and `per_kilotoken` null |
 | `times` | `[median, 95th percentile]` in seconds of a `search` as the server answers it, reranked at the depth |
 | `tokens` | the tokens that the reranking server counted for the arm's requests, null when an answer counted none |
