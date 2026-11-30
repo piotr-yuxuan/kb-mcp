@@ -1073,7 +1073,7 @@ class Library:
                 section, place = place_of(reader, {}, planned, entry.path, given)
                 held = reader.text(entry.path, *bounds[section - 1])
                 if not question_words(planned).search(
-                    folded(held.removeprefix(f"# {front.title}\n"))
+                    folded(held.removeprefix(f"# {front.title}\n") if section == 1 else held)
                 ):
                     message = (
                         f"find: {front.ref} holds none of {', '.join(planned.words)}"
