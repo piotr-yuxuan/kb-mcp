@@ -75,6 +75,7 @@ if TYPE_CHECKING:
 
     from kb_mcp.kernel.names import Detail
     from kb_mcp.mirror.conversions import Conversions
+    from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
 
 # The document classes of a source, which a prepare takes whole.
 type Classes = tuple[type[Page | BlogPost | Issue], ...]
@@ -119,7 +120,7 @@ class Placed(Record):
         return document
 
     @property
-    def ref(self) -> str:
+    def link_key(self) -> str:
         """Name the document as the site's links and images do: its key for Jira, else its id."""
         document = self.document
         return document.key if isinstance(document, Issue) else document.id
@@ -153,12 +154,13 @@ def listed_at(store: RawStore, space_id: str, problems: list[Problem]) -> dateti
 
 def read_catalogue(
     store: RawStore, problems: list[Problem]
-) -> tuple[Catalogue, set[str], dict[str, datetime]]:
+) -> tuple[Catalogue, set[str], dict[str, datetime], Mapping[Scope, datetime]]:
     """Read the spaces, site users, listings, the scopes' as-of times and what is gone.
 
-    Also return the spaces whose listing failed, and when each space was listed. A record
-    of coverage that cannot be read is a problem, and no as-of time is known; one of
-    tombstones, a problem too, and nothing is known gone.
+    Also return the spaces whose listing failed, when each space was listed, and each
+    scope's as-of time, as its coverage records it. A record of coverage that cannot be
+    read is a problem, and no as-of time is known; one of tombstones, a problem too, and
+    nothing is known gone.
     """
     spaces = {space.id: space for space in readable(store.spaces(), problems)}
     users = readable(store.users(), problems)
@@ -186,10 +188,8 @@ def read_catalogue(
         if len(problems) > before:
             damaged.add(space_id)
     names = {user.account_id: user.display_name for user in users if user.display_name}
-    catalogue = Catalogue(
-        spaces=spaces, names=names, listed=listed, folders=folders, as_of=as_of, gone=gone
-    )
-    return catalogue, damaged, times
+    catalogue = Catalogue(spaces=spaces, names=names, listed=listed, folders=folders, gone=gone)
+    return catalogue, damaged, times, as_of
 
 
 def place(
@@ -289,12 +289,12 @@ def link_targets(
         for attachment in each.stored.snapshot.attachments:
             digest = each.stored.blobs.get(attachment.id)
             asset = None if digest is None else asset_path(digest, attachment.filename)
-            files[each.ref, attachment.id] = asset
-            names.setdefault((each.ref, attachment.filename), asset)
+            files[each.link_key, attachment.id] = asset
+            names.setdefault((each.link_key, attachment.filename), asset)
             if digest is not None and asset is not None:
                 assets[asset] = store.blob(digest)
-    documents = {each.ref: document_id(each.source, each.ref) for each in placed}
-    titles = {each.ref: each.document.title for each in placed}
+    documents = {each.link_key: document_id(each.source, each.link_key) for each in placed}
+    titles = {each.link_key: each.document.title for each in placed}
     links = LinkTargets(site=site, documents=documents, titles=titles, files=files, names=names)
     return links, assets
 
@@ -308,7 +308,7 @@ def document_file(
     attachments = [
         (each.filename, None if asset is None else context.relative(asset))
         for each in snapshot.attachments
-        for asset in [context.link_targets.files.get((placed.ref, each.id))]
+        for asset in [context.link_targets.files.get((placed.link_key, each.id))]
     ]
     comments = None
     if isinstance(document, Issue):
@@ -355,7 +355,9 @@ def prepare_atlassian(
     problems = found[source]
     lister = next((name for name, classes in placing.items() if Page in classes), source)
     with TRACER.start_as_current_span("prepare.read"):
-        catalogue, damaged, times = read_catalogue(RawStore(store.root, lister), found[lister])
+        catalogue, damaged, times, as_of = read_catalogue(
+            RawStore(store.root, lister), found[lister]
+        )
         placed, retired = place(store, placing, catalogue, times, found)
         # The source's issues, whose titles name their children's parents.
         catalogue = replace(
@@ -395,7 +397,7 @@ def prepare_atlassian(
                 containers=CONTAINERS if Page in document_classes else (),
                 as_of={
                     scope_name(scope.type.name, scope.key): moment.astimezone(UTC)
-                    for scope, moment in catalogue.as_of.items()
+                    for scope, moment in as_of.items()
                     if scope.source == source
                 },
             )
@@ -405,7 +407,10 @@ def prepare_atlassian(
         with task(f"{source} documents", len(own)) as built:
             for each in built.each(own, lambda one: str(one.path)):
                 context = RenderContext(
-                    owner=each.ref, here=each.path, link_targets=linked, unsupported=unsupported
+                    owner=each.link_key,
+                    here=each.path,
+                    link_targets=linked,
+                    unsupported=unsupported,
                 )
                 began = time.perf_counter()
                 try:
@@ -420,7 +425,7 @@ def prepare_atlassian(
                 log.debug(
                     "prepare.document",
                     path=str(each.path),
-                    id=each.ref,
+                    id=each.link_key,
                     title=each.document.title,
                     seconds=round(seconds, 3),
                 )
