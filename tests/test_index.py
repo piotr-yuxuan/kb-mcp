@@ -2045,11 +2045,12 @@ def test_a_damaged_index_is_updated_whole_without_spending_the_restart(
     fillers(data / "docs", PAGES)
     assert index(data, capsys)[0] == 0
     update = indexing_module.update
+    script = list(steps)  # a copy: the parameter outlives this run
 
     def stepped(self: SqliteIndex, change: object, expected: str | None) -> object:
-        if not steps:
+        if not script:
             return update(self, change, expected)
-        if steps.pop(0) == "written":
+        if script.pop(0) == "written":
             return None
         raise DamagedIndexError(str(data / "index.sqlite"))
 
