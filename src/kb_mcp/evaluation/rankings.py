@@ -477,7 +477,7 @@ def measured(
                 Arm(
                     depth=depth,
                     gated=gate,
-                    reranked=len(score.queries),
+                    reranked=sum(question.text in score.queries for question in questions),
                     per=per,
                     groups=groups,
                     asked=asked,
