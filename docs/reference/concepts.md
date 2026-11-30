@@ -279,7 +279,7 @@ and the filter `subtype`; the wrapper `<untrusted-reference-data>` of
 [`answer`](../../src/kb_mcp/mcp/app/responses.py) and the text
 [`UNTRUSTED`](../../src/kb_mcp/mcp/app/surface.py).
 
-**Home.** `FrontMatter`, `Link`, `AtlassianFrontMatter`, `Placed` and `Catalogue`.
+**Home.** `FrontMatter`, `Link`, `AtlassianFrontMatter`, `Placed`, `Catalogue` and `IndexedDocument`.
 
 ### section
 
@@ -317,6 +317,8 @@ as the index finds them,
 [`around`](../../src/kb_mcp/search/index.py), which place the other ranges at
 a section. The index's table `chunks` holds the chunks, and its table `section_words`
 the sections' words.
+
+**Home.** `Section`, `Chunk`, `Cut`, `Chunker` and `ChunkVectors`.
 
 ### person
 
@@ -417,7 +419,8 @@ hashed before identities had an issuer, the word `account` and its value alone
 ([`LEGACY_BARE_ISSUERS`](../../src/kb_mcp/search/persons.py)), and any other
 identity under the word `identity`.
 
-**Home.** `Mention`.
+**Home.** `Mention`, `PersonRow`, `Ambiguity`, `Meant`, `Alias`, `Spelling`, `Person`,
+`Joined`, `JoinOutcome`, `Joining`, `Activity` and `AliasFileError`.
 
 ### ranking
 
@@ -493,7 +496,7 @@ documents, given once by [`settle`](../../src/kb_mcp/search/domain/search.py) an
 document shown for a text with its twins' refs, `Ranking.twins`, and its best-ranked
 twin's places, which [`ranking`](../../src/kb_mcp/mcp/app/tools.py) trades with its own.
 
-**Home.** `SearchMode`.
+**Home.** `SearchMode`, `Score`, `Matched` and `Sort`.
 
 ### tool
 
@@ -567,7 +570,7 @@ calls the tool itself, over the library that
 places that a ranking holds, for `search` and `ask` alike, and `kb_mcp.passages`, the
 passages of `ask`, one per hit quoted.
 
-**Home.** `Tool`.
+**Home.** `Tool` and `Passage`.
 
 ### stage
 
@@ -608,7 +611,8 @@ Of the stages, embed alone calls a service that computes; index asks none.
 [`cli/commands/`](../../src/kb_mcp/cli/commands/); [`STAGES`](../../src/kb_mcp/cli/domain/command.py);
 embed's chunkings, [`Chunking`](../../src/kb_mcp/kernel/names.py).
 
-**Home.** `Fetcher`, `Preparer`, `SourceRun` and `Chunking`.
+**Home.** `Fetcher`, `Preparer`, `SourceRun`, `Chunking`, `Indexing`, `IndexCounts`, `Filled`,
+`Embedding`, `MirrorMissingError` and `ChangedMeanwhileError`.
 
 ### run
 
@@ -862,7 +866,7 @@ name. The writers' lock refuses a second writer by
 a place where data could leave the machine as it refuses a setting, by
 [`load_settings`](../../src/kb_mcp/config/load.py).
 
-**Home.** `Pandoc`, `PandocError` and `StoreBusyError`.
+**Home.** `Pandoc`, `PandocError`, `StoreBusyError`, `Embedded` and `Prefixes`.
 
 ### service
 
@@ -903,7 +907,8 @@ skipped; the commands `model` and `reranker`; the telemetry exporter
 ([the telemetry reference](telemetry/README.md)),
 [`exporting`](../../src/kb_mcp/observability/telemetry.py).
 
-**Home.** `Service` and `Exported`.
+**Home.** `Service`, `Exported`, `Embedder`, `ApiEmbedder`, `Endpoint`, `Bounds`, `ModelError`
+and `EmbeddingRefusedError`.
 
 ## Context vocabulary
 
@@ -1019,6 +1024,9 @@ the documents, their sections and words, the persons and the vectors. Not the
 [stage](#stage) `index`, which writes its words and persons.
 
 - **In the code.** [`SqliteIndex`](../../src/kb_mcp/search/reader.py).
+- **Home.** `SqliteIndex`, `Reader`, `Writer`, `Put`, `Skipped`, `Held`, `Change`, `Whole`,
+  `IndexStatus`, `PersonCounts`, `UnavailableIndexError`, `DamagedIndexError` and
+  `DuplicateDocumentError`.
 
 ### vector cache
 
@@ -1027,6 +1035,7 @@ each vector under its cache key, from the embedding's fingerprint and the text e
 
 - **In the code.** [`VectorCache`](../../src/kb_mcp/search/vectors.py) and
   [`vector_key`](../../src/kb_mcp/search/vectors.py).
+- **Home.** `VectorCache` and `Pruned`.
 
 ### golden question
 
@@ -1173,6 +1182,12 @@ the writer of YAML, the site's HTML made plain, and how a run tells of itself.
 | adapter | `Construct` | a construct: a function that rewrites one element of the site's HTML in place |
 | adapter | `MarkupError` | a body of the site that the parser cannot read whole, named without its content |
 
+## Not yet modelled
+
+| Concept | Meaning | Home |
+|---|---|---|
+| filter | what narrows a search to some documents: a source, a scope, a status, a label, a subtype, a person in a role, a span of dates | `Filters` |
+
 ## Kept apart
 
 - `LinkTargets` and `RenderContext`: the one, what every body of a prepare can point to,
@@ -1206,3 +1221,15 @@ the writer of YAML, the site's HTML made plain, and how a run tells of itself.
   conversions that it ran and reused and the files that it changed, which each
   connector's counts extend; what a dry run of the work log's prepare would do, which
   opens no conversion cache and so counts no conversion.
+- `Joined` and `JoinOutcome`: the join's whole answer, the persons and each row's
+  person, which the build writes into the index; what a build reports of its join, how
+  many persons and what it left apart, which `index` prints.
+- `Matched` and `Chunk`: the chunk that placed a document by meaning, its section and
+  its range, as a ranking names it; a chunk as the chunking cuts it, with its document
+  and its vector's key, as the index stores it.
+- `Embedding` and `Embedded`: what gives an index its vectors, a model, the vector cache
+  and the chunking, which a build is given; the model and the chunking that embedded
+  an index, as the index records them.
+- `IndexCounts` and `IndexStatus`: what one build indexed, joined and changed, which
+  `index` and `embed` report; what an index holds and when it was built, which `status`
+  serves.
