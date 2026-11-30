@@ -19,7 +19,7 @@ from kb_mcp.mirror.conversions import Pandoc, PandocError
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Page
-from kb_mcp.sources.atlassian.prepare.app.preparer import NOT_COUNTED
+from kb_mcp.sources.atlassian.prepare import NOT_COUNTED
 from tests.recorded import unrun
 from tests.reference import STANDARD
 from tests.samples import v2_page, v2_space, v2_view

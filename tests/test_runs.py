@@ -43,11 +43,11 @@ from kb_mcp.config.settings import with_secrets, without_secrets
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import ExitStatus, RefusedError
 from kb_mcp.kernel.records import Outcome, Problem
+from kb_mcp.sources.atlassian import prepare as atlassian_preparer
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, write_cookies
 from kb_mcp.sources.atlassian.fetch.app import fetcher
 from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts
-from kb_mcp.sources.atlassian.prepare.app import preparer as atlassian_preparer
 from kb_mcp.sources.worklog.prepare.app import preparer as worklog_preparer
 from tests.composed import MODEL
 from tests.endpoint import Scripted, nothing_listening, serving

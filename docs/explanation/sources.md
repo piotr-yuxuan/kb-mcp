@@ -55,7 +55,7 @@ and the settings may name others of its connectors.
 | Declaration | `sources/<package>/declared.py` | its name, summary, scope types and options, its settings' names and location, its table, its fetcher, preparers, login and checks by module path, and its light checks | at every parse: standard library alone |
 | Tables | `sources/<package>/settings.py` | the Pydantic model of `[sources.<name>]`, its sign-in's settings included | with the settings |
 | Fetcher | `sources/<package>/fetch/app/` | a `Fetcher`; none for a source read in place | by the run that uses it |
-| Preparers | `sources/<package>/prepare/app/` | a `Preparer` each, one per source today | by the run that uses it |
+| Preparers | `sources/<package>/prepare/`, or its `app/` | a `Preparer` each, one per source today | by the run that uses it |
 
 `--help` builds the whole parser, as a completion does at every Tab, so a declaration
 stays light, and names the rest by module path, which the entry loads for its tables
@@ -77,7 +77,7 @@ what its echo says.
   `run.source` ([`purview_of`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py)), as
   their one preparer reads the document types that it converts, and the source whose rows
   of the cache of conversions it reads
-  ([`prepare_source`](../../src/kb_mcp/sources/atlassian/prepare/app/preparer.py)).
+  ([`prepare`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)).
   Git, once re-planned, will name one fetcher and two preparers, which is why a
   declaration's preparers are a tuple. Until then no source names two, and two would share
   one unit's name, `git`, told apart by their order alone.
@@ -151,7 +151,7 @@ keeps the fetch from importing the declaration. A source's scope types are read 
 the Atlassian fetcher lists every document type of a space, and its preparer, which
 removes the files of every document type of its source, refuses a connector whose scope
 types hold some of them
-([`preflight`](../../src/kb_mcp/sources/atlassian/prepare/app/preparer.py)). How each scope
+([`preflight`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)). How each scope
 type is enumerated is said in the groups of `fetch --help` and `prepare --help`, each
 opening with its connector's help.
 
@@ -280,8 +280,8 @@ the first in the order of the documents names the person
 ([`joined`](../../src/kb_mcp/search/domain/people.py)). So such a name can change at the first
 index since the rule.
 
-**Each source says which files it may remove**, in its `owned.py`
-([`owned`](../../src/kb_mcp/sources/atlassian/prepare/adapters/owned.py),
+**Each source says which files it may remove**, in its prepare
+([`owned`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py),
 [`worklog_owned`](../../src/kb_mcp/sources/worklog/prepare/adapters/owned.py)), and the
 writer removes those alone
 ([`write_changed`](../../src/kb_mcp/mirror/files.py)). A source is code that the user
@@ -315,7 +315,7 @@ set of files of its own.
   ([`LinkTargets.titles`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)),
   and both attach files in `docs/assets/`. So each prepare reads the whole raw store and
   places every document, and converts only its own document types
-  ([`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py)): pages and blog
+  ([`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)): pages and blog
   posts, with the spaces' trees, for Confluence; issues for Jira. Prepared in name order,
   Confluence then Jira, after any fetch, every link is what one prepare of both would
   make. `prepare confluence` prepares Confluence alone, so Jira's files whose links
@@ -323,10 +323,10 @@ set of files of its own.
 - **What each owns.** Each source writes and removes under the folder of its name,
   Confluence's under `docs/confluence/` and Jira's under `docs/jira/` by default, the
   files of its own document types
-  ([`owned`](../../src/kb_mcp/sources/atlassian/prepare/adapters/owned.py)). `docs/assets/` is theirs together: each writes the files of its own
+  ([`owned`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)). `docs/assets/` is theirs together: each writes the files of its own
   documents, and removes a file that no placed document of either wants and no document
   file left links, since the last good copy of a document not rebuilt still shows it
-  ([`unlinked`](../../src/kb_mcp/sources/atlassian/prepare/adapters/owned.py)).
+  ([`unlinked`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)).
 - **Problems.** Each reports the problems of its own document types. A snapshot or listing that
   cannot be read stops the removals of the source that it belongs to, and every removal
   under `docs/assets/`, since the files wanted are then unknown; each source's conversion
@@ -334,7 +334,7 @@ set of files of its own.
   Confluence's stale pages still go. What a prepare could not read of the other source
   fails nothing of its own, yet its files may then link the document's address on the site:
   it says so, by that source, under a unit that stays done
-  ([`prepare_source`](../../src/kb_mcp/sources/atlassian/prepare/app/preparer.py)).
+  ([`prepare`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)).
 - **The conversion cache.** Each prepare looks up and prunes its own rows
   ([`Conversions`](../../src/kb_mcp/mirror/conversions.py)), keyed by source and
   key, so that a text that both convert is a row of each, which neither prune takes from the

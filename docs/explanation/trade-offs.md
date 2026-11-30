@@ -141,7 +141,7 @@ concepts](../reference/concepts.md#document): its file is its front matter and n
 in its space, under its parent; the index holds it with no section, as its source's
 file of the mirror names its type a container; `browse` places a
 folder's pages under it by its id, and `read` lists its children
-([`folder_files`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py)).
+([`folder_files`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)).
 
 - **Why.** A folder was no document, but a title in a page's breadcrumb, so `browse` placed
   a page under a folder by titles, which a page of the same titles beside it took over.

@@ -295,13 +295,13 @@ The layout: [snapshots](../reference/data-layout.md#snapshots).
 
 ### 7. HTML, pandoc and front matter
 
-Then the preparer's [`prepare`](../../src/kb_mcp/sources/atlassian/prepare/app/preparer.py),
-through [`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py), reads the raw store,
+Then the preparer's [`prepare`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py),
+through [`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py), reads the raw store,
 whatever the fetch did. It runs for Confluence here, and reads from `run.source` the
 document types that it converts, and from `run.sources` the other sources of the site:
 Jira's issues are placed too, each from Jira's view of the store, so that a link to one
 reaches its file, and only pages and blog posts are built.
-[`read_store`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py) reads the spaces,
+[`read_store`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py) reads the spaces,
 users and listings into a
 [`Catalogue`](../../src/kb_mcp/sources/atlassian/prepare/layout.py), and the newest
 snapshot of each document
@@ -313,7 +313,7 @@ by [`confluence_path`](../../src/kb_mcp/sources/atlassian/prepare/layout.py): th
 source's name, the space's key, then the id and the title's
 [`slug`](../../src/kb_mcp/kernel/names.py).
 
-[`document_file`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py) then builds each
+[`document_file`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py) then builds each
 document's file:
 
 - [`front_matter`](../../src/kb_mcp/sources/atlassian/prepare/layout.py) says what
@@ -333,7 +333,7 @@ document's file:
   out the title, the body and the attachments (and an issue's comments).
 - [`Conversions.markdown`](../../src/kb_mcp/mirror/conversions.py)
   gives that HTML's Markdown from the rows of its source in the cache of conversions, which
-  [`prepare_source`](../../src/kb_mcp/sources/atlassian/prepare/app/preparer.py) opened
+  [`prepare`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py) opened
   ([`opened`](../../src/kb_mcp/mirror/conversions.py)), or has
   [`Pandoc.markdown`](../../src/kb_mcp/mirror/conversions.py) write it
   as GitHub's Markdown, one process a document, and keeps it. `--sandbox` is among
@@ -347,18 +347,18 @@ document's file:
 
 A document whose conversion fails is reported by its place in the raw store, and the others
 go on. Each folder of the listings is written as a document without a body
-([`folder_files`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py)), and the
+([`folder_files`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)), and the
 space's tree, `_tree.md`, from the listings
 ([`Catalogue.tree`](../../src/kb_mcp/sources/atlassian/prepare/layout.py)). Last,
 [`write_changed`](../../src/kb_mcp/mirror/files.py) writes each file
 whose bytes differ, through a hidden file renamed into place. Then, when nothing was
 reported, it removes every file that its source owns
-([`owned`](../../src/kb_mcp/sources/atlassian/prepare/adapters/owned.py): documents and
+([`owned`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py): documents and
 trees) and no longer wants, such as the file of a document gone or moved, or the old name
 of one whose title changed. Then it removes an attached file that no placed document of
-either source wants ([`attached`](../../src/kb_mcp/sources/atlassian/prepare/adapters/owned.py))
+either source wants ([`attached`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py))
 and no document's file left links
-([`unlinked`](../../src/kb_mcp/sources/atlassian/prepare/adapters/owned.py)). When
+([`unlinked`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py)). When
 something was reported of this source, it removes only
 the files of documents confirmed gone, and the old file of a document that moved once
 its new file is built, so that the last good copy of every other stays.
@@ -630,7 +630,7 @@ from each document fetched, and a call of a tool is one trace:
 | `fetch.space`, `fetch.probes`, `fetch.users` | [`Fetching.space`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), [`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), [`Fetching.users`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) |
 | `fetch.document`, a trace of its own linked to the run's | [`Fetching.fetch_document`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) |
 | `GET` and `POST`, one a request | [`ObservedTransport`](../../src/kb_mcp/observability/http.py), through [`client_span`](../../src/kb_mcp/observability/http.py) |
-| `prepare.read`, `prepare.build`, `prepare.write` | [`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/app/prepare.py) |
+| `prepare.read`, `prepare.build`, `prepare.write` | [`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py) |
 | `index.files` | [`change_of`](../../src/kb_mcp/search/app/indexing.py) |
 | `index.join` | [`Writer.join`](../../src/kb_mcp/search/adapters/sqlite_index.py) |
 | `index.embed` | [`filling`](../../src/kb_mcp/search/app/indexing.py) |

@@ -35,7 +35,7 @@ from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Issue, Page, time_revision
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Coverage, Scope
 from kb_mcp.sources.atlassian.fetch.domain.deletions import Tombstone
-from kb_mcp.sources.atlassian.prepare.app.prepare import prepare_atlassian
+from kb_mcp.sources.atlassian.prepare import prepare_atlassian
 from kb_mcp.sources.registry import SOURCES
 from kb_mcp.sources.stages import SourceRun
 from kb_mcp.sources.worklog.prepare.adapters.owned import worklog_owned
@@ -59,7 +59,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from kb_mcp.kernel.records import Outcome
-    from kb_mcp.sources.atlassian.prepare.app.prepare import AtlassianCounts
+    from kb_mcp.sources.atlassian.prepare import AtlassianCounts
 
 SITE = "https://site.example.invalid"
 FETCHED = datetime(2026, 10, 22, 8, 15, tzinfo=UTC)

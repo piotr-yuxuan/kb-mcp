@@ -77,7 +77,7 @@ SINCE, UNTIL, MAX_FILE_MB = PERIOD = (
 
 
 FETCHER = "kb_mcp.sources.atlassian.fetch.app.fetcher"
-PREPARER = "kb_mcp.sources.atlassian.prepare.app.preparer"
+PREPARER = "kb_mcp.sources.atlassian.prepare"
 LOGIN = "kb_mcp.sources.atlassian.fetch.app.login:login"
 CHECKS = "kb_mcp.sources.atlassian.fetch.app.doctor:checks"
 
