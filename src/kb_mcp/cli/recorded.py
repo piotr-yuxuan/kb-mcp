@@ -208,7 +208,11 @@ def run_units(
     invocation: datetime,
     write: Callable[[Outcomes], None] | None,
 ) -> Done:
-    """Run each unit not last done, and each after one; ``write`` is None for a run not recorded."""
+    """Run each unit not last done, and each after one; ``write`` is None for a run not recorded.
+
+    ``run.resumable`` is judged as of the entries last handed to the record, written or not,
+    even as an error passes.
+    """
     units = tuple(each.unit for each in planned)
     entries = {unit: entry for unit, entry in keyed(last).items() if unit in units}
     taken = attempted(units, {unit: entry.ending for unit, entry in entries.items()})
