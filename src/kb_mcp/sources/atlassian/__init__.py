@@ -1,10 +1,7 @@
 """Confluence and Jira Cloud: their fetch into the raw store, and their documents from it.
 
-What its declaration, its fetch, its prepare and its settings share, each declared once:
-the connectors' names, document types and scope types, and the period that a fetch covers,
-documents updated from its start until its end. A connector's name is also that of the
-source declared for it. Standard library and the shared declaration alone, as the
-declaration, which ``--help`` imports, reads it too (contract G).
+What its declaration, fetch, prepare and settings share: the connectors' names and types,
+and a fetch's period. Standard library and the shared declaration alone (contract G).
 """
 
 from __future__ import annotations
@@ -100,8 +97,7 @@ class Period:
 def moment(text: str, now: datetime, option: str) -> datetime:
     """Read ``12h``, ``7d``, ``6mo`` and the like before now, or an ISO date (midnight UTC) or time.
 
-    ``all``, for ``--since`` alone, is the epoch: everything. A time is given in UTC,
-    whatever offset it carries, so that the dates searched hold it in every time zone.
+    ``all``, for ``--since`` alone, is the epoch; a time comes back in UTC, whatever its offset.
     """
     if option == SINCE_FLAG and text == "all":
         return EPOCH
@@ -121,10 +117,7 @@ def moment(text: str, now: datetime, option: str) -> datetime:
 
 
 def period_rule(*, since: bool) -> str:
-    """Say in words where a fetch's windows start, with --since given or not.
-
-    Said before a run, which reads no store yet: the rule, not each scope's window.
-    """
+    """Say in words where a fetch's windows start, with --since given or not: the rule alone."""
     if since:
         return "period: from --since"
     return (
