@@ -1,7 +1,4 @@
-"""A source's part in the stages: its fetcher, if any, and its preparers, one interface each.
-
-A declaration names each by module path: a module whose functions take the run by position.
-"""
+"""A source's part in the stages: its fetcher, if any, and its preparers, one interface each."""
 
 from __future__ import annotations
 
@@ -20,10 +17,7 @@ if TYPE_CHECKING:
 
 
 class Check(Record):
-    """One check: what it looked at, what it found, and what that means.
-
-    ``state`` says that all is well, that the user must sign in again, or that something fails.
-    """
+    """One check: what it looked at, what it found, and what that means."""
 
     name: str
     found: str

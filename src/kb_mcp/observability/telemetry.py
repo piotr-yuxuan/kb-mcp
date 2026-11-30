@@ -106,10 +106,8 @@ def exporting(
 ) -> Iterator[None]:
     """Export the traces, metrics and logs of a run of ``command``, id ``run``, to ``endpoint``.
 
-    Each log record is exported as ``redact`` returns it.
-
-    Raises OSError when the endpoint takes no connection, installing nothing. On leaving,
-    ``LIMIT_S`` at most, then one ``telemetry.undelivered`` and the SDK silenced.
+    Each log record is exported as ``redact`` returns it. Raises OSError when the endpoint
+    takes no connection, installing nothing.
     """
     parts = urlsplit(endpoint)
     socket.create_connection((parts.hostname, parts.port), timeout=PROBE_S).close()
