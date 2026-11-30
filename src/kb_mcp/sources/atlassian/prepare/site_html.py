@@ -182,10 +182,8 @@ class RenderContext(Record):
             parts, site = urlsplit(address), urlsplit(self.link_targets.site or "")
         except ValueError:
             return None
-        own = site.hostname is not None and (parts.scheme, parts.hostname) == (
-            site.scheme,
-            site.hostname,
-        )
+        same = (parts.scheme, parts.hostname) == (site.scheme, site.hostname)
+        own = site.hostname is not None and same
         local = not parts.scheme and not parts.netloc and parts.path.startswith("/")
         return parts.path + (f"?{parts.query}" if parts.query else "") if own or local else None
 
