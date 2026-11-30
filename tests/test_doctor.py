@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import httpx
 import pytest
 
 from kb_mcp.cli.app.doctor import doctor
@@ -15,9 +16,10 @@ from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.worklog.declared import WORKLOG
 from tests.composed import MODEL, model_of, sourced
 from tests.test_fetching import CLIENT_SITE as CLIENT
-from tests.test_fetching import HOST, SITE, FakeSite, settings
+from tests.test_fetching import HOST, SITE, FakeSite, settings, signed_in_settings
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from _pytest.capture import CaptureFixture
@@ -53,6 +55,59 @@ def test_tls_inspection_is_reported_and_only_no_answer_fails(
     monkeypatch.setattr(http, "verified_by_public_cas", lambda _: verified)
     found = states(doctor(settings(tmp_path), sourced(CONFLUENCE, JIRA)))
     assert found[f"tls {HOST}"] == state
+
+
+@pytest.mark.parametrize(
+    ("verified", "found"),
+    [
+        (None, "no answer from the site"),
+        (False, "not verified by public CAs: TLS is inspected; the OS trust store is used"),
+    ],
+    ids=["no answer", "inspected"],
+)
+def test_a_site_that_the_public_cas_do_not_verify_says_what_was_found(
+    tmp_path: Path, monkeypatch: MonkeyPatch, *, verified: bool | None, found: str
+) -> None:
+    """Plan 078: no answer, or TLS inspected on the way and the OS trust store used."""
+    monkeypatch.setattr(http, "verified_by_public_cas", lambda _: verified)
+    checks = doctor(settings(tmp_path), sourced(CONFLUENCE, JIRA))
+    assert [each.found for each in checks if each.name == f"tls {HOST}"] == [found]
+
+
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [
+        (
+            FakeSite(anonymous=True).handle,
+            ("confluence", "anonymous: run kb-mcp login confluence", "sign in again"),
+        ),
+        (FakeSite(jira=False).handle, ("jira", "no answer (status 404)", "failed")),
+        (
+            lambda _: httpx.Response(401),
+            ("confluence", "refused: run kb-mcp login confluence", "sign in again"),
+        ),
+    ],
+    ids=["anonymous", "no answer", "refused"],
+)
+def test_a_saved_session_that_no_longer_opens_the_site_says_why_and_what_to_do(
+    tmp_path: Path,
+    monkeypatch: MonkeyPatch,
+    answer: Callable[[httpx.Request], httpx.Response],
+    said: tuple[str, str, str],
+) -> None:
+    """Plan 078: the source's check says what the site answered, then the login to run.
+
+    A site that answers no user signs in again; one that does not answer fails, by its
+    status.
+    """
+    monkeypatch.setattr(http, "verified_by_public_cas", lambda _: True)
+    transport = httpx.MockTransport(answer)
+    monkeypatch.setattr(
+        http, "client", lambda *_, **__: httpx.Client(base_url=SITE, transport=transport)
+    )
+    checks = doctor(signed_in_settings(tmp_path / "data"), sourced(CONFLUENCE, JIRA))
+    name, found, state = said
+    assert [(each.found, each.state) for each in checks if each.name == name] == [(found, state)]
 
 
 def test_without_a_saved_session_the_doctor_exits_3(
