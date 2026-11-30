@@ -320,11 +320,13 @@ document's file:
   the mirror says of the document, as a
   [`FrontMatter`](../../src/kb_mcp/mirror/markdown.py) that refuses
   what the layout rules out, such as a title with a line break.
-- [`normalise`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py), in the one
+- [`normalise`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py), in the one
   module that knows the site's markup, makes the view's HTML plain. Each kind of markup
-  is a small [`Construct`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py),
-  such as a [`Macro`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py) or a
-  [`HtmlLink`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py), whose links to
+  is a construct, a function that rewrites the elements that its pass of
+  [`PASSES`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py) finds, such as
+  [`macro`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py), which rewrites a
+  macro as [`MACROS`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py) says, or
+  [`html_link`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py), whose links to
   documents of the mirror name them by their refs; markup that no construct knows stays, as a
   placeholder that names it.
 - [`document_html`](../../src/kb_mcp/sources/atlassian/prepare/domain/layout.py) lays

@@ -21,7 +21,7 @@ from urllib.parse import parse_qs
 import pytest
 
 from kb_mcp.search.domain.search import ID_IN_ADDRESS
-from kb_mcp.sources.atlassian.prepare.adapters.site_html import (
+from kb_mcp.sources.atlassian.prepare.site_html import (
     DOCUMENT_ADDRESSES,
     VIEW_PAGE,
     VIEW_PAGE_ID,

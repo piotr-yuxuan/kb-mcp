@@ -211,7 +211,7 @@ the mirror, the index and the vectors are all derived from it, offline.
 Only [the Confluence adapter](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py)
 and [the Jira adapter](../../src/kb_mcp/sources/atlassian/fetch/adapters/jira_v3.py)
 know the JSON of their APIs, and only
-[`normalise`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)'s module
+[`normalise`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)'s module
 knows the site's HTML. Adapters read through
 [`Fields`](../../src/kb_mcp/kernel/fields.py), which requires every field
 and raises [`RepresentationError`](../../src/kb_mcp/kernel/fields.py)
@@ -337,14 +337,14 @@ The mirror is a folder of Markdown files, one per document with its front matter
 Jira's descriptions and comments are converted from the HTML that the site renders for
 them, which the raw store keeps beside their ADF, the Atlassian Document Format, as
 Confluence's pages are from their view, through the one module that knows the site's
-markup ([`normalise`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)).
+markup ([`normalise`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)).
 Passes mend what Jira's HTML loses or bloats: a code panel keeps its language, from its
 brush, else its `pre`'s class, else the renderer's message ("Unable to find source-code
 formatter for language: ..."), which goes, as
-[`Code`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py) keeps the
+[`code_block`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py) keeps the
 `pre`'s text alone; any other panel is a blockquote labelled by its title, else "Panel",
 so that its blocks stay apart from the text around them
-([`Panel`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py)), and a
+([`panel`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py)), and a
 code panel never is; monospace, `tt`, is inline code.
 
 - **Why.** One reader of one origin's markup, which Confluence's pages need anyway. ADF
@@ -529,7 +529,7 @@ parent's from its snapshot in the raw store
 A link in a body to a document that the mirror holds names it by its ref, such as
 `[PRB-3](jira:PRB-3)`, whichever source of the site holds it, found through one map of
 the mirror's documents
-([`LinkTargets.documents`](../../src/kb_mcp/sources/atlassian/prepare/adapters/site_html.py));
+([`LinkTargets.documents`](../../src/kb_mcp/sources/atlassian/prepare/site_html.py));
 a link to a page or an issue that the mirror does not hold keeps its address on the site;
 links to assets and the spaces' trees' links stay relative ([the data
 layout](../reference/data-layout.md#confluences-and-jiras-bodies)).

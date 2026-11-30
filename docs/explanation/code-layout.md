@@ -51,9 +51,10 @@ Some choices are not obvious:
   which imports nothing and holds the figures that the declarations read. Its commands
   are declared together, in `cli/options/evaluate.py`, and their runs import no `cli`:
   `rankings` opens the embedding endpoint itself, through `search`'s `endpoint`.
-- **`site_html.py` is in `sources/atlassian/prepare/adapters/`**, in the package it
-  serves, beside its only user, the prepare of Confluence and Jira. It is still an
-  adapter: a fix for the real site's HTML goes there.
+- **`site_html.py` is in `sources/atlassian/prepare/`**, in the package it serves,
+  beside its only user, the prepare of Confluence and Jira, outside B's layers and pure
+  under C. It is still the one module that knows the site's HTML: a fix for the real
+  site's HTML goes there.
 - **A run's units are three modules at the top of `cli`**, laid out as
   [where the layout is going](#where-the-layout-is-going) has it, outside B's layers:
   `cli/runs.py`, pure, a run's configuration, its units, their entries and what its
@@ -166,8 +167,8 @@ checks the ids, in their order, against this table:
 | | What it protects |
 |---|---|
 | A | Contexts use those below them, never those above, and `search` and `sources`, side by side, never use each other. It is exhaustive: a new top-level package breaks it until it is placed in the order |
-| B | Within each context that holds layers, and within each stage of a source, the layers' order. It is exhaustive too: a module outside a layer breaks it, but those that its ignores name, `cli`'s `runs`, `recorded` and `planned`, laid out as modules. A module put directly in a source's package, but `declared` and `settings`, breaks J; one put directly in `sources/` is outside B and J: A still orders it with `sources`, and `declaration`, `registry` and `stages` are named under C, the first two under G too, so a new one joins their lists, or no contract checks its layer or its use of `httpx` |
-| C | Pure rules, in any context, the pure modules of `kernel`, `config`, `mirror` and `cli` named, with the declarations and the modules beside the sources' packages, use no effect and no use case, nor any package of T2's list: a rule neither logs, traces nor draws, nor reaches the network, a file, a process or the environment |
+| B | Within each context that holds layers, and within each stage of a source, the layers' order. It is exhaustive too: a module outside a layer breaks it, but those that its ignores name, `cli`'s `runs`, `recorded` and `planned`, laid out as modules, and the Atlassian prepare's `site_html`, which C holds pure. A module put directly in a source's package, but `declared` and `settings`, breaks J; one put directly in `sources/` is outside B and J: A still orders it with `sources`, and `declaration`, `registry` and `stages` are named under C, the first two under G too, so a new one joins their lists, or no contract checks its layer or its use of `httpx` |
+| C | Pure rules, in any context, the pure modules of `kernel`, `config`, `mirror` and `cli` named, with the declarations, the modules beside the sources' packages and the Atlassian prepare's `site_html`, use no effect and no use case, nor any package of T2's list: a rule neither logs, traces nor draws, nor reaches the network, a file, a process or the environment |
 | D | Effects, in any context, use no use case |
 | E | Search, the server and the evaluation, with their commands, `index` and `embed` among them, read the mirror, never a source: the index is built from the mirror alone |
 | F | Use cases and commands, with `cli`'s `recorded` and `planned`, reach the network through effects only (no `httpx`), and of `kernel`, `config` and `observability`, `observability.http` alone imports it |
@@ -210,8 +211,8 @@ never print a value. Plan 028 made the program's dataclasses records. Their rule
 - A record has no order: a sort of records takes a `key=`. A frozen record hashes by its
   fields; one that accumulates has no hash, as a dataclass that was not frozen.
 - A protocol is never a record's base, as its metaclass and Pydantic's conflict: a
-  record that implements one, such as `site_html.HtmlPart` a `Construct`, has `Record`
-  for its base and meets the protocol by its methods.
+  record that implements one, such as `mirror.files.PrepareCounts` a `Counts`, has
+  `Record` for its base and meets the protocol by its methods.
 - Pydantic reads a record's annotations, so the types they name are imported at run
   time, never under `TYPE_CHECKING`, and so is a `type` alias that they name. Ruff
   knows records by their base, `kb_mcp.kernel.records.Record`, which `ruff.toml` names

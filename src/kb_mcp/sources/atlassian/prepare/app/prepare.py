@@ -47,12 +47,6 @@ from kb_mcp.sources.atlassian.fetch.domain.content import (
     Page,
 )
 from kb_mcp.sources.atlassian.prepare.adapters.owned import attached, owned, unlinked
-from kb_mcp.sources.atlassian.prepare.adapters.site_html import (
-    LinkTargets,
-    MarkupError,
-    RenderContext,
-    normalise,
-)
 from kb_mcp.sources.atlassian.prepare.domain.catalogue import (
     CONTAINERS,
     TYPE_ROLES,
@@ -66,6 +60,12 @@ from kb_mcp.sources.atlassian.prepare.domain.layout import (
     document_html,
     issue_path,
     tree_path,
+)
+from kb_mcp.sources.atlassian.prepare.site_html import (
+    LinkTargets,
+    MarkupError,
+    RenderContext,
+    normalise,
 )
 
 if TYPE_CHECKING:
