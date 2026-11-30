@@ -14,7 +14,7 @@ from collections import Counter
 from contextlib import contextmanager
 from copy import replace
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Literal, TypedDict
 
 import structlog
 from opentelemetry import metrics, trace
@@ -119,15 +119,24 @@ class SearchFilters(TypedDict, total=False):
     commented_before: str  # this moment excluded
 
 
-def untitled(schema: dict[str, Any]) -> None:
-    """Drop the title that Pydantic gives each filter, its name again: every request carries it."""
-    for each in schema["properties"].values():
-        each.pop("title", None)
+def untitled(schema: object) -> None:
+    """Drop each title that Pydantic writes in a schema, a name again: every request carries it.
+
+    A title is a string; a property named ``title``, a schema, stays. No tool's default
+    or example holds a ``title`` of its own, which this would drop too.
+    """
+    if isinstance(schema, list):
+        for each in schema:
+            untitled(each)
+    elif isinstance(schema, dict):
+        if isinstance(schema.get("title"), str):
+            del schema["title"]
+        untitled(list(schema.values()))
 
 
 # Pydantic, which the SDK validates arguments with, then refuses a misspelt filter
-# rather than drop it, and writes the schema without titles.
-SearchFilters.__pydantic_config__ = {"extra": "forbid", "json_schema_extra": untitled}
+# rather than drop it.
+SearchFilters.__pydantic_config__ = {"extra": "forbid"}
 
 
 def search_filters(sources: Sequence[str]) -> type[SearchFilters]:
@@ -343,13 +352,18 @@ def question_words(planned: Plan) -> re.Pattern[str]:
 
 
 def place_of(
-    reader: SearchReader, chunks: dict[str, Matched], planned: Plan, path: str
+    reader: SearchReader,
+    chunks: dict[str, Matched],
+    planned: Plan,
+    path: str,
+    section: int | None = None,
 ) -> tuple[int, tuple[int, int]]:
     """Give a document's section, by its number, and its best place there, as a range of the body.
 
     A document that ``chunks`` holds gives its chunk there. Any other gives the
     occurrence of the question's rarest word with the most other words within UNIT / 2
-    of it, in its best section for the question's words, or the start of its first.
+    of it, in the section given, else in its best section for the question's words, else
+    in its first; or the start of that section.
     Words are found as the index finds them: without regard to case or accents, between
     characters that are no letter nor digit. Candidates being the rarest word's
     occurrences, a section of many hits costs as many bisections.
@@ -357,8 +371,8 @@ def place_of(
     if chunk := chunks.get(path):
         return chunk.number, (chunk.start, chunk.end)
     words = question_words(planned)
-    best = reader.snippet(path, planned.match) if planned.words else None
-    number = best.number if best else 1
+    best = reader.snippet(path, planned.match) if planned.words and section is None else None
+    number = section or (best.number if best else 1)
     first, last = reader.bounds(path)[number - 1]
     spots: dict[str, list[int]] = {}  # where each word of the question is
     for each in words.finditer(folded(reader.text(path, first, last))):
@@ -374,6 +388,28 @@ def place_of(
     return number, (hit, hit + 1)
 
 
+def quote_by_words(
+    reader: SearchReader,
+    path: str,
+    place: tuple[int, int],
+    section: tuple[int, int],
+    size: int = PASSAGE_CHARS,
+) -> tuple[int, int]:
+    """Give the range that ask quotes by words of a section, about a place there.
+
+    The section whole up to ``size`` characters, UNIT for ask, else ``size`` of it about
+    the place, by ``around``, then cut to whole lines where a line break falls in the half
+    that the cut shortens.
+    """
+    first, last = section
+    start, end = around(place, section, size)
+    text = reader.text(path, start, end)
+    text = text if end == last else text[: text.rfind("\n", size // 2) + 1 or size]
+    end = start + len(text)
+    text = text if start == first else text[text.find("\n", 0, size // 2) + 1 :]
+    return end - len(text), end
+
+
 def passages(
     reader: SearchReader, ranked: Ranking, planned: Plan, paths: list[str], *, first_page: bool
 ) -> list[Passage]:
@@ -384,9 +420,7 @@ def passages(
     quotes share a character of the body.
 
     About each document's best place (``place_of``): by meaning, the unit of its best
-    chunk, by the index's chunking; by words, its section whole up to UNIT characters,
-    else UNIT of it about the place, by ``around``, then cut to whole lines where a line
-    break falls in the half that the cut shortens.
+    chunk, by the index's chunking; by words, as ``quote_by_words`` gives.
     """
     chunks = ranked.matched
     embedded = reader.embedded()
@@ -395,21 +429,12 @@ def passages(
 
     def quote(path: str, by: dict[str, Matched]) -> tuple[Passage, int, int]:
         number, place = place_of(reader, by, planned, path)
-        first, last = reader.bounds(path)[number - 1]
+        section = reader.bounds(path)[number - 1]
         if quoted and path in by:
-            start, end = quoted(place, (first, last))
-            text = reader.text(path, start, end)
+            start, end = quoted(place, section)
         else:
-            start, end = around(place, (first, last))
-            text = reader.text(path, start, end)
-            text = (
-                text
-                if end == last
-                else text[: text.rfind("\n", PASSAGE_CHARS // 2) + 1 or PASSAGE_CHARS]
-            )
-            end = start + len(text)
-            text = text if start == first else text[text.find("\n", 0, PASSAGE_CHARS // 2) + 1 :]
-            start = end - len(text)
+            start, end = quote_by_words(reader, path, place, section)
+        text = reader.text(path, start, end)
         return Passage(number=number, heading=reader.heading(path, number), text=text), start, end
 
     found.extend(quote(path, chunks) for path in paths)
@@ -1001,6 +1026,7 @@ class Library:
         ref: str,
         section: int | None = None,
         offset: int | None = None,
+        find: str | None = None,
         max_chars: int = READ_CHARS,
     ) -> str:
         """Read a mirrored document, or one of its sections, from a character offset.
@@ -1008,21 +1034,60 @@ class Library:
         ref: as answers cite it, its source then its key or id, such as jira:PRB-12; its
         key or id alone, where no other document has it; a page or issue address; or a
         path in the mirror.
+        find: words; opens where they are best held, in the section given else in the best.
         A long document comes in slices, each ending with the call that reads on.
         """
-        bounded(ref=(ref, LONGEST["ref"]))
+        bounded(ref=(ref, LONGEST["ref"]), find=(find, LONGEST["query"]))
+        planned = plan_query(find or "")
+        if find is not None and (offset is not None or not planned.words):
+            message = (
+                "find or offset, not both: drop offset to open at the words,"
+                " or find to read from the offset"
+                if offset is not None
+                else "find: no word to search; give the words to look for,"
+                " or read(ref) to open it whole"
+            )
+            raise UnanswerableError(message)
         with self._reading() as reader:
             entry = self._find(reader, ref)
             if entry is None:
                 return responses.answer(NOT_MIRRORED)
-            built_at, bounds = reader.built_at(), reader.bounds(entry.path)
-            if section is not None and not 1 <= section <= len(bounds):
+            built_at, bounds, front = reader.built_at(), reader.bounds(entry.path), entry.front
+            browsed = responses.call(
+                self.browse, scope=front.scope, parent=front.ref, source=front.source
+            )
+            # find takes a section too, its best, of which a container has none.
+            asked = section if section is not None or find is None else 1
+            if asked is not None and not 1 <= asked <= len(bounds):
                 message = (
                     f"section: 1 to {len(bounds)} for this document"
                     if bounds
                     else "section: none, for a container, which has no body"
+                    if find is None
+                    else f"find: {front.ref} is a container, with no body;"
+                    f" {browsed} lists what it holds"
                 )
                 raise UnanswerableError(message)
+            if find is not None:
+                given = section
+                section, place = place_of(reader, {}, planned, entry.path, given)
+                held = reader.text(entry.path, *bounds[section - 1])
+                if not question_words(planned).search(
+                    folded(held.removeprefix(f"# {front.title}\n") if section == 1 else held)
+                ):
+                    message = (
+                        f"find: {front.ref} holds none of {', '.join(planned.words)}"
+                        f"{f' in section {given}' if given else ''};"
+                        " read(ref) opens it whole, search() finds by words"
+                    )
+                    raise UnanswerableError(message)
+                (offset, _) = quote_by_words(
+                    reader,
+                    entry.path,
+                    place,
+                    bounds[section - 1],
+                    min(PASSAGE_CHARS, clamp(max_chars, CHARS_LIMITS)),
+                )
             start, end = bounds[section - 1] if section else (0, entry.length)
             begin = start if offset is None else offset
             if begin != start and not start < begin < end:
@@ -1030,7 +1095,6 @@ class Library:
                 raise UnanswerableError(message)
             last = min(end, begin + clamp(max_chars, CHARS_LIMITS))
             text = reader.text(entry.path, begin, last)
-            front = entry.front
             others = [
                 each for each in (front.parent, *(link.document for link in front.links)) if each
             ]
@@ -1044,9 +1108,6 @@ class Library:
         frame = responses.metadata(entry, refs, whole=begin == 0)
         if not bounds:  # a container: its children stand for its body
             itself = document_id(front.source, front.id)
-            browsed = responses.call(
-                self.browse, scope=front.scope, parent=front.ref, source=front.source
-            )
             listed = [each for each in scope if each.front.parent == itself]
             frame += "\n\n" + responses.children(listed, browsed)
         ref = front.ref

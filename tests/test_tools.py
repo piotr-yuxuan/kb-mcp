@@ -1474,6 +1474,137 @@ def test_a_later_slice_carries_the_title_and_path(tmp_path: Path) -> None:
     ]
 
 
+OTHER = "a line of other matters here\n"  # 29 characters
+# One long section whose words lie past its first 2,000 characters, as many after them.
+CROSSINGS = "# Rules\n\n## Crossings\n\n" + OTHER * 140 + "zebracrossing quota met\n" + OTHER * 140
+# A long section holding the word once, deep in it; then a short one holding it thrice,
+# the document's best for it.
+SIGHTINGS = (
+    "# Notes\n\n## Early\n\n"
+    + OTHER * 80
+    + "pelican sighted\n"
+    + OTHER * 80
+    + "## Late\n\npelican pelican pelican\n"
+)
+PASSAGE_CHARS = 2400  # what ask quotes by words of a long section, about its place
+HEADER = re.compile(r"Characters (\d+) to (\d+) of \d+, section (\d+) of (\d+)\.")
+
+
+def test_read_finds_where_ask_quotes_by_the_words(tmp_path: Path) -> None:
+    """Plan 097: find opens where ask quotes the document by those words, then reads on.
+
+    The slice begins with ask's quote, at its first character of the body, in its section,
+    and its More: carries that section, as a read by section and offset does; a read of
+    the section from its start, as long, misses the words.
+    """
+    library = built(tmp_path, [(page("196848", "Rules"), CROSSINGS)])
+    (quoted, *_) = hits_of(library.ask("zebracrossing quota"))
+    answer = library.read("196848", find="zebracrossing quota", max_chars=PASSAGE_CHARS)
+    header, content, _ = parts(answer)
+    shown = HEADER.search(header)
+    assert shown is not None
+    begin, stop, section, sections = map(int, shown.groups())
+    text = content.split("\n\n", 1)[1]
+    assert (quoted.ref, quoted.section, section, sections) == ("confluence:196848", 2, 2, 2)
+    assert begin == CROSSINGS.index(quoted.passage)
+    assert text == CROSSINGS[begin:stop]
+    assert "zebracrossing quota met\n" in text
+    assert continuation(answer) == (
+        "read",
+        {"ref": "confluence:196848", "section": 2, "offset": stop, "max_chars": PASSAGE_CHARS},
+    )
+    assert "zebracrossing" not in library.read("196848", section=2, max_chars=PASSAGE_CHARS)
+
+
+def test_find_holds_its_words_in_a_slice_shorter_than_a_quote(tmp_path: Path) -> None:
+    """Plan 097: a slice shorter than ask's quote opens about the words, not at its start.
+
+    The words close a long section: ask's quote, 2,400 characters, ends with them; a slice
+    of 2,000 from the quote's start would end before them.
+    """
+    body = "# Rules\n\n## Moraine\n\n" + OTHER * 200 + "glacierword noted last\n"
+    library = built(tmp_path, [(page("196849", "Rules"), body)])
+    header, content, _ = parts(library.read("196849", find="glacierword", max_chars=2000))
+    assert HEADER.search(header).groups()[2:] == ("2", "2")
+    assert content.endswith("glacierword noted last\n")
+
+
+def test_read_finds_within_a_section_given(tmp_path: Path) -> None:
+    """Plan 097: with a section, find opens there, about its words; else in the best section.
+
+    The best section, short, is quoted whole: the slice opens at its start. The section
+    given, long, opens 1,200 characters before its word, at the next line's start, and
+    reads on to its end, then names the next section.
+    """
+    library = built(tmp_path, [(page("196850", "Notes"), SIGHTINGS)])
+    best = parts(library.read("196850", find="pelican"))[0]
+    late = SIGHTINGS.index("## Late")
+    assert HEADER.search(best).groups()[::2] == (str(late), "3")
+    given = library.read("196850", find="pelican", section=2)
+    header, content, _ = parts(given)
+    begin = SIGHTINGS.index("\n", SIGHTINGS.index("pelican sighted") - PASSAGE_CHARS // 2) + 1
+    assert HEADER.search(header).groups() == (str(begin), str(late), "2", "3")
+    assert content.split("\n\n", 1)[1] == SIGHTINGS[begin:late]
+    assert continuation(given) == ("read", {"ref": "confluence:196850", "section": 3})
+
+
+def test_find_counts_a_later_heading_that_repeats_the_title(tmp_path: Path) -> None:
+    """Plan 097: only the heading that opens the body with the title is none of its text.
+
+    A page that repeats its title as a second heading: the index counts that one, so
+    find opens there, in the second section, as search finds the page by it.
+    """
+    body = "# Pelican notes\n\n# Pelican notes\n\nSome text about birds.\n"
+    library = built(tmp_path, [(page("196851", "Pelican notes"), body)])
+    header = parts(library.read("196851", find="pelican"))[0]
+    assert HEADER.search(header).groups()[2:] == ("2", "2")
+
+
+def test_find_is_refused_with_offset_and_on_a_container(tmp_path: Path) -> None:
+    """Plan 097: find or offset, each saying what to do; a folder, with no body, is browsed."""
+    body = "# Kafka\n\nLead.\n\n## Retention\n\nSeven days.\n"
+    library = built(
+        tmp_path,
+        [(page("196845", "Kafka"), body), (page("200", "Plans", type="folder"), "")],
+    )
+    both = "find or offset, not both: drop offset to open at the words, or find to read from"
+    with pytest.raises(UnanswerableError, match=re.escape(f"{both} the offset")):
+        library.read("196845", find="retention", offset=10)
+    container = (
+        r"find: confluence:200 is a container, with no body; "
+        r'browse\(scope="space:ENG", parent="confluence:200"[^)]*\) lists what it holds'
+    )
+    with pytest.raises(UnanswerableError, match=container):
+        library.read("confluence:200", find="plans")
+
+
+def test_find_without_a_word_or_held_nowhere_is_refused_with_what_to_do(
+    tmp_path: Path,
+) -> None:
+    """Plan 097: no word to search, or none in the section's text, is refused, naming them.
+
+    The words of the title, heading the body too, a label and the breadcrumb are none of
+    the body's; a word of one section is none of another's given.
+    """
+    front = page("196845", "Zookeeper quorum", labels=("ensemble",), breadcrumb=("Coordination",))
+    # As prepare writes a page: the title heads its body, which the index leaves out.
+    body = "# Zookeeper quorum\n\nLead.\n\n## Retention\n\nKafka keeps logs for seven days.\n"
+    library = built(tmp_path, [(front, body)])
+    nothing = "find: no word to search; give the words to look for, or read(ref) to open it whole"
+    with pytest.raises(UnanswerableError, match=re.escape(nothing)):
+        library.read("196845", find="?! ...")
+    then = "; read(ref) opens it whole, search() finds by words"
+    with pytest.raises(UnanswerableError) as refused:
+        library.read("196845", find="zookeeper quorum ensemble coordination")
+    message = str(refused.value)
+    assert message.startswith("find: confluence:196845 holds none of ")
+    assert message.endswith(then)
+    assert all(word in message for word in ("zookeeper", "quorum", "ensemble", "coordination"))
+    with pytest.raises(UnanswerableError) as refused:
+        library.read("196845", find="kafka", section=1)
+    assert str(refused.value) == f"find: confluence:196845 holds none of kafka in section 1{then}"
+
+
 def tree_lines(answer: str) -> list[str]:
     """List the lines of a browse answer's block, each ref without its source or dates."""
     return [
