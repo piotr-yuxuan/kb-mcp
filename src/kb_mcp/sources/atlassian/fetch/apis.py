@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from kb_mcp.kernel.fields import Fields, RepresentationError
 from kb_mcp.kernel.names import IDENTIFIER, require
 from kb_mcp.kernel.records import Record
-from kb_mcp.sources.atlassian import CONFLUENCE, JIRA
+from kb_mcp.sources.atlassian import PROJECT, SPACE
 from kb_mcp.sources.atlassian.fetch import (
     CONFLUENCE_CLASSES,
     SITE_PATH,
@@ -522,9 +522,9 @@ REPRESENTATIONS: dict[type[FetchedDocument], Representation] = {
         snapshot=issue_snapshot,
     ),
 }
-# Of each connector by name, the request of the signed-in site user, which
+# Of each scope type by name, the request of the signed-in site user, which
 # ``is_signed_in`` reads.
 SIGNED_IN: dict[str, Callable[[], Request]] = {
-    CONFLUENCE: current_user_request,
-    JIRA: myself_request,
+    SPACE.name: current_user_request,
+    PROJECT.name: myself_request,
 }
