@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import Error, sync_playwright
 
-from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
+from kb_mcp.sources.atlassian.fetch import apis
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -64,7 +64,7 @@ def open_sign_in_window(
     only once back on the site. The caller keeps those of the site. Raises SignInFailedError
     when no sign-in completes within ``SIGN_IN_TIMEOUT_S``, or when the window is closed.
     """
-    paths = [confluence_v2.current_user_request().path, jira_v3.myself_request().path]
+    paths = [apis.current_user_request().path, apis.myself_request().path]
     sys.stderr.write(f"Sign in to {site} in the Chrome window that opens.\n")
     with sync_playwright() as playwright:
         context = playwright.chromium.launch_persistent_context(

@@ -79,7 +79,7 @@ containers = [
   "kb_mcp.cli",
   "kb_mcp.mcp",
   "kb_mcp.search",
-  "kb_mcp.sources.*.fetch",
+  "kb_mcp.sources.worklog.fetch",
   "kb_mcp.sources.worklog.prepare",
 ]
 layers = ["(main)", "(commands)", "(options)", "(app)", "(adapters)", "(domain)"]
@@ -117,6 +117,7 @@ source_modules = [
   "kb_mcp.sources.atlassian.prepare.site_html",
   "kb_mcp.search.index",
   "kb_mcp.search.persons",
+  "kb_mcp.sources.atlassian.fetch.apis",
 ]
 forbidden_modules = [
   "kb_mcp.**.adapters",

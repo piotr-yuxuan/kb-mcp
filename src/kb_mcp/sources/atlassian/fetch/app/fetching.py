@@ -5,7 +5,6 @@ from __future__ import annotations
 from copy import replace
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from functools import partial
 from itertools import batched
 from typing import TYPE_CHECKING
 
@@ -18,7 +17,7 @@ from kb_mcp.kernel.fields import Fields, RepresentationError
 from kb_mcp.kernel.names import IDENTIFIER
 from kb_mcp.kernel.records import Outcome, Problem
 from kb_mcp.observability.progress import task
-from kb_mcp.sources.atlassian import BLOGPOST, ISSUE, PAGE, PROJECT, SPACE, Period
+from kb_mcp.sources.atlassian import ISSUE, PAGE, SPACE, Period
 from kb_mcp.sources.atlassian.fetch import (
     AFTER_UNTIL,
     CONFLUENCE_CLASSES,
@@ -37,17 +36,17 @@ from kb_mcp.sources.atlassian.fetch import (
     Scope,
     ScopeReads,
     answer_of,
+    apis,
     skip_reason,
     whole_read_due,
 )
-from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
 from kb_mcp.sources.atlassian.fetch.adapters.http import (
     SignInNeededError,
     SiteClient,
     SiteError,
     TooManyFailuresError,
 )
-from kb_mcp.sources.atlassian.fetch.adapters.raw_store import REPRESENTATIONS, RawStore
+from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.sign_in import choose_sign_in, sites_of
 
 if TYPE_CHECKING:
@@ -66,33 +65,7 @@ HTTP_NOT_FOUND = 404
 # a date stands for its midnight: two days on each side always cover the period.
 JQL_MARGIN = timedelta(days=2)
 
-# How each document type is read from its listing, and which GETs make its snapshot.
-LISTED: dict[type[FetchedDocument], Callable[[Fields], Listed]] = {
-    **{each: partial(confluence_v2.listed, document_class=each) for each in CONFLUENCE_CLASSES},
-    Issue: jira_v3.listed,
-}
-SNAPSHOT_REQUESTS: dict[
-    type[FetchedDocument], Callable[[Listed], dict[str, tuple[Request, ReadPage | None]]]
-] = {
-    **dict.fromkeys(CONFLUENCE_CLASSES, confluence_v2.snapshot_requests),
-    Issue: jira_v3.snapshot_requests,
-}
-# How a document absent from its scope's whole read is asked for, and where its answer
-# says it is: its scope as its listings are kept, and its own status if it has one.
-PROBES: dict[
-    type[FetchedDocument],
-    tuple[Callable[[str], Request], Callable[[Fields], tuple[str, str | None]]],
-] = {
-    Page: (partial(confluence_v2.probe_request, PAGE.plural), confluence_v2.whereabouts),
-    BlogPost: (partial(confluence_v2.probe_request, BLOGPOST.plural), confluence_v2.whereabouts),
-    Issue: (jira_v3.probe_request, jira_v3.whereabouts),
-}
 CLASSES = {each.document_type.name: each for each in DOCUMENT_CLASSES}
-# Of each scope type by name, the request of the signed-in site user, and how to read it.
-SIGNED_IN: dict[str, tuple[Callable[[], Request], Callable[[Fields], bool]]] = {
-    SPACE.name: (confluence_v2.current_user_request, confluence_v2.is_signed_in),
-    PROJECT.name: (jira_v3.myself_request, jira_v3.is_signed_in),
-}
 TRACER = trace.get_tracer(__name__)
 METER = metrics.get_meter(__name__)
 DOCUMENTS = METER.create_counter(
@@ -151,7 +124,7 @@ class Fetching:
         answered = [
             scope
             for name, group in by_type.items()
-            if self.reachable(group[0].source, *SIGNED_IN[name])
+            if self.reachable(group[0].source, apis.SIGNED_IN[name])
             for scope in group
         ]
         with task("scopes", len(answered)) as each:
@@ -186,9 +159,7 @@ class Fetching:
             "fetch.scope_failed", scope=f"{failed.where}: {failed.reason}"
         )
 
-    def reachable(
-        self, source: str, request: Callable[[], Request], signed_in: Callable[[Fields], bool]
-    ) -> bool:
+    def reachable(self, source: str, request: Callable[[], Request]) -> bool:
         """GET the signed-in site user of a source; say whether the source answers.
 
         Raises SignInNeededError when it answers as to nobody.
@@ -198,7 +169,7 @@ class Fetching:
         except (RepresentationError, SiteError) as error:
             self.failed(source, source, error)
             return False
-        if not signed_in(user):
+        if not apis.is_signed_in(user):
             raise SignInNeededError
         return True
 
@@ -228,7 +199,9 @@ class Fetching:
         for entry in entries:
             try:
                 found.append(
-                    LISTED[document_class](Fields(entry, document_class.document_type.plural))
+                    apis.REPRESENTATIONS[document_class].listed(
+                        Fields(entry, document_class.document_type.plural)
+                    )
                 )
             except RepresentationError as error:
                 what = f"{self.label(document_class)} listed"
@@ -247,17 +220,17 @@ class Fetching:
         key = scope.key
         with TRACER.start_as_current_span("fetch.space", attributes={"kb_mcp.scope": key}) as span:
             try:
-                found = self.collect(confluence_v2.space_request(key), confluence_v2.listing_page)
-                space = confluence_v2.space(Fields(found[0], "space")) if found else None
+                found = self.collect(apis.space_request(key), apis.listing_page)
+                space = apis.space(Fields(found[0], "space")) if found else None
                 if space is None:
                     self.scope_failed(self.label("spaces"), f"space {key}", "not found")
                     span.set_status(StatusCode.ERROR, "not found")
                     return False
-                page_listing = confluence_v2.listing_request(space.id, Page)
-                post_listing = confluence_v2.listing_request(space.id, BlogPost)
+                page_listing = apis.listing_request(space.id, Page)
+                post_listing = apis.listing_request(space.id, BlogPost)
                 with task("listing") as listing:
-                    pages = self.collect(page_listing, confluence_v2.listing_page, listing.advance)
-                    posts = self.collect(post_listing, confluence_v2.listing_page, listing.advance)
+                    pages = self.collect(page_listing, apis.listing_page, listing.advance)
+                    posts = self.collect(post_listing, apis.listing_page, listing.advance)
             except (RepresentationError, SiteError) as error:
                 self.scope_failed(self.label("spaces"), f"space {key}", error)
                 span.set_status(StatusCode.ERROR, str(error))
@@ -266,8 +239,8 @@ class Fetching:
             # By id alone, as the last listing is read: an entry refused for its other
             # fields still names its document, which is then not absent, or joins.
             listed = {
-                Page: confluence_v2.entry_ids(pages),
-                BlogPost: confluence_v2.entry_ids(posts),
+                Page: apis.entry_ids(pages),
+                BlogPost: apis.entry_ids(posts),
             }
             entries = listed[Page] | listed[BlogPost]
             held = {each: self.store.listed_ids(space.id, each) for each in CONFLUENCE_CLASSES}
@@ -330,9 +303,9 @@ class Fetching:
                         for k in probes.each(order, lambda key: key[2])
                         if (a := self.probe(k, kept, listings))
                     }
-                canary = SIGNED_IN[scope.type.name]
+                canary = apis.SIGNED_IN[scope.type.name]
                 gone = absence.doubtful(scope, answers)
-                if gone and not self.reachable(scope.source, *canary):
+                if gone and not self.reachable(scope.source, canary):
                     answers = {}  # the site stopped answering: believe none of these answers
                 waiting = absence.answered(scope, answers, self.now())
                 self.store.put_tombstones(absence.tombstones.values())
@@ -355,10 +328,10 @@ class Fetching:
         probe that fails is a problem by its document.
         """
         document_class = CLASSES[key[1]]
-        request, whereabouts = PROBES[document_class]
+        api = apis.REPRESENTATIONS[document_class]
         where = f"{self.label(document_class)} {key[2]}"
         try:
-            found, status = whereabouts(Fields(self.site.json(request(key[2])), "probe"))
+            found, status = api.whereabouts(Fields(self.site.json(api.probe(key[2])), "probe"))
         except SiteError as error:
             if error.status == HTTP_NOT_FOUND:
                 return ProbeAnswer.GONE
@@ -385,7 +358,7 @@ class Fetching:
         wanted: list[str | None] = []
         for entry in pages:
             try:
-                page = confluence_v2.document(Fields(entry, PAGE.plural), Page)
+                page = apis.document(Fields(entry, PAGE.plural), Page)
             except RepresentationError as error:
                 self.failed(
                     f"{self.label('pages')} in the tree",
@@ -405,8 +378,8 @@ class Fetching:
                 self.counts.add(f"{self.label('folders')}: over the cap, left out", left)
                 break
             try:
-                response = self.site.json(confluence_v2.folder_request(folder_id))
-                folder = confluence_v2.folder(Fields(response, "folder"))
+                response = self.site.json(apis.folder_request(folder_id))
+                folder = apis.folder(Fields(response, "folder"))
             except (RepresentationError, SiteError) as error:
                 self.failed(self.label("folders"), f"folder {folder_id}", error)
                 found[folder_id] = None
@@ -433,8 +406,8 @@ class Fetching:
                 self.track_project(scope)
             try:
                 with task("listing") as listing:
-                    search = jira_v3.search_request(key, start, end)
-                    entries = self.collect(search, jira_v3.search_page, listing.advance)
+                    search = apis.search_request(key, start, end)
+                    entries = self.collect(search, apis.search_page, listing.advance)
             except (RepresentationError, SiteError) as error:
                 self.scope_failed(self.label("projects"), f"project {key}", error)
                 span.set_status(StatusCode.ERROR, str(error))
@@ -442,7 +415,7 @@ class Fetching:
             if self.plan:
                 self.count_files(entries, window.period)
             else:
-                found = self.store.searched(key) | jira_v3.entry_ids(entries)
+                found = self.store.searched(key) | apis.entry_ids(entries)
                 self.store.put_searched(key, found)
             issues = self.documents(Issue, entries)
             self.fetch_listed(scope, issues, window)
@@ -460,12 +433,12 @@ class Fetching:
         if scope in self.reads.due:
             try:
                 with task("listing") as listing:
-                    request = jira_v3.listing_request(key)
-                    issues = self.collect(request, jira_v3.search_page, listing.advance)
+                    request = apis.project_listing_request(key)
+                    issues = self.collect(request, apis.search_page, listing.advance)
             except (RepresentationError, SiteError) as error:
                 self.scope_failed(f"{self.label('projects')} read whole", f"project {key}", error)
         held = {Issue: self.store.listed_ids(key, Issue) | self.store.searched(key)}
-        listed = None if issues is None else {Issue: jira_v3.entry_ids(issues)}
+        listed = None if issues is None else {Issue: apis.entry_ids(issues)}
         # Tombstones first: a fetch that stops between keeps the former whole read.
         self.track(scope, key, held, listed)
         if issues is not None:
@@ -539,8 +512,8 @@ class Fetching:
         counted: set[Listed] = set()
         for entry in entries:
             try:
-                listed = jira_v3.listed(Fields(entry, ISSUE.plural))
-                files = jira_v3.listed_attachments(Fields(entry, ISSUE.plural))
+                listed = apis.listed_issue(Fields(entry, ISSUE.plural))
+                files = apis.listed_attachments(Fields(entry, ISSUE.plural))
             except RepresentationError:
                 continue  # counted by documents() already
             if listed.updated not in period or self.store.has(listed) or listed in counted:
@@ -569,9 +542,9 @@ class Fetching:
             try:
                 responses = {
                     name: self.site.json(request) if read is None else self.collect(request, read)
-                    for name, (request, read) in SNAPSHOT_REQUESTS[document.document_class](
-                        document
-                    ).items()
+                    for name, (request, read) in apis.REPRESENTATIONS[document.document_class]
+                    .snapshot_requests(document)
+                    .items()
                 }
                 whole = self.keep(document.document_class, responses)
             except (RepresentationError, SiteError) as error:
@@ -594,7 +567,7 @@ class Fetching:
         is whole when read, with every file it keeps.
         """
         try:
-            snapshot = REPRESENTATIONS[document_class].snapshot(responses)
+            snapshot = apis.REPRESENTATIONS[document_class].snapshot(responses)
             document = snapshot.document
             trace.get_current_span().set_attribute("kb_mcp.document.title", document.title)
             structlog.get_logger().debug(
@@ -681,10 +654,10 @@ class Fetching:
         with TRACER.start_as_current_span("fetch.users"):
             users: list[object] = []
             authors = sorted(self.authors)
-            for batch in batched(authors, confluence_v2.USERS_PER_REQUEST, strict=False):
-                request = confluence_v2.users_request(batch)
+            for batch in batched(authors, apis.USERS_PER_REQUEST, strict=False):
+                request = apis.users_request(batch)
                 try:
-                    users += self.collect(request, confluence_v2.users_page)
+                    users += self.collect(request, apis.users_page)
                 except (RepresentationError, SiteError) as error:
                     self.failed(self.label("users"), self.label("users"), error)
             try:

@@ -203,8 +203,8 @@ so that a session that no longer holds stops the run before anything is written.
 [`Fetching.space`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) lists
 the space whole: [`Fetching.collect`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
 follows each paged listing to its end, by the Confluence adapter's
-[`listing_request`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py)
-and [`listing_page`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py).
+[`listing_request`](../../src/kb_mcp/sources/atlassian/fetch/apis.py)
+and [`listing_page`](../../src/kb_mcp/sources/atlassian/fetch/apis.py).
 It stores the listings whole
 ([`RawStore.put_space`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)),
 after noting what the last listing named and this one does not
@@ -215,7 +215,7 @@ then splits the documents listed. Updated within the fetch window, and its revis
 a document is fetched by
 [`Fetching.fetch_document`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py),
 by the GETs of
-[`snapshot_requests`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py):
+[`snapshot_requests`](../../src/kb_mcp/sources/atlassian/fetch/apis.py):
 the page in its storage format with its labels, the page as the site renders it, and
 its attachments. Updated within the fetch window and its revision stored,
 [`Fetching.complete`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
@@ -239,7 +239,7 @@ and gives its outcome, which the run's record keeps, as Ctrl-C's interruption is
 ### 5. Strict reading
 
 A response is read by the adapter of its representation alone, here
-[the Confluence adapter](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py),
+[the Confluence adapter](../../src/kb_mcp/sources/atlassian/fetch/apis.py),
 and only through [`Fields`](../../src/kb_mcp/kernel/fields.py). Each field
 is asked for by its name and type
 ([`Fields.text`](../../src/kb_mcp/kernel/fields.py),
@@ -250,20 +250,20 @@ its path and what was expected, never the value found, such as
 `document.json.version.number: expected an integer`.
 
 [`Fetching.documents`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
-reads a listing's entries so, through
-[`LISTED`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), counting and
-skipping an entry refused.
+reads a listing's entries so, through the
+[`Representation`](../../src/kb_mcp/sources/atlassian/fetch/apis.py) of each document
+class, counting and skipping an entry refused.
 [`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) reads
 a fetched snapshot through
-[`REPRESENTATIONS`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py),
-whose [`Representation`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)
+[`REPRESENTATIONS`](../../src/kb_mcp/sources/atlassian/fetch/apis.py),
+whose [`Representation`](../../src/kb_mcp/sources/atlassian/fetch/apis.py)
 of a page pairs the adapter's
-[`id_and_revision`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py)
-and [`snapshot`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py).
+[`id_and_revision`](../../src/kb_mcp/sources/atlassian/fetch/apis.py)
+and [`snapshot`](../../src/kb_mcp/sources/atlassian/fetch/apis.py).
 The latter builds a [`Page`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) through
-[`document`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py),
+[`document`](../../src/kb_mcp/sources/atlassian/fetch/apis.py),
 and its files through
-[`attachment`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py):
+[`attachment`](../../src/kb_mcp/sources/atlassian/fetch/apis.py):
 frozen records of the fetch's domain, each checking its own rules. A snapshot that the
 adapter refuses is stored all the same, raw, so that `prepare` reads it once the adapter
 is fixed, without a fetch ([raw first](trade-offs.md#raw-first), [strict
@@ -280,7 +280,7 @@ and stored once, by its SHA-256
 ([`RawStore.put_blob`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)).
 Then [`RawStore.put`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)
 stores the responses exactly as received. It reads only the id and the revision, by
-[`id_and_revision`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py),
+[`id_and_revision`](../../src/kb_mcp/sources/atlassian/fetch/apis.py),
 which also checks that the view is of the page's version, as two GETs may straddle an
 edit; writes each response and the store's record into a hidden folder; and renames it
 to `<data>/raw/confluence/pages/<id>/<revision>/`, under its source's name, so that a
