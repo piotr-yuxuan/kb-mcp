@@ -430,9 +430,9 @@ Ollama's own `/api/tags` for the digest. So any server that answers OpenAI's
 `/v1/embeddings` will do, Ollama being only the example ([use another OpenAI-compatible
 API](../how-to/embeddings.md#use-another-openai-compatible-api)).
 
-[`filling`](../../src/kb_mcp/search/indexing.py) then cuts each document's body
-again into sections ([`sections`](../../src/kb_mcp/search/index.py)), as `index`
-cut it, and into chunks by the chunking that
+[`filling`](../../src/kb_mcp/search/indexing.py) then cuts each document's sections,
+as [`Reader.documents`](../../src/kb_mcp/search/reader.py) gave them, into chunks by
+the chunking that
 [`CHUNKERS`](../../src/kb_mcp/search/index.py) names: by default
 [`windows`](../../src/kb_mcp/search/index.py) of about 300 tokens,
 starting 240 apart, so that two in a row overlap, each embedded with the title. Each
