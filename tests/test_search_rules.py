@@ -9,23 +9,19 @@ from typing import TYPE_CHECKING
 import pytest
 
 from kb_mcp.search.domain import search as rules
-from kb_mcp.search.domain.chunking import CHUNKERS, chunks
 from kb_mcp.search.domain.reranking import disagree
 from kb_mcp.search.domain.search import (
     MAX_WORDS,
-    IndexedDocument,
-    Score,
-    Sort,
     fuse,
     identifiers,
     plan_query,
     quote,
     rank,
-    sections,
     strong,
     tree_key,
     tree_order,
 )
+from kb_mcp.search.index import CHUNKERS, IndexedDocument, Score, Sort, chunks, sections, twin_key
 from tests.mirrors import MOMENT, issue, location, page
 
 if TYPE_CHECKING:
@@ -358,8 +354,9 @@ def test_a_score_by_meaning_cannot_be_sorted_by_created_date() -> None:
 def test_chunks_end_at_the_last_blank_line_that_fits() -> None:
     """Paragraphs are packed while they fit; white space never starts a chunk.
 
-    A blank line may hold spaces and tabs, as the data layout's ``chunks`` says: the
-    chunk ends there, not at the line break of the paragraph after it.
+    A blank line may hold spaces and tabs in any order, as the data layout's ``chunks``
+    says: the chunk ends there, not at the line break of the paragraph after it. A line
+    of other white space, U+00A0 alone, is no blank line, so that the chunk runs on.
     """
     text = "\n\nfirst para\n\nsecond para\n\nthird paragraph here\n"
     ranges = chunks(text, limit=LIMIT)
@@ -368,10 +365,16 @@ def test_chunks_end_at_the_last_blank_line_that_fits() -> None:
         "third paragraph here",
     ]
     assert all(end - start <= LIMIT and not text[start].isspace() for start, end in ranges)
-    spaced = "first para\n \t\nsecond\nparagraph here"
-    assert [spaced[start:end].strip() for start, end in chunks(spaced, limit=LIMIT)] == [
-        "first para",
-        "second\nparagraph here",
+    for blank in (" \t", "\t "):
+        spaced = f"first para\n{blank}\nsecond\nparagraph here"
+        assert [spaced[start:end].strip() for start, end in chunks(spaced, limit=LIMIT)] == [
+            "first para",
+            "second\nparagraph here",
+        ]
+    unbroken = "first para\n\u00a0\nsecond\nparagraph here"
+    assert [unbroken[start:end].strip() for start, end in chunks(unbroken, limit=LIMIT)] == [
+        "first para\n\u00a0\nsecond",
+        "paragraph here",
     ]
 
 
@@ -516,13 +519,13 @@ def test_twin_keys_skip_the_title_and_texts_below_the_floor() -> None:
     text = "\n" + "Rotate the brokers' credentials every quarter. " * 5
     body = f"# Kafka\n{text}"
     expected = hashlib.sha256(text.encode()).hexdigest()
-    assert rules.twin_key("Kafka", sections(body)) == expected
-    assert rules.twin_key("Copy of Kafka", sections(f"# Copy of Kafka\n{text}")) == expected
+    assert twin_key("Kafka", sections(body)) == expected
+    assert twin_key("Copy of Kafka", sections(f"# Copy of Kafka\n{text}")) == expected
     # A first heading other than the title is the text's.
-    assert rules.twin_key("Brokers", sections(body)) == hashlib.sha256(body.encode()).hexdigest()
-    assert rules.twin_key("Kafka", sections(f"# Kafka\n{text[:199]}")) is None
-    assert rules.twin_key("Kafka", sections(f"# Kafka\n{text[:200]}")) is not None
-    assert rules.twin_key("Empty", sections("")) is None
+    assert twin_key("Brokers", sections(body)) == hashlib.sha256(body.encode()).hexdigest()
+    assert twin_key("Kafka", sections(f"# Kafka\n{text[:199]}")) is None
+    assert twin_key("Kafka", sections(f"# Kafka\n{text[:200]}")) is not None
+    assert twin_key("Empty", sections("")) is None
 
 
 def settled(

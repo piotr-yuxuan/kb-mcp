@@ -29,15 +29,14 @@ import httpx
 import numpy as np
 
 from kb_mcp.kernel.names import EMBEDDINGS, RERANKING
-from kb_mcp.search.adapters.embedding import connect
-from kb_mcp.search.adapters.model_api import Endpoint, endpoint
+from kb_mcp.search.embedding import Endpoint, connect, endpoint
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
     from _pytest.monkeypatch import MonkeyPatch
 
-    from kb_mcp.search.adapters.embedding import ApiEmbedder
+    from kb_mcp.search.embedding import ApiEmbedder
 
 REACHABLE: set[int] = set()
 FIXTURES = Path(__file__).parent / "fixtures" / "ollama"

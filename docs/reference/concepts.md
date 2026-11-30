@@ -87,7 +87,7 @@ which each prepare writes into its source's file of the mirror, a
 container types,
 [`SourceFile.containers`](../../src/kb_mcp/mirror/markdown.py), whose documents the
 index gives no section
-([`read_document`](../../src/kb_mcp/search/app/indexing.py)).
+([`read_document`](../../src/kb_mcp/search/indexing.py)).
 
 **Home.** `Connector`, `ScopeType`, `DocumentType` and `Classes`.
 
@@ -168,7 +168,7 @@ listings, a project's whole read and `listed_at.json`, which are what a scope li
 its last whole read. The
 as-of times reach the index through the mirror, in each source's file,
 [`SourceFile.as_of`](../../src/kb_mcp/mirror/markdown.py), and are served as
-[`IndexedDocument.as_of`](../../src/kb_mcp/search/domain/search.py), by
+[`IndexedDocument.as_of`](../../src/kb_mcp/search/index.py), by
 [`as_of`](../../src/kb_mcp/mcp/app/responses.py). On the serving side: the front matter's
 field `scope`, as `space:ENG`, written by
 [`scope_name`](../../src/kb_mcp/mirror/markdown.py); the filter of the same name,
@@ -255,7 +255,7 @@ the same document at other stages,
 front matter [`folder_front_matter`](../../src/kb_mcp/sources/atlassian/prepare/layout.py)
 gives,
 [`WorklogDocument`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py) and
-[`IndexedDocument`](../../src/kb_mcp/search/domain/search.py);
+[`IndexedDocument`](../../src/kb_mcp/search/index.py);
 [`FrontMatter.ref`](../../src/kb_mcp/mirror/markdown.py); the document types of each
 connector, [`Connector.document_types`](../../src/kb_mcp/sources/declaration.py), with
 [`WORKLOG_TYPES`](../../src/kb_mcp/sources/worklog/__init__.py);
@@ -279,7 +279,7 @@ and the filter `subtype`; the wrapper `<untrusted-reference-data>` of
 [`answer`](../../src/kb_mcp/mcp/app/responses.py) and the text
 [`UNTRUSTED`](../../src/kb_mcp/mcp/app/surface.py).
 
-**Home.** `FrontMatter`, `Link`, `AtlassianFrontMatter`, `Placed` and `Catalogue`.
+**Home.** `FrontMatter`, `Link`, `AtlassianFrontMatter`, `Placed`, `Catalogue` and `IndexedDocument`.
 
 ### section
 
@@ -302,21 +302,23 @@ chunking, each at one section, and gives each a vector through a service. A rank
 gives each of its documents one section, and names the chunk that matched when meaning
 placed the document.
 
-**In the code.** [`Section`](../../src/kb_mcp/search/domain/search.py),
-[`sections`](../../src/kb_mcp/search/domain/search.py) and
-[`ChunkVectors`](../../src/kb_mcp/search/domain/search.py), the chunks with their vectors;
-[`Chunk`](../../src/kb_mcp/search/domain/search.py);
-[`Chunker`](../../src/kb_mcp/search/domain/chunking.py),
-[`CHUNKERS`](../../src/kb_mcp/search/domain/chunking.py),
-[`Cut`](../../src/kb_mcp/search/domain/chunking.py) and
-[`windows`](../../src/kb_mcp/search/domain/chunking.py), one chunking;
+**In the code.** [`Section`](../../src/kb_mcp/search/index.py),
+[`sections`](../../src/kb_mcp/search/index.py) and
+[`ChunkVectors`](../../src/kb_mcp/search/index.py), the chunks with their vectors;
+[`Chunk`](../../src/kb_mcp/search/index.py);
+[`Chunker`](../../src/kb_mcp/search/index.py),
+[`CHUNKERS`](../../src/kb_mcp/search/index.py),
+[`Cut`](../../src/kb_mcp/search/index.py) and
+[`windows`](../../src/kb_mcp/search/index.py), one chunking;
 [`place_of`](../../src/kb_mcp/mcp/app/tools.py), with
 [`question_words`](../../src/kb_mcp/mcp/app/tools.py), which matches the question's words
 as the index finds them,
 [`snippet_of`](../../src/kb_mcp/mcp/app/tools.py) and
-[`around`](../../src/kb_mcp/search/domain/chunking.py), which place the other ranges at
+[`around`](../../src/kb_mcp/search/index.py), which place the other ranges at
 a section. The index's table `chunks` holds the chunks, and its table `section_words`
 the sections' words.
+
+**Home.** `Section`, `Chunk`, `Cut`, `Chunker` and `ChunkVectors`.
 
 ### person
 
@@ -394,19 +396,19 @@ and [`ROLES`](../../src/kb_mcp/mirror/markdown.py) and
 connectors give each source, and
 [`identity`](../../src/kb_mcp/sources/atlassian/prepare/layout.py), which
 gives a site user's;
-[`Person`](../../src/kb_mcp/search/domain/people.py),
-[`Spelling`](../../src/kb_mcp/search/domain/people.py),
-[`joined`](../../src/kb_mcp/search/domain/people.py),
-[`person_id`](../../src/kb_mcp/search/domain/people.py),
-[`JoinOutcome`](../../src/kb_mcp/search/domain/people.py),
-[`Alias`](../../src/kb_mcp/search/domain/people.py),
-[`name_key`](../../src/kb_mcp/search/domain/people.py),
-[`first_word`](../../src/kb_mcp/search/domain/people.py),
-[`RULES`](../../src/kb_mcp/search/domain/people.py),
-[`by_alias`](../../src/kb_mcp/search/domain/people.py),
-[`by_name`](../../src/kb_mcp/search/domain/people.py) and
-[`by_attendance`](../../src/kb_mcp/search/domain/people.py);
-[`SUMMARY_LINKS`](../../src/kb_mcp/search/adapters/sqlite_index.py), the documents
+[`Person`](../../src/kb_mcp/search/persons.py),
+[`Spelling`](../../src/kb_mcp/search/persons.py),
+[`joined`](../../src/kb_mcp/search/persons.py),
+[`person_id`](../../src/kb_mcp/search/persons.py),
+[`JoinOutcome`](../../src/kb_mcp/search/persons.py),
+[`Alias`](../../src/kb_mcp/search/persons.py),
+[`name_key`](../../src/kb_mcp/search/persons.py),
+[`first_word`](../../src/kb_mcp/search/persons.py),
+[`RULES`](../../src/kb_mcp/search/persons.py),
+[`by_alias`](../../src/kb_mcp/search/persons.py),
+[`by_name`](../../src/kb_mcp/search/persons.py) and
+[`by_attendance`](../../src/kb_mcp/search/persons.py);
+[`SUMMARY_LINKS`](../../src/kb_mcp/search/builds.py), the documents
 that each document links to by `summary`;
 [`about`](../../src/kb_mcp/mcp/app/tools.py), which finds those perhaps the same; the
 column `person_names.joined` and [`JOINED`](../../src/kb_mcp/mcp/app/responses.py),
@@ -414,10 +416,11 @@ where how a spelling joined is stored as `identity`, `alias`, `attendance` or `n
 [`SiteUser.account_id`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py) and
 `users.json`. A person's id hashes an identity of `atlassian` as an account id was
 hashed before identities had an issuer, the word `account` and its value alone
-([`LEGACY_BARE_ISSUERS`](../../src/kb_mcp/search/domain/people.py)), and any other
+([`LEGACY_BARE_ISSUERS`](../../src/kb_mcp/search/persons.py)), and any other
 identity under the word `identity`.
 
-**Home.** `Mention`.
+**Home.** `Mention`, `PersonRow`, `Ambiguity`, `Meant`, `Alias`, `Spelling`, `Person`,
+`Joined`, `JoinOutcome`, `Joining`, `Activity` and `AliasFileError`.
 
 ### ranking
 
@@ -466,18 +469,18 @@ Section@10).
 **In the code.** [`Ranking`](../../src/kb_mcp/mcp/app/tools.py), which holds the
 documents' paths and its mode, `mode`, a
 [`SearchMode`](../../src/kb_mcp/config/settings.py); for those that meaning placed, the
-chunk that matched ([`Matched`](../../src/kb_mcp/search/domain/search.py)), `matched`;
+chunk that matched ([`Matched`](../../src/kb_mcp/search/index.py)), `matched`;
 for every document that meaning found, its best chunk, `nearest`; and, by
 relevance, each place by words with its count of searched words, `by_words`, a word
 counting for a document only where its scores keep it among that word's best
-([`PER_EXPRESSION`](../../src/kb_mcp/search/adapters/sqlite_index.py), 5,000); each
+([`PER_EXPRESSION`](../../src/kb_mcp/search/reader.py), 5,000); each
 place by meaning, `by_meaning`; and the number of searched words, `searched`, 0 in a
 ranking that judges none;
 [`ranking`](../../src/kb_mcp/mcp/app/tools.py),
 [`reranked`](../../src/kb_mcp/mcp/app/tools.py), which a
 [`Reranking`](../../src/kb_mcp/search/app/reranking.py) whose `gated` is true leaves
 alone unless the searches [`disagree`](../../src/kb_mcp/search/domain/reranking.py), and
-[`Reader.recent`](../../src/kb_mcp/search/adapters/sqlite_index.py); its count, written
+[`Reader.recent`](../../src/kb_mcp/search/reader.py); its count, written
 by [`found`](../../src/kb_mcp/mcp/app/responses.py); a strong match, judged by
 [`Ranking.strength`](../../src/kb_mcp/mcp/app/tools.py) by the rule
 [`strong`](../../src/kb_mcp/search/domain/search.py) and its
@@ -485,15 +488,15 @@ by [`found`](../../src/kb_mcp/mcp/app/responses.py); a strong match, judged by
 [`FUSION`](../../src/kb_mcp/search/domain/search.py); the order of twins and archived
 documents, given once by [`settle`](../../src/kb_mcp/search/domain/search.py) and its
 [`ARCHIVED_DROP`](../../src/kb_mcp/search/domain/search.py), from each document's
-[`twin_key`](../../src/kb_mcp/search/domain/search.py), by
-[`TWIN_FLOOR`](../../src/kb_mcp/search/domain/search.py), which
-[`Writer.add`](../../src/kb_mcp/search/adapters/sqlite_index.py) stores in the column
+[`twin_key`](../../src/kb_mcp/search/index.py), by
+[`TWIN_FLOOR`](../../src/kb_mcp/search/index.py), which
+[`Writer.add`](../../src/kb_mcp/search/builds.py) stores in the column
 `documents.twin_key`, and its status, which
-[`WordsReader.settling`](../../src/kb_mcp/search/domain/indexes.py) reads; and each
+[`Reader.settling`](../../src/kb_mcp/search/reader.py) reads; and each
 document shown for a text with its twins' refs, `Ranking.twins`, and its best-ranked
 twin's places, which [`ranking`](../../src/kb_mcp/mcp/app/tools.py) trades with its own.
 
-**Home.** `SearchMode`.
+**Home.** `SearchMode`, `Score`, `Matched` and `Sort`.
 
 ### tool
 
@@ -542,7 +545,7 @@ MCP.
 [`quote_by_words`](../../src/kb_mcp/mcp/app/tools.py), the range that `ask` quotes by
 words and where `read` opens by them, and [`Shown`](../../src/kb_mcp/mcp/app/tools.py);
 [`written`](../../src/kb_mcp/search/domain/reranking.py);
-[`Passage`](../../src/kb_mcp/search/domain/search.py);
+[`Passage`](../../src/kb_mcp/search/index.py);
 [`hit`](../../src/kb_mcp/mcp/app/responses.py), which writes the hits of both, and
 [`TWINS_NAMED`](../../src/kb_mcp/mcp/app/responses.py), the twins' refs that a hit names,
 [`as_of_days`](../../src/kb_mcp/mcp/app/responses.py), the as-of line that opens them,
@@ -554,8 +557,8 @@ after its number unless the heading's line opens the quote, and
 ranking that judges, whose first document is not a strong match or that holds none, which
 [`notes`](../../src/kb_mcp/mcp/app/responses.py) writes;
 [`BUDGET`](../../src/kb_mcp/mcp/app/responses.py),
-[`PASSAGE_CHARS`](../../src/kb_mcp/search/domain/chunking.py) and
-[`Chunker.quoted`](../../src/kb_mcp/search/domain/chunking.py);
+[`PASSAGE_CHARS`](../../src/kb_mcp/search/index.py) and
+[`Chunker.quoted`](../../src/kb_mcp/search/index.py);
 [`Surface`](../../src/kb_mcp/mcp/app/surface.py),
 [`ServedPrompt`](../../src/kb_mcp/mcp/app/surface.py) and
 [`prompts`](../../src/kb_mcp/mcp/app/surface.py); the command `serve`, which drops the
@@ -567,7 +570,7 @@ calls the tool itself, over the library that
 places that a ranking holds, for `search` and `ask` alike, and `kb_mcp.passages`, the
 passages of `ask`, one per hit quoted.
 
-**Home.** `Tool`.
+**Home.** `Tool` and `Passage`.
 
 ### stage
 
@@ -606,9 +609,12 @@ Of the stages, embed alone calls a service that computes; index asks none.
 [`SourceRun`](../../src/kb_mcp/sources/stages.py); the commands `fetch`, `prepare`,
 `index` and `embed`, and `refresh`, which enables the four, in
 [`cli/commands/`](../../src/kb_mcp/cli/commands/); [`STAGES`](../../src/kb_mcp/cli/domain/command.py);
+the stages index and embed, [`update_index`](../../src/kb_mcp/search/indexing.py) and
+[`fill_and_prune`](../../src/kb_mcp/search/indexing.py);
 embed's chunkings, [`Chunking`](../../src/kb_mcp/kernel/names.py).
 
-**Home.** `Fetcher`, `Preparer`, `SourceRun` and `Chunking`.
+**Home.** `Fetcher`, `Preparer`, `SourceRun`, `Chunking`, `Indexing`, `IndexCounts`, `Filled`,
+`Embedding`, `MirrorMissingError` and `ChangedMeanwhileError`.
 
 ### run
 
@@ -758,8 +764,8 @@ stage's record, such as
 [`PrepareCounts`](../../src/kb_mcp/mirror/files.py), which each connector's prepare
 extends, with the files that it changed, its
 [`Changes`](../../src/kb_mcp/mirror/files.py), and
-[`IndexCounts`](../../src/kb_mcp/search/app/indexing.py); embed's
-[`Filled`](../../src/kb_mcp/search/app/indexing.py). The ending:
+[`IndexCounts`](../../src/kb_mcp/search/index.py); embed's
+[`Filled`](../../src/kb_mcp/search/index.py). The ending:
 [`Ending`](../../src/kb_mcp/kernel/names.py) and
 [`folded`](../../src/kb_mcp/kernel/names.py),
 [`Check`](../../src/kb_mcp/sources/stages.py) and
@@ -839,22 +845,22 @@ the work log's copy store,
 [`Settings.data_dir`](../../src/kb_mcp/config/settings.py),
 [`Settings.docs`](../../src/kb_mcp/config/settings.py) and
 [`write_changed`](../../src/kb_mcp/mirror/files.py);
-[`SqliteIndex`](../../src/kb_mcp/search/adapters/sqlite_index.py) and
-[`SCHEMA`](../../src/kb_mcp/search/adapters/sqlite_index.py);
+[`SqliteIndex`](../../src/kb_mcp/search/reader.py) and
+[`SCHEMA`](../../src/kb_mcp/search/index.py);
 [`Conversions`](../../src/kb_mcp/mirror/conversions.py) and
-[`VectorCache`](../../src/kb_mcp/search/adapters/vector_cache.py); the locks
+[`VectorCache`](../../src/kb_mcp/search/vectors.py); the locks
 `raw/.lock`, `copies/<source>/.lock`, `index.sqlite.lock` and `vectors.sqlite.lock`. The
-fingerprints are [`WORDS`](../../src/kb_mcp/search/domain/search.py), for sections, words
+fingerprints are [`WORDS`](../../src/kb_mcp/search/index.py), for sections, words
 and persons;
-[`Embedded.chunking`](../../src/kb_mcp/search/domain/search.py);
-[`Embedded.fingerprint`](../../src/kb_mcp/search/domain/search.py), from
-[`ApiEmbedder.fingerprint`](../../src/kb_mcp/search/adapters/embedding.py); and pandoc's
+[`Embedded.chunking`](../../src/kb_mcp/search/index.py);
+[`Embedded.fingerprint`](../../src/kb_mcp/search/index.py), from
+[`ApiEmbedder.fingerprint`](../../src/kb_mcp/search/embedding.py); and pandoc's
 converter name, version line and arguments
 ([`Pandoc.html_converter`](../../src/kb_mcp/mirror/conversions.py),
 [`Pandoc.org_converter`](../../src/kb_mcp/mirror/conversions.py)); a conversion
 that pandoc cannot give raises [`PandocError`](../../src/kb_mcp/mirror/conversions.py).
 The cache keys
-are [`vector_key`](../../src/kb_mcp/search/adapters/vector_cache.py) and the conversion
+are [`vector_key`](../../src/kb_mcp/search/vectors.py) and the conversion
 cache's key, each the SHA-256 of a fingerprint, a NUL and the input. A server that lists
 no digest of its model leaves the embedding's fingerprint blind to new weights under one
 name. The writers' lock refuses a second writer by
@@ -862,7 +868,7 @@ name. The writers' lock refuses a second writer by
 a place where data could leave the machine as it refuses a setting, by
 [`load_settings`](../../src/kb_mcp/config/load.py).
 
-**Home.** `Pandoc`, `PandocError` and `StoreBusyError`.
+**Home.** `Pandoc`, `PandocError`, `StoreBusyError`, `Embedded` and `Prefixes`.
 
 ### service
 
@@ -898,12 +904,16 @@ service; a failing service is skipped for a while rather than called on every qu
 and, by [`telemetry_address`](../../src/kb_mcp/config/settings.py), telemetry;
 [`loopback`](../../src/kb_mcp/kernel/names.py) and
 [`endpoint_host`](../../src/kb_mcp/kernel/names.py);
+the embedding service's endpoint, [`endpoint`](../../src/kb_mcp/search/embedding.py), and
+its calls, [`send`](../../src/kb_mcp/search/embedding.py) and
+[`ApiEmbedder`](../../src/kb_mcp/search/embedding.py);
 [`QUIET_S`](../../src/kb_mcp/search/app/meaning.py), how long a failing service is
 skipped; the commands `model` and `reranker`; the telemetry exporter
 ([the telemetry reference](telemetry/README.md)),
 [`exporting`](../../src/kb_mcp/observability/telemetry.py).
 
-**Home.** `Service` and `Exported`.
+**Home.** `Service`, `Exported`, `Embedder`, `ApiEmbedder`, `Endpoint`, `Bounds`, `ModelError`
+and `EmbeddingRefusedError`.
 
 ## Context vocabulary
 
@@ -1018,15 +1028,19 @@ The derived [store](#store) that the [tools](#tool) read, under `<data>/index.sq
 the documents, their sections and words, the persons and the vectors. Not the
 [stage](#stage) `index`, which writes its words and persons.
 
-- **In the code.** [`SqliteIndex`](../../src/kb_mcp/search/adapters/sqlite_index.py).
+- **In the code.** [`SqliteIndex`](../../src/kb_mcp/search/reader.py).
+- **Home.** `SqliteIndex`, `Reader`, `Writer`, `Put`, `Skipped`, `Held`, `Change`, `Whole`,
+  `IndexStatus`, `PersonCounts`, `UnavailableIndexError`, `DamagedIndexError` and
+  `DuplicateDocumentError`.
 
 ### vector cache
 
 The memo [store](#store) of the embedding derivation, under `<data>/vectors.sqlite`:
 each vector under its cache key, from the embedding's fingerprint and the text embedded.
 
-- **In the code.** [`VectorCache`](../../src/kb_mcp/search/adapters/vector_cache.py) and
-  [`vector_key`](../../src/kb_mcp/search/adapters/vector_cache.py).
+- **In the code.** [`VectorCache`](../../src/kb_mcp/search/vectors.py) and
+  [`vector_key`](../../src/kb_mcp/search/vectors.py).
+- **Home.** `VectorCache` and `Pruned`.
 
 ### golden question
 
@@ -1173,6 +1187,12 @@ the writer of YAML, the site's HTML made plain, and how a run tells of itself.
 | adapter | `Construct` | a construct: a function that rewrites one element of the site's HTML in place |
 | adapter | `MarkupError` | a body of the site that the parser cannot read whole, named without its content |
 
+## Not yet modelled
+
+| Concept | Meaning | Home |
+|---|---|---|
+| filter | what narrows a search to some documents: a source, a scope, a status, a label, a subtype, a person in a role, a span of dates | `Filters` |
+
 ## Kept apart
 
 - `LinkTargets` and `RenderContext`: the one, what every body of a prepare can point to,
@@ -1206,3 +1226,15 @@ the writer of YAML, the site's HTML made plain, and how a run tells of itself.
   conversions that it ran and reused and the files that it changed, which each
   connector's counts extend; what a dry run of the work log's prepare would do, which
   opens no conversion cache and so counts no conversion.
+- `Joined` and `JoinOutcome`: the join's whole answer, the persons and each row's
+  person, which the build writes into the index; what a build reports of its join, how
+  many persons and what it left apart, which `index` prints.
+- `Matched` and `Chunk`: the chunk that placed a document by meaning, its section and
+  its range, as a ranking names it; a chunk as the chunking cuts it, with its document
+  and its vector's key, as the index stores it.
+- `Embedding` and `Embedded`: what gives an index its vectors, a model, the vector cache
+  and the chunking, which a build is given; the model and the chunking that embedded
+  an index, as the index records them.
+- `IndexCounts` and `IndexStatus`: what one build indexed, joined and changed, which
+  `index` and the evaluation's whole build report, `embed` reporting `Filled`; what an
+  index holds and when it was built, which `status` serves.

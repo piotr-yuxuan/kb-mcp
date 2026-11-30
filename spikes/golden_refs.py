@@ -20,8 +20,8 @@ from typing import TYPE_CHECKING
 import yaml
 
 from kb_mcp.kernel.fields import Fields
-from kb_mcp.search.adapters.sqlite_index import reading
-from kb_mcp.search.domain.search import Filters
+from kb_mcp.search.index import Filters
+from kb_mcp.search.reader import reading
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

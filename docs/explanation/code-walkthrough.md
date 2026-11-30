@@ -366,45 +366,45 @@ its new file is built, so that the last good copy of every other stays.
 ### 8. Words, then chunks and their embeddings
 
 `index`'s [`run`](../../src/kb_mcp/cli/commands/index.py) takes the
-[`Indexing`](../../src/kb_mcp/search/app/indexing.py) that
+[`Indexing`](../../src/kb_mcp/search/indexing.py) that
 [`indexing_of`](../../src/kb_mcp/cli/commands/_embedding.py) reads from the settings,
 with no endpoint, and
-[`update_index`](../../src/kb_mcp/search/app/indexing.py) reads the alias file first
-([`read_aliases`](../../src/kb_mcp/search/adapters/aliases.py)), then lists the files of
-the mirror ([`document_files`](../../src/kb_mcp/search/app/indexing.py), by
+[`update_index`](../../src/kb_mcp/search/indexing.py) reads the alias file first
+([`read_aliases`](../../src/kb_mcp/search/indexing.py)), then lists the files of
+the mirror ([`document_files`](../../src/kb_mcp/search/indexing.py), by
 [`documents`](../../src/kb_mcp/mirror/files.py)).
-[`updated`](../../src/kb_mcp/search/app/indexing.py) reads in one use what the index
-holds of them ([`Reader.held`](../../src/kb_mcp/search/adapters/sqlite_index.py)): there
+[`updated`](../../src/kb_mcp/search/indexing.py) reads in one use what the index
+holds of them ([`Reader.held`](../../src/kb_mcp/search/reader.py)): there
 is no index yet, so the update is whole.
-[`change_of`](../../src/kb_mcp/search/app/indexing.py) then reads each file by
-[`read_document`](../../src/kb_mcp/search/app/indexing.py): its digest, the SHA-256 of
+[`change_of`](../../src/kb_mcp/search/indexing.py) then reads each file by
+[`read_document`](../../src/kb_mcp/search/indexing.py): its digest, the SHA-256 of
 its bytes; [`load`](../../src/kb_mcp/mirror/markdown.py), which refuses any
 other front matter than `dump` writes; and its body cut into sections, one before each
-heading ([`sections`](../../src/kb_mcp/search/domain/search.py)).
-[`SqliteIndex.update`](../../src/kb_mcp/search/adapters/sqlite_index.py) takes the
-index's lock, and [`Writer.update`](../../src/kb_mcp/search/adapters/sqlite_index.py)
+heading ([`sections`](../../src/kb_mcp/search/index.py)).
+[`update`](../../src/kb_mcp/search/builds.py) takes the
+index's lock, and [`Writer.update`](../../src/kb_mcp/search/builds.py)
 copies from the old index what did not change, nothing here, adds each document read and
 indexes its sections by words
-([`Writer.add`](../../src/kb_mcp/search/adapters/sqlite_index.py)), then joins persons
-([`Writer.join`](../../src/kb_mcp/search/adapters/sqlite_index.py)). At the next
+([`Writer.add`](../../src/kb_mcp/search/builds.py)), then joins persons
+([`Writer.join`](../../src/kb_mcp/search/builds.py)). At the next
 `index`, each file is digested
-([`digested`](../../src/kb_mcp/search/app/indexing.py)) and compared with the index's
-digest ([`differences`](../../src/kb_mcp/search/app/indexing.py)): only those added or
+([`digested`](../../src/kb_mcp/search/indexing.py)) and compared with the index's
+digest ([`differences`](../../src/kb_mcp/search/indexing.py)): only those added or
 changed are read, and with none, nothing is written.
 
 `embed`'s [`run`](../../src/kb_mcp/cli/commands/index.py) takes the same
-[`Indexing`](../../src/kb_mcp/search/app/indexing.py), with the means to open the
-endpoint, and [`fill_and_prune`](../../src/kb_mcp/search/app/indexing.py) calls
-[`filling`](../../src/kb_mcp/search/app/indexing.py). It reads the index first, in one
-use ([`to_fill`](../../src/kb_mcp/search/app/indexing.py)): what it holds of the mirror,
-the model it names, each document's front matter and body
-([`Reader.documents`](../../src/kb_mcp/search/adapters/sqlite_index.py)), and the chunks
-it holds ([`Reader.chunks`](../../src/kb_mcp/search/adapters/sqlite_index.py)); it stops
+[`Indexing`](../../src/kb_mcp/search/indexing.py), with the means to open the
+endpoint, and [`fill_and_prune`](../../src/kb_mcp/search/indexing.py) calls
+[`filling`](../../src/kb_mcp/search/indexing.py). It reads the index first, in one
+use ([`to_fill`](../../src/kb_mcp/search/indexing.py)): what it holds of the mirror,
+the model it names, each document's front matter and body cut into sections
+([`Reader.documents`](../../src/kb_mcp/search/reader.py)), and the chunks
+it holds ([`Reader.chunks`](../../src/kb_mcp/search/reader.py)); it stops
 there on an index that this code's cut did not write. It digests the mirror's files and
 compares them with the index, to warn when they differ, and reads nothing else of them.
 Only then does it open the embedding endpoint, by
 [`open_endpoint`](../../src/kb_mcp/cli/commands/_embedding.py), then
-[`endpoint`](../../src/kb_mcp/search/adapters/model_api.py), the only way to
+[`endpoint`](../../src/kb_mcp/search/embedding.py), the only way to
 a client: [`refused_endpoint`](../../src/kb_mcp/kernel/names.py) refuses
 an address that is not a literal one of this machine
 ([`loopback`](../../src/kb_mcp/kernel/names.py)) unless the run allows
@@ -413,69 +413,69 @@ it, and plain http to one even then. The default,
 Ollama's on `127.0.0.1`. An API key, if the environment gives one, goes as the bearer
 token of this client alone.
 
-[`connect`](../../src/kb_mcp/search/adapters/embedding.py) then meets the
-model: [`digest`](../../src/kb_mcp/search/adapters/embedding.py) asks
+[`connect`](../../src/kb_mcp/search/embedding.py) then meets the
+model: [`digest`](../../src/kb_mcp/search/embedding.py) asks
 Ollama's list of models for the digest of its weights, nothing from a server that lists
 none, and one probe gives its vectors' dimensions. The
-[`ApiEmbedder`](../../src/kb_mcp/search/adapters/embedding.py) it returns is
+[`ApiEmbedder`](../../src/kb_mcp/search/embedding.py) it returns is
 all that the rest of the code sees of a model, an
-[`Embedder`](../../src/kb_mcp/search/adapters/embedding.py): a name, a
+[`Embedder`](../../src/kb_mcp/search/embedding.py): a name, a
 fingerprint of all that its vectors depend on
-([`ApiEmbedder.fingerprint`](../../src/kb_mcp/search/adapters/embedding.py)),
+([`ApiEmbedder.fingerprint`](../../src/kb_mcp/search/embedding.py)),
 their dimensions, and texts in, unit vectors out. Only this module
 knows the API: a POST of the model and the texts to `/v1/embeddings`
-([`embeddings`](../../src/kb_mcp/search/adapters/embedding.py), through
-[`send`](../../src/kb_mcp/search/adapters/model_api.py), within bounds), and
+([`embeddings`](../../src/kb_mcp/search/embedding.py), through
+[`send`](../../src/kb_mcp/search/embedding.py), within bounds), and
 Ollama's own `/api/tags` for the digest. So any server that answers OpenAI's
 `/v1/embeddings` will do, Ollama being only the example ([use another OpenAI-compatible
 API](../how-to/embeddings.md#use-another-openai-compatible-api)).
 
-[`filling`](../../src/kb_mcp/search/app/indexing.py) then cuts each document's body
-again into sections ([`sections`](../../src/kb_mcp/search/domain/search.py)), as `index`
-cut it, and into chunks by the chunking that
-[`CHUNKERS`](../../src/kb_mcp/search/domain/chunking.py) names: by default
-[`windows`](../../src/kb_mcp/search/domain/chunking.py) of about 300 tokens,
+[`filling`](../../src/kb_mcp/search/indexing.py) then cuts each document's sections,
+as [`Reader.documents`](../../src/kb_mcp/search/reader.py) gave them, into chunks by
+the chunking that
+[`CHUNKERS`](../../src/kb_mcp/search/index.py) names: by default
+[`windows`](../../src/kb_mcp/search/index.py) of about 300 tokens,
 starting 240 apart, so that two in a row overlap, each embedded with the title. Each
-chunk's text gets a [`vector_key`](../../src/kb_mcp/search/adapters/vector_cache.py),
+chunk's text gets a [`vector_key`](../../src/kb_mcp/search/vectors.py),
 the SHA-256 of the fingerprint and the text. The chunks wanted that the index does not
 hold are to add, every one at this first run, and those it holds that none wants, to
 remove.
 
-[`VectorCache.vectors`](../../src/kb_mcp/search/adapters/vector_cache.py)
+[`VectorCache.vectors`](../../src/kb_mcp/search/vectors.py)
 then gives each key to add its vector: from `<data>/vectors.sqlite` when it holds it,
 else embedded by
-[`ApiEmbedder.documents`](../../src/kb_mcp/search/adapters/embedding.py),
-with the model's document prefix, [`BATCH`](../../src/kb_mcp/search/adapters/embedding.py)
-texts a request, and kept, [`BATCH`](../../src/kb_mcp/search/adapters/vector_cache.py)
+[`ApiEmbedder.documents`](../../src/kb_mcp/search/embedding.py),
+with the model's document prefix, [`BATCH`](../../src/kb_mcp/search/embedding.py)
+texts a request, and kept, [`BATCH`](../../src/kb_mcp/search/vectors.py)
 texts a commit, so that an interrupted build loses little. The digest is read again
-before and after ([`ApiEmbedder.check`](../../src/kb_mcp/search/adapters/embedding.py)),
+before and after ([`ApiEmbedder.check`](../../src/kb_mcp/search/embedding.py)),
 so that no vector of other weights is kept under this fingerprint. Only the texts that
 the vector cache lacks reach the endpoint: [the internals](internals.md#4-vectors-reused-by-the-key-of-model-and-text)
 say which an edit changes.
-[`SqliteIndex.fill`](../../src/kb_mcp/search/adapters/sqlite_index.py)
+[`fill`](../../src/kb_mcp/search/builds.py)
 copies the vectors into the index, each chunk naming its section by path and number.
 
 ### 9. The index swapped in
 
 Each command writes into a new file beside the old index, which readers and the prune
-skip ([`aside`](../../src/kb_mcp/search/adapters/sqlite_index.py)), and renames it over
+skip ([`aside`](../../src/kb_mcp/search/builds.py)), and renames it over
 `<data>/index.sqlite` once complete, under the index's lock
-([`locked`](../../src/kb_mcp/search/adapters/vector_cache.py)). `index`'s is made by
-[`building`](../../src/kb_mcp/search/adapters/sqlite_index.py), which yields its
-[`Writer`](../../src/kb_mcp/search/adapters/sqlite_index.py) and writes in the same
+([`locked`](../../src/kb_mcp/search/vectors.py)). `index`'s is made by
+[`building`](../../src/kb_mcp/search/builds.py), which yields its
+[`Writer`](../../src/kb_mcp/search/builds.py) and writes in the same
 transaction the meta rows (a random `build` id, `words`, the alias file's digest, the
 model's rows of the old index, none here). `embed`'s is a copy of the index by SQLite's
 backup, into which
-[`SqliteIndex.fill`](../../src/kb_mcp/search/adapters/sqlite_index.py) writes the
+[`fill`](../../src/kb_mcp/search/builds.py) writes the
 chunks, the model, its fingerprint, the chunking and a new `build`. On any failure the
 new file goes and the old index stays: an endpoint that does not answer, or lacks the
-model, raises [`ModelError`](../../src/kb_mcp/search/adapters/model_api.py),
-which [`fill_and_prune`](../../src/kb_mcp/search/app/indexing.py) logs as
+model, raises [`ModelError`](../../src/kb_mcp/search/embedding.py),
+which [`fill_and_prune`](../../src/kb_mcp/search/indexing.py) logs as
 `index.not_built`. A file skipped is a problem of `index`'s outcome
-([`outcome_of`](../../src/kb_mcp/search/app/indexing.py), its counts an
-[`IndexCounts`](../../src/kb_mcp/search/app/indexing.py)), and a document with a chunk
-refused one of `embed`'s ([`filled_outcome`](../../src/kb_mcp/search/app/indexing.py), its
-counts a [`Filled`](../../src/kb_mcp/search/app/indexing.py)), as is each file that the
+([`outcome_of`](../../src/kb_mcp/search/indexing.py), its counts an
+[`IndexCounts`](../../src/kb_mcp/search/index.py)), and a document with a chunk
+refused one of `embed`'s ([`filled_outcome`](../../src/kb_mcp/search/indexing.py), its
+counts a [`Filled`](../../src/kb_mcp/search/index.py)), as is each file that the
 index lacks, and a mirror changed since the index a warning; each exits 0 only when its
 outcome has no problem.
 
@@ -535,7 +535,7 @@ words in lower case, without stop words unless nothing else is left, at most ten
 made one FTS5 string ([`quote`](../../src/kb_mcp/search/domain/search.py))
 so that nothing in it reads as an operator; and the phrase.
 
-[`reading`](../../src/kb_mcp/search/adapters/sqlite_index.py) then opens
+[`reading`](../../src/kb_mcp/search/reader.py) then opens
 the index read-only, for this call alone, so that a build renamed in since the last call
 is read now, without a restart. A cursor from an earlier answer is refused once the build
 it came from is gone ([`start_of`](../../src/kb_mcp/mcp/app/tools.py)).
@@ -546,29 +546,29 @@ it came from is gone ([`start_of`](../../src/kb_mcp/mcp/app/tools.py)).
 spans:
 
 - **`search.lexical`.** For each word, and the phrase,
-  [`Reader.scores`](../../src/kb_mcp/search/adapters/sqlite_index.py)
+  [`Reader.scores`](../../src/kb_mcp/search/reader.py)
   scores each document that matches by its best section's bm25, with weights per column
-  ([`WEIGHTS`](../../src/kb_mcp/search/adapters/sqlite_index.py)). The
+  ([`WEIGHTS`](../../src/kb_mcp/search/reader.py)). The
   refs, issue keys and page ids that the query names
   ([`identifiers`](../../src/kb_mcp/search/domain/search.py)), refs by the sources that
   the index holds, read only for a query with a colon, put the documents that they name
   by ref, key or id first, in the order of their first mention
-  ([`Reader.indexed_documents`](../../src/kb_mcp/search/adapters/sqlite_index.py)),
+  ([`Reader.indexed_documents`](../../src/kb_mcp/search/reader.py)),
   and [`rank`](../../src/kb_mcp/search/domain/search.py) orders the rest by
   the sum of their scores.
 - **`search.semantic`.**
   [`Meaning.nearest`](../../src/kb_mcp/search/app/meaning.py) reads the
   model that the index was built with
-  ([`Reader.embedded`](../../src/kb_mcp/search/adapters/sqlite_index.py)).
+  ([`Reader.embedded`](../../src/kb_mcp/search/reader.py)).
   [`Meaning.prepared`](../../src/kb_mcp/search/app/meaning.py) connects to
   it once a build, by the build's id. The query is embedded, with the model's query
-  prefix ([`ApiEmbedder.query`](../../src/kb_mcp/search/adapters/embedding.py)),
+  prefix ([`ApiEmbedder.query`](../../src/kb_mcp/search/embedding.py)),
   only while the endpoint's fingerprint is the index's; then
-  [`Reader.nearest`](../../src/kb_mcp/search/adapters/sqlite_index.py) searches the
+  [`Reader.nearest`](../../src/kb_mcp/search/reader.py) searches the
   index's vectors, which the index's handle
-  ([`SqliteIndex`](../../src/kb_mcp/search/adapters/sqlite_index.py)) reads once a
-  build ([`Reader.vectors`](../../src/kb_mcp/search/adapters/sqlite_index.py)):
-  [`ChunkVectors.nearest`](../../src/kb_mcp/search/domain/search.py) multiplies
+  ([`SqliteIndex`](../../src/kb_mcp/search/reader.py)) reads once a
+  build ([`Reader.vectors`](../../src/kb_mcp/search/reader.py)):
+  [`ChunkVectors.nearest`](../../src/kb_mcp/search/index.py) multiplies
   the matrix of the chunks' unit vectors by the query's, which gives every cosine
   exactly, and keeps the documents whose best chunk is nearest, at most
   [`DEPTH`](../../src/kb_mcp/search/app/meaning.py).
@@ -582,7 +582,7 @@ reciprocal rank: each list gives a document 1 / (k + its rank), where k is
 [`FUSION`](../../src/kb_mcp/search/domain/search.py), 20. [The
 internals](internals.md#fused) say why ranks, not scores.
 
-Last, in every mode, [`WordsReader.settling`](../../src/kb_mcp/search/domain/indexes.py)
+Last, in every mode, [`Reader.settling`](../../src/kb_mcp/search/reader.py)
 reads the twin keys and the archived documents among those ranked, in one query, and
 [`settle`](../../src/kb_mcp/search/domain/search.py) gives one place per text and moves
 an archived document down; the ranking names each place's twins by ref,
@@ -632,10 +632,10 @@ from each document fetched, and a call of a tool is one trace:
 | `fetch.document`, a trace of its own linked to the run's | [`Fetching.fetch_document`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) |
 | `GET` and `POST`, one a request | [`ObservedTransport`](../../src/kb_mcp/observability/http.py), through [`client_span`](../../src/kb_mcp/observability/http.py) |
 | `prepare.read`, `prepare.build`, `prepare.write` | [`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py) |
-| `index.files` | [`change_of`](../../src/kb_mcp/search/app/indexing.py) |
-| `index.join` | [`Writer.join`](../../src/kb_mcp/search/adapters/sqlite_index.py) |
-| `index.embed` | [`filling`](../../src/kb_mcp/search/app/indexing.py) |
-| `embeddings <model>`, one an embedding | [`embeddings`](../../src/kb_mcp/search/adapters/embedding.py), through [`client_span`](../../src/kb_mcp/observability/http.py) |
+| `index.files` | [`change_of`](../../src/kb_mcp/search/indexing.py) |
+| `index.join` | [`Writer.join`](../../src/kb_mcp/search/builds.py) |
+| `index.embed` | [`filling`](../../src/kb_mcp/search/indexing.py) |
+| `embeddings <model>`, one an embedding | [`embeddings`](../../src/kb_mcp/search/embedding.py), through [`client_span`](../../src/kb_mcp/observability/http.py) |
 | `tools/call search`, a call's root | the MCP SDK; [`Library.search`](../../src/kb_mcp/mcp/app/tools.py) adds the mode, the documents found and whether words stood in for meaning |
 | `search.lexical`, `search.semantic` | [`ranking`](../../src/kb_mcp/mcp/app/tools.py) |
 

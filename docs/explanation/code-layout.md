@@ -19,7 +19,7 @@ side, never use each other:
 | `cli` | The command and its subcommands: where everything is put together |
 | `evaluation` | How well search and ask answer golden questions (`eval`), and how agents fare with them (`eval-agents`) |
 | `mcp` | The tools agents call (`Library`), and answers within their budgets |
-| `search` | The index of the mirror, by words and by meaning, and ranking |
+| `search` | The index of the mirror, by words and by meaning, and ranking: the ranking's layers, beside the index's seven modules, flat, from the top: `indexing`, the stages `index` and `embed`; `builds`, each write of the index; `vectors`, the vector cache and its prune; `reader`, the index's file and its reads; `embedding`, the embedding endpoint; `index`, the index's model, the section's cut and the chunkings, pure; `persons`, the join of persons, pure |
 | `sources` | Where documents come from: the registry and the stages' interfaces, beside a package per source, nested by stage: `atlassian/`, Confluence and Jira, whose `fetch/` holds the sign-in (the saved session or an API token) and the raw store, and whose `prepare/` writes their documents from that store; `worklog/`, the user's work log, whose `fetch/` reads its folder in place into a copy store, and whose `prepare/` writes its documents |
 | `mirror` | What every source writes through and search reads: `markdown`, the front matter, its rules and the rules of text, written and read, pure; `files`, which files are documents, each source's file, the writer of the files that changed, what a prepare counts, and the instruments of documents built; `conversions`, the cache of conversions and pandoc, whose conversions it keeps |
 | `config` | The settings: `settings`, their model, its tables and its layers merged, pure; `load`, which reads the file and the environment and guards where data lives; `file`, the settings file and the sources that it names, for the parser |
@@ -66,18 +66,17 @@ Some choices are not obvious:
   declaration names, and whether a run may be resumed. What the commands choose and say is
   pure, in `cli/domain/sources.py`, so that their declarations stay light, and reads the
   registry that the entry is given, so that it names no source.
-- **The index is two interfaces**, declared as protocols in `search/domain/indexes.py`:
-  `WordsIndex`, the documents by their words, and `VectorIndex`, their chunks by their
-  vectors, each opening one use by `reading()` and changing all or nothing, by `update`
-  and `fill`, with `SearchIndex`, the two together, which a search reads in one use.
-  They name domain types alone, so contract C holds, and
-  `tests/test_index_contract.py` holds every backend to their docstrings. Callers type
-  against them: the use cases, `Meaning`, `Library` and the evaluation. The one backend,
-  `search.adapters.sqlite_index.SqliteIndex`, is made where the index's path is
-  resolved: the use cases of `index` and `embed`, `cli/commands/serve.py`, and the
-  evaluation's `rankings.py` and `agents.py`; a second backend would add a setting
-  there. The handle is an argument, never a record's field, as Pydantic cannot build a
-  field typed by a protocol: no dataclass joins [the table below](#records) for it.
+- **The index is two interfaces**, in `search/reader.py`: `SqliteIndex`, the documents
+  by their words and their chunks by their vectors, opening one use by `reading()`,
+  and changing all or nothing by `update` and `fill`, the functions of
+  `search/builds.py` that take it; and `Reader`, the reads of one use, words and
+  vectors together. `tests/test_index_contract.py` holds them to their docstrings.
+  Callers type against them: the stages, `Meaning`, `Library` and the evaluation. The
+  one index, with no protocol for a second backend, is made where its path is resolved:
+  the stages `index` and `embed`, in `search/indexing.py`, `cli/commands/serve.py`, and
+  the evaluation's `rankings.py` and `agents.py`; a second backend would add a setting
+  there, and its protocols. The handle is an argument, never a record's field:
+  no dataclass joins [the table below](#records) for it.
 - **The MCP SDK is known to two modules**: `cli/commands/serve.py`, which registers the
   methods of `mcp.app.tools.Library` as tools, with what `mcp.app.surface` composes, and
   `evaluation/agents.py`, the client through which `eval-agents` reaches
@@ -162,7 +161,7 @@ and I.
 
 ## The contracts
 
-`pyproject.toml` declares twelve contracts, A to L, each with its letter as its id, so
+`pyproject.toml` declares thirteen contracts, A to M, each with its letter as its id, so
 that `uv run lint-imports --contract J` checks one alone; `tests/test_code_layout.py`
 checks the ids, in their order, against this table:
 
@@ -180,6 +179,7 @@ checks the ids, in their order, against this table:
 | J | Within each source, from the top: its declaration, preparing, fetching, its settings: the declaration names the fetcher and preparers by path and imports neither, and preparing may use fetching, never the reverse. It is exhaustive: a source's package holds these alone |
 | K | Only `sources.atlassian` uses lxml and Playwright, so that an extra can hold them later: every other context, the modules beside the sources' packages, `sources.worklog` and `sources.atlassian.settings`, which every command loads by its path, import neither, as `cli` loads what uses them by the declarations' paths. It names every other context, so a new one, or a new source, joins its list, as H's does |
 | L | The evaluation's pure modules, `golden` and `measures`, use neither of its effect modules, `rankings` and `agents`, nor any effect of another context or package of T2's list: the evaluation's own contract of [where the layout is going](#where-the-layout-is-going) |
+| M | Within the index's modules, flat in `search/`, each uses those below it: `indexing`, `builds`, `vectors`, `reader`, `embedding`, `index`, `persons`. It is not exhaustive, so `search`'s other modules stay under B alone, which ignores these seven |
 
 A orders the contexts, which B, applied per context, does not; C and D carry the order
 of the layers across contexts, which B cannot; I keeps the sources apart, and J the
@@ -237,12 +237,12 @@ table is one:
 | `sources.declaration.ScopeType` | G: `--help` imports it |
 | `sources.declaration.Source` | G: `--help` imports it |
 | `evaluation.rankings.Arms` | It holds a live client, the reranker's |
-| `search.adapters.embedding.ApiEmbedder` | It holds a live client, its `Endpoint` |
-| `search.adapters.model_api.Endpoint` | It holds a live client, httpx's |
+| `search.embedding.ApiEmbedder` | It holds a live client, its `Endpoint` |
+| `search.embedding.Endpoint` | It holds a live client, httpx's |
 | `sources.atlassian.fetch.app.fetching.Fetching` | It holds the raw store under its lock and the site's client |
 | `evaluation.rankings.EvaluatedIndex` | Pydantic cannot build it: a field is typed by the protocol `Embedder` |
 | `observability.progress.Task` | Pydantic cannot build it: a field is typed by the protocol `Display` |
-| `search.app.indexing.Embedding` | Pydantic cannot build it: a field is typed by the protocol `Embedder` |
+| `search.indexing.Embedding` | Pydantic cannot build it: a field is typed by the protocol `Embedder` |
 
 A new dataclass needs a row here with its reason, of these three kinds: a module that
 `--help` or completion imports, which contract G keeps from Pydantic; a live connection,

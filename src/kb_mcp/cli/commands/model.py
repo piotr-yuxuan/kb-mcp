@@ -9,9 +9,8 @@ import structlog
 from kb_mcp.cli.commands._embedding import open_endpoint
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.kernel.records import Record
-from kb_mcp.search.adapters.embedding import connect
-from kb_mcp.search.adapters.model_api import ModelError
-from kb_mcp.search.app.indexing import prefixes_said
+from kb_mcp.search.embedding import ModelError, connect
+from kb_mcp.search.index import prefixes_said
 
 if TYPE_CHECKING:
     import argparse

@@ -40,7 +40,7 @@ from kb_mcp.mirror import conversions
 from kb_mcp.mirror.conversions import ORG, VERSION, Pandoc, PandocError
 from kb_mcp.mirror.files import SOURCE_FILE, dumped, source_files, write_changed
 from kb_mcp.mirror.markdown import Link, SourceFile, dump, load
-from kb_mcp.search.app.indexing import build_index
+from kb_mcp.search.indexing import build_index
 from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Page
 from kb_mcp.sources.atlassian.prepare import owned
 from kb_mcp.sources.worklog.fetch.adapters import files

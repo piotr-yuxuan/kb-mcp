@@ -438,28 +438,28 @@ that what read the two keys, a hit's line among them
   comments. A key for each would have changed every file and the index's schema, and
   each later role another time. Read by role, one key serves every source alike, and
   the filters `author`, `creator`, `assignee` and `commenter` read one table
-  ([`KEPT`](../../src/kb_mcp/search/adapters/sqlite_index.py)). The
+  ([`KEPT`](../../src/kb_mcp/search/reader.py)). The
   creator cost no request: each stored `issue.json` holds every field of the issue
   ([`issue`](../../src/kb_mcp/sources/atlassian/fetch/adapters/jira_v3.py)).
   Account ids are in the files, because the index is rebuilt from the files alone
-  ([`indexed_document`](../../src/kb_mcp/search/adapters/sqlite_index.py)), and
+  ([`indexed_document`](../../src/kb_mcp/search/index.py)), and
   because a name alone cannot be told from the account id written when no name is
   known; one account id also ties together a colleague renamed between two fetches.
 - **Cost.** One rewrite: every file of the mirror is written again once, and the index
   rebuilt once, at schema 4
-  ([`SCHEMA`](../../src/kb_mcp/search/adapters/sqlite_index.py)), which
+  ([`SCHEMA`](../../src/kb_mcp/search/index.py)), which
   embeds nothing new; until then, the server refuses the old index, naming `prepare`,
   then `index`, then `embed`: `prepare` writes the files again before `index` rebuilds
   the index, where `index` alone would skip every file of the old format
-  ([`reading`](../../src/kb_mcp/search/adapters/sqlite_index.py)). Each
+  ([`reading`](../../src/kb_mcp/search/reader.py)). Each
   evaluation's index built before then holds every prune back, the vector cache growing
   meanwhile, until `eval` rebuilds it, for each model and chunking still wanted, or
   `<data>/eval/indexes/` is deleted
-  ([`prune`](../../src/kb_mcp/search/app/pruning.py)). A program that
+  ([`prune`](../../src/kb_mcp/search/vectors.py)). A program that
   read `author:` in the files reads `people`. Each person is in the index
   twice, as each label is: in the JSON from which a row gives its front matter back, and
   in the table that the filters read, both written by
-  [`Writer.add`](../../src/kb_mcp/search/adapters/sqlite_index.py). An
+  [`Writer.add`](../../src/kb_mcp/search/builds.py). An
   issue's file has a line per commenter, not per comment. The four new filters add
   about 130 estimated tokens to what every request carries, the instructions and the
   tool listing, whose budget rose from 2,300 to 2,400, as [the
@@ -687,7 +687,7 @@ afresh at each run
   cannot compute the reverse ([the data layout](../reference/data-layout.md#links)).
   With 040's created range, the meetings that someone attended this week are two
   filters, `participant` and `created_after`
-  ([`KEPT`](../../src/kb_mcp/search/adapters/sqlite_index.py)).
+  ([`KEPT`](../../src/kb_mcp/search/reader.py)).
 - **Cost.** A meeting renamed takes a new id, as an entry without `:ID:` does. Two
   meetings of one day and one slug, such as two of one title, or `Réunion d'équipe` and
   `Reunion d'equipe`, swap ids when the order in which they are read changes: `todo.org`
@@ -722,7 +722,7 @@ afresh at each run
   every day, meeting and dated transcript are found again at each run, and a file
   whose own changed is written again, unconverted. One rebuild, with plan 041's: the
   index at schema 5
-  ([`SCHEMA`](../../src/kb_mcp/search/adapters/sqlite_index.py)),
+  ([`SCHEMA`](../../src/kb_mcp/search/index.py)),
   a column `links` in `documents`; the journal's text embedded again, as days and
   meetings; transcripts named with a blank, and undated ones, given new ids once; a
   bookmark to the journal's `e-` id broken. Every request carries 77 more estimated
@@ -803,35 +803,35 @@ under another title's path.
 ## Persons joined by identity, then exact name
 
 Each build of the index joins the names of every source into persons
-([`joined`](../../src/kb_mcp/search/domain/people.py)), by the rules of [the
+([`joined`](../../src/kb_mcp/search/persons.py)), by the rules of [the
 concepts](../reference/concepts.md#person). An identity is a person under each of its
 names, and two identities are one only when an alias of one names the other (058). A
 name without an identity goes, by the first rule that answers
-([`RULES`](../../src/kb_mcp/search/domain/people.py)), to the person
+([`RULES`](../../src/kb_mcp/search/persons.py)), to the person
 that the user's alias names
-([`by_alias`](../../src/kb_mcp/search/domain/people.py)); to the one
+([`by_alias`](../../src/kb_mcp/search/persons.py)); to the one
 identity with a name of its key
-([`by_name`](../../src/kb_mcp/search/domain/people.py)); for a
+([`by_name`](../../src/kb_mcp/search/persons.py)); for a
 participant of a document that links by `summary` to others of its source, such as a
 transcript to its meeting, to the one participant of those whose name's first word is
 its own, whole
-([`by_attendance`](../../src/kb_mcp/search/domain/people.py)); else it is
+([`by_attendance`](../../src/kb_mcp/search/persons.py)); else it is
 a person by name alone, shared by every name of its key. Names compare by a key, without
 case, accents, runs of spaces or a trailing part in brackets
-([`name_key`](../../src/kb_mcp/search/domain/people.py)), but for the
+([`name_key`](../../src/kb_mcp/search/persons.py)), but for the
 parts that tell two names of one key apart
-([`Joining.compared_key`](../../src/kb_mcp/search/domain/people.py)). A name that
+([`Joining.compared_key`](../../src/kb_mcp/search/persons.py)). A name that
 could be several persons, a participant whose summaries name another than the one
 identity of its name among them, goes to the person by name of its key, and the build
 warns of it, as of an alias
 that changes nothing
-([`update_index`](../../src/kb_mcp/search/app/indexing.py)). The
+([`update_index`](../../src/kb_mcp/search/indexing.py)). The
 aliases are a file of the data directory, `aliases.toml`, read by each `index`
-([`read_aliases`](../../src/kb_mcp/search/adapters/aliases.py)). The
+([`read_aliases`](../../src/kb_mcp/search/indexing.py)). The
 index holds the persons, each with an id, `p-` and a digest of its identity or its
-name's key ([`person_id`](../../src/kb_mcp/search/domain/people.py)),
+name's key ([`person_id`](../../src/kb_mcp/search/persons.py)),
 in tables rebuilt with it
-([`Writer.join`](../../src/kb_mcp/search/adapters/sqlite_index.py)).
+([`Writer.join`](../../src/kb_mcp/search/builds.py)).
 A filter `person`, and those of the five roles, keep a person's documents under any of
 their names or their id ([`who`](../../src/kb_mcp/mcp/app/tools.py)),
 and an answer narrowed by `person` opens with who they are, their names and how each
@@ -872,13 +872,13 @@ joined ([`person`](../../src/kb_mcp/mcp/app/responses.py)).
   whole at each build: on a synthetic index of 20,000 issues of 40 accounts and 2,000
   meetings with their transcripts, 148,000 rows of people and 2,000 links, it took 1.4 s
   on this laptop, the meetings of the transcripts read in 9 ms by their source and id
-  ([`SUMMARY_LINKS`](../../src/kb_mcp/search/adapters/sqlite_index.py)),
+  ([`SUMMARY_LINKS`](../../src/kb_mcp/search/builds.py)),
   where a search of a source's documents for each of them took 28 s. The files hold no
   person, so another engine sees names
   ([the how-to](../how-to/other-search-engines.md#what-another-engine-does-not-get)).
   A person's id is an opaque handle that protects nothing: hashing a known identity
   finds it again. One rebuild, at schema 6
-  ([`SCHEMA`](../../src/kb_mcp/search/adapters/sqlite_index.py)), which
+  ([`SCHEMA`](../../src/kb_mcp/search/index.py)), which
   embeds nothing new, no chunk's text holding a person. Every request carries 58 more
   estimated tokens, the filter in the schemas of `search` and `ask`: 2,529, within a
   standing budget raised from 2,500 to 2,600, as
@@ -906,9 +906,9 @@ Words are indexed by SQLite's full-text engine, FTS5, in one file,
 
 - **Why.** It comes with Python's standard library and needs no server. A build writes
   a new file aside and renames it into place
-  ([`building`](../../src/kb_mcp/search/adapters/sqlite_index.py)), and the
+  ([`building`](../../src/kb_mcp/search/builds.py)), and the
   server opens it read-only for each call
-  ([`reading`](../../src/kb_mcp/search/adapters/sqlite_index.py)), so a new
+  ([`reading`](../../src/kb_mcp/search/reader.py)), so a new
   build is served from the next call without a restart.
 - **Cost.** No stemming: `deploy` does not find `deployment`. The weights are set by
   hand. Each `index` digests every file of the mirror, and copies the whole index to
@@ -923,18 +923,18 @@ Words are indexed by SQLite's full-text engine, FTS5, in one file,
 
 `index` writes the index only when a file of the mirror or the alias file changed: it
 digests every file, the SHA-256 of its bytes, and compares each with the digest that the
-index records ([`change_of`](../../src/kb_mcp/search/app/indexing.py)). It then builds
+index records ([`change_of`](../../src/kb_mcp/search/indexing.py)). It then builds
 the new index beside the old one, as a whole build does: it copies from the old,
 attached read-only, every document whose file did not change, with its sections and
 chunks, reads the files added or changed, leaves out those gone, joins persons again
 over every document, and renames the file into place
-([`Writer.update`](../../src/kb_mcp/search/adapters/sqlite_index.py)). `embed` fills
+([`Writer.update`](../../src/kb_mcp/search/builds.py)). `embed` fills
 the chunks that the index's documents want and it lacks, cut again from the text that
 the index holds, and removes those that none wants, in a copy of the index renamed in
-its turn ([`filling`](../../src/kb_mcp/search/app/indexing.py)). One lock beside the
+its turn ([`filling`](../../src/kb_mcp/search/indexing.py)). One lock beside the
 index, which both take from their check that the index is still the build they read
 until the rename, keeps either from overwriting the other
-([`SqliteIndex.update`](../../src/kb_mcp/search/adapters/sqlite_index.py)); a run that
+([`update`](../../src/kb_mcp/search/builds.py)); a run that
 finds the index written meanwhile starts again once. An index so updated equals a whole
 build, row for row, and ranks the golden questions alike
 ([the tests](../../tests/test_index_updates.py)).
@@ -979,10 +979,10 @@ build, row for row, and ranks the golden questions alike
   composing the commands is the user's ([refresh by hand](#refresh-by-hand)). A stop, or
   another exit status, for a mirror changed since the index. An agnostic connection,
   SQLAlchemy or DB-API: FTS5's `MATCH`, `bm25()` and tokenizers have counterparts of
-  other syntax and ranking elsewhere, and a vector service may not be SQL, so the two
-  interfaces, [`WordsIndex`](../../src/kb_mcp/search/domain/indexes.py) and
-  [`VectorIndex`](../../src/kb_mcp/search/domain/indexes.py), hold only what search
-  needs, and a networked backend's adapter would bring its own pool and retries.
+  other syntax and ranking elsewhere, and a vector service may not be SQL, so the
+  index's interface, [`SqliteIndex`](../../src/kb_mcp/search/reader.py)
+  and its [`Reader`](../../src/kb_mcp/search/reader.py), holds only what
+  search needs, and a networked backend's adapter would bring its own pool and retries.
 - **Settled** by plan
   035, its first question
   answered by the user, aside, and its fourth too: `embed` warns of a mirror
@@ -993,7 +993,7 @@ build, row for row, and ranks the golden questions alike
 A chunk is the text that one vector stands for, and its range is given in offsets from
 the body's start, as every position in a body is; the index keeps chunks in the table
 `chunks`, and the sections' words in `section_words`
-([`CREATE`](../../src/kb_mcp/search/adapters/sqlite_index.py)). A ranking holds the chunk
+([`CREATE`](../../src/kb_mcp/search/index.py)). A ranking holds the chunk
 that placed each document by meaning
 ([`Ranking`](../../src/kb_mcp/mcp/app/tools.py)); a document's section by words is found
 as a page or the reranker reads it
@@ -1005,7 +1005,7 @@ as a page or the reranker reads it
   `windows`, went with the former names. Finding each document's section by words in the
   ranking would cost a query of the words per document ranked, up to 5,000 per word.
 - **Cost.** One rebuild, at schema 7
-  ([`SCHEMA`](../../src/kb_mcp/search/adapters/sqlite_index.py)), which
+  ([`SCHEMA`](../../src/kb_mcp/search/index.py)), which
   embeds nothing new: no text embedded changed, so `embed` finds every vector that
   `vectors.sqlite` still holds. Until then the server refuses the index of 6, naming
   `index`, then `embed`. Each evaluation's index built before then holds every prune
@@ -1017,7 +1017,7 @@ as a page or the reranker reads it
   the scripts and dashboards that read the former names. A search
   keeps each chunk's section and range in columns beside the matrix of vectors, not as
   a record per chunk, which would hold about 229 MB more for 200,000 chunks
-  ([`ChunkVectors`](../../src/kb_mcp/search/domain/search.py)).
+  ([`ChunkVectors`](../../src/kb_mcp/search/index.py)).
 - **Rejected.** Keeping the former names, which the concepts retired; a record per chunk
   in a search; the section by words held by the ranking, as above.
 - **Settled** by plan 054.
@@ -1028,7 +1028,7 @@ The filters of `search` and `ask`, the created range among them, are conditions 
 `documents` table, which no index of SQLite's covers, and those by person on the table
 `people`, by the person's id, indexed by person and role, and by role and name: one
 scan per call lists the documents that pass
-([`KEPT`](../../src/kb_mcp/search/adapters/sqlite_index.py)). The
+([`KEPT`](../../src/kb_mcp/search/reader.py)). The
 full-text match is still read whole and scored, and a join then drops the documents
 outside that list. A sort by a date scores every match.
 
@@ -1116,7 +1116,7 @@ mode and chunking on golden questions, whose answers are known.
 ## Embeddings by any OpenAI-compatible API, not in process
 
 No model runs in this program:
-[`connect`](../../src/kb_mcp/search/adapters/embedding.py) reaches a model
+[`connect`](../../src/kb_mcp/search/embedding.py) reaches a model
 behind an OpenAI-compatible `/v1/embeddings` endpoint, by default Ollama on this machine,
 which is only the example: any such server works.
 
@@ -1126,7 +1126,7 @@ which is only the example: any such server works.
   server are the user's to choose.
 - **Cost.** One more program to install and keep running. Ollama lists the digest of
   each model, which its fingerprint holds
-  ([`ApiEmbedder.fingerprint`](../../src/kb_mcp/search/adapters/embedding.py)),
+  ([`ApiEmbedder.fingerprint`](../../src/kb_mcp/search/embedding.py)),
   so new weights call for new vectors; another server lists none, and vectors then
   follow the model's name alone. The text sent is the company's content: an address
   that is not a literal one of this machine needs `--allow-remote-embeddings` on every

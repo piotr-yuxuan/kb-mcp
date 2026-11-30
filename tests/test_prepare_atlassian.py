@@ -27,8 +27,8 @@ from kb_mcp.mirror import conversions
 from kb_mcp.mirror.conversions import Pandoc, PandocError
 from kb_mcp.mirror.files import source_files, write_changed
 from kb_mcp.mirror.markdown import FrontMatter, Mention, load
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
-from kb_mcp.search.app.indexing import build_index
+from kb_mcp.search.indexing import build_index
+from kb_mcp.search.reader import SqliteIndex, reading
 from kb_mcp.sources.atlassian import EPOCH, PROJECT, SPACE, Period
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore

@@ -30,7 +30,7 @@ type Target = tuple[int, int, int, int]  # lines, files, types, largest
 # bound, so that they fall as the context shrinks; a plan raises one on the user's word.
 CEILINGS = {
     "sources/atlassian": (4_700, 26, 59, 1_000, 160),
-    "search": (4_250, 20, 77, 1_250, 220),
+    "search": (3_800, 17, 63, 700, 220),
     "cli": (3_482, 45, 22, 291, 52),
     "sources/worklog": (2_000, 24, 24, 650, 90),
     "evaluation": (2_150, 6, 35, 700, 60),
@@ -61,6 +61,7 @@ TARGETS = {
     "sources:shared": (120, 3, 6, 700),
     "cli:evaluate": (259, 1, 0, 700),
     "sources/atlassian:prepare": (1_080, 5, 12, 700),
+    "search:index": (1_500, 5, 20, 700),
 }
 BUDGET = (12_000, 70, 160, 700)
 # Each part of a context that a plan converges apart, as "<context>:<part>", by the paths
@@ -73,6 +74,15 @@ PARTS = {
         "sources/atlassian/prepare",
         "sources/atlassian/declared",
         "sources/atlassian/__init__",
+    ),
+    "search:index": (
+        "search/builds",
+        "search/embedding",
+        "search/index",
+        "search/indexing",
+        "search/persons",
+        "search/reader",
+        "search/vectors",
     ),
 }
 # The contexts and parts that plans have converged, which their targets hold.

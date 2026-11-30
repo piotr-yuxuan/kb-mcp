@@ -14,10 +14,11 @@ import pytest
 from opentelemetry import trace
 
 from kb_mcp.mcp.app.tools import Library, Ranking, UnanswerableError, passages
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex
-from kb_mcp.search.app.indexing import Embedding, build_index
 from kb_mcp.search.app.meaning import Meaning
-from kb_mcp.search.domain.search import Embedded, Matched, Passage, plan_query
+from kb_mcp.search.domain.search import plan_query
+from kb_mcp.search.index import Embedded, Matched, Passage
+from kb_mcp.search.indexing import Embedding, build_index
+from kb_mcp.search.reader import SqliteIndex
 from tests.answers import (
     BUDGET,
     CEILING,

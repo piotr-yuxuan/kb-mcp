@@ -60,13 +60,12 @@ from kb_mcp.kernel.names import (
 )
 from kb_mcp.mcp.app.tools import SEARCH_LIMIT, UNRERANKED, Library, UnanswerableError
 from kb_mcp.observability.progress import task
-from kb_mcp.search.adapters.embedding import connect
-from kb_mcp.search.adapters.model_api import ModelError, endpoint
 from kb_mcp.search.adapters.reranking import EVALUATION, RerankError, rerank, served
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex
-from kb_mcp.search.app.indexing import Embedding, build_index
 from kb_mcp.search.app.meaning import Meaning
 from kb_mcp.search.app.reranking import Reranking
+from kb_mcp.search.embedding import ModelError, connect, endpoint
+from kb_mcp.search.indexing import Embedding, build_index
+from kb_mcp.search.reader import SqliteIndex
 
 if TYPE_CHECKING:
     import argparse
@@ -76,9 +75,8 @@ if TYPE_CHECKING:
     from kb_mcp.config.settings import Loaded, SearchMode, Settings
     from kb_mcp.evaluation.golden import Question
     from kb_mcp.kernel.names import Chunking, Detail
-    from kb_mcp.search.adapters.embedding import Embedder
-    from kb_mcp.search.adapters.model_api import Endpoint
     from kb_mcp.search.adapters.reranking import Reranked
+    from kb_mcp.search.embedding import Embedder, Endpoint
 
 # The share of queries faster than the slow time reported: its 95th percentile.
 TAIL = 0.95

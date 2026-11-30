@@ -34,11 +34,11 @@ from kb_mcp.evaluation.rankings import (
 )
 from kb_mcp.kernel.names import CHARACTERS_PER_TOKEN, CHUNKINGS, ExitStatus
 from kb_mcp.mcp.app.tools import SEARCH_LIMIT, Library
-from kb_mcp.search.adapters import vector_cache
-from kb_mcp.search.adapters.model_api import ModelError
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex, reading
-from kb_mcp.search.app.indexing import build_index
+from kb_mcp.search import vectors as vectors_module
 from kb_mcp.search.app.meaning import Meaning
+from kb_mcp.search.embedding import ModelError
+from kb_mcp.search.indexing import build_index
+from kb_mcp.search.reader import SqliteIndex, reading
 from tests.answers import hits_of
 from tests.endpoint import (
     DIGEST,
@@ -60,7 +60,7 @@ if TYPE_CHECKING:
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
 
-    from kb_mcp.search.adapters.embedding import Embedder
+    from kb_mcp.search.embedding import Embedder
     from tests.conftest import InMemory
 
 GOLDEN = """
@@ -415,7 +415,7 @@ def refused_by(data: Path, command: list[str], case: Refusal) -> int:
         contextlib.chdir(data.parent),
         serving(case.answers) if case.answers else nothing_listening() as url,
         serving(case.reranks) if case.reranks else nothing_listening() as rerank_url,
-        vector_cache.exclusive(store) if case.locked else contextlib.nullcontext(),
+        vectors_module.exclusive(store) if case.locked else contextlib.nullcontext(),
     ):
         given = options(data, url)
         config = data.parent / "config.toml"
@@ -509,7 +509,7 @@ def test_eval_refusals_keep_their_substance(
     Refused, exit 2, or unable to measure, exit 1, eval writes no results; a default rule
     without a verdict says why, and the run goes on to its results.
     """
-    monkeypatch.setattr(vector_cache, "WAIT_S", 0)
+    monkeypatch.setattr(vectors_module, "WAIT_S", 0)
     assert refused_by(data, ["eval", "--yes"], case) == case.status
     out, err = capsys.readouterr()
     golden = {"golden": str(data / "golden.yaml")}
