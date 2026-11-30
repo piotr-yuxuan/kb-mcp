@@ -58,11 +58,7 @@ BUSY = "another invocation holds this run; try again once it ends"
 
 
 class SourcesRefusedError(ValueError):
-    """What a run of ``stage`` cannot go on with, before its first unit.
-
-    A fetcher or a preparer that does not load, naming the source and the path; the run is
-    refused, ``fetch.refused`` or ``prepare.refused``, exit 2.
-    """
+    """What a run of ``stage`` cannot go on with, before its first unit."""
 
     def __init__(self, message: str, stage: Stage) -> None:
         """Name what is refused, and of which stage."""
@@ -113,8 +109,7 @@ class RunRecord:
     def read[R: (Configuration, Outcomes)](self, kind: type[R]) -> R:
         """Read its configuration, or its entries; refuse a file by its field, never its value.
 
-        Its entries are none before the first unit ends; a configuration that names another
-        run than its folder does, as a folder copied or renamed would, is refused.
+        A configuration that names another run than its folder does is refused.
         """
         name = CONFIGURATION if kind is Configuration else OUTCOMES
         try:
@@ -149,11 +144,7 @@ class RunRecord:
 def whole_planned(
     arguments: argparse.Namespace, unit: Unit, configuration: Configuration, settings: Settings
 ) -> Planned:
-    """Give index, by words alone, rebuilt as the configuration says; or embed, then its prune.
-
-    Embed goes through the endpoint that the setting names, as this invocation's
-    --allow-remote-embeddings allows.
-    """
+    """Give index, by words alone, rebuilt as the configuration says; or embed, then its prune."""
     indexing = partial(indexing_of, settings)
     if unit.stage == INDEX:
         rebuild = configuration.options[INDEX]["--rebuild"] is True
@@ -176,11 +167,7 @@ def source_outcome(stage: Stage, each: Planned, progress: Progress) -> Outcome:
 
 
 def run_stage(stage: Stage, taken: Sequence[Planned], progress: Progress, *, dry_run: bool) -> bool:
-    """Run a stage's units that an invocation takes; give False once Ctrl-C ends it, interrupted.
-
-    A unit that failed stops no other. Ctrl-C's warning names the source of the unit that it
-    stopped, none once that unit ended.
-    """
+    """Run a stage's units that an invocation takes; give False once Ctrl-C ends it, interrupted."""
     log = structlog.get_logger()
     events = EVENTS.get(stage)  # None over the whole, whose use cases record their own
     if events:
@@ -221,14 +208,7 @@ def run_units(
     invocation: datetime,
     write: Callable[[Outcomes], None] | None,
 ) -> Done:
-    """Run each unit not last done, and each after one; ``write`` is None for a run not recorded.
-
-    Ctrl-C ends the unit at work interrupted, each later one taken not run; an error that no
-    unit caught fails the unit at work by its type alone, never its message, which may hold
-    a value, and passes. A run recorded whose units did not all end done says
-    ``run.resumable``, as of the entries last handed to its record, written or not, even as an
-    error passes, unless a resume could do no more.
-    """
+    """Run each unit not last done, and each after one; ``write`` is None for a run not recorded."""
     units = tuple(each.unit for each in planned)
     entries = {unit: entry for unit, entry in keyed(last).items() if unit in units}
     taken = attempted(units, {unit: entry.ending for unit, entry in entries.items()})
@@ -268,10 +248,7 @@ def recorded(
 ) -> tuple[ExitStatus, Done | None]:
     """Record ``configuration``, or resume the run when None, then run it as read back once held.
 
-    A dry run, or index or embed on no data directory, is recorded in memory alone. Another
-    invocation holding the run refuses this one, ``run.busy``; a record gone, unread, or that
-    ``planned`` refuses once held, ``run.refused``, naming it; a fetcher or a preparer that
-    does not load, before a new run's record is written, as ``SourcesRefusedError`` says.
+    A dry run, or index or embed on no data directory, is recorded in memory alone.
     """
     unrecorded = configuration is not None and (
         configuration.dry_run
