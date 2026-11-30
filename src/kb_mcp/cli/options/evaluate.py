@@ -106,12 +106,13 @@ def reranked(arguments: argparse.Namespace, settings: Mapping[str, object]) -> t
     if not arguments.depth:
         return ()
     depths = sorted(set(arguments.depth))
+    gated = evaluation.GATED * (evaluation.GATED in depths and settings["search_mode"] == "hybrid")
     measures = (
         f"reranking: depths {', '.join(map(str, depths))}, in the {settings['search_mode']} mode,"
         f" by {settings['rerank.model']} at {settings['rerank.url']}"
     )
     costs = (
-        f"each question: a search not reranked, then {sum(depths)} texts scored in all;"
+        f"each question: a search not reranked, then at most {sum(depths) + gated} texts scored;"
         f" the default rule weighs those of depths {', '.join(map(str, BAR_DEPTHS))} that run"
     )
     return measures, costs

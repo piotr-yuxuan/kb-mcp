@@ -1174,6 +1174,16 @@ by default.
   for accuracy.
 - **Settled** by the user, in
   plan 022.
+- **A gate, off by default.** `rerank.gated` reranks only the searches whose searches by
+  words and by meaning disagree on their first places
+  ([the gate](reranking.md#a-gate-reranking-where-words-and-meaning-disagree)): a
+  replay of a real run found the gain there and the losses where they agree, reranking
+  about half the searches. Its cost: a threshold chosen on the questions that measured
+  it, so off until a larger set judges it, and a measure of one more arm, `10 gated`,
+  reported beside the verdict. Rejected: a value of the reranking depth's rule, which
+  would widen its family after the fact and could win a verdict on the questions that
+  chose it; a gate by the reranker's own scores, which costs the reranking it would
+  save. Settled by plan 096.
 
 ## Budgets and untrusted-data markers
 

@@ -396,6 +396,20 @@ def test_the_variable_overrides_the_file(tmp_path: Path, monkeypatch: MonkeyPatc
     assert loaded.layer("rerank.depth") == variable
 
 
+def test_rerank_gated_is_off_by_default_and_layered(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """The gate is off unless set; the file sets it, the environment overrides the file."""
+    assert from_file(tmp_path, {}).rerank.gated is False
+    filed = loaded_from(tmp_path, "[rerank]\ngated = true\n")
+    assert filed.settings.rerank.gated is True
+    assert filed.layer("rerank.gated") == "config.toml"
+    monkeypatch.setenv("KB_MCP_RERANK__GATED", "false")
+    loaded = loaded_from(tmp_path, "[rerank]\ngated = true\n")
+    assert loaded.settings.rerank.gated is False
+    assert loaded.layer("rerank.gated") == "KB_MCP_RERANK__GATED"
+
+
 def test_the_reranking_service_names_a_real_setting() -> None:
     """The setting that its refusals name is the settings' own."""
     table, name = RERANKING.setting.split(".")

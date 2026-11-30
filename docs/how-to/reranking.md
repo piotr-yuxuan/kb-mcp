@@ -153,6 +153,24 @@ then the same 30 seconds without asking. A refusal of one request (400, 413, 422
 `rerank.url` takes an address of this machine alone: any other is refused, and no flag
 allows one, so that the mirror's text stays here.
 
+To rerank only the searches where words and meaning disagree, those whose searches share
+at most one document within their first ten, add `gated`, false by default:
+
+```toml
+[rerank]
+enabled = true
+gated = true
+```
+
+Or `KB_MCP_RERANK__GATED=true`. It acts in the hybrid mode alone: a search by words or
+by meaning alone has nothing to disagree with, and is reranked as any. A search that the
+gate leaves alone answers at once, in its order not reranked, with no note. It was
+measured only at depth 10, on the questions that chose its threshold
+([the gate](../explanation/reranking.md#a-gate-reranking-where-words-and-meaning-disagree)):
+leave it off until the arm `10 gated` of a measure on your machine says otherwise. With
+reranking off, `serve` says when it starts that `rerank.gated`, if set, is not applied,
+as it says of `rerank.url`, `rerank.model` and `rerank.depth`.
+
 ## Measure it
 
 The reranking depth's default rule, written before any run, says that reranking at a
@@ -243,11 +261,12 @@ To decide, on this machine, whether to turn reranking on, and at which depth:
 kb-mcp eval ~/kb-mcp/eval/golden.yaml --depth 10 --depth 20 --depth 30 --depth 50
 ```
 
-Every question, not reranked, then reranked at depths 10, 20, 30 and 50, 110 texts
-scored for each question: 20 to 35 minutes for 105 questions on a laptop's GPU by the
-estimate. On a laptop's CPU with llama.cpp 0.6.0, each depth took about an hour, and
-depth 50 could not end, one request passing the run's deadline of 300 seconds: the
-long measure is for the machine that serves agents.
+Every question, not reranked, then reranked at depths 10, 20, 30 and 50, and in the
+hybrid mode at depth 10 gated too: up to 120 texts scored for each question, the gated
+arm's ten only where the searches disagree; 20 to 38 minutes for 105 questions on a
+laptop's GPU by the estimate. On a laptop's CPU with llama.cpp 0.6.0, each depth took
+about an hour, and depth 50 could not end, one request passing the run's deadline of 300
+seconds: the long measure is for the machine that serves agents.
 
 Under the table come the verdict, which says what to do, then a line for each depth
 with each clause of the rule:
@@ -271,6 +290,14 @@ good, and the smallest is kept:
 
 The verdict holds for the model, the server's version, the golden questions and the
 machine it was measured with: measure again when one of them changes.
+
+In the hybrid mode, with depth 10 among the depths, the measure adds the arm `10 gated`
+after the order not reranked: depth 10, reranking only the questions whose searches by
+words and by meaning disagree, at most ten texts more a question. Its row stands beside
+the verdict, not in it: compare its `MRR@10`, `Success@1` and `Search, 95th` with those
+of `none` and `10`, and, in the results file, its `reranked`, the questions it
+reranked, of which its cost follows. A gain there is a reason to try `gated = true`,
+not a verdict: the gate's threshold was chosen on such questions.
 
 ## On the machine that serves agents, with your own mirror
 
@@ -331,8 +358,9 @@ the servers readied, and packs their results.
      --detail detailed
    ```
 
-   110 texts a question: about 6 to 10 minutes for 30 questions by the estimate, 20 to
-   35 for a hundred. Read, as [long](#long-four-depths-and-the-rules-verdict) details:
+   Up to 120 texts a question in the hybrid mode, the gated arm's ten only where the
+   searches disagree: about 6 to 11 minutes for 30 questions by the estimate, 20 to 38
+   for a hundred. Read, as [long](#long-four-depths-and-the-rules-verdict) details:
 
    - the table: each depth's `MRR@10` against the row `none`, for `all` and for each
      group, and `Search, 95th`;

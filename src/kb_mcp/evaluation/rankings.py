@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 import structlog
 from opentelemetry import metrics, trace
 
-from kb_mcp.evaluation import SAMPLE_SEED
+from kb_mcp.evaluation import GATED, SAMPLE_SEED
 from kb_mcp.evaluation.golden import GoldenError, chosen, read_golden, skipping
 from kb_mcp.evaluation.measures import (
     CUTOFF,
@@ -125,6 +125,7 @@ class Counted:
         self._score = score
         self._kept: dict[tuple[str, tuple[str, ...]], Reranked | RerankError] = {}
         self.tokens: int | None = 0  # None once an answer counts none
+        self.queries: set[str] = set()  # those whose texts were scored
 
     def __call__(self, query: str, texts: Sequence[str]) -> Reranked:
         """Give the texts' scores, asked once; raise their RerankError each time, if any."""
@@ -135,6 +136,7 @@ class Counted:
             except RerankError as error:
                 self._kept[key] = error
                 raise
+            self.queries.add(query)
             if answer.tokens is None or self.tokens is None:
                 self.tokens = None
             else:
@@ -415,20 +417,24 @@ def measured(
 ) -> tuple[IndexMeasures, list[Arm]]:
     """Build the evaluated index as ``eval`` does; measure the arm not reranked, then each depth.
 
-    A question whose reranking fails keeps its order not reranked, and is counted.
+    In the hybrid mode with depth GATED, depth GATED gated comes after the arm not
+    reranked. A question whose reranking fails keeps its order not reranked, and is counted.
     """
     of_index, plain = prepared(evaluated, settings, questions, clock, arms.built_at)
     deepest = max(arms.depths)
+    gated = [(GATED, True)] * (arms.mode == "hybrid" and GATED in arms.depths)
+    every = [(0, False), *gated, *((depth, False) for depth in arms.depths)]
     # The search's own attributes stay off the run's span; its spans stay in its trace.
     hidden = trace.NonRecordingSpan(trace.get_current_span().get_span_context())
     found: list[Arm] = []
-    with task("questions", (1 + len(arms.depths)) * len(questions)) as asking:
-        for depth in (0, *arms.depths):
+    with task("questions", len(every) * len(questions)) as asking:
+        for depth, gate in every:
             score = Counted(arms.score)
-            reranking = Reranking(score, depth) if depth else None
+            reranking = Reranking(score, depth, gated=gate) if depth else None
             library = plain.in_mode(arms.mode).rerank_with(reranking)
             per, quoted, ranked, spent, failed = {}, {}, {}, [], 0
-            naming = functools.partial(running, arm=f"depth {depth}", per=per)
+            name = f"depth {depth}{' gated' * gate}"
+            naming = functools.partial(running, arm=name, per=per)
             for question in asking.each(questions, naming):
                 started = clock()
                 with trace.use_span(hidden):
@@ -437,7 +443,7 @@ def measured(
                 shown, note = library.ranked(question.text, arms.mode, limit=deepest)
                 words, unreranked, _ = note.partition(UNRERANKED)
                 if words:
-                    message = f"depth {depth}, {question.id}:{words}"
+                    message = f"{name}, {question.id}:{words}"
                     raise EvaluationError(message)
                 failed += bool(unreranked)
                 ranked[question.id] = [each.path for each in shown]
@@ -470,6 +476,8 @@ def measured(
             found.append(
                 Arm(
                     depth=depth,
+                    gated=gate,
+                    reranked=sum(question.text in score.queries for question in questions),
                     per=per,
                     groups=groups,
                     asked=asked,
@@ -550,18 +558,13 @@ def depth_verdict(found: Sequence[Arm], questions: Sequence[Question]) -> Verdic
     ruled = verdict(
         RULES["reranking depth"],
         NOT_RERANKED,
-        {
-            str(arm.depth) if arm.depth else NOT_RERANKED: reciprocal_ranks(
-                arm.per, arm.groups, arm.times, questions
-            )
-            for arm in found
-        },
+        {arm.name: reciprocal_ranks(arm.per, arm.groups, arm.times, questions) for arm in found},
         {},
     )
     failing = ", ".join(
-        f"{arm.failed} of {len(questions)} at depth {arm.depth}"
+        f"{arm.failed} of {len(questions)} at depth {arm.name}"
         for arm in found
-        if arm.failed > FAILING * len(questions)
+        if not arm.gated and arm.failed > FAILING * len(questions)
     )
     if failing:
         reason = f"the reranking failed on more than {FAILING:.0%} of the questions: {failing}"
@@ -714,14 +717,14 @@ def text(result: IndexesEvaluated | DepthsEvaluated, detail: Detail) -> str:
         tokens = "n/a" if arm.tokens is None else f"{arm.tokens:,}"
         median_s, tail_s = arm.times
         lines.append(
-            f"| {arm.depth or 'none'} | {group} | {each.recall:.3f} | {each.reciprocal_rank:.3f} |"
+            f"| {arm.name} | {group} | {each.recall:.3f} | {each.reciprocal_rank:.3f} |"
             f" {each.ndcg:.3f} | {each.success:.3f} | {section} | {asked.found:.3f} | {evidence} |"
             f" {tokens} | {median_s * 1000:.0f} ms | {tail_s * 1000:.0f} ms |"
         )
     recall = ", ".join(f"@{size} {share:.3f}" for size, share in plain.recall.items())
     lines += ["", f"Recall of the order not reranked: {recall}", ""]
     if failed := ", ".join(
-        f"{arm.failed} at depth {arm.depth}" for arm in result.arms if arm.failed
+        f"{arm.failed} at depth {arm.name}" for arm in result.arms if arm.failed
     ):
         lines.append(f"Questions not reranked, their reranking having failed: {failed}.")
     return "\n".join([*lines, *closing])

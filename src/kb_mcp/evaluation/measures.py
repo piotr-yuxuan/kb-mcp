@@ -597,6 +597,8 @@ class Arm(Record):
     """How one depth served the golden questions; depth 0, the order not reranked."""
 
     depth: int
+    gated: bool  # reranking only the questions whose searches disagree
+    reranked: int  # the questions whose texts the arm's scorer scored
     per: dict[str, Measures]  # by question
     groups: dict[str, Measures]
     asked: dict[str, Quoted]  # by group
@@ -605,6 +607,11 @@ class Arm(Record):
     tokens: int | None  # that the server counted for this arm's requests
     recall: dict[int, float]  # the share of expected documents in the first N, for each depth
     failed: int  # questions whose reranking failed, measured in their order not reranked
+
+    @property
+    def name(self) -> str:
+        """Name the arm as the table and the verdict do: ``none``, its depth, ``10 gated``."""
+        return f"{self.depth}{' gated' * self.gated}" if self.depth else NOT_RERANKED
 
 
 class IndexesEvaluated(Record):

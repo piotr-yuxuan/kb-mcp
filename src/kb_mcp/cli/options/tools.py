@@ -35,6 +35,7 @@ READS = (
     "rerank.url",
     "rerank.model",
     "rerank.depth",
+    "rerank.gated",
 )
 DEFAULT = "; by default, the tool's"
 JSON = "With --format json: tool, the tool's name; text, its answer, as printed without it."

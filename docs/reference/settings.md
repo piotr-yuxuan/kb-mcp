@@ -69,6 +69,7 @@ A table or a variable of a source of no known connector is refused, naming it.
 | `rerank.url` | `KB_MCP_RERANK__URL` | text | `"http://127.0.0.1:9931/v1"` | The reranking server's API, up to /rerank, excluded: an address of this machine, never another. |
 | `rerank.model` | `KB_MCP_RERANK__MODEL` | text | `"qwen3-reranker-0.6b"` | The reranking model, as the server names it. |
 | `rerank.depth` | `KB_MCP_RERANK__DEPTH` | integer | `30` | How many documents, after those a query names, are reranked: 2 to 64. |
+| `rerank.gated` | `KB_MCP_RERANK__GATED` | boolean | `false` | Whether reranking, when on, reranks only the searches whose searches by words and by meaning disagree on their first places: in the hybrid mode alone, as one search has nothing to disagree with; measured only at depth 10, so off until a run says otherwise. |
 
 ## Variables read besides the settings
 

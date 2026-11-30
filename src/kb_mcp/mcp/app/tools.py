@@ -33,6 +33,7 @@ from kb_mcp.search.domain.reranking import (
     BODY_CHARS,
     HEADING_CHARS,
     TITLE_CHARS,
+    disagree,
     split_order,
     written,
 )
@@ -466,8 +467,9 @@ def reranked(
     A page that continues another keeps the order that its cursor carries, reranked or
     not, and asks nothing. A first page asks the reranking server about the next
     documents, each by its title, the heading of its section and BODY characters about
-    its best place (``place_of``); with fewer than two, it asks nothing. A reranking that
-    fails keeps the order given, and the note says why. Sorted by a date, nothing moves.
+    its best place (``place_of``); with fewer than two, or gated where the searches do
+    not ``disagree``, it asks nothing and says nothing. A reranking that fails keeps the
+    order given, and the note says why. Sorted by a date, nothing moves.
     Raises UnanswerableError for a cursor whose order passes the documents now found.
     """
     if asked.sort != "relevance" or (asked.order is None and reranking is None):
@@ -476,7 +478,10 @@ def reranked(
     order = asked.order
     if order is None:
         candidates = ranked.paths[start : start + reranking.depth]
-        if len(candidates) < DEPTHS.start:
+        agree = reranking.gated and not disagree(
+            start, {path: at for path, (at, _) in ranked.by_words.items()}, ranked.by_meaning
+        )
+        if len(candidates) < DEPTHS.start or agree:
             return ranked
         indexed = {entry.path: entry for entry in reader.indexed_documents(paths=candidates)}
         texts = []
