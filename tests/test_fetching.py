@@ -5,6 +5,7 @@ from __future__ import annotations
 import errno
 import json
 import re
+from copy import replace
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta, timezone
 from typing import TYPE_CHECKING
@@ -15,15 +16,11 @@ from pydantic_core import to_jsonable_python
 from structlog.testing import capture_logs
 
 from kb_mcp.kernel.names import StoreBusyError
-from kb_mcp.kernel.records import Problem
+from kb_mcp.kernel.records import Outcome, Problem
 from kb_mcp.sources import atlassian as names
 from kb_mcp.sources.atlassian import SINCE_FLAG, UNTIL_FLAG, Period, moment
 from kb_mcp.sources.atlassian.fetch.adapters import http
-from kb_mcp.sources.atlassian.fetch.adapters.http import (
-    MAX_FAILED_IN_A_ROW,
-    SiteClient,
-    TooManyFailuresError,
-)
+from kb_mcp.sources.atlassian.fetch.adapters.http import MAX_FAILED_IN_A_ROW
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore, StoredSnapshot
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import (
     COOKIES,
@@ -33,9 +30,9 @@ from kb_mcp.sources.atlassian.fetch.adapters.session_file import (
     write_cookies,
 )
 from kb_mcp.sources.atlassian.fetch.app import fetching as fetching_module
-from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts, Fetching, Purview, run_fetch
+from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts, Purview, run_fetch
 from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Issue, Page
-from kb_mcp.sources.atlassian.fetch.domain.coverage import FetchWindow, Scope
+from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
 from tests.composed import MODEL
 from tests.samples import (
     v1_user,
@@ -304,39 +301,28 @@ def scopes(spaces: Sequence[str], projects: Sequence[str]) -> list[Scope]:
     ]
 
 
-def given(span: Period, spaces: list[str], projects: list[str]) -> dict[Scope, FetchWindow | None]:
-    """Give each space and project the window that --since gives: ``span``."""
-    return {scope: FetchWindow(period=span, reason="given") for scope in scopes(spaces, projects)}
+def run(store: RawStore, fake: FakeSite) -> Outcome[FetchCounts]:
+    """Run a fetch of the space, then one of the project, over the fake site, over the week.
 
-
-def week(spaces: list[str], projects: list[str]) -> dict[Scope, FetchWindow | None]:
-    """Give each space and project the week before ``NOW``, as --since 7d does."""
-    return given(Period(moment("7d", NOW, SINCE_FLAG), NOW), spaces, projects)
-
-
-def run(store: RawStore, fake: FakeSite) -> Fetching:
-    """Run a download of the space, then of the project, over the fake site, over the week.
-
-    ``store`` is Confluence's view; the project's is Jira's, of the same store. Give the
-    project's run, which holds the counts and problems of both.
+    ``store`` is Confluence's view of the raw store of a data folder signed in to the
+    site; the project's is Jira's, of the same store. The project was read whole at
+    ``NOW``, so that no whole read is due. Give one outcome of both: their counts summed,
+    their problems in turn.
     """
+    chosen = signed_in_settings(store.root.parent)
+    jira, project = RawStore(store.root, "jira"), scopes([], ["PRB"])[0]
+    with jira.writing():
+        covered = jira.coverage()
+        jira.put_coverage(replace(covered, whole_read_at={**covered.whole_read_at, project: NOW}))
     counts, problems = FetchCounts(), []
-    for view, (spaces, projects) in (
-        (store, (["MFS"], [])),
-        (RawStore(store.root, "jira"), ([], ["PRB"])),
-    ):
-        with fake.client() as client, view.writing():
-            done = Fetching(
-                SiteClient(client, sleep=lambda _: None),
-                view,
-                CAP,
-                lambda: NOW,
-                counts,
-                problems,
-                windows=week(spaces, projects),
-            )
-            done.run(scopes(spaces, projects))
-    return done
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(http, "client", lambda *_: fake.client())
+        for spaces, projects in ((["MFS"], []), ([], ["PRB"])):
+            outcome = run_fetch(chosen, purview(spaces, projects), lambda: NOW, no_sleep)
+            assert outcome.counts is not None
+            counts.counts.update(outcome.counts.counts)
+            problems += outcome.problems
+    return Outcome.of(counts, problems)
 
 
 def test_a_space_and_a_project_are_downloaded_with_their_files(tmp_path: Path) -> None:
@@ -355,7 +341,7 @@ def test_a_space_and_a_project_are_downloaded_with_their_files(tmp_path: Path) -
     assert isinstance(issue, StoredSnapshot)
     assert [comment.id for comment in issue.snapshot.comments] == ["10100", "10101"]
     assert store.blob(issue.blobs["10000"]).read_bytes() == PICTURE
-    assert done.problems == []
+    assert done.problems == ()
 
 
 def test_a_space_is_listed_whole_with_its_folders_and_authors(tmp_path: Path) -> None:
@@ -420,22 +406,26 @@ def test_a_second_run_fetches_no_document_again(tmp_path: Path) -> None:
     ],
 )
 def test_the_search_covers_the_period_in_every_time_zone_of_jira(
-    tmp_path: Path, since: str, until: str
+    tmp_path: Path, monkeypatch: MonkeyPatch, since: str, until: str
 ) -> None:
     """Jira reads the JQL's dates at midnight in the user's zone, from UTC-12 to UTC+14.
 
     Whatever the zone, and whatever offset the period was given in, the dates searched
-    must hold the whole period; the period itself then decides on each issue.
+    must hold the whole period; the period itself then decides on each issue. The fetch
+    runs after --until, which then ends the period; its whole read searches no date.
     """
     fake = FakeSite()
-    store = RawStore(tmp_path / "raw", "confluence")
+    chosen = saved_session(tmp_path, monkeypatch, fake)
     span = Period(moment(since, NOW, SINCE_FLAG), moment(until, NOW, UNTIL_FLAG))
-    with fake.client() as client, store.writing():
-        windows = given(span, [], ["PRB"])
-        Fetching(SiteClient(client, sleep=no_sleep), store, CAP, lambda: NOW, windows=windows).run(
-            scopes([], ["PRB"])
-        )
-    [search] = [url for url in fake.asked if url.path == "/rest/api/3/search/jql"]
+    period = Purview(
+        scopes=scopes([], ["PRB"]), max_file_bytes=CAP, since=span.start, until=span.end
+    )
+    run_fetch(chosen, period, lambda: NOW + timedelta(days=2), no_sleep)
+    [search] = [
+        url
+        for url in fake.asked
+        if url.path == "/rest/api/3/search/jql" and " updated >= " in url.params["jql"]
+    ]
     jql = search.params["jql"]
     assert jql.startswith('project = "PRB" AND updated >= "')
     start, end = (date.fromisoformat(text) for text in re.findall(r'"(\d{4}-\d{2}-\d{2})"', jql))
@@ -456,7 +446,7 @@ def test_a_changed_response_is_kept_raw_and_reported_by_its_path(tmp_path: Path)
     assert set(results) == {"1001", "confluence/pages/1002/000003"}
     reason = "document.json.labels.results[0].name: missing"
     assert done.counts.counts[f"confluence pages read failed: {reason}"] == 1
-    assert done.problems == [Problem(where="confluence pages", reason=reason)]
+    assert done.problems == (Problem(where="confluence pages", reason=reason),)
 
 
 def test_the_report_names_nothing_the_site_served(tmp_path: Path) -> None:
@@ -466,23 +456,18 @@ def test_the_report_names_nothing_the_site_served(tmp_path: Path) -> None:
     assert not [word for word in SERVED if word in text]
 
 
-def test_a_run_sends_the_site_nothing_but_gets(tmp_path: Path) -> None:
+def test_a_run_sends_the_site_nothing_but_gets(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     """Listings, documents, files and authors alike: the site changes nothing."""
     fake = FakeSite()
+    served = fake.handle
     methods: list[str] = []
 
     def handle(request: httpx.Request) -> httpx.Response:
         methods.append(request.method)
-        return fake.handle(request)
+        return served(request)
 
-    store = RawStore(tmp_path / "raw", "confluence")
-    with (
-        httpx.Client(base_url=SITE, transport=httpx.MockTransport(handle)) as client,
-        store.writing(),
-    ):
-        site = SiteClient(client, sleep=lambda _: None)
-        windows = week(["MFS"], ["PRB"])
-        Fetching(site, store, CAP, lambda: NOW, windows=windows).run(scopes(["MFS"], ["PRB"]))
+    monkeypatch.setattr(fake, "handle", handle)
+    run(RawStore(tmp_path / "raw", "confluence"), fake)
     assert set(methods) == {"GET"}
 
 
@@ -602,10 +587,10 @@ def test_what_stops_a_fetch_passes_to_its_run_which_records_it(
     """
     chosen = saved_session(tmp_path, monkeypatch, FakeSite())
 
-    def stopped(*_: object) -> None:
+    def stopped(*_: object, **__: object) -> None:
         raise stop
 
-    monkeypatch.setattr(Fetching, "run", stopped)
+    monkeypatch.setattr(RawStore, "put_space", stopped)
     with pytest.raises(stop):
         run_fetch(chosen, purview(["MFS"], []), lambda: NOW, no_sleep)
     assert not chosen.runs.exists()
@@ -659,16 +644,12 @@ def test_only_the_site_cookies_with_a_value_are_saved_back(
 
 
 def test_a_space_key_that_finds_nothing_fails_the_run_and_is_named_locally(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
     """The key goes to not_found, for the command to print; the report counts a failure."""
-    fake = FakeSite(spaces=[])
-    store = RawStore(tmp_path / "raw", "confluence")
-    with fake.client() as client, store.writing():
-        site = SiteClient(client, sleep=no_sleep)
-        done = Fetching(site, store, CAP, lambda: NOW, windows=week(["ENG"], []))
-        done.run(scopes(["ENG"], []))
-    assert done.problems == [Problem(where="space ENG", reason="not found")]
+    chosen = saved_session(tmp_path, monkeypatch, FakeSite(spaces=[]))
+    done = run_fetch(chosen, purview(["ENG"], []), lambda: NOW, no_sleep)
+    assert done.problems == (Problem(where="space ENG", reason="not found"),)
     assert done.counts.counts["confluence spaces failed: not found"] == 1
 
 
@@ -677,22 +658,20 @@ def test_a_site_without_jira_still_downloads_its_spaces(tmp_path: Path) -> None:
     store = RawStore(tmp_path / "raw", "confluence")
     done = run(store, FakeSite(jira=False))
     assert done.counts.counts["jira failed: status 404"] == 1
-    assert done.problems == [Problem(where="jira", reason="status 404")]
+    assert done.problems == (Problem(where="jira", reason="status 404"),)
     assert [item for item in store.latest(Page) if isinstance(item, StoredSnapshot)]
     assert list(RawStore(store.root, "jira").latest(Issue)) == []
 
 
-def test_a_run_stops_when_the_site_stops_answering(tmp_path: Path) -> None:
+def test_a_run_stops_when_the_site_stops_answering(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
     """When every document's GET goes unanswered, the run stops instead of trying all."""
-    store = RawStore(tmp_path / "raw", "confluence")
     fake = FakeSite(pages_fail=True, many_pages=MAX_FAILED_IN_A_ROW + 5)
-    with fake.client() as client, store.writing():
-        windows = week(["MFS"], [])
-        done = Fetching(
-            SiteClient(client, sleep=no_sleep), store, CAP, lambda: NOW, windows=windows
-        )
-        with pytest.raises(TooManyFailuresError):
-            done.run(scopes(["MFS"], []))
+    chosen = saved_session(tmp_path, monkeypatch, fake)
+    done = run_fetch(chosen, purview(["MFS"], []), lambda: NOW, no_sleep)
+    assert done.ending == "failed"
+    assert done.counts.counts["runs: stopped, too many failures in a row"] == 1
     assert done.counts.counts["confluence pages failed: status 503"] == MAX_FAILED_IN_A_ROW
     assert {each.reason for each in done.problems} == {"status 503"}
     assert len({each.where for each in done.problems}) == MAX_FAILED_IN_A_ROW
@@ -705,7 +684,7 @@ def test_an_answer_that_is_not_json_fails_one_document_and_the_run_goes_on(
     store = RawStore(tmp_path / "raw", "confluence")
     done = run(store, FakeSite(html_page="1002"))
     assert done.counts.counts["confluence pages failed: not JSON"] == 1
-    assert done.problems == [Problem(where="confluence pages 1002", reason="not JSON")]
+    assert done.problems == (Problem(where="confluence pages 1002", reason="not JSON"),)
     pages = [
         item.snapshot.document.id for item in store.latest(Page) if isinstance(item, StoredSnapshot)
     ]
@@ -733,10 +712,10 @@ def test_a_file_that_failed_is_downloaded_by_a_later_run(tmp_path: Path) -> None
     store = RawStore(tmp_path / "raw", "confluence")
     first = run(store, FakeSite(media_fails=True))
     assert first.counts.counts["files failed: status 500"] >= 1
-    assert first.problems == [
+    assert first.problems == (
         Problem(where="file att1", reason="status 500"),
         Problem(where="file 10000", reason="status 500"),
-    ]
+    )
     [fresh] = [
         item
         for item in store.latest(Page)
@@ -751,30 +730,25 @@ def test_a_file_that_failed_is_downloaded_by_a_later_run(tmp_path: Path) -> None
 
 
 def test_a_joined_page_whose_file_failed_stays_pending_until_its_file_comes(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
     """Stored but not whole, it is still joined: the next run downloads its file.
 
     The stored listing lacks the page, so it joined; the window starts after its update.
-    Its space has a failure after the first run alone.
+    Its space's coverage is inexact after the first run alone, which a failure leaves so.
     """
-    store = RawStore(tmp_path / "raw", "confluence")
+    chosen = signed_in_settings(tmp_path / "data")
+    store = RawStore(chosen.raw, "confluence")
     with store.writing():
         store.put_space(v2_space(), [PAGES["1002"], PAGES["1003"]], [POSTS["1101"]], [])
-    span = Period(datetime(2026, 10, 21, tzinfo=UTC), NOW)
+    since = datetime(2026, 10, 21, tzinfo=UTC)
+    wanted = Purview(scopes=scopes(["MFS"], []), max_file_bytes=CAP, since=since)
     runs = []
     for fake in (FakeSite(media_fails=True), FakeSite()):
-        with fake.client() as client, store.writing():
-            done = Fetching(
-                SiteClient(client, sleep=no_sleep),
-                store,
-                CAP,
-                lambda: NOW,
-                windows=given(span, ["MFS"], []),
-            )
-            done.run(scopes(["MFS"], []))
-        runs.append((store.pending(SPACE), scopes(["MFS"], [])[0] in done.first_failed))
-    assert runs == [({"1001"}, True), (set(), False)]
+        monkeypatch.setattr(http, "client", lambda *_, f=fake: f.client())
+        run_fetch(chosen, wanted, lambda: NOW, no_sleep)
+        runs.append((store.pending(SPACE), scopes(["MFS"], [])[0] in store.coverage().exact))
+    assert runs == [({"1001"}, False), (set(), True)]
     [fresh] = [
         item
         for item in store.latest(Page)
@@ -815,9 +789,9 @@ def test_files_failing_one_after_another_never_stop_the_run(tmp_path: Path) -> N
     store = RawStore(tmp_path / "raw", "confluence")
     done = run(store, FakeSite(failing_files=MAX_FAILED_IN_A_ROW + 2))
     assert done.counts.counts["files failed: status 404"] == MAX_FAILED_IN_A_ROW + 2
-    assert done.problems == [
+    assert done.problems == tuple(
         Problem(where=f"file gone{n}", reason="status 404") for n in range(MAX_FAILED_IN_A_ROW + 2)
-    ]
+    )
     stored = {
         item.snapshot.document.id for item in store.latest(Page) if isinstance(item, StoredSnapshot)
     }
@@ -857,7 +831,7 @@ def test_each_failure_counted_is_one_problem_by_its_place_never_by_its_content(
 def test_a_project_that_jira_refuses_is_named_for_the_user(tmp_path: Path) -> None:
     """A JQL refused (an unknown project, say) names the key for stderr, not the report."""
     done = run(RawStore(tmp_path / "raw", "confluence"), FakeSite(search_status=400))
-    assert done.problems == [Problem(where="project PRB", reason="status 400")]
+    assert done.problems == (Problem(where="project PRB", reason="status 400"),)
     assert done.counts.counts["jira projects failed: status 400"] == 1
     assert "PRB" not in json.dumps(done.counts.counts)
 
@@ -878,9 +852,9 @@ def test_a_user_the_adapter_refuses_fails_alone(tmp_path: Path) -> None:
     store = RawStore(tmp_path / "raw", "confluence")
     done = run(store, FakeSite(bulk_changed=True))
     assert done.counts.counts["confluence users failed: users[0].accountId: missing"] == 1
-    assert done.problems == [
-        Problem(where="confluence users", reason="users[0].accountId: missing")
-    ]
+    assert done.problems == (
+        Problem(where="confluence users", reason="users[0].accountId: missing"),
+    )
     assert store.users() == []
 
 
@@ -891,7 +865,7 @@ def test_a_listing_entry_that_only_the_tree_needs_is_reported(tmp_path: Path) ->
     assert done.counts.counts[f"confluence pages in the tree failed: {reason}"] == len(
         ["1001", "1002"]
     )
-    assert done.problems == [Problem(where="confluence pages listing", reason=reason)] * 2
+    assert done.problems == (Problem(where="confluence pages listing", reason=reason),) * 2
 
 
 def test_folders_over_the_cap_are_counted(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
@@ -924,6 +898,6 @@ def test_a_file_not_of_its_listed_size_is_not_kept(
     store = RawStore(tmp_path / "raw", "confluence")
     done = run(store, FakeSite())
     assert done.counts.counts["files failed: not the size listed"] == 1
-    assert done.problems == [Problem(where="file att9", reason="not the size listed")]
+    assert done.problems == (Problem(where="file att9", reason="not the size listed"),)
     [post] = [item for item in store.latest(BlogPost) if isinstance(item, StoredSnapshot)]
     assert post.blobs == {}
