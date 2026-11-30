@@ -475,6 +475,25 @@ def test_a_gated_first_page_not_reranked_carries_no_order(
     assert scorer.asked == []
 
 
+def test_a_gated_reranking_counts_the_document_named_as_shared(tmp_path: Path) -> None:
+    """D1: one document shared after the one named is two within the ten: nothing asked.
+
+    Words find the beta page alone, which meaning places first: shared, a search that
+    names no document disagrees and is reranked; naming the alpha page, it agrees.
+    """
+    documents = [
+        (page("4500", "Alpha"), "# Alpha\n\nalpha\n"),
+        (page("4501", "Beta"), "# Beta\n\nbeta beta\n"),
+    ]
+    served = built(tmp_path, documents, "tiny", "hybrid")
+    scorer = Reversing()
+    gated = served.rerank_with(Reranking(scorer, DEPTH, gated=True))
+    assert hybrid(gated, "4500 beta") == hybrid(served, "4500 beta")
+    assert scorer.asked == []
+    hybrid(gated, "beta")
+    assert scorer.asked == ["beta"]
+
+
 # Pages of an index served over stdio: the more of "kafka retention" a text holds, the
 # higher the scripted reranker scores it.
 STDIO = (
