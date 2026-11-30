@@ -97,7 +97,7 @@ choose among those that a command can take
   mirror kept; index and embed run whatever the units before them ended
   ([`followed`](../../src/kb_mcp/cli/runs.py)). What a source's preflight refuses
   fails its unit alone: a space or project with nowhere to start
-  ([`PeriodError`](../../src/kb_mcp/sources/atlassian/fetch/domain/period.py)),
+  ([`PeriodError`](../../src/kb_mcp/sources/atlassian/__init__.py)),
   or a work log that is not a folder; a fetcher or a preparer that does not load refuses the
   run, before its first unit
   ([`SourcesRefusedError`](../../src/kb_mcp/cli/recorded.py)). A source's light check of

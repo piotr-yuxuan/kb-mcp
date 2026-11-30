@@ -7,14 +7,14 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from kb_mcp.sources.atlassian.fetch.domain import period as rules
-from kb_mcp.sources.atlassian.fetch.domain.period import EPOCH, Period, PeriodError
+from kb_mcp.sources import atlassian as rules
+from kb_mcp.sources.atlassian import EPOCH, Period, PeriodError
 
 if TYPE_CHECKING:
     from _pytest.monkeypatch import MonkeyPatch
 
 # The module of the period's rules, whose names of flags a test replaces.
-PERIOD = "kb_mcp.sources.atlassian.fetch.domain.period"
+PERIOD = "kb_mcp.sources.atlassian"
 NOW = datetime(2026, 10, 22, 9, 30, tzinfo=UTC)
 # The moment of plan 034's examples.
 EXAMPLE = datetime(2026, 10, 28, 12, tzinfo=UTC)

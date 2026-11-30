@@ -145,8 +145,8 @@ are its fetch's:
 | `worklog` | `folder`, its one scope the whole source | read whole, in place | `entry`, `transcript`, `day`, `meeting` | none |
 
 The Atlassian scope types are declared beside the names that the fetch reads
-([`SPACE`](../../src/kb_mcp/sources/atlassian/fetch/domain/names.py),
-[`PROJECT`](../../src/kb_mcp/sources/atlassian/fetch/domain/names.py)), since contract J
+([`SPACE`](../../src/kb_mcp/sources/atlassian/__init__.py),
+[`PROJECT`](../../src/kb_mcp/sources/atlassian/__init__.py)), since contract J
 keeps the fetch from importing the declaration. A source's scope types are read whole:
 the Atlassian fetcher lists every document type of a space, and its preparer, which
 removes the files of every document type of its source, refuses a connector whose scope

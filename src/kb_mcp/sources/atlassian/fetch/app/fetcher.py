@@ -12,21 +12,21 @@ import structlog
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import StoreBusyError
 from kb_mcp.kernel.records import Outcome, Problem
+from kb_mcp.sources.atlassian import (
+    DEFAULT_MAX_FILE_MB,
+    MAX_FILE_MB_FLAG,
+    SINCE_FLAG,
+    SPACE,
+    UNTIL_FLAG,
+    PeriodError,
+    moment,
+)
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.sign_in import choose_sign_in
 from kb_mcp.sources.atlassian.fetch.app.fetching import Purview, plan_fetch, run_fetch
 from kb_mcp.sources.atlassian.fetch.domain.content import Space
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
 from kb_mcp.sources.atlassian.fetch.domain.files import MEBIBYTE
-from kb_mcp.sources.atlassian.fetch.domain.names import SPACE
-from kb_mcp.sources.atlassian.fetch.domain.period import (
-    DEFAULT_MAX_FILE_MB,
-    MAX_FILE_MB_FLAG,
-    SINCE_FLAG,
-    UNTIL_FLAG,
-    PeriodError,
-    moment,
-)
 
 if TYPE_CHECKING:
     from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts
