@@ -3,19 +3,19 @@
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from copy import replace
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import partial
 from itertools import batched
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 import structlog
 from opentelemetry import metrics, trace
 from opentelemetry.context import Context
 from opentelemetry.trace import StatusCode
-from pydantic import ConfigDict, Field, model_serializer
+from pydantic import ConfigDict, Field, field_serializer, model_serializer
 
 from kb_mcp.kernel.fields import Fields, RepresentationError
 from kb_mcp.kernel.names import IDENTIFIER
@@ -42,7 +42,6 @@ from kb_mcp.sources.atlassian.fetch.domain.coverage import (
     Coverage,
     CoverageChange,
     FetchWindow,
-    Reason,
     Scope,
     fetch_window,
     whole_read_due,
@@ -59,7 +58,7 @@ from kb_mcp.sources.atlassian.fetch.domain.deletions import (
 from kb_mcp.sources.atlassian.fetch.domain.files import skip_reason
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Mapping
+    from collections.abc import Callable, Collection, Iterable
 
     from pydantic import SerializerFunctionWrapHandler
 
@@ -82,6 +81,8 @@ JQL_MARGIN = timedelta(days=2)
 # The counts that a short result shows, then how the fetch stopped, if it did.
 SHORT_COUNTS = (": fetched", ": to fetch", "files: downloaded", "files: to download")
 STOPPED = "runs: "
+# Why a scope has no window: its catch-up would start after --until.
+AFTER_UNTIL = "after --until"
 
 # How each document type is read from its listing, and which GETs make its snapshot.
 LISTED: dict[type[FetchedDocument], Callable[[Fields], Listed]] = {
@@ -126,15 +127,17 @@ BYTES = METER.create_counter(
 class FetchCounts(Record):
     """What a fetch did, by count, and each scope's window; it names nothing that the site served.
 
-    ``windows`` holds each scope's window, and what became of its coverage, once the
-    fetch ends. Written, each count is a key beside them, its name holding a colon, which
-    theirs do not.
+    ``windows`` holds each scope's window, None for one skipped, and ``coverage`` what
+    became of each one's coverage once the fetch ends, none when it wrote none: a dry
+    run, or a scope that the fetch did not finish. Written, each count is a key beside
+    the windows' rows, its name holding a colon, which theirs do not.
     """
 
     model_config = ConfigDict(frozen=False)
 
     counts: Counter[str] = Field(default_factory=Counter)
-    windows: tuple[ScopeFetchWindow, ...] = ()
+    windows: Mapping[Scope, FetchWindow | None] = Field(default_factory=dict)
+    coverage: Mapping[Scope, CoverageChange] = Field(default_factory=dict, exclude=True)
     dry_run: bool = False
 
     @model_serializer(mode="wrap")
@@ -142,6 +145,20 @@ class FetchCounts(Record):
         """Write each count by its name, then the windows and whether a dry run."""
         written = handler(self)
         return {**written.pop("counts"), **written}
+
+    @field_serializer("windows")
+    def rows(self, windows: Mapping[Scope, FetchWindow | None]) -> tuple[dict[str, object], ...]:
+        """Write each scope's row: its scope, its window's start and end, why, its coverage."""
+        return tuple(
+            {
+                "scope": scope,
+                "start": None if window is None else window.period.start,
+                "end": None if window is None else window.period.end,
+                "reason": AFTER_UNTIL if window is None else window.reason,
+                "coverage": self.coverage.get(scope),
+            }
+            for scope, window in windows.items()
+        )
 
     def add(self, what: str, number: int = 1) -> None:
         """Count something that happened, by a name that holds a colon.
@@ -160,16 +177,17 @@ class FetchCounts(Record):
         Detailed, and a dry run, begin with each scope's window. Short also says how the
         fetch stopped, if it did; detailed gives every count, failures by kind included.
         """
-        windows = self.windows if detail == "detailed" or self.dry_run else ()
+        windows = self.windows.items() if detail == "detailed" or self.dry_run else ()
         said = [
-            f"{each.scope}: "
+            f"{scope}: "
             + (
-                f"skipped, {each.reason}"
-                if each.start is None or each.end is None
-                else f"from {each.start.isoformat()} to {each.end.isoformat()}, {each.reason}"
+                f"skipped, {AFTER_UNTIL}"
+                if window is None
+                else f"from {window.period.start.isoformat()} to "
+                f"{window.period.end.isoformat()}, {window.reason}"
             )
-            + ("" if each.coverage is None else f"; coverage {each.coverage}")
-            for each in windows
+            + ("" if (change := self.coverage.get(scope)) is None else f"; coverage {change}")
+            for scope, window in windows
         ]
         shown = [
             (what, number)
@@ -234,7 +252,7 @@ class Fetching:
         the scopes' whole reads no longer name is probed once every scope is read;
         Confluence's site users follow its spaces alone.
         """
-        self.held |= {scope: "after --until" for scope, w in self.windows.items() if w is None}
+        self.held |= {scope: AFTER_UNTIL for scope, w in self.windows.items() if w is None}
         by_type: dict[str, list[Scope]] = {}
         for scope in scopes:
             by_type.setdefault(scope.type.name, []).append(scope)
@@ -862,45 +880,6 @@ class FetchConfiguration(Record):
         return sources.pop()
 
 
-class ScopeFetchWindow(Record):
-    """A scope of a fetch: its window, from ``start`` to ``end``, and why it starts there.
-
-    A scope skipped, its catch-up after --until, has none, as ``reason`` says.
-    ``coverage`` is what the fetch made of the scope's coverage, None when it wrote none:
-    a dry run, or a scope that the fetch did not finish.
-    """
-
-    scope: Scope
-    start: datetime | None
-    end: datetime | None
-    reason: Reason | Literal["after --until"]
-    coverage: CoverageChange | None
-
-
-def windows_of(
-    windows: Mapping[Scope, FetchWindow | None], coverage: Mapping[Scope, CoverageChange]
-) -> tuple[ScopeFetchWindow, ...]:
-    """Give each scope's record: its window, and what became of its coverage."""
-    return tuple(
-        ScopeFetchWindow(
-            scope=scope,
-            start=None,
-            end=None,
-            reason="after --until",
-            coverage=coverage.get(scope),
-        )
-        if window is None
-        else ScopeFetchWindow(
-            scope=scope,
-            start=window.period.start,
-            end=window.period.end,
-            reason=window.reason,
-            coverage=coverage.get(scope),
-        )
-        for scope, window in windows.items()
-    )
-
-
 def plan_fetch(
     settings: Settings,
     configuration: FetchConfiguration,
@@ -914,7 +893,7 @@ def plan_fetch(
     """
     store = RawStore(settings.raw, configuration.source)
     windows = configuration.windows(store.coverage(), now())
-    counts = FetchCounts(windows=windows_of(windows, {}), dry_run=True)
+    counts = FetchCounts(windows=windows, dry_run=True)
     try:
         client = choose_sign_in(settings, configuration.source).client()
     except SignInNeededError:
@@ -1019,6 +998,6 @@ def run_fetch(
                 counts.add("runs: stopped, sign-in needed")
     return Outcome(
         ending=ending,
-        counts=replace(counts, windows=windows_of(windows, extensions)),
+        counts=replace(counts, windows=windows, coverage=extensions),
         problems=tuple(problems),
     )
