@@ -37,6 +37,7 @@ HOMED = (
     "cli:runs",
     "sources/atlassian:prepare",
     "sources",
+    "search:index",
 )
 # The most types that *Mechanics* may home.
 MECHANICS = 20

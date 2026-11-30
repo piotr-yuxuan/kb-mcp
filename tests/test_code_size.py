@@ -61,6 +61,7 @@ TARGETS = {
     "sources:shared": (120, 3, 6, 700),
     "cli:evaluate": (259, 1, 0, 700),
     "sources/atlassian:prepare": (1_080, 5, 12, 700),
+    "search:index": (1_500, 5, 20, 700),
 }
 BUDGET = (12_000, 70, 160, 700)
 # Each part of a context that a plan converges apart, as "<context>:<part>", by the paths
@@ -73,6 +74,15 @@ PARTS = {
         "sources/atlassian/prepare",
         "sources/atlassian/declared",
         "sources/atlassian/__init__",
+    ),
+    "search:index": (
+        "search/builds",
+        "search/embedding",
+        "search/index",
+        "search/indexing",
+        "search/persons",
+        "search/reader",
+        "search/vectors",
     ),
 }
 # The contexts and parts that plans have converged, which their targets hold.
