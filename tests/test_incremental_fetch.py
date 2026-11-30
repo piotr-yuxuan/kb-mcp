@@ -536,7 +536,7 @@ def test_a_page_on_its_way_is_probed_before_one_newly_absent(
     run(chosen, monkeypatch, RefreshSite(), first_week(["MFS"], []), FIRST)
     gone = RefreshSite(listing=without("1002"), gone={"1002"})
     run(chosen, monkeypatch, gone, catch_up(["MFS"], []), SECOND)
-    monkeypatch.setattr("kb_mcp.sources.atlassian.fetch.app.fetching.MAX_PROBES", 1)
+    monkeypatch.setattr(fetching, "MAX_PROBES", 1)
     both = RefreshSite(listing={"1003": PAGES["1003"]}, gone={"1001", "1002"})
     run(chosen, monkeypatch, both, catch_up(["MFS"], []), SECOND + timedelta(days=1))
     stones = RawStore(chosen.raw, "confluence").tombstones()
