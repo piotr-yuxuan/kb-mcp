@@ -41,6 +41,9 @@ positional arguments:
                  one run
     reranker     check the reranking server and its model
     serve        serve the mirror over MCP on stdio
+    search       print what the tool search answers
+    ask          print what the tool ask answers
+    read         print what the tool read answers
 
 options:
   -h, --help     show this help message and exit
@@ -662,6 +665,104 @@ options:
                         the tools to serve, comma-separated; by default, every one
   --rerank              rerank through the reranking server, whatever the settings say
   --no-rerank           search without the reranking server, whatever the settings say
+```
+
+## `search`
+
+```text
+usage: kb-mcp search [-h] [--sort {relevance,updated,created}] [--limit LIMIT]
+                     [--filter KEY=VALUE] [--cursor CURSOR] [--config CONFIG]
+                     [--data-dir DATA_DIR] [-q | -v |
+                     --log-level {debug,info,warning,error}] [--format {text,json}]
+                     [--allow-remote-embeddings]
+                     [query]
+
+positional arguments:
+  query                 the words; none lists by --sort updated or created
+
+options:
+  -h, --help            show this help message and exit
+  --sort {relevance,updated,created}
+                        the order; by default, the tool's
+  --limit LIMIT         at most this many hits; by default, the tool's
+  --filter KEY=VALUE    narrow as the tool's filters do, each key once, such as
+                        scope=space:ENG
+  --cursor CURSOR       the cursor that the previous answer ended with
+  --config CONFIG       the settings file
+  --data-dir DATA_DIR   the data directory, overriding the settings
+  -q                    say errors alone, and write no result as text
+  -v                    the level info, or debug with -vv
+  --log-level {debug,info,warning,error}
+                        say what is of this level or above; warning by default
+  --format {text,json}  write the answer as text, or as one JSON document
+  --allow-remote-embeddings
+                        let this run send the mirror's text to an embedding endpoint
+                        off this machine
+
+With --format json: tool, the tool's name; text, its answer, as printed without it.
+```
+
+## `ask`
+
+```text
+usage: kb-mcp ask [-h] [--max-passages MAX_PASSAGES] [--filter KEY=VALUE]
+                  [--cursor CURSOR] [--config CONFIG] [--data-dir DATA_DIR] [-q | -v |
+                  --log-level {debug,info,warning,error}] [--format {text,json}]
+                  [--allow-remote-embeddings]
+                  question
+
+positional arguments:
+  question              the question, in words
+
+options:
+  -h, --help            show this help message and exit
+  --max-passages MAX_PASSAGES
+                        at most this many passages; by default, the tool's
+  --filter KEY=VALUE    narrow as the tool's filters do, each key once, such as
+                        scope=space:ENG
+  --cursor CURSOR       the cursor that the previous answer ended with
+  --config CONFIG       the settings file
+  --data-dir DATA_DIR   the data directory, overriding the settings
+  -q                    say errors alone, and write no result as text
+  -v                    the level info, or debug with -vv
+  --log-level {debug,info,warning,error}
+                        say what is of this level or above; warning by default
+  --format {text,json}  write the answer as text, or as one JSON document
+  --allow-remote-embeddings
+                        let this run send the mirror's text to an embedding endpoint
+                        off this machine
+
+With --format json: tool, the tool's name; text, its answer, as printed without it.
+```
+
+## `read`
+
+```text
+usage: kb-mcp read [-h] [--section SECTION] [--offset OFFSET] [--find FIND]
+                   [--max-chars MAX_CHARS] [--config CONFIG] [--data-dir DATA_DIR]
+                   [-q | -v | --log-level {debug,info,warning,error}]
+                   [--format {text,json}]
+                   ref
+
+positional arguments:
+  ref                   the document, as answers cite it, such as jira:PRB-12
+
+options:
+  -h, --help            show this help message and exit
+  --section SECTION     this section alone
+  --offset OFFSET       from this character on
+  --find FIND           words: from where they are best held, not with --offset
+  --max-chars MAX_CHARS
+                        at most this many characters; by default, the tool's
+  --config CONFIG       the settings file
+  --data-dir DATA_DIR   the data directory, overriding the settings
+  -q                    say errors alone, and write no result as text
+  -v                    the level info, or debug with -vv
+  --log-level {debug,info,warning,error}
+                        say what is of this level or above; warning by default
+  --format {text,json}  write the answer as text, or as one JSON document
+
+With --format json: tool, the tool's name; text, its answer, as printed without it.
 ```
 
 ## Exit statuses

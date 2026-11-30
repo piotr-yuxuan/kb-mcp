@@ -36,6 +36,9 @@ the command and those who change its code, unless it is marked for contributors.
   values completed by bash or zsh.
 - [Coding agents](how-to/agents.md): the MCP server and the mirror's files, for Claude
   Code and VS Code Copilot.
+- [Search, ask and read from the shell](how-to/search-from-the-shell.md): the tools'
+  answers printed by `kb-mcp search`, `ask` and `read`, for a subagent with Bash alone, a
+  script or a pipeline; paging by an answer's footer, and JSON for `jq`.
 - [Serve the mirror to a local model](how-to/local-model.md): a model on this machine,
   offline, in Ollama or another OpenAI-compatible server, and a host that starts the
   MCP server for it: LM Studio, llama.cpp's web UI, Codex or Claude Code.
@@ -81,7 +84,8 @@ the command and those who change its code, unless it is marked for contributors.
   agents, with each tool's and each prompt's parameters.
 - [Telemetry](reference/telemetry/README.md): the log file, its fields and levels, the
   settings and variables, and what every command records. Then a page per command for
-  what it records besides: [`check`](reference/telemetry/check.md),
+  what it records besides: [`ask`](reference/telemetry/ask.md),
+  [`check`](reference/telemetry/check.md),
   [`completion`](reference/telemetry/completion.md),
   [`doctor`](reference/telemetry/doctor.md), [`embed`](reference/telemetry/embed.md),
   [`eval`](reference/telemetry/eval.md),
@@ -90,8 +94,9 @@ the command and those who change its code, unless it is marked for contributors.
   [`fetch`](reference/telemetry/fetch.md),
   [`index`](reference/telemetry/index.md), [`login`](reference/telemetry/login.md),
   [`model`](reference/telemetry/model.md), [`prepare`](reference/telemetry/prepare.md),
-  [`refresh`](reference/telemetry/refresh.md),
-  [`reranker`](reference/telemetry/reranker.md) and [`serve`](reference/telemetry/serve.md).
+  [`read`](reference/telemetry/read.md), [`refresh`](reference/telemetry/refresh.md),
+  [`reranker`](reference/telemetry/reranker.md),
+  [`search`](reference/telemetry/search.md) and [`serve`](reference/telemetry/serve.md).
 
 ## Explanation
 
