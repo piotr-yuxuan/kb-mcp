@@ -1767,8 +1767,8 @@ Each question's `raw`:
 
 | Key | Value |
 |---|---|
-| `hits` | the hits of `search`'s first answer, at most 8, the first first: each `ref`; `section`, the number of the section shown; `read_tokens`, the tokens of `read`'s answer for that section; `snippet_evidence` and `section_evidence`, whether its snippet, and its section, hold the evidence of an expected document |
-| `passages` | the passages of `ask`'s first answer: each `ref`, its `characters` and whether it holds the `evidence` of an expected document |
+| `hits` | the hits of `search`'s first answer, at most 8, the first first: each `ref`; `section`, the number of the section shown; `read_tokens`, the tokens of `read`'s answer for that section; `snippet_evidence` and `section_evidence`, whether its snippet, and its section, hold the evidence of an expected document; `section_characters`, the length of that section's text, which `read` serves after its frame; `section_evidence_at`, `[start, end]` of the hit's own document's evidence in that text, in characters, null where it does not hold it |
+| `passages` | the passages of `ask`'s first answer: each `ref`, its `characters` and whether it holds the `evidence` of an expected document; `evidence_at`, `[start, end]` of its own document's evidence in the passage as `ask` quotes it, in characters, null where it does not hold it |
 | `ranking` | the refs of the mode's first 30 documents, the first first |
 
 Each of `verdicts`:
