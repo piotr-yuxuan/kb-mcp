@@ -45,7 +45,7 @@ from kb_mcp.sources.atlassian.fetch.domain.content import (
     Space,
 )
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Coverage, Scope
-from kb_mcp.sources.atlassian.fetch.domain.deletions import DocumentKey, Tombstone
+from kb_mcp.sources.atlassian.fetch.domain.deletions import DocumentId, Tombstone
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator
@@ -594,12 +594,12 @@ class RawStore:
         ]
         replace_synced(self.root / COVERAGE, _encode(entries))
 
-    def tombstones(self) -> dict[DocumentKey, Tombstone]:
+    def tombstones(self) -> dict[DocumentId, Tombstone]:
         """Read the documents that answered as gone, by source, document type and id."""
         path = self.root / TOMBSTONES
         if not path.exists():
             return {}
-        stones: dict[DocumentKey, Tombstone] = {}
+        stones: dict[DocumentId, Tombstone] = {}
         keys: dict[str, str] | None = None  # each space's key by its id, for a former entry
         unresolved: set[str] = set()
         for item in Fields.each(_record_json(path, TOMBSTONES), TOMBSTONES):

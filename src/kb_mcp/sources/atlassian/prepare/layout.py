@@ -35,7 +35,7 @@ from kb_mcp.sources.atlassian.fetch.domain.content import (
 
 if TYPE_CHECKING:
     from kb_mcp.sources.atlassian.fetch.domain.content import SiteUser, Snapshot
-    from kb_mcp.sources.atlassian.fetch.domain.deletions import DocumentKey, Tombstone
+    from kb_mcp.sources.atlassian.fetch.domain.deletions import DocumentId, Tombstone
 
 TREE = "_tree.md"
 EXTENSION = re.compile(r"[a-z0-9]{1,8}")
@@ -337,7 +337,7 @@ def place(
     snapshots: Mapping[str, tuple[str, Snapshot]],
     catalogue: Catalogue,
     times: Mapping[str, datetime],
-    gone: Mapping[DocumentKey, Tombstone],
+    gone: Mapping[DocumentId, Tombstone],
 ) -> tuple[
     dict[str, tuple[Snapshot, PurePosixPath]],
     dict[PurePosixPath, PurePosixPath | None],
