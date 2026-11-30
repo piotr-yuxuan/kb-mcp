@@ -22,7 +22,7 @@ from kb_mcp.cli.commands._embedding import open_endpoint
 from kb_mcp.config.settings import values_of
 from kb_mcp.kernel.names import PROGRAM, RERANKING, ExitStatus
 from kb_mcp.mcp.app.surface import surface
-from kb_mcp.mcp.app.tools import FALLBACKS, Library, UnanswerableError, search_filters
+from kb_mcp.mcp.app.tools import FALLBACKS, Library, UnanswerableError, search_filters, untitled
 from kb_mcp.search.adapters.embedding import connect
 from kb_mcp.search.adapters.model_api import endpoint
 from kb_mcp.search.adapters.reranking import SEARCH, rerank
@@ -158,6 +158,8 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, None
             )
             for name, description in offered.descriptions.items()
         ]
+        for tool in tools:
+            untitled(tool.parameters)
         server = MCPServer(
             PROGRAM,
             title=TITLE,

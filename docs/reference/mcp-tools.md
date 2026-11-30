@@ -171,9 +171,9 @@ meaning found it. The passage is then the first quote, a blank line, a line
 first's section or opens with its heading's line, then the second quote. The second
 quote is left out when the two quotes share a character of the body; quotes that only
 touch keep it. A ranking by meaning alone, which records no place by words, adds no
-second quote. It lengthens the first hit and nothing else: the first
-hit is shown whole and the later ones as the budget allows, so it may push the last one
-to the next page, and it does not count against `max_passages`, which counts hits.
+second quote. It lengthens the first hit and nothing else: the first hit is shown whole
+and the later ones as the budget allows, so it may push the last one to the next page,
+and it does not count against `max_passages`, which counts hits.
 
 With the filter `person`, the hits follow the person, as `search`'s do.
 The setting `search_mode` gives the mode; without vectors, `ask` answers by words and
@@ -286,6 +286,15 @@ show.
   so that a page's id names no issue; or a path in the mirror; at most 300 characters.
 - `section`: a section's number, from 1.
 - `offset`: a character of the body to start from.
+- `find`: words, as `search`'s query takes them, at most 500 characters. The slice opens
+  where [`ask`](#ask) would quote the document by those words: in the section given,
+  else in the document's best section for them, at the start of the quote by words about
+  the best place there, within `max_chars` where they are fewer than a quote's, cut to a
+  whole line, and goes on as that section and offset would, so that its `More:` and
+  `Next section:` carry the section. Refused, the message saying what to do: with
+  `offset`; on a folder, which has no body; with no word to search; and when the text of
+  that section holds none of the words, its title, labels and breadcrumb not counting,
+  the refusal naming the words searched.
 - `max_chars`: 1 to 40,000 characters, 12,000 by default.
 
 ### browse

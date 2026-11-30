@@ -21,7 +21,7 @@ from mcp_types import TextContent
 
 from kb_mcp.cli.main import main
 from kb_mcp.mcp.app.surface import prompts
-from kb_mcp.mcp.app.tools import Library, UnanswerableError
+from kb_mcp.mcp.app.tools import Library, UnanswerableError, untitled
 from tests.answers import built, estimate, parts
 from tests.mirrors import issue, page
 from tests.test_serve import KAFKA, served_home, started
@@ -133,6 +133,32 @@ def test_the_filters_of_search_and_ask_have_no_titles(home: Path) -> None:
     for filters in listed.values():
         assert list(filters["properties"]) == names
         assert [name for name, each in filters["properties"].items() if "title" in each] == []
+
+
+def test_the_listing_carries_no_title(home: Path) -> None:
+    """Plan 097: no schema of the listing has a title, which repeats a name in every request.
+
+    None at the top of a tool's schema, on its parameters, nor under ``$defs``; a
+    property named ``title`` is a parameter, not a title, and stays.
+    """
+    _, tools, _ = seen(home)
+    for tool in tools.tools:
+        written = json.dumps(tool.input_schema)
+        assert re.findall(r'"title": "[^"]*"', written) == [], tool.name
+    schema = {
+        "title": "noteArguments",
+        "type": "object",
+        "properties": {"title": {"title": "Title", "type": "string"}},
+        "$defs": {"Tag": {"title": "Tag", "type": "object"}},
+        "required": ["title"],
+    }
+    untitled(schema)
+    assert schema == {
+        "type": "object",
+        "properties": {"title": {"type": "string"}},
+        "$defs": {"Tag": {"type": "object"}},
+        "required": ["title"],
+    }
 
 
 def test_the_filter_source_takes_the_configured_sources_then_those_of_the_index(
