@@ -10,12 +10,11 @@ import numpy as np
 import pytest
 
 from kb_mcp.kernel.names import CHUNKINGS, Chunking
-from kb_mcp.search.domain.chunking import CHUNKERS
-from kb_mcp.search.domain.search import sections
+from kb_mcp.search.index import CHUNKERS, sections
 from tests.mirrors import page
 
 if TYPE_CHECKING:
-    from kb_mcp.search.domain.search import Section
+    from kb_mcp.search.index import Section
 
 SEED = 19
 TEXTS = 3000

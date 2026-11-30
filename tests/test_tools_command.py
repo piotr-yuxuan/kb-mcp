@@ -19,12 +19,11 @@ from kb_mcp.cli.main import main, parser
 from kb_mcp.config.load import default_log_folder
 from kb_mcp.kernel.names import EMBEDDINGS, ExitStatus
 from kb_mcp.mcp.app.tools import Library, UnanswerableError
-from kb_mcp.search.adapters.embedding import connect
-from kb_mcp.search.adapters.model_api import endpoint
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex
-from kb_mcp.search.app.indexing import Embedding, build_index
 from kb_mcp.search.app.meaning import Meaning
-from kb_mcp.search.domain.search import Sort
+from kb_mcp.search.embedding import connect, endpoint
+from kb_mcp.search.index import Sort
+from kb_mcp.search.indexing import Embedding, build_index
+from kb_mcp.search.reader import SqliteIndex
 from tests.answers import continuation
 from tests.endpoint import Reranks, Scripted, connect_scripted, nothing_listening, serving, tiny
 from tests.mirrors import LOREM, MOMENT, fillers, issue, page, write

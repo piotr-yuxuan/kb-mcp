@@ -9,8 +9,8 @@ import structlog
 
 from kb_mcp.kernel.names import BOUND_S, LONGEST_TEXT, RERANKING, ExitStatus
 from kb_mcp.kernel.records import Record
-from kb_mcp.search.adapters.model_api import Bounds, endpoint
 from kb_mcp.search.adapters.reranking import SEARCH, RerankError, rerank, served
+from kb_mcp.search.embedding import Bounds, endpoint
 
 if TYPE_CHECKING:
     import argparse

@@ -11,15 +11,15 @@ import time
 from typing import TYPE_CHECKING
 
 from kb_mcp.kernel.records import Record
-from kb_mcp.search.adapters.model_api import ModelError
-from kb_mcp.search.domain.search import Matched, Score
+from kb_mcp.search.embedding import ModelError
+from kb_mcp.search.index import Matched, Score
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from kb_mcp.search.adapters.embedding import Embedder
-    from kb_mcp.search.adapters.sqlite_index import Reader
-    from kb_mcp.search.domain.search import Embedded, Filters
+    from kb_mcp.search.embedding import Embedder
+    from kb_mcp.search.index import Embedded, Filters
+    from kb_mcp.search.reader import Reader
 
 # The documents nearest a query that a search by meaning gives, at most.
 DEPTH = 100

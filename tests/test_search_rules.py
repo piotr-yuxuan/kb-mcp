@@ -9,23 +9,19 @@ from typing import TYPE_CHECKING
 import pytest
 
 from kb_mcp.search.domain import search as rules
-from kb_mcp.search.domain.chunking import CHUNKERS, chunks
 from kb_mcp.search.domain.reranking import disagree
 from kb_mcp.search.domain.search import (
     MAX_WORDS,
-    IndexedDocument,
-    Score,
-    Sort,
     fuse,
     identifiers,
     plan_query,
     quote,
     rank,
-    sections,
     strong,
     tree_key,
     tree_order,
 )
+from kb_mcp.search.index import CHUNKERS, IndexedDocument, Score, Sort, chunks, sections, twin_key
 from tests.mirrors import MOMENT, issue, location, page
 
 if TYPE_CHECKING:
@@ -523,13 +519,13 @@ def test_twin_keys_skip_the_title_and_texts_below_the_floor() -> None:
     text = "\n" + "Rotate the brokers' credentials every quarter. " * 5
     body = f"# Kafka\n{text}"
     expected = hashlib.sha256(text.encode()).hexdigest()
-    assert rules.twin_key("Kafka", sections(body)) == expected
-    assert rules.twin_key("Copy of Kafka", sections(f"# Copy of Kafka\n{text}")) == expected
+    assert twin_key("Kafka", sections(body)) == expected
+    assert twin_key("Copy of Kafka", sections(f"# Copy of Kafka\n{text}")) == expected
     # A first heading other than the title is the text's.
-    assert rules.twin_key("Brokers", sections(body)) == hashlib.sha256(body.encode()).hexdigest()
-    assert rules.twin_key("Kafka", sections(f"# Kafka\n{text[:199]}")) is None
-    assert rules.twin_key("Kafka", sections(f"# Kafka\n{text[:200]}")) is not None
-    assert rules.twin_key("Empty", sections("")) is None
+    assert twin_key("Brokers", sections(body)) == hashlib.sha256(body.encode()).hexdigest()
+    assert twin_key("Kafka", sections(f"# Kafka\n{text[:199]}")) is None
+    assert twin_key("Kafka", sections(f"# Kafka\n{text[:200]}")) is not None
+    assert twin_key("Empty", sections("")) is None
 
 
 def settled(

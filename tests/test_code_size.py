@@ -30,7 +30,7 @@ type Target = tuple[int, int, int, int]  # lines, files, types, largest
 # bound, so that they fall as the context shrinks; a plan raises one on the user's word.
 CEILINGS = {
     "sources/atlassian": (4_700, 26, 59, 1_000, 160),
-    "search": (4_100, 20, 69, 1_250, 220),
+    "search": (4_100, 17, 69, 750, 220),
     "cli": (3_482, 45, 22, 291, 52),
     "sources/worklog": (2_000, 24, 24, 650, 90),
     "evaluation": (2_150, 6, 35, 700, 60),

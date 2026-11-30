@@ -30,7 +30,6 @@ from kb_mcp.kernel.names import (
     RERANKING,
     ExitStatus,
 )
-from kb_mcp.search.adapters.model_api import Bounds, endpoint
 from kb_mcp.search.adapters.reranking import (
     EVALUATION,
     SEARCH,
@@ -38,6 +37,7 @@ from kb_mcp.search.adapters.reranking import (
     rerank,
     served,
 )
+from kb_mcp.search.embedding import Bounds, endpoint
 from tests.endpoint import (
     REACHABLE,
     READS,
@@ -61,7 +61,7 @@ if TYPE_CHECKING:
     from _pytest.capture import CaptureFixture
     from _pytest.monkeypatch import MonkeyPatch
 
-    from kb_mcp.search.adapters.model_api import Endpoint
+    from kb_mcp.search.embedding import Endpoint
     from tests.conftest import InMemory
 
 QUERY = "how do I roll back a release"

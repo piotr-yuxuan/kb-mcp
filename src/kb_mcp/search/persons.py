@@ -21,29 +21,58 @@ from kb_mcp.mirror.markdown import PARTICIPANT
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable
 
+
 # A trailing part in brackets, once a key's spaces are collapsed: an annotation of the
 # work log's, such as "Kim (not in the header)", and what it says. It needs a name
 # before it.
 ANNOTATION = re.compile(r"(?<=\S) ?\(([^()]*)\)\Z")
+
+
 # A person's id, as an alias's value may give it.
 PERSON_ID = re.compile(r"p-[0-9a-f]{16}")
+
+
 # How a mention joined its person, as ``person_names.joined`` stores it.
 BY_IDENTITY = "identity"
+
+
 BY_ALIAS = "alias"
+
+
 BY_ATTENDANCE = "attendance"
+
+
 BY_NAME = "name"
+
+
 # What a person's id hashes before an identity, and before a name's key.
 IDENTITY_ANCHOR = "identity"
+
+
 NAME_ANCHOR = "name"
+
+
 # The issuers whose identities hash as account ids did before identities had an issuer:
 # under LEGACY_ANCHOR and by their value alone, so that no id made then changed.
 LEGACY_BARE_ISSUERS = frozenset({ATLASSIAN_ISSUER})
+
+
 LEGACY_ANCHOR = "account"
+
+
 # Why an alias changes nothing.
 UNHELD = "no name without an identity has its key"
+
+
 UNOWNED = "no mention holds this identity"
+
+
 ITSELF = "its value names the identity's own person"
+
+
 NOBODY = "its value names nobody"
+
+
 SEVERAL = "its value names several persons"
 
 
@@ -454,3 +483,15 @@ def joined(
         unused=tuple(alias for alias in joining.aliases.values() if alias.reason is not None),
         chained=tuple(sorted(chained)),
     )
+
+
+class Activity(Record):
+    """A person as the index holds them, with their documents by role and by source.
+
+    A document counts once in a role, a commenter's however many their comments.
+    """
+
+    person: Person
+    roles: dict[str, int]  # documents per role, the most first, ties by role
+    sources: dict[str, int]  # documents per source, likewise
+    last: datetime  # when the most recently updated of their documents was

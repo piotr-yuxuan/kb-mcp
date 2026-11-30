@@ -1,43 +1,64 @@
-"""The vectors embedded so far, kept across index builds, in one SQLite file.
+"""The vectors embedded so far, kept across index builds, in one SQLite file, and its prune.
 
 A vector is keyed by its model's fingerprint and its text, never reused for another model.
 Its lock, beside it, is held shared by each build and exclusive by a prune; ``flock``
 releases it when its file is closed or its process ends, killed included.
+
+The prune keeps what the indexes on disk read, after an index by meaning. The files are
+the truth: deleting an evaluation's index lets the next prune drop its vectors. A prune
+holds the store's lock exclusive, which no build in progress holds, so that it never
+deletes what a build embeds.
 """
 
 from __future__ import annotations
 
+import errno
 import fcntl
 import hashlib
 import itertools
 import json
+import os
 import sqlite3
 import time
 from contextlib import contextmanager
+from copy import replace
 from typing import TYPE_CHECKING
 
-import numpy as np
 import structlog
+from opentelemetry import metrics, trace
 
 from kb_mcp.kernel.records import Record
 from kb_mcp.mirror.conversions import WAIT_S
 from kb_mcp.observability.progress import task
+from kb_mcp.search.index import BUILDING, LAYOUT, Pruned, UnavailableIndexError
+from kb_mcp.search.reader import reading
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
     from pathlib import Path
 
+    import numpy as np
     from numpy.typing import NDArray
+    from opentelemetry.trace import Span
 
-# Vectors are stored as little-endian float32.
-LAYOUT = np.dtype("<f4")
+    from kb_mcp.search.index import Filled
+
+
 # Texts embedded, then committed, at a time: what an interruption may lose at most.
 BATCH = 256
+
+
 # How often a build waiting for a prune asks for the lock again, in seconds.
 POLL_S = 0.1
+
+
 CREATE = "CREATE TABLE IF NOT EXISTS vectors (key TEXT PRIMARY KEY, vector BLOB NOT NULL)"
+
+
 # The auto_vacuum mode in which a store gives free pages back when told: a new store's.
 INCREMENTAL = 2
+
+
 # The store's size as its pages count it, its WAL aside.
 SIZE = "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()"
 
@@ -237,3 +258,150 @@ def exclusive(store: Path) -> Iterator[bool]:
         else:
             held = True
         yield held
+
+
+# Why a link among indexes is not followed: a cycle of them would not end.
+LINK = "a link, which is not followed"
+
+
+def indexes_in(folder: Path) -> list[Path]:
+    """List the indexes under a folder, at any depth, in order; none if it does not exist.
+
+    A folder that cannot be reached or listed, an entry below the folder that is a link,
+    which is not followed, and a parent that is a dangling link raise OSError naming it;
+    the folder itself and its parent may be links. Only regular files are indexes, and
+    the file of a build is none.
+    """
+    try:
+        folder.lstat()
+    except FileNotFoundError:
+        if folder.parent.is_symlink() and not folder.parent.exists():
+            raise
+        return []
+    errors: list[OSError] = []
+    found: list[Path] = []
+    for root, _folders, names in folder.walk(on_error=errors.append):
+        paths = [root / name for name in names]
+        errors += [OSError(errno.ELOOP, LINK, str(path)) for path in paths if path.is_symlink()]
+        found += [path for path in paths if path.suffix == ".sqlite" and path.is_file()]
+    if errors:
+        raise errors[0]
+    return sorted(path for path in found if not path.name.startswith(BUILDING))
+
+
+TRACER = trace.get_tracer(__name__)
+
+
+METER = metrics.get_meter(__name__)
+
+
+VECTORS = METER.create_counter(
+    "kb_mcp.vectors", unit="{vector}", description="A prune's vectors, kept or pruned"
+)
+
+
+STORE_SIZE = METER.create_gauge(
+    "kb_mcp.vectors.bytes", unit="By", description="The vector cache's size after a prune"
+)
+
+
+DEFERRED = "a build, or another prune, is using the vector cache; the next embed prunes it"
+
+
+SKIPPED = "the index skipped a file, so it lacks documents of the mirror"
+
+
+NO_DOCUMENT = "the index holds no document"
+
+
+UNREADABLE = (
+    "it cannot say which vectors it reads, built by words alone or by an earlier version, or"
+    " damaged: rebuild the index with index --rebuild, then embed, an evaluation's with"
+    " eval and its model and chunking, or delete it"
+)
+
+
+UNLISTED = (
+    "it cannot be reached or listed, or it is a link below the evaluation's folder, which"
+    " is not followed: make it readable, or put what it points to in its place; deleting it"
+    " would let the next prune delete the vectors of the indexes it holds"
+)
+
+
+def shown(path: Path | str) -> str:
+    """Write a path as text that every output takes, its bytes not UTF-8 as U+FFFD."""
+    return os.fsencode(path).decode(errors="replace")
+
+
+def said(pruned: Pruned, span: Span, started: float) -> Pruned:
+    """Record a prune's outcome on its span and as its event; give it with its seconds."""
+    pruned = replace(pruned, seconds=round(time.monotonic() - started, 3))
+    span.set_attribute("kb_mcp.outcome", pruned.outcome)
+    span.set_attribute("kb_mcp.deleted", pruned.deleted)
+    log = structlog.get_logger()
+    if pruned.outcome == "pruned":
+        log.info("index.pruned", **pruned.model_dump(exclude={"outcome", "file"}))
+    elif pruned.outcome == "deferred":
+        log.info("index.prune_deferred", reason=pruned.reason)
+    else:
+        log.warning(
+            "index.prune_skipped", outcome=pruned.outcome, reason=pruned.reason, file=pruned.file
+        )
+    return pruned
+
+
+def prune(store: Path, index: Path, evaluation_indexes: Path, filled: Filled) -> Pruned:
+    """Delete from the store every vector that neither the index nor the evaluation reads.
+
+    Nor any of ``filled.kept``, which the index that the run wrote reads. A file skipped,
+    no document, an index that cannot say which vectors it reads, or a folder of the
+    evaluation's that cannot be listed holds it back; a build holding the store's lock
+    defers it; the store's own failure fails it, nothing deleted.
+    """
+    started = time.monotonic()
+    with TRACER.start_as_current_span("index.prune") as span:
+        if filled.skipped or not filled.documents:
+            reason = SKIPPED if filled.skipped else NO_DOCUMENT
+            return said(Pruned(outcome="held back", reason=reason), span, started)
+        with exclusive(store) as held:
+            if not held:
+                return said(Pruned(outcome="deferred", reason=DEFERRED), span, started)
+            keys: dict[Path, set[str]] = {}
+            path = evaluation_indexes  # what the listing reads, before any index
+            try:
+                for path in [index, *indexes_in(evaluation_indexes)]:
+                    with reading(path) as reader:
+                        keys[path] = reader.keys()
+            except OSError as error:
+                unlisted = Pruned(
+                    outcome="held back", reason=UNLISTED, file=shown(error.filename or path)
+                )
+                return said(unlisted, span, started)
+            except UnavailableIndexError, sqlite3.DatabaseError:
+                held_back = Pruned(outcome="held back", reason=UNREADABLE, file=shown(path))
+                return said(held_back, span, started)
+            read = keys.pop(index) | filled.kept
+            evaluation = set().union(*keys.values()) - read
+            kept = read | evaluation
+            try:
+                with opened(store) as cache:
+                    alone = cache.count(evaluation)
+                    swept = cache.prune(kept)
+            except sqlite3.Error as error:
+                return said(Pruned(outcome="failed", reason=str(error)), span, started)
+        VECTORS.add(swept.kept, {"kb_mcp.outcome": "kept"})
+        VECTORS.add(swept.deleted, {"kb_mcp.outcome": "pruned"})
+        STORE_SIZE.set(swept.bytes_after)
+        pruned = Pruned(
+            outcome="pruned",
+            kept=swept.kept,
+            kept_for_evaluation=alone,
+            deleted=swept.deleted,
+            bytes_before=swept.bytes_before,
+            bytes_after=swept.bytes_after,
+            shrinks=swept.shrinks,
+            converted=swept.converted,
+            reclaimed=swept.shrinks and not swept.unreclaimed,
+            reason=swept.unreclaimed,
+        )
+        return said(pruned, span, started)

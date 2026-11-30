@@ -29,9 +29,9 @@ from kb_mcp.evaluation import agents
 from kb_mcp.evaluation.agents import Called
 from kb_mcp.evaluation.measures import ask_verdict
 from kb_mcp.mcp.app.tools import Library
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex
-from kb_mcp.search.app.indexing import Embedding, build_index
 from kb_mcp.search.app.meaning import Meaning
+from kb_mcp.search.indexing import Embedding, build_index
+from kb_mcp.search.reader import SqliteIndex
 from tests.answers import estimate, hits_of, parts
 from tests.endpoint import Scripted, connect_scripted, serving, tiny
 from tests.mirrors import MOMENT, fillers, issue, page, write

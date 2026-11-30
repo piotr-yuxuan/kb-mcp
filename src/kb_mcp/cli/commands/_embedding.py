@@ -12,19 +12,18 @@ from typing import TYPE_CHECKING
 
 from kb_mcp.kernel.names import EMBEDDINGS, RERANKING
 from kb_mcp.mcp.app.tools import Library
-from kb_mcp.search.adapters.embedding import connect
-from kb_mcp.search.adapters.model_api import Endpoint, endpoint
 from kb_mcp.search.adapters.reranking import SEARCH, rerank
-from kb_mcp.search.app.indexing import Indexing
 from kb_mcp.search.app.meaning import Meaning
 from kb_mcp.search.app.reranking import Reranking
+from kb_mcp.search.embedding import Endpoint, connect, endpoint
+from kb_mcp.search.indexing import Indexing
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable, Iterator
 
     from kb_mcp.config.settings import Settings
-    from kb_mcp.search.adapters.sqlite_index import SqliteIndex
+    from kb_mcp.search.reader import SqliteIndex
 
 
 def open_endpoint(arguments: argparse.Namespace, settings: Settings) -> Endpoint:

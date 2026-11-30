@@ -21,7 +21,7 @@ import pytest
 from kb_mcp.cli.main import main
 from kb_mcp.mcp.app.surface import prompts
 from kb_mcp.mcp.app.tools import Library
-from kb_mcp.search.adapters.sqlite_index import SqliteIndex
+from kb_mcp.search.reader import SqliteIndex
 from tests.answers import hits_of, parts
 from tests.mirrors import page, write
 from tests.test_prepare_worklog import FIXTURE, settle

@@ -34,7 +34,7 @@ from kb_mcp.config.settings import Loaded, Settings, SettingsError, with_secrets
 from kb_mcp.kernel.fields import RepresentationError
 from kb_mcp.kernel.names import PROGRAM, Detail, ExitStatus, RefusedError, folded
 from kb_mcp.kernel.records import Outcome, Problem, refused_fields
-from kb_mcp.search.app.indexing import fill_and_prune, update_index
+from kb_mcp.search.indexing import fill_and_prune, update_index
 
 if TYPE_CHECKING:
     import argparse

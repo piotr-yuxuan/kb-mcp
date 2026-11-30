@@ -24,24 +24,22 @@ from kb_mcp.cli.commands._embedding import open_endpoint
 from kb_mcp.cli.main import main, parser
 from kb_mcp.config.settings import DEFAULT_EMBEDDING_URL, Settings, SettingsError
 from kb_mcp.kernel.names import EMBEDDINGS, Service
-from kb_mcp.search.adapters import embedding
-from kb_mcp.search.adapters.embedding import (
+from kb_mcp.search import embedding as embedding_module
+from kb_mcp.search.embedding import (
     BATCH,
     DOCUMENTS,
+    MAX_ANSWER_BYTES,
     SINGLE,
     ApiEmbedder,
     EmbeddingRefusedError,
-    Prefixes,
-    connect,
-    embeddings,
-)
-from kb_mcp.search.adapters.model_api import (
-    MAX_ANSWER_BYTES,
     Endpoint,
     ModelError,
+    connect,
+    embeddings,
     endpoint,
     send,
 )
+from kb_mcp.search.index import Prefixes
 from tests.endpoint import (
     DIGEST,
     DIMENSIONS,
@@ -490,7 +488,7 @@ def test_the_fingerprint_changes_with_anything_that_makes_vectors(
     )
     assert connect(elsewhere, "tiny").fingerprint == first.fingerprint
     before = first.fingerprint
-    monkeypatch.setattr(embedding, "FORMAT", embedding.FORMAT + 1)
+    monkeypatch.setattr(embedding_module, "FORMAT", embedding_module.FORMAT + 1)
     assert first.fingerprint != before
 
 

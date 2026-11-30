@@ -20,12 +20,23 @@ import pytest
 
 from kb_mcp.kernel.records import Record
 from kb_mcp.mirror.markdown import FrontMatter, Mention
-from kb_mcp.search.adapters import sqlite_index
-from kb_mcp.search.app.indexing import Filled, Indexing, update_index
-from kb_mcp.search.app.pruning import prune
-from kb_mcp.search.domain import people
-from kb_mcp.search.domain.indexes import Change, Put, Skipped
-from kb_mcp.search.domain.search import WORDS, Chunk, Embedded, Filters, quote, sections
+from kb_mcp.search import persons as persons_module
+from kb_mcp.search import reader as reader_module
+from kb_mcp.search.builds import fill, update
+from kb_mcp.search.domain.search import quote
+from kb_mcp.search.index import (
+    WORDS,
+    Change,
+    Chunk,
+    Embedded,
+    Filled,
+    Filters,
+    Put,
+    Skipped,
+    sections,
+)
+from kb_mcp.search.indexing import Indexing, update_index
+from kb_mcp.search.vectors import prune
 from tests.mirrors import MOMENT, issue, location, page, worklog_document, write
 from tests.test_vectors import chunks_of, read_by
 
@@ -36,8 +47,8 @@ if TYPE_CHECKING:
     from numpy.typing import NDArray
 
     from kb_mcp.kernel.names import Chunking
-    from kb_mcp.search.adapters.sqlite_index import SqliteIndex
-    from kb_mcp.search.domain.indexes import Held
+    from kb_mcp.search.index import Held
+    from kb_mcp.search.reader import SqliteIndex
 
 # What writes documents, and a model if any, into a new index.
 type Writes = Callable[..., SqliteIndex]
@@ -123,10 +134,10 @@ def sqlite(
     folder: Path, documents: Sequence[FilledDocument], embedded: Embedded | None = None
 ) -> SqliteIndex:
     """Write the documents into a new SQLite index by a whole update; then fill their chunks."""
-    index = sqlite_index.SqliteIndex(folder / "index.sqlite")
-    index.update(change(put=documents, whole=True), None)
+    index = reader_module.SqliteIndex(folder / "index.sqlite")
+    update(index, change(put=documents, whole=True), None)
     if embedded is not None:
-        index.fill(build_of(index), embedded, filled(documents), ())
+        fill(index, build_of(index), embedded, filled(documents), ())
         with index.reading() as reader:
             assert reader.embedded() == embedded
     return index
@@ -399,7 +410,7 @@ def test_a_person_narrows_words_and_vectors_alike(
     """By the id of the person, in any role or in the one that the filter names."""
     paths = {location(front) for front in fronts}
     with written(ATTENDED, EMBEDDED).reading() as reader:
-        (ada,) = reader.persons(people.name_key(ADA))
+        (ada,) = reader.persons(persons_module.name_key(ADA))
         hers = Filters(**{role: ada})
         assert set(reader.scores(quote("words"), hers)[0]) == paths
         assert set(reader.nearest(query(NORTH), hers, 10)) == paths
@@ -408,7 +419,7 @@ def test_a_person_narrows_words_and_vectors_alike(
 def test_a_person_in_another_role_narrows_to_nothing(written: Writes) -> None:
     """A commenter alone is found as one, and as no author."""
     with written(ALIKE, EMBEDDED).reading() as reader:
-        (bo,) = reader.persons(people.name_key(BO))
+        (bo,) = reader.persons(persons_module.name_key(BO))
         assert list(reader.scores(quote("words"), Filters(commenter=bo))[0]) == [location(OUTSIDE)]
         assert reader.scores(quote("words"), Filters(author=bo))[0] == {}
         assert reader.nearest(query(NORTH), Filters(author=bo), 10) == {}
@@ -417,10 +428,11 @@ def test_a_person_in_another_role_narrows_to_nothing(written: Writes) -> None:
 def test_a_person_is_read_back(written: Writes) -> None:
     """By a name's key, how it joined, their documents by role and source, their last update."""
     with written(ATTENDED).reading() as reader:
-        key = people.name_key(ADA)
+        key = persons_module.name_key(ADA)
         (ada,) = reader.persons(key)
-        assert reader.persons(key, people.BY_IDENTITY) == [ada]
-        assert reader.persons(key, people.BY_NAME) == [ada]  # the meeting's, by her name alone
+        assert reader.persons(key, persons_module.BY_IDENTITY) == [ada]
+        # The meeting's, by her name alone.
+        assert reader.persons(key, persons_module.BY_NAME) == [ada]
         assert reader.persons("nobody") == []
         activity = reader.person(ada)
         assert activity is not None
@@ -644,7 +656,7 @@ def test_a_document_put_again_is_replaced(written: Writes) -> None:
     """Its new words find it, its old ones nothing; it reads back as put, the other as it was."""
     index = written(BOTH)
     before = held_of(index)
-    index.update(change(put=[FilledDocument(front=EDITED, body=EDITED_BODY)]), before.build)
+    update(index, change(put=[FilledDocument(front=EDITED, body=EDITED_BODY)]), before.build)
     assert document_counts(before.documents, held_of(index).documents) == (1, 0, 1, 0)
     with index.reading() as reader:
         assert reader.build() != before.build
@@ -673,7 +685,7 @@ def test_a_document_removed_leaves_no_trace(written: Writes) -> None:
     index = written([*BOTH, FilledDocument(front=LONE, body=LONE_BODY)])
     path = location(LONE)
     before = held_of(index)
-    index.update(change(removed=[path]), before.build)
+    update(index, change(removed=[path]), before.build)
     assert document_counts(before.documents, held_of(index).documents) == (2, 0, 0, 1)
     with index.reading() as reader:
         assert reader.scores(quote("solitary"), Filters(), every=True) == ({}, True)
@@ -686,7 +698,7 @@ def test_a_document_removed_leaves_no_trace(written: Writes) -> None:
         assert reader.values("scope") == [("project:PROJ", 1), ("space:ENG", 1)]
         assert ("alone", 1) not in reader.values("label")
         assert reader.values("author") == [("A Person", 2)]
-        assert reader.persons(people.name_key(BO)) == []
+        assert reader.persons(persons_module.name_key(BO)) == []
         summary = reader.index_status()
         assert summary.types == {"page": 1, "issue": 1}
         assert summary.sections == len(sections(RUNBOOK_BODY)) + len(sections(UPGRADE_BODY))
@@ -705,14 +717,14 @@ def test_held_gives_each_document_s_digest_and_each_file_skipped(written: Writes
         UPGRADE_PATH: digest(UPGRADE_BODY),
     }
     assert held.skipped == {}
-    assert (held.words, held.aliases) == (WORDS, people.aliases_digest({}))
+    assert (held.words, held.aliases) == (WORDS, persons_module.aliases_digest({}))
     refused = Skipped(path="confluence/ENG/1-broken.md", digest="d1", reason="no front matter")
     unread = Skipped(path="confluence/ENG/2-unread.md", digest=None, reason="not readable")
-    index.update(change(skipped=[unread, refused]), held.build)
+    update(index, change(skipped=[unread, refused]), held.build)
     with index.reading() as reader:
         assert reader.held().skipped == {refused.path: refused, unread.path: unread}
         assert reader.index_status().skipped == len((refused, unread))
-    index.update(change(), build_of(index))
+    update(index, change(), build_of(index))
     assert held_of(index).skipped == {}
 
 
@@ -724,14 +736,14 @@ def test_an_update_of_a_build_no_longer_held_changes_nothing(written: Writes) ->
     """
     index = written(BOTH)
     build = build_of(index)
-    index.update(change(removed=[RUNBOOK_PATH]), "another build")
+    update(index, change(removed=[RUNBOOK_PATH]), "another build")
     with index.reading() as reader:
         assert reader.build() == build
         assert len(reader.listing(Filters())) == len(BOTH)
     before = held_of(index)
     same = before.documents[RUNBOOK_PATH]
     edited = replace(put_of(FilledDocument(front=EDITED, body=EDITED_BODY)), digest=same)
-    index.update(replace(change(whole=True), put=(edited,)), "another build")
+    update(index, replace(change(whole=True), put=(edited,)), "another build")
     after = held_of(index)
     assert (after.build != before.build, after.documents) == (True, {RUNBOOK_PATH: same})
     with index.reading() as reader:
@@ -752,7 +764,7 @@ def test_of_two_files_of_one_source_and_id_the_first_by_its_path_s_parts_is_held
         put_of(FilledDocument(front=EDITED, body=EDITED_BODY)), path="confluence/ENG/1001-zzz.md"
     )
     before = held_of(index)
-    index.update(replace(change(), put=(later,)), before.build)
+    update(index, replace(change(), put=(later,)), before.build)
     after = held_of(index)
     assert [(each.path, each.digest) for each in after.skipped.values()] == [
         (later.path, later.digest)
@@ -760,7 +772,7 @@ def test_of_two_files_of_one_source_and_id_the_first_by_its_path_s_parts_is_held
     assert document_counts(before.documents, after.documents) == (2, 0, 0, 0)
     nested = replace(later, path="confluence/ENG/1000/1.md")
     flat = replace(later, path="confluence/ENG/1000-1.md")
-    index.update(replace(change(), put=(flat, nested)), after.build)
+    update(index, replace(change(), put=(flat, nested)), after.build)
     last = held_of(index)
     assert sorted((each.path, each.digest) for each in last.skipped.values()) == sorted(
         [(RUNBOOK_PATH, digest(RUNBOOK_BODY)), (flat.path, flat.digest)]
@@ -781,7 +793,7 @@ def test_a_document_replaced_or_removed_takes_its_chunks_with_it(
         (*ALIKE, FilledDocument(front=UPGRADE, body=UPGRADE_BODY, chunks=other)), EMBEDDED
     )
     replaced = FilledDocument(front=INSIDE, body="# Alike\n\nOther words now.\n")
-    index.update(change(put=[replaced], removed=[location(OUTSIDE)]), build_of(index))
+    update(index, change(put=[replaced], removed=[location(OUTSIDE)]), build_of(index))
     with index.reading() as reader:
         assert reader.embedded() == EMBEDDED
         assert list(reader.nearest(query(NORTH), Filters(), 10)) == [UPGRADE_PATH]
@@ -824,8 +836,8 @@ def test_a_person_s_rows_follow_an_identity_put_or_removed_in_another_document(
         chunking="sections",
         endpoint=None,
     )
-    index = sqlite_index.SqliteIndex(indexing.index)
-    key = people.name_key(SAM)
+    index = reader_module.SqliteIndex(indexing.index)
+    key = persons_module.name_key(SAM)
 
     def participant() -> list[str]:
         with index.reading() as reader:
@@ -845,7 +857,7 @@ def test_a_person_s_rows_follow_an_identity_put_or_removed_in_another_document(
     assert update() == []
     (joined,) = participant()
     with index.reading() as reader:
-        assert reader.persons(key) == reader.persons(key, people.BY_IDENTITY) == [joined]
+        assert reader.persons(key) == reader.persons(key, persons_module.BY_IDENTITY) == [joined]
     write(docs, second.front, second.body)
     assert update() == [SAM]
     assert participant() == [alone]
@@ -885,7 +897,7 @@ def test_a_fill_adds_and_removes_chunks_and_names_the_model(
     north, east = filled(
         [FilledDocument(front=COMPASS, body=NEAR_BODY, chunks=(NORTHERN, EASTERN))]
     ).items()
-    index.fill(build, EMBEDDED, dict([north, east]), ())
+    fill(index, build, EMBEDDED, dict([north, east]), ())
     with_chunks = build_of(index)
     assert with_chunks != build
     with index.reading() as reader:
@@ -893,13 +905,13 @@ def test_a_fill_adds_and_removes_chunks_and_names_the_model(
         assert list(reader.nearest(query(EAST), Filters(), 10)) == [COMPASS_PATH]
     assert chunks_of(tmp_path / "index.sqlite") == [north[0], east[0]]
     assert read_by(tmp_path / "index.sqlite") == {"k-north", "k-east"}
-    index.fill(build, EMBEDDED, {}, [north[0]])
+    fill(index, build, EMBEDDED, {}, [north[0]])
     assert (build_of(index), chunks_of(tmp_path / "index.sqlite")) == (
         with_chunks,
         [north[0], east[0]],
     )
     other = replace(EMBEDDED, chunking="windows")
-    index.fill(with_chunks, other, {}, [north[0]])
+    fill(index, with_chunks, other, {}, [north[0]])
     with index.reading() as reader:
         assert reader.build() != with_chunks
         assert reader.embedded() == other
@@ -915,7 +927,7 @@ def test_a_chunk_that_names_no_section_is_refused(written: Writes, tmp_path: Pat
     build = build_of(index)
     stray = Chunk(path=COMPASS_PATH, number=9, start=0, end=1, vector_key="k")
     with pytest.raises(ValueError, match="names a section"):
-        index.fill(build, EMBEDDED, {stray: query(NORTH)}, ())
+        fill(index, build, EMBEDDED, {stray: query(NORTH)}, ())
     with index.reading() as reader:
         assert (reader.build(), reader.embedded()) == (build, None)
     assert chunks_of(tmp_path / "index.sqlite") == []
@@ -936,11 +948,11 @@ def test_a_document_replaced_has_no_chunks_until_filled(written: Writes, tmp_pat
         EMBEDDED,
     )
     held = chunks_of(tmp_path / "index.sqlite")
-    index.update(change(put=[FilledDocument(front=COMPASS, body=NEAR_BODY)]), build_of(index))
+    update(index, change(put=[FilledDocument(front=COMPASS, body=NEAR_BODY)]), build_of(index))
     assert [chunk.path for chunk in chunks_of(tmp_path / "index.sqlite")] == [UPGRADE_PATH]
     assert read_by(tmp_path / "index.sqlite") == {"k-broker"}
     again = filled([FilledDocument(front=COMPASS, body=NEAR_BODY, chunks=parts)])
-    index.fill(build_of(index), EMBEDDED, again, ())
+    fill(index, build_of(index), EMBEDDED, again, ())
     assert chunks_of(tmp_path / "index.sqlite") == held
     assert read_by(tmp_path / "index.sqlite") == {"k-north", "k-broker"}
 
@@ -968,9 +980,9 @@ def test_a_document_that_wants_no_chunk_never_awaits(
         assert reader.index_status().awaiting == waiting
         build = reader.build()
     parts = filled([replace(documents[2], chunks=(chunk_of(RUNBOOK_BODY, "ledger", "k", NORTH),))])
-    index.fill(build, replace(EMBEDDED, chunking=chunking), parts, ())
+    fill(index, build, replace(EMBEDDED, chunking=chunking), parts, ())
     with index.reading() as reader:
         assert reader.index_status().awaiting == waiting - 1
-    index.update(change(put=[documents[2]]), build_of(index))
+    update(index, change(put=[documents[2]]), build_of(index))
     with index.reading() as reader:
         assert reader.index_status().awaiting == waiting
