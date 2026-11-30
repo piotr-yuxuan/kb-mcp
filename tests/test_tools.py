@@ -1548,6 +1548,18 @@ def test_read_finds_within_a_section_given(tmp_path: Path) -> None:
     assert continuation(given) == ("read", {"ref": "confluence:196850", "section": 3})
 
 
+def test_find_counts_a_later_heading_that_repeats_the_title(tmp_path: Path) -> None:
+    """Plan 097: only the heading that opens the body with the title is none of its text.
+
+    A page that repeats its title as a second heading: the index counts that one, so
+    find opens there, in the second section, as search finds the page by it.
+    """
+    body = "# Pelican notes\n\n# Pelican notes\n\nSome text about birds.\n"
+    library = built(tmp_path, [(page("196851", "Pelican notes"), body)])
+    header = parts(library.read("196851", find="pelican"))[0]
+    assert HEADER.search(header).groups()[2:] == ("2", "2")
+
+
 def test_find_is_refused_with_offset_and_on_a_container(tmp_path: Path) -> None:
     """Plan 097: find or offset, each saying what to do; a folder, with no body, is browsed."""
     body = "# Kafka\n\nLead.\n\n## Retention\n\nSeven days.\n"
