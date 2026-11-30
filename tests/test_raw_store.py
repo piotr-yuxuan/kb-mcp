@@ -15,8 +15,10 @@ from kb_mcp.kernel.names import StoreBusyError
 from kb_mcp.kernel.records import Problem
 from kb_mcp.sources import atlassian as names
 from kb_mcp.sources.atlassian import Period
+from kb_mcp.sources.atlassian.declared import CONFLUENCE
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore, StoredSnapshot
+from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES
 from kb_mcp.sources.atlassian.fetch.domain.content import (
     BlogPost,
     Folder,
@@ -27,6 +29,7 @@ from kb_mcp.sources.atlassian.fetch.domain.content import (
 )
 from kb_mcp.sources.atlassian.fetch.domain.coverage import Coverage, Scope
 from kb_mcp.sources.atlassian.fetch.domain.deletions import Tombstone
+from tests.fetched import STARTS, fetched
 from tests.samples import (
     v1_user,
     v2_attachment,
@@ -37,6 +40,7 @@ from tests.samples import (
     v3_comment,
     v3_issue,
 )
+from tests.test_fetching import HOST, PICTURE
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -625,3 +629,98 @@ def test_the_ids_stored_are_those_with_a_snapshot(store: RawStore) -> None:
     store.put(Page, page_responses(1), FETCHED, {})
     (store.root / "confluence" / "pages" / "999").mkdir()
     assert store.stored_ids(Page) == {"196845"}
+
+
+def test_a_fetch_of_documented_responses_writes_the_layouts_files(home: Path) -> None:
+    """Every file of the raw store that the data layout names, and the keys of the store's own.
+
+    The space was listed before, and a page that joins it keeps a file that fails; the
+    project's first fetch reads it whole, then searches it. A file attached twice is kept
+    once, under its digest; the lock is the store's.
+    """
+    raw = home / "data" / "raw"
+    fetched(home / "data")
+    digest = hashlib.sha256(PICTURE).hexdigest()
+    space, issue = "confluence/spaces/196613", "jira/issues/10000/20261020T213758.027000Z"
+    assert sorted(
+        each.relative_to(raw).as_posix() for each in raw.rglob("*") if each.is_file()
+    ) == sorted(
+        [
+            ".lock",
+            f"blobs/{digest[:2]}/{digest}",
+            *(
+                f"confluence/{plural}/{document}/000003/{name}.json"
+                for plural, document in (
+                    ("blogposts", "1101"),
+                    ("pages", "1001"),
+                    ("pages", "1002"),
+                )
+                for name in ("attachments", "document", "store", "view")
+            ),
+            *(
+                f"{space}/{name}.json"
+                for name in ("blogposts", "folders", "listed_at", "pages", "pending", "space")
+            ),
+            "confluence/users.json",
+            "coverage.json",
+            *(f"{issue}/{name}.json" for name in ("comments", "issue", "store")),
+            "jira/projects/PRB/issues.json",
+            "jira/projects/PRB/searched.json",
+            "tombstones.json",
+        ]
+    )
+    written = {
+        name: json.loads((raw / name).read_text("utf-8"))
+        for name in (
+            f"{issue}/store.json",
+            f"{space}/pending.json",
+            "jira/projects/PRB/searched.json",
+            "confluence/users.json",
+            "coverage.json",
+            "tombstones.json",
+        )
+    }
+    assert written[f"{issue}/store.json"] == {
+        "fetched_at": "2026-10-22T10:00:00Z",
+        "blobs": [{"attachment": "10000", "sha256": digest}],
+    }
+    assert written[f"{space}/pending.json"] == ["1001"]
+    assert sorted(written["jira/projects/PRB/searched.json"]) == ["10000", "10001"]
+    assert written["confluence/users.json"] == [v1_user()]
+    times = ["start", "end", "whole_read_at"]
+    assert [sorted(each) for each in written["coverage.json"]] == [
+        sorted(["source", "type", "key", *times]),
+        sorted(["source", "type", "key", *times, "exact", "as_of"]),
+    ]
+    assert [sorted(each) for each in written["tombstones.json"]] == [
+        sorted(["source", "type", "id", "scope", "first_gone", "confirmed"])
+    ]
+    assert RawStore(raw, "confluence").listed_at("196613") == STARTS[CONFLUENCE]
+
+
+def test_the_former_coverage_tombstones_and_session_are_read(home: Path) -> None:
+    """Plan 056's coverage entry and tombstone, and the session kept before, are read.
+
+    The entry without a type is the space's, inexact: the window starts at its covered
+    start. The tombstone names a space by the id that the store lists: the space's page,
+    probed and dated by its first answer of gone, written anew. The session moves into
+    its site's folder, and each fetch signs in by it.
+    """
+    data = home / "data"
+    assert "sign in again" not in fetched(data)
+    space = Scope(source="confluence", type=names.SPACE, key="MFS")
+    assert RawStore(data / "raw", "confluence").coverage().periods[space] == Period(
+        datetime(2026, 10, 15, 9, tzinfo=UTC), STARTS[CONFLUENCE]
+    )
+    assert json.loads((data / "raw" / "tombstones.json").read_text("utf-8")) == [
+        {
+            "source": "confluence",
+            "type": "page",
+            "id": "1004",
+            "scope": "MFS",
+            "first_gone": "2026-10-22T09:00:00+00:00",
+            "confirmed": False,
+        }
+    ]
+    assert not (data / "session" / COOKIES).exists()
+    assert (data / "session" / HOST / COOKIES).is_file()
