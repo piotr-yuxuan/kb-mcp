@@ -1,8 +1,4 @@
-"""``search``, ``ask`` and ``read``'s declarations; ``cli.commands.tools`` runs each.
-
-Each takes its tool's arguments as options, and none of its defaults: an option not
-given is not passed, so that the tool's own default holds.
-"""
+"""``search``, ``ask`` and ``read``'s declarations; ``cli.commands.tools`` runs each."""
 
 from __future__ import annotations
 
