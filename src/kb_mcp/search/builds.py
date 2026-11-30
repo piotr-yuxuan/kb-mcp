@@ -22,10 +22,10 @@ from opentelemetry import trace
 
 from kb_mcp.kernel.records import Outcome, Problem
 from kb_mcp.mirror.conversions import damaged
-from kb_mcp.mirror.markdown import FrontMatter, SourceFile
 from kb_mcp.search.index import (
     BUILDING,
     CREATE,
+    DUMPED,
     SCHEMA,
     WORDS,
     Chunk,
@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     import numpy as np
     from numpy.typing import NDArray
 
+    from kb_mcp.mirror.markdown import SourceFile
     from kb_mcp.search.index import Change
 
 
@@ -160,19 +161,14 @@ class Writer:
         self.build = uuid.uuid4().hex  # unlike any other build
 
     def add(self, put: Put) -> int:
-        """Add a document and its sections; refuse a source and id held already.
-
-        Return the rowid of its first section; the others follow it.
-        """
+        """Add a document and its sections, refusing a source and id held; give its first rowid."""
         path, front, sections = put.path, put.front, put.sections
-        values = {name: getattr(front, name) for name in FrontMatter.model_fields}
+        values = front.model_dump()
         values |= {
-            "labels": json.dumps(front.labels, ensure_ascii=False),
-            "people": json.dumps(
-                [person.model_dump() for person in front.people], ensure_ascii=False, default=moment
-            ),
-            "links": json.dumps([link.model_dump() for link in front.links], ensure_ascii=False),
-            "breadcrumb": json.dumps(front.breadcrumb, ensure_ascii=False),
+            **{
+                name: json.dumps(values[name], ensure_ascii=False, default=moment)
+                for name in DUMPED
+            },
             "created": moment(front.created),
             "updated": moment(front.updated),
             "path": path,
@@ -205,13 +201,7 @@ class Writer:
         self._connection.executemany(
             "INSERT INTO people (document, role, name, identity, at) VALUES (?, ?, ?, ?, ?)",
             [
-                (
-                    document,
-                    person.role,
-                    person.name,
-                    person.identity,
-                    None if at is None else moment(at),
-                )
+                (document, person.role, person.name, person.identity, at and moment(at))
                 for person in front.people
                 for at in person.at or (None,)
             ],
@@ -247,10 +237,7 @@ class Writer:
         return first
 
     def describe(self, sources: Mapping[str, SourceFile]) -> None:
-        """Hold what the sources' files of the mirror say: each type's roles, each scope's as-of.
-
-        Called once a build; the build records their digest.
-        """
+        """Hold what the sources' files of the mirror say, once a build, and record their digest."""
         self.sources = sources_digest(sources)
         self._connection.executemany(
             "INSERT INTO types (source, type, roles) VALUES (?, ?, ?)",
@@ -270,13 +257,9 @@ class Writer:
         )
 
     def add_chunks(self, chunks: Iterable[tuple[int, int, int, str, bytes]]) -> None:
-        """Add chunks: each its section's rowid, its range in the body, its vector.
-
-        Each vector comes with its key in the vector cache, which only pruning reads.
-        """
+        """Add chunks: each its section's rowid, its range in the body, its key, its vector."""
         self._connection.executemany(
-            'INSERT INTO chunks (section, start, "end", key, vector) VALUES (?, ?, ?, ?, ?)',
-            chunks,
+            'INSERT INTO chunks (section, start, "end", key, vector) VALUES (?, ?, ?, ?, ?)', chunks
         )
 
     def skip(self, skipped: Skipped) -> None:
@@ -290,13 +273,11 @@ class Writer:
     def join(self, aliases: Mapping[str, str]) -> JoinOutcome:
         """Join the people of the documents added into persons, as ``people.joined`` rules.
 
-        Call once the last document is added. ``aliases`` gives each alias's name and
-        value, as the alias file's reader checks them. Documents go to the join by the
-        order of their paths, so that its ties go as in a whole build, whichever file was
-        edited last. Give back how many persons there
-        are, and what the join left apart: the names that could be several persons, the
-        aliases that changed nothing and, by path, the summaries that it drops; each row's
-        person stays here.
+        Call once the last document is added. ``aliases`` gives each alias's name and value.
+        Documents go to the join by the order of their paths, so that its ties go as in a
+        whole build, whichever file was edited last. Give back how many persons there are,
+        and what the join left apart: the names that could be several persons, the aliases
+        that changed nothing and, by path, the summaries that it drops.
         """
         self.aliases = aliases_digest(aliases)
         numbered = self._connection.execute(BY_PATH).fetchall()
@@ -343,14 +324,11 @@ class Writer:
     def update(self, change: Change, index: Path) -> Outcome[IndexCounts]:
         """Write a change into this new index of ``index``, copying from the one in place.
 
-        Unless the change is whole, every document of the index in place is copied but
-        those that the change removes, puts or skips, and one whose source and id a file
-        put earlier by the parts of its path holds, which is skipped. The documents put are
-        added in that order, so that of two of one source and id the first is held, and
-        their sections are numbered after the largest copied. Persons are joined last, over
-        every document. Its problems are every file that the index lacks, by path: a file
-        skipped, a put whose source and id an earlier file by path holds, and a copied
-        document so pushed out.
+        Unless the change is whole, every document in place is copied but those that the
+        change removes, puts or skips, and one whose source and id a file put earlier by
+        the parts of its path holds. The puts are added in that order, the first of one
+        source and id held, their sections numbered after the largest copied; persons are
+        joined last. Its problems are every file that the index lacks, by path.
         """
         connection = self._connection
         puts = sorted(change.put, key=lambda put: PurePosixPath(put.path))
@@ -410,10 +388,9 @@ class Writer:
 
 @contextmanager
 def aside(path: Path) -> Iterator[Path]:
-    """Give a new, empty file beside ``path``, which replaces it once the block ends.
+    """Give a new, empty file beside ``path``, named after BUILDING, which replaces it at the end.
 
-    On any failure the file at ``path`` stays, and the new file is removed. Its name
-    begins with BUILDING, which readers and the prune skip.
+    On any failure the file at ``path`` stays, and the new file is removed.
     """
     descriptor, name = tempfile.mkstemp(prefix=BUILDING, suffix=".sqlite", dir=path.parent)
     os.close(descriptor)
@@ -428,11 +405,7 @@ def aside(path: Path) -> Iterator[Path]:
 
 @contextmanager
 def building(path: Path, built_at: datetime, embedded: Embedded | None = None) -> Iterator[Writer]:
-    """Build a new index at ``path``, in one transaction, into a file beside it.
-
-    ``embedded`` names the model of its chunks' vectors, if any. On any failure the
-    index already at ``path`` stays.
-    """
+    """Build a new index at ``path``, its vectors' model ``embedded``, in a file beside it."""
     with aside(path) as temporary:
         # By its address, so that an update can attach the index in place read-only.
         connection = sqlite3.connect(temporary.as_uri(), autocommit=False, uri=True)
@@ -463,33 +436,32 @@ def building(path: Path, built_at: datetime, embedded: Embedded | None = None) -
             connection.close()
 
 
+def built(path: Path) -> tuple[str, Embedded | None] | None:
+    """Give the build of the index at ``path`` and its vectors' model, or None if unavailable."""
+    try:
+        with reading(path) as reader:
+            return reader.build(), reader.embedded()
+    except UnavailableIndexError:
+        return None
+
+
 def update(
     index: SqliteIndex, change: Change, expected_build: str | None
 ) -> Outcome[IndexCounts] | None:
     """Change the index, all of it or none; give what it did, or None if it changed meanwhile.
 
-    Unless the change is whole, the index must still be the build ``expected_build``
-    read. A document replaced or removed takes its chunks with it; each copied keeps
-    its own. Of two documents of one source and id, the first by the parts of its path
-    is held, and the other skipped. A new file, renamed into place: its lock, beside
-    it, is held exclusive from the check of the build until the rename. Raises
-    DamagedIndexError when a table of the index in place cannot be read, and
-    TimeoutError when another run's change holds the index too long. A failure leaves
-    the index in place.
+    Unless the change is whole, the index must still be the build ``expected_build`` read.
+    A document replaced or removed takes its chunks; each copied keeps its own. Of two of
+    one source and id, the first by the parts of its path is held. A new file, renamed into
+    place under the index's lock. Raises DamagedIndexError when a table of the index in
+    place cannot be read, and TimeoutError when another run holds the index too long.
     """
-    lock = lock_of(index.path)
-    with locked(lock, fcntl.LOCK_EX, "index.lock_wait", WRITER):
-        embedded = None
-        if not change.whole:
-            try:
-                with reading(index.path) as reader:
-                    if reader.build() != expected_build:
-                        return None
-                    embedded = reader.embedded()
-            except UnavailableIndexError:
-                return None
+    with locked(lock_of(index.path), fcntl.LOCK_EX, "index.lock_wait", WRITER):
+        found = None if change.whole else built(index.path)
+        if not change.whole and (found is None or found[0] != expected_build):
+            return None
         try:
-            with building(index.path, change.built_at, embedded) as writer:
+            with building(index.path, change.built_at, found and found[1]) as writer:
                 updated = writer.update(change, index.path)
         except sqlite3.DatabaseError as error:
             # A whole update reads no index in place: its error is its own.
@@ -509,21 +481,14 @@ def fill(
 ) -> str | None:
     """Add chunks with their vectors and remove others, all or none, naming the model.
 
-    Give the new build, or None when the index is no longer the build
-    ``expected_build`` read. Each chunk names its section by its document's path and
-    number; one that names none is a defect, and raises ValueError. Raises
-    DamagedIndexError and TimeoutError as ``update`` does. In a copy, renamed into
-    place, under its lock, as an update: the copy removes and adds the chunks, each
-    resolving its section to a rowid, and names the model and a new build; the index's
-    time stays its update's.
+    Give the new build, or None when the index is no longer the build ``expected_build``
+    read. A chunk naming no section, by its document's path and number, raises ValueError;
+    DamagedIndexError and TimeoutError as ``update``. In a copy, renamed into place under
+    the lock, which names the model and a new build; the index's time stays its update's.
     """
-    lock = lock_of(index.path)
-    with locked(lock, fcntl.LOCK_EX, "index.lock_wait", WRITER):
-        try:
-            with reading(index.path) as reader:
-                if reader.build() != expected_build:
-                    return None
-        except UnavailableIndexError:
+    with locked(lock_of(index.path), fcntl.LOCK_EX, "index.lock_wait", WRITER):
+        found = built(index.path)
+        if found is None or found[0] != expected_build:
             return None
         build = uuid.uuid4().hex
         source = f"{index.path.as_uri()}?mode=ro"
