@@ -7,6 +7,7 @@ the sources configured that sign in by session, once a site.
 from __future__ import annotations
 
 import json
+import pkgutil
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -15,9 +16,9 @@ from pydantic import BaseModel
 
 from kb_mcp.cli.main import main
 from kb_mcp.config.settings import TABLE
+from kb_mcp.sources.atlassian.declared import CONFLUENCE
 from kb_mcp.sources.atlassian.fetch.adapters.browser import SignInFailedError
 from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, read_cookies
-from kb_mcp.sources.atlassian.fetch.app import login as login_module
 from kb_mcp.sources.atlassian.fetch.app.login import SignedIn
 from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.registry import SOURCES
@@ -36,6 +37,9 @@ if TYPE_CHECKING:
     from _pytest.monkeypatch import MonkeyPatch
 
     from kb_mcp.config.settings import Settings
+
+# The module of the login that Confluence and Jira name.
+login_module = pkgutil.resolve_name(CONFLUENCE.login.partition(":")[0])
 
 SIGNED_IN = f"Signed in to {SITE}; the session is saved.\n"
 SIGN_IN_AGAIN = 3
