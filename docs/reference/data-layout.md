@@ -56,7 +56,7 @@ reference](telemetry/README.md) gives the file's fields.
 The site's responses and its HTML change without notice. So that a change stays local:
 
 - **One vocabulary.** [The concepts](concepts.md) define each word; this bullet says
-  which module holds which record. `sources.atlassian.fetch.domain.content` holds what
+  which module holds which record. `sources.atlassian.fetch`, the package's root, holds what
   the fetch of Confluence and Jira stores and their prepare reads: `Space`, `Folder`,
   `Page` and `BlogPost` (both `ConfluenceDocument`), `Issue`, `Attachment` (an
   [attachment](concepts.md#document)), `Comment`, `SiteUser` (a site user, whose account id is a
@@ -276,8 +276,8 @@ Two more of the store's own records, each replaced whole:
 
 - `<data>/raw/coverage.json`, read by `coverage()` and written by `put_coverage()`: for
   each scope, by its `source`, its scope `type` (`space` or `project`) and its `key`
-  (`sources.atlassian.fetch.domain.coverage.Scope`), the one period over which every
-  change was asked for, `start` and `end` (`sources.atlassian.fetch.domain.coverage.Coverage`),
+  (`sources.atlassian.fetch.Scope`), the one period over which every
+  change was asked for, `start` and `end` (`sources.atlassian.fetch.Coverage`),
   `"exact": true` on an exact entry, a project's since plan 034 and a space's since plan
   056, `as_of`, the period's end
   when a run last left it exact, which each prepare copies into its source's file of
@@ -312,7 +312,7 @@ Two more of the store's own records, each replaced whole:
 - `<data>/raw/tombstones.json`, read by `tombstones()` and written by
   `put_tombstones()`: each document absent from its scope's whole read, a space's
   listing or a project's, by its `source`, its document `type` and its `id`, with the key of that
-  `scope` (`sources.atlassian.fetch.domain.deletions.Tombstone`); an entry as plan 056
+  `scope` (`sources.atlassian.fetch.Tombstone`); an entry as plan 056
   found them names the plural `kind` and the space's id, `space`, and is Confluence's,
   of the space that Confluence's view of the store lists under that id; one whose space
   no stored listing names keeps the space's id as its scope's key, until that space's

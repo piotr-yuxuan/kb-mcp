@@ -31,26 +31,29 @@ from kb_mcp.sources.atlassian import (
     Period,
     PeriodError,
 )
-from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
-from kb_mcp.sources.atlassian.fetch.domain.content import (
+from kb_mcp.sources.atlassian.fetch import (
     CONFLUENCE_CLASSES,
     REVISION,
     BlogPost,
+    Coverage,
+    DocumentId,
     Folder,
     Issue,
     Listed,
     Page,
+    Scope,
     SiteUser,
     Snapshot,
     Space,
+    StoredSnapshot,
+    Tombstone,
 )
-from kb_mcp.sources.atlassian.fetch.domain.coverage import Coverage, Scope
-from kb_mcp.sources.atlassian.fetch.domain.deletions import DocumentId, Tombstone
+from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator
 
-    from kb_mcp.sources.atlassian.fetch.domain.content import FetchedDocument
+    from kb_mcp.sources.atlassian.fetch import FetchedDocument
 
 RECORD = "store.json"
 COVERAGE = "coverage.json"
@@ -110,18 +113,6 @@ REPRESENTATIONS: dict[type[FetchedDocument], Representation] = {
         snapshot=jira_v3.snapshot,
     ),
 }
-
-
-class StoredSnapshot(Record):
-    """A stored snapshot, read into the domain, with the store's record of it.
-
-    ``blobs`` maps each downloaded attachment's id to its file's SHA-256.
-    """
-
-    folder: Path
-    snapshot: Snapshot
-    fetched_at: datetime
-    blobs: Mapping[str, str]
 
 
 def _write_synced(path: Path, data: bytes) -> None:

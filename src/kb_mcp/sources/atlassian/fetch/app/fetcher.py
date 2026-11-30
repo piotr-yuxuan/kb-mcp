@@ -21,15 +21,13 @@ from kb_mcp.sources.atlassian import (
     PeriodError,
     moment,
 )
+from kb_mcp.sources.atlassian.fetch import MEBIBYTE, FetchConfiguration, Scope, Space
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
 from kb_mcp.sources.atlassian.fetch.adapters.sign_in import choose_sign_in
-from kb_mcp.sources.atlassian.fetch.app.fetching import FetchConfiguration, plan_fetch, run_fetch
-from kb_mcp.sources.atlassian.fetch.domain.content import Space
-from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
-from kb_mcp.sources.atlassian.fetch.domain.files import MEBIBYTE
+from kb_mcp.sources.atlassian.fetch.app.fetching import plan_fetch, run_fetch
 
 if TYPE_CHECKING:
-    from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts
+    from kb_mcp.sources.atlassian.fetch import FetchCounts
     from kb_mcp.sources.stages import SourceRun
 
 # What to do while another run writes the raw store.

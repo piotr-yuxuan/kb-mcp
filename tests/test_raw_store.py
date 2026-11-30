@@ -16,19 +16,21 @@ from kb_mcp.kernel.records import Problem
 from kb_mcp.sources import atlassian as names
 from kb_mcp.sources.atlassian import Period
 from kb_mcp.sources.atlassian.declared import CONFLUENCE
-from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
-from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore, StoredSnapshot
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES
-from kb_mcp.sources.atlassian.fetch.domain.content import (
+from kb_mcp.sources.atlassian.fetch import (
     BlogPost,
+    Coverage,
     Folder,
     Issue,
     Page,
+    Scope,
     SiteUser,
     Space,
+    StoredSnapshot,
+    Tombstone,
 )
-from kb_mcp.sources.atlassian.fetch.domain.coverage import Coverage, Scope
-from kb_mcp.sources.atlassian.fetch.domain.deletions import Tombstone
+from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
+from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
+from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES
 from tests.fetched import STARTS, fetched
 from tests.samples import (
     v1_user,

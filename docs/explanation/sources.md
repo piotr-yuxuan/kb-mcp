@@ -131,9 +131,9 @@ the document types that it holds, each a
 [`DocumentType`](../../src/kb_mcp/sources/declaration.py) with its plural, and the option
 that replaces its source's list of keys for one run. A document type's plural is its
 folder of the raw store
-([`Page`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py),
-[`BlogPost`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py),
-[`Issue`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py)); the work log keeps
+([`Page`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+[`BlogPost`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
+[`Issue`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)); the work log keeps
 no store ([`WORKLOG_TYPES`](../../src/kb_mcp/sources/worklog/__init__.py)). A connector's other
 options, each an [`Option`](../../src/kb_mcp/sources/declaration.py) that no setting holds,
 are its fetch's:
@@ -266,7 +266,7 @@ which source fills which key, its types, ids and revisions
 ([`AtlassianFrontMatter`](../../src/kb_mcp/sources/atlassian/prepare/layout.py),
 [`WorklogFrontMatter`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py)). The keys
 and their order do not change. The names follow: the Atlassian revision's rule moved to
-the fetch's records ([`REVISION`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py)),
+the fetch's records ([`REVISION`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)),
 the work log's to its domain
 ([`WORKLOG_REVISION`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py)).
 

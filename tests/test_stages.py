@@ -35,11 +35,9 @@ from kb_mcp.mirror.conversions import Pandoc, PandocError
 from kb_mcp.mirror.markdown import load
 from kb_mcp.sources import atlassian as names
 from kb_mcp.sources.atlassian.declared import CONFLUENCE, JIRA
+from kb_mcp.sources.atlassian.fetch import FetchCounts, Issue, Page, Scope
 from kb_mcp.sources.atlassian.fetch.adapters import http
 from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
-from kb_mcp.sources.atlassian.fetch.app.fetching import FetchCounts
-from kb_mcp.sources.atlassian.fetch.domain.content import Issue, Page
-from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
 from kb_mcp.sources.atlassian.prepare.layout import TREE
 from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.registry import SOURCES

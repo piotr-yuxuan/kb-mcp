@@ -138,10 +138,10 @@ each unit, writing its entry in the run's record as it ends, each of a source be
 light check of the run's settings, such as a site not set, then by its fetcher's
 [`preflight`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py): here it
 finds an `--until` before `--since` from the
-[`FetchConfiguration`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) of the
+[`FetchConfiguration`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) of the
 period's options, one space here.
-[`FetchConfiguration.windows`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
-asks [`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
+[`FetchConfiguration.windows`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)
+asks [`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
 from the coverage that the raw store holds, for each scope's fetch window and why it
 starts there, here `given`; a `--since` that does not come before the fetch windows' end raises
 [`PeriodError`](../../src/kb_mcp/sources/atlassian/__init__.py),
@@ -179,7 +179,7 @@ header goes to the site's host alone
 
 Every request then goes through
 [`SiteClient`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py), the one port
-for the session and the token, and is a [`Request`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py):
+for the session and the token, and is a [`Request`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py):
 a path on the site and its parameters, with no host to send the sign-in elsewhere.
 [`SiteClient.json`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py) and
 [`SiteClient.file`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py) call
@@ -227,7 +227,7 @@ Once the space is listed,
 asks after the documents gone from their listing, and
 [`Fetching.users`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
 names the authors seen. Last, `run_fetch` extends the coverage of each scope listed whole
-([`Coverage.extended`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py)),
+([`Coverage.extended`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)),
 a project's only to its earliest document not stored whole, so that the next run needs
 no `--since` and asks again for what failed, as `fetch.coverage` says, and records
 when each scope was read whole, a project a week apart; writes it, each change of the
@@ -260,7 +260,7 @@ whose [`Representation`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_s
 of a page pairs the adapter's
 [`id_and_revision`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py)
 and [`snapshot`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py).
-The latter builds a [`Page`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py) through
+The latter builds a [`Page`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) through
 [`document`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py),
 and its files through
 [`attachment`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py):
@@ -274,7 +274,7 @@ reading](trade-offs.md#strict-reading-a-module-per-representation)).
 [`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) first
 downloads the files that the snapshot's attachments name and that are kept
 ([`Fetching.files`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py),
-[`skip_reason`](../../src/kb_mcp/sources/atlassian/fetch/domain/files.py)), each
+[`skip_reason`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)), each
 through [`SiteClient.file`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)
 and stored once, by its SHA-256
 ([`RawStore.put_blob`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)).

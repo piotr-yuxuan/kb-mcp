@@ -342,3 +342,54 @@ name = "Within the index, each module uses those below it"
 type = "layers"
 containers = ["kb_mcp.search"]
 layers = ["indexing", "builds", "vectors", "reader", "embedding", "index", "persons"]
+
+[[tool.importlinter.contracts]]
+id = "N"
+name = "The Atlassian fetch's root, its records, uses no effect and no use case"
+type = "forbidden"
+source_modules = ["kb_mcp.sources.atlassian.fetch"]
+as_packages = false
+forbidden_modules = [
+  "kb_mcp.sources.atlassian.fetch.site",
+  "kb_mcp.sources.atlassian.fetch.raw_store",
+  "kb_mcp.sources.atlassian.fetch.fetching",
+  "kb_mcp.**.adapters",
+  "kb_mcp.**.adapters.**",
+  "kb_mcp.**.app",
+  "kb_mcp.**.app.**",
+  "kb_mcp.cli.planned",
+  "kb_mcp.cli.recorded",
+  "kb_mcp.observability",
+  "kb_mcp.observability.**",
+  "kb_mcp.config.load",
+  "kb_mcp.config.file",
+  "kb_mcp.mirror.files",
+  "kb_mcp.mirror.conversions",
+  "httpx",
+  "sqlite3",
+  "subprocess",
+  "socket",
+  "ssl",
+  "requests",
+  "truststore",
+  "certifi",
+  "anyio",
+  "playwright",
+  "mcp",
+  "structlog",
+  "logging",
+  "opentelemetry",
+  "rich",
+  "os",
+  "sys",
+  "time",
+  "fcntl",
+  "tempfile",
+  "shutil",
+  "threading",
+  "secrets",
+  "uuid",
+  "random",
+  "importlib",
+  "platformdirs",
+]

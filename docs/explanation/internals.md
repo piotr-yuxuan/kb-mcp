@@ -124,7 +124,7 @@ For each Confluence space, it lists every page, blog post and folder, and stores
 listings whole; for each Jira project, it searches the issues updated in its fetch window,
 and, at its first fetch and a week after its last whole read, first reads it whole, every
 issue's id, which it stores as a space's listing
-([`whole_read_due`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py)). What a
+([`whole_read_due`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)). What a
 scope's whole read no longer names is probed, by its id
 ([`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)).
 Then it fetches each document updated in the fetch window whose revision the raw store
@@ -135,7 +135,7 @@ its files first, the snapshot last
 ([`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)),
 and counts what it fetches apart from what it lists. Without `--since`, each scope
 fetches what changed since its last fetch
-([`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py)): a scope
+([`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)): a scope
 whose coverage is exact from a day before the end of the period it covers, which for a
 project ends at its earliest document not stored whole, so that a run asks for that
 again; a space with a failure in its period from the start of that period, its listing
@@ -467,11 +467,11 @@ Jira has a new update time, its revision, and is fetched the same way.
   store notes when each space was listed.
 - **Deleted**, a page is absent from its space's listing, an issue from its project's
   whole read, a week apart at most. The run records a
-  [`Tombstone`](../../src/kb_mcp/sources/atlassian/fetch/domain/deletions.py) and
+  [`Tombstone`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) and
   probes the document; a second answer of gone, an hour or more after the first, on a
   later run, confirms it. When many probes of one scope answer that their documents are
   gone, the run first checks that its session still holds
-  ([`too_many_gone`](../../src/kb_mcp/sources/atlassian/fetch/domain/deletions.py)),
+  ([`too_many_gone`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)),
   so that a lost session deletes nothing.
 - **Not yet seen**: a change that makes no new version, such as labels changed or a
   file attached without an edit; [the data

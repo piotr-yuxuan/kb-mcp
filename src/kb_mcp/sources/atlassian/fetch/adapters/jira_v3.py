@@ -10,13 +10,14 @@ from urllib.parse import urlsplit
 
 from kb_mcp.kernel.fields import Fields, RepresentationError
 from kb_mcp.kernel.names import IDENTIFIER
-from kb_mcp.sources.atlassian.fetch.adapters.http import ReadPage, Request
-from kb_mcp.sources.atlassian.fetch.domain.content import (
+from kb_mcp.sources.atlassian.fetch import (
     Attachment,
     Comment,
     Issue,
     IssueParent,
     Listed,
+    ReadPage,
+    Request,
     SiteUser,
     Snapshot,
     time_revision,

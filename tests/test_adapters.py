@@ -9,14 +9,8 @@ from pathlib import Path
 import pytest
 
 from kb_mcp.kernel.fields import Fields, RepresentationError
+from kb_mcp.sources.atlassian.fetch import BlogPost, Folder, IssueParent, Page, SiteUser
 from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
-from kb_mcp.sources.atlassian.fetch.domain.content import (
-    BlogPost,
-    Folder,
-    IssueParent,
-    Page,
-    SiteUser,
-)
 from tests.samples import (
     ATTACHMENT_SIZE,
     PAGE_VERSION,
