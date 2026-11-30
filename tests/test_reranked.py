@@ -19,6 +19,7 @@ from kb_mcp.search.app.reranking import Reranking
 from kb_mcp.search.domain.reranking import PLACES, split_order, written
 from tests.answers import NO_STRONG, built, continuation, follow, header_of, hits_of, parts
 from tests.endpoint import Reranks, nothing_listening, relevance, serving
+from tests.endpoint import Scripted as Embeddings
 from tests.mirrors import issue, location, page
 from tests.test_meaning import Ordered, titles
 from tests.test_serve import guarded, served_home, served_over_stdio, talk
@@ -394,6 +395,86 @@ def test_a_cursor_at_a_reranking_s_deepest_fits_what_the_tools_take(tmp_path: Pa
     assert max(len(cursor) for cursor in cursors) <= LONGEST["cursor"]
 
 
+# Ten pages of undoing, which words and meaning both place first for AGREEING; two notes
+# holding DISAGREEING among other words, which words find for it alone and meaning, by the
+# tiny model, places after the ten pages, nearer its concept: past its first ten.
+AGREEING, DISAGREEING = "undo", "rollback"
+OTHER = "lorem ipsum dolor sit amet consectetur adipiscing elit " * 3
+GATED = (
+    *(
+        (page(str(4300 + number), f"Undo {number}"), f"# Undo {number}\n\nundo restore undo\n")
+        for number in range(10)
+    ),
+    *(
+        (page(str(4400 + number), f"Notes {number}"), f"# Notes {number}\n\nrollback {OTHER}\n")
+        for number in range(2)
+    ),
+)
+
+
+class Reversing:
+    """A reranker that scores each text by its place, so reversing the order; it records."""
+
+    def __init__(self) -> None:
+        """Record no query yet."""
+        self.asked: list[str] = []
+
+    def __call__(self, query: str, texts: Sequence[str]) -> Reranked:
+        """Score each text by its place."""
+        self.asked.append(query)
+        return Reranked(scores=[float(place) for place in range(len(texts))], tokens=None)
+
+
+@pytest.fixture(scope="module")
+def fused(tmp_path_factory: TempPathFactory) -> Library:
+    """Serve GATED, embedded by the tiny model, in the hybrid mode, not reranked."""
+    return built(tmp_path_factory.mktemp("gated"), list(GATED), "tiny", "hybrid")
+
+
+def hybrid(served: Library, query: str) -> list[str]:
+    """Give the paths in the order that a hybrid search ranks them, as eval reads it."""
+    return [shown.path for shown in served.ranked(query, "hybrid", limit=50)[0]]
+
+
+def test_a_gated_reranking_leaves_agreeing_searches_unreranked(fused: Library) -> None:
+    """Searches that agree: nothing asked; the ranking and the answers as not reranked.
+
+    Reranked without the gate, the same search would move: the gate kept its order.
+    """
+    scorer = Reversing()
+    gated = fused.rerank_with(Reranking(scorer, DEPTH, gated=True))
+    assert hybrid(gated, AGREEING) == hybrid(fused, AGREEING)
+    assert gated.search(AGREEING) == fused.search(AGREEING)
+    assert gated.ask(AGREEING) == fused.ask(AGREEING)
+    assert scorer.asked == []
+    always = fused.rerank_with(Reranking(Reversing(), DEPTH))
+    assert hybrid(always, AGREEING) != hybrid(fused, AGREEING)
+
+
+def test_a_gated_reranking_reranks_disagreeing_searches(fused: Library) -> None:
+    """Searches that disagree: one request, and the DEPTH documents in the order scored."""
+    scorer = Reversing()
+    gated = fused.rerank_with(Reranking(scorer, DEPTH, gated=True))
+    before = hybrid(fused, DISAGREEING)
+    assert hybrid(gated, DISAGREEING) == [*reversed(before[:DEPTH]), *before[DEPTH:]]
+    assert scorer.asked == [DISAGREEING]
+    always = fused.rerank_with(Reranking(Reversing(), DEPTH))
+    assert gated.search(DISAGREEING) == always.search(DISAGREEING)
+
+
+def test_a_gated_first_page_not_reranked_carries_no_order(
+    fused: Library, telemetry: InMemory
+) -> None:
+    """Left alone by the gate: no order in its cursor, its pages as not reranked, none asked."""
+    scorer = Reversing()
+    gated = fused.rerank_with(Reranking(scorer, DEPTH, gated=True))
+    first = gated.search(AGREEING, limit=2)
+    assert "." not in cursor_of(first)
+    assert pages(gated, first) == titles(fused.search(AGREEING, limit=50))
+    assert reranked_said(telemetry, "search", lambda: gated.search(AGREEING)) is False
+    assert scorer.asked == []
+
+
 # Pages of an index served over stdio: the more of "kafka retention" a text holds, the
 # higher the scripted reranker scores it.
 STDIO = (
@@ -432,18 +513,41 @@ def test_serve_reranks_its_searches_through_the_server_of_the_settings(tmp_path:
     assert "Not reranked" not in found
 
 
+def test_serve_gates_its_reranking_by_the_setting(tmp_path: Path) -> None:
+    """rerank.gated, in the hybrid mode: one request, for the search that disagrees alone."""
+    home, data = tmp_path / "home", tmp_path / "data"
+    (home / ".config" / "kb-mcp").mkdir(parents=True)
+    built(data, list(GATED), "tiny")
+    answers = Reranks()
+    with serving(Embeddings()) as url, serving(answers) as rerank_url:
+        (home / ".config" / "kb-mcp" / "config.toml").write_text(
+            f'data_dir = {json.dumps(str(data))}\nmodel = "tiny"\nsearch_mode = "hybrid"\n'
+            f"embedding_url = {json.dumps(url)}\n[rerank]\nenabled = true\n"
+            f"url = {json.dumps(rerank_url)}\ndepth = {DEPTH}\ngated = true\n",
+            encoding="utf-8",
+        )
+        ports = [int(each.split(":")[2].split("/")[0]) for each in (url, rerank_url)]
+        given = {"ports": ports, "limit": 1, "report": str(tmp_path / "report.json")}
+        calls = [("search", {"query": AGREEING}), ("search", {"query": DISAGREEING})]
+        _, _, results = talk(guarded(home, given, ["serve"]), calls)
+    assert [asked["query"] for asked in answers.asked] == [DISAGREEING]
+    for result in results:
+        assert result["isError"] is False
+        assert "Not reranked" not in result["content"][0]["text"]
+
+
 def test_serve_not_reranking_opens_no_socket_and_says_its_settings_go_unused(
     tmp_path: Path,
 ) -> None:
-    """Off by default: no network at all, a search answered, and rerank.url not applied."""
-    home, _ = stdio_root(tmp_path, 'url = "http://127.0.0.1:9/v1"\n')
+    """Off by default: no network at all, a search answered, rerank.url and gated not applied."""
+    home, _ = stdio_root(tmp_path, 'url = "http://127.0.0.1:9/v1"\ngated = true\n')
     errlog = tmp_path / "stderr.txt"
     with errlog.open("w", encoding="utf-8") as stderr:
         _, _, results = talk(served_over_stdio(home), [("search", {"query": "kafka"})], stderr)
     assert results[0]["isError"] is False
     said = errlog.read_text("utf-8")
     assert "rerank.url" in said
-    assert "reranking off" in said
+    assert "ignored: rerank.gated (config.toml): reranking off" in said
 
 
 def test_rerank_turns_reranking_on_and_says_why_not_when_no_server_answers(
