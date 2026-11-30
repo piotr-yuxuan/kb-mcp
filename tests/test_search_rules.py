@@ -10,6 +10,7 @@ import pytest
 
 from kb_mcp.search.domain import search as rules
 from kb_mcp.search.domain.chunking import CHUNKERS, chunks
+from kb_mcp.search.domain.reranking import disagree
 from kb_mcp.search.domain.search import (
     MAX_WORDS,
     IndexedDocument,
@@ -453,6 +454,33 @@ def test_strong_is_named_every_word_or_first_three_of_both(
         named=named, words_found=found, searched=3, by_words=by_words, by_meaning=by_meaning
     )
     assert judged is expected
+
+
+@pytest.mark.parametrize(
+    ("pinned", "by_words", "by_meaning", "expected"),
+    [
+        (0, {"a": 1, "b": 2}, {"c": 1, "d": 2}, True),  # share none
+        (0, {"a": 1, "b": 2}, {"a": 2, "c": 1}, True),  # share one
+        (0, {"a": 1, "b": 2}, {"b": 1, "a": 2}, False),  # share two
+        (1, {"a": 1, "b": 2}, {"c": 1, "d": 2}, True),  # a document named, in both
+        (1, {"a": 1, "b": 2}, {"a": 2, "c": 1}, False),  # named, and one shared
+        (2, {"a": 1}, {"b": 1}, False),  # two named
+        (3, {"a": 1, "b": 2}, {}, True),  # words alone, whatever is named
+        (0, {}, {"a": 1, "b": 2}, True),  # meaning alone
+        (0, {"a": 10, "b": 9}, {"a": 9, "b": 10}, False),  # both within the first ten
+        (0, {"a": 11, "b": 9}, {"a": 9, "b": 11}, True),  # each past ten in one search
+        (1, {"a": 10, "b": 9}, {"a": 9, "b": 10}, True),  # one named: nine places after it
+    ],
+)
+def test_searches_disagree_when_their_first_ten_share_at_most_one(
+    pinned: int, by_words: dict[str, int], by_meaning: dict[str, int], *, expected: bool
+) -> None:
+    """The gate's rule: at most one document within both searches' first ten places.
+
+    Places count from 1 after the documents named, which each search places first: they
+    count as shared, within the ten. A search alone has nothing to disagree with.
+    """
+    assert disagree(pinned, by_words, by_meaning) is expected
 
 
 def test_each_chunk_is_embedded_with_its_title_and_heading() -> None:

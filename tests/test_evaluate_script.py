@@ -156,6 +156,8 @@ def rerank_results() -> dict:
             "recall": {"10": 0.9},
             "ranks": RANKS,
             "failed": 0,
+            "gated": False,
+            "reranked": len(RANKS) if depth else 0,
         }
         for depth, (mrr, tail) in DEPTHS.items()
     ]
@@ -790,6 +792,36 @@ def test_the_analysis_reads_verdicts_groups_ranks_tokens_and_reader(mac: Mac, da
     reranking = mac.archived("analyses/reranking.txt")
     assert reranking.startswith("Reranking depth: 20, in place of none.\n")
     assert "depth 20\n  MRR@10: all 0.750 good, identifier 0.900 excellent" in reranking
+
+
+def test_the_script_keeps_the_gated_arm_apart(monkeypatch: MonkeyPatch) -> None:
+    """D4: the gated arm, depth 10 too, is labelled apart from depth 10; older files compare.
+
+    A results file from before the gated arm, whose arms carry no ``gated``, labels its
+    depths as it did.
+    """
+    spec = importlib.util.spec_from_file_location("evaluate", ROOT / "scripts" / "evaluate.py")
+    assert spec
+    assert spec.loader
+    script = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, "evaluate", script)
+    spec.loader.exec_module(script)
+    results = rerank_results()
+    plain, *depths = results["arms"]
+    groups = {**depths[0]["groups"], "all": measures(0.9)}
+    gated = {**depths[0], "gated": True, "groups": groups}
+    found = script.arms({**results, "arms": [plain, gated, *depths]})
+    labels = ["none", *(f"depth {each['depth']}" for each in depths)]
+    assert list(found) == [labels[0], "depth 10 gated", *labels[1:]]
+    assert (found["depth 10 gated"]["groups"]["all"], found["depth 10"]["groups"]["all"]) == (
+        0.9,
+        DEPTHS[10][0],
+    )
+    older = [
+        {key: value for key, value in each.items() if key not in {"gated", "reranked"}}
+        for each in results["arms"]
+    ]
+    assert list(script.arms({**results, "arms": older})) == labels
 
 
 def test_the_analysis_compares_with_the_last_run_on_the_same_golden_file(mac: Mac) -> None:

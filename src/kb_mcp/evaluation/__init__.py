@@ -17,3 +17,4 @@ SURFACES = ("A", "B")  # without ask, and with it
 # The agents' models, by the aliases that Claude Code's subagents take.
 MODELS = ("haiku", "sonnet")
 SAMPLE_SEED = 11  # the sample's, unless given
+GATED = 10  # the depth measured gated too, in the hybrid mode, as the gate was chosen

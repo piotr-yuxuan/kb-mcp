@@ -155,6 +155,43 @@ Evidence@ask is reported beside, not a clause: under `ask`'s fixed budget it fol
 the order that MRR@10 measures, and a further noisy clause would refuse more harmless
 rerankers.
 
+## A gate: reranking where words and meaning disagree
+
+Reranking every search pays the reranker's time on each, and on searches where words and
+meaning already agree it can only disturb an order that both searches support. With
+`rerank.gated`, off by default, a reranking turned on reranks only the searches whose
+two searches disagree: those whose searches by words and by meaning share at most one
+document within their first ten places. The documents that the query names count in
+both, since each search places them first; so the shared count is the documents named
+within the ten, and the documents that both searches place within the first ten less
+those named. A search with one search alone, by words or by meaning, has nothing to
+disagree with: it is reranked as any. Only a first page asks; a first page that the gate
+leaves alone asks nothing, says nothing, and its cursor carries no order, so that its
+next pages keep the order not reranked, as after a first page whose reranking failed.
+The gate acts in the hybrid mode alone, where both searches run.
+
+- **Its numbers are chosen in-sample.** The threshold, one shared document in ten, comes
+  from a replay of a real run of 0.1.14 on 100 questions, reranked at depth 10: the
+  searches by words and by meaning shared at most one document on 52 of them, where
+  hybrid scored an MRR@10 of 0.487 and reranking 0.610, while overlaps of four or more
+  lost by reranking (0.694 against 0.778). Gated, MRR@10 was 0.672, against 0.608 not
+  reranked and 0.660 reranked always (leave-one-out p 0.028), at a mean of 847 ms a
+  search against 131 not reranked. The threshold was chosen on the questions that
+  measured it, so a run on them can reproduce the gain, not confirm it: a larger golden
+  set, with a rule written before its run, is where the gate is judged.
+- **The arm `10 gated`.** `eval --depth`, in the hybrid mode and with depth 10 among the
+  depths, measures a gated arm after the arm not reranked: depth 10, gated, named
+  `10 gated` in the table, and `depth 10 gated` in the progress. Its results carry how
+  many questions it reranked, which its cost follows. It is reported beside the
+  reranking depth's verdict, not weighed by it: the rule's values stay `none` and the
+  depths 10, 20, 30 and 50, so the arm neither widens the family of four, which would
+  weaken every depth's test after the fact, nor wins a verdict on the very questions
+  that chose its threshold. A rule of its own waits for the larger set.
+- **A scorer per arm.** Each arm asks the reranking server through a scorer of its own,
+  which keeps a question's answers for that arm alone: the gated arm sends depth 10's
+  texts wherever it reranks, and a scorer shared with depth 10 would time depth 10 at
+  no cost.
+
 ## The model
 
 Chosen from published results, as plan 018 chose its embedding model, not by

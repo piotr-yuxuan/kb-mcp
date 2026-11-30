@@ -45,6 +45,7 @@ def register(subparsers: _SubParsersAction[ArgumentParser], sources: Sequence[So
                 "rerank.url",
                 "rerank.model",
                 "rerank.depth",
+                "rerank.gated",
             ),
             flags=flags,
             actions=actions,

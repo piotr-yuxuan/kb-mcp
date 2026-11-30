@@ -183,6 +183,15 @@ class Rerank(BaseModel):
             f" to {names.DEPTHS[-1]}."
         ),
     )
+    gated: bool = Field(
+        default=False,
+        description=(
+            "Whether reranking, when on, reranks only the searches whose searches by words"
+            " and by meaning disagree on their first places: in the hybrid mode alone, as one"
+            " search has nothing to disagree with; measured only at depth 10, so off until a"
+            " run says otherwise."
+        ),
+    )
 
 
 def place(name: str, doc: str) -> property:

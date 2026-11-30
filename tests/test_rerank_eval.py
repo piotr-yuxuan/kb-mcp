@@ -25,6 +25,7 @@ from kb_mcp.observability.progress import drawn
 from kb_mcp.search.adapters import vector_cache
 from kb_mcp.search.adapters.reranking import Reranked, RerankError
 from kb_mcp.search.adapters.sqlite_index import SqliteIndex
+from kb_mcp.search.app.indexing import build_index
 from kb_mcp.search.app.meaning import Meaning
 from tests.endpoint import (
     Reranks,
@@ -34,7 +35,7 @@ from tests.endpoint import (
     serving,
     tiny,
 )
-from tests.mirrors import MOMENT, page, write
+from tests.mirrors import MOMENT, fillers, page, write
 from tests.reference import Emitted, undocumented
 from tests.test_evaluate import (
     GOLDEN,
@@ -52,6 +53,7 @@ from tests.test_evaluate import (
 )
 from tests.test_observed import said
 from tests.test_progress import Recorded
+from tests.test_reranked import AGREEING, DISAGREEING, GATED
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -224,12 +226,14 @@ def test_counted_asks_a_query_s_texts_once_and_sums_the_tokens() -> None:
 
 
 def depth_arm(
-    depth: int, score: float, questions: Sequence[Question], failed: int = 0
+    depth: int, score: float, questions: Sequence[Question], failed: int = 0, *, gated: bool = False
 ) -> measuring.Arm:
     """Make a depth's arm whose every question scores ``score``, within the bound of time."""
     each = Measures(recall=score, reciprocal_rank=score, ndcg=score, success=score)
     return measuring.Arm(
         depth=depth,
+        gated=gated,
+        reranked=0,
         per={question.id: each for question in questions},
         groups={"all": each},
         asked={},
@@ -260,6 +264,17 @@ def test_too_many_failures_give_no_verdict(failed: int, kept: str | None) -> Non
         assert "more than 5% of the questions" in str(ruled.reason)
         assert "2 of 20 at depth 10" in str(ruled.reason)
         assert ruled.lines()[0].startswith("Reranking depth, by the default rule: no verdict")
+
+
+def test_a_failing_gated_arm_leaves_the_verdict_as_without_it() -> None:
+    """D4: the gated arm, failing on more than 5% of the questions, withholds no verdict."""
+    questions = [Question(id=f"q{number}", text="", expected=("a.md",)) for number in range(20)]
+    plain, depth_ten = depth_arm(0, 0.0, questions), depth_arm(10, 1.0, questions)
+    failing = depth_arm(10, 1.0, questions, 5, gated=True)
+    alone = measuring.depth_verdict([plain, depth_ten], questions)
+    beside = measuring.depth_verdict([plain, failing, depth_ten], questions)
+    assert alone.kept == "10"
+    assert (beside.kept, beside.reason) == (alone.kept, alone.reason)
 
 
 def test_a_failed_reranking_keeps_the_plain_order_and_is_counted(data: Path) -> None:
@@ -358,6 +373,109 @@ def test_each_depth_sends_its_own_requests(data: Path, capsys: CaptureFixture[st
     assert sent[:half] == sent[half:]
     assert [each["depth"] for each in arms] == [0, 20, 30]
     assert arms[1]["tokens"] == arms[2]["tokens"] > 0
+
+
+# Two questions on GATED's mirror: q1's searches agree, q2's disagree.
+GATED_GOLDEN = f"""
+- id: q1
+  question: "{AGREEING}"
+  expected: ["4300"]
+- id: q2
+  question: "{DISAGREEING}"
+  expected: ["4400"]
+"""
+
+
+@pytest.fixture
+def gated(tmp_path: Path, monkeypatch: MonkeyPatch) -> Path:
+    """Give a data directory with GATED's mirror and its index, and its golden file."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    docs = tmp_path / "data" / "docs"
+    fillers(docs)
+    for front, body in GATED:
+        write(docs, front, body)
+    build_index(docs, tmp_path / "data" / "index.sqlite", MOMENT)
+    (tmp_path / "data" / "golden.yaml").write_text(GATED_GOLDEN, encoding="utf-8")
+    return tmp_path / "data"
+
+
+def at_depth_ten(data: Path, urls: tuple[str, str], mode: str, *more: str) -> int:
+    """Run eval --depth 10 on GATED_GOLDEN in ``mode``, by the embedding and reranking urls."""
+    url, rerank_url = urls
+    config = data.parent / "config.toml"
+    config.write_text(
+        f'model = "tiny"\nembedding_url = "{url}"\nsearch_mode = "{mode}"\n'
+        f'[rerank]\nurl = "{rerank_url}"\n',
+        encoding="utf-8",
+    )
+    options = ["--config", str(config), "--data-dir", str(data), "--depth", "10", *more]
+    return main(["eval", "--yes", str(data / "golden.yaml"), *options])
+
+
+def test_a_gated_arm_is_measured_at_depth_ten_in_hybrid(
+    gated: Path, capsys: CaptureFixture[str]
+) -> None:
+    """D4: after the order not reranked, depth 10 gated, then depth 10; by words, no gated arm.
+
+    The gated arm asks the server for q2 alone, whose searches disagree, and ranks q1 as
+    not reranked; depth 10, after it, asks once a text. q3 shares q2's text, asked once
+    an arm, and each arm counts both questions reranked. The cost said counts its texts.
+    """
+    golden = gated / "golden.yaml"
+    third = f'- id: q3\n  question: "{DISAGREEING}"\n  expected: ["4400"]\n'
+    golden.write_text(GATED_GOLDEN + third, encoding="utf-8")
+    answers = Reranks()
+    with serving(Scripted()) as url, serving(answers) as rerank_url:
+        assert at_depth_ten(gated, (url, rerank_url), "hybrid", "--format", "json") == 0
+    out, err = capsys.readouterr()
+    arms = json.loads(out)["arms"]
+    assert [(each["depth"], each["gated"]) for each in arms] == [
+        (0, False),
+        (10, True),
+        (10, False),
+    ]
+    assert [asked["query"] for asked in answers.asked] == [DISAGREEING, AGREEING, DISAGREEING]
+    plain, gated_arm, _ = arms
+    assert (gated_arm["ranks"]["q1"], gated_arm["per"]["q1"]) == (
+        plain["ranks"]["q1"],
+        plain["per"]["q1"],
+    )
+    assert [each["reranked"] for each in arms] == [0, 2, 3]
+    assert "then at most 20 texts scored;" in err
+    with serving(Scripted()) as url, serving(Reranks()) as rerank_url:
+        assert at_depth_ten(gated, (url, rerank_url), "lexical", "--format", "json") == 0
+    out, err = capsys.readouterr()
+    lexical = json.loads(out)["arms"]
+    assert [(each["depth"], each["gated"]) for each in lexical] == [(0, False), (10, False)]
+    assert "then at most 10 texts scored;" in err
+
+
+def test_the_gated_arm_stands_beside_the_verdict(gated: Path, capsys: CaptureFixture[str]) -> None:
+    """D4: named 10 gated in the table and the results; the verdict's values and means unchanged.
+
+    The verdict weighs depth 10 against none, the gated arm left out of its family; keyed
+    apart, depth 10's mean is its own whichever of the two arms comes last.
+    """
+    with serving(Scripted()) as url, serving(Reranks()) as rerank_url:
+        assert at_depth_ten(gated, (url, rerank_url), "hybrid") == 0
+    rows = [line for line in capsys.readouterr().out.splitlines() if " | all | " in line]
+    assert [row.split(" | ")[0] for row in rows] == ["| none", "| 10 gated", "| 10"]
+    [results] = (gated / "eval" / "results").glob("*-rerank.json")
+    record = json.loads(results.read_text(encoding="utf-8"))
+    assert [each["gated"] for each in record["arms"]] == [False, True, False]
+    [ruled] = record["verdicts"]
+    ten = record["arms"][2]["groups"]["all"]["reciprocal_rank"]
+    assert (set(ruled["means"]), ruled["means"]["10"]) == ({"none", "10"}, round(ten, 3))
+    assert ruled["untested"] == ["20", "30", "50"]
+    assert RULES["reranking depth"].values == ("none", "10", "20", "30", "50")
+    questions = [Question(id=f"q{number}", text="", expected=("a.md",)) for number in range(20)]
+    plain, depth_ten = depth_arm(0, 0.0, questions), depth_arm(10, 0.5, questions)
+    gated_arm = depth_arm(10, 1.0, questions, gated=True)
+    for found in ([plain, gated_arm, depth_ten], [plain, depth_ten, gated_arm]):
+        means = measuring.depth_verdict(found, questions).means
+        assert (means["10"], "10 gated" in means) == (0.5, False)
 
 
 # What eval-rerank printed of GOLDEN at depths 2 and 3, by meaning and words, before

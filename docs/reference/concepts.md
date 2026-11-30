@@ -442,18 +442,20 @@ first. Beside the chunk that placed a document, a ranking keeps the best chunk o
 document that meaning found, whichever search placed it. Documents that the query names
 by ref or by URL come first, pinned. A ranking records how it was made: its mode (words,
 meaning, or both fused by reciprocal rank, each list giving a document 1 / (20 + its
-rank)); whether its first sections were reranked; a note of why meaning or reranking was
-not used; and, by relevance, how it found each document that the query does not name:
-its place in each search, by words and by meaning, and how many of the query's searched
-words found it. A ranking by relevance with words, by words alone or fused, judges each
-document a **strong match** or not: one that the query names, that every searched word
-found, or that both searches place within their first three. A ranking by meaning
-alone, whose nearest documents are always found, or by a date, judges none; reranking
-moves documents, not their strength. Its count, taken before twins are folded, so that
-it counts the twins that hits name, is one per way of finding: the documents
-named, those found by words, whole or a lower bound, and the nearest by meaning. It
-holds no score, since the modes' scores cannot be compared and only a reranker's judges
-relevance, and nothing of how it is shown.
+rank)); whether its first sections were reranked, which a gated reranking does only
+when the ranking's searches by words and by meaning disagree on their first places, a
+ranking of one search alone having nothing to disagree with and being reranked as any;
+a note of why meaning was not used or reranking failed; and, by relevance, how it found
+each document that the query does not name: its place in each search, by words and by
+meaning, and how many of the query's searched words found it. A ranking by relevance
+with words, by words alone or fused, judges each document a **strong match** or not: one
+that the query names, that every searched word found, or that both searches place within
+their first three. A ranking by meaning alone, whose nearest documents are always found,
+or by a date, judges none; reranking moves documents, not their strength. Its count,
+taken before twins are folded, so that it counts the twins that hits name, is one per
+way of finding: the documents named, those found by words, whole or a lower bound, and
+the nearest by meaning. It holds no score, since the modes' scores cannot be compared
+and only a reranker's judges relevance, and nothing of how it is shown.
 
 **Composes.** Tools show rankings as hits (see [tool](#tool)). Embedding the query and
 reranking are calls to services; a reranker reads each candidate's title, heading and
@@ -472,7 +474,9 @@ counting for a document only where its scores keep it among that word's best
 place by meaning, `by_meaning`; and the number of searched words, `searched`, 0 in a
 ranking that judges none;
 [`ranking`](../../src/kb_mcp/mcp/app/tools.py),
-[`reranked`](../../src/kb_mcp/mcp/app/tools.py) and
+[`reranked`](../../src/kb_mcp/mcp/app/tools.py), which a
+[`Reranking`](../../src/kb_mcp/search/app/reranking.py) whose `gated` is true leaves
+alone unless the searches [`disagree`](../../src/kb_mcp/search/domain/reranking.py), and
 [`Reader.recent`](../../src/kb_mcp/search/adapters/sqlite_index.py); its count, written
 by [`found`](../../src/kb_mcp/mcp/app/responses.py); a strong match, judged by
 [`Ranking.strength`](../../src/kb_mcp/mcp/app/tools.py) by the rule

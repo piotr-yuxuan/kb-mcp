@@ -29,7 +29,8 @@ def reranking_off(_arguments: argparse.Namespace, settings: Mapping[str, object]
     """Say that the reranking server's settings are not applied while reranking is off."""
     if settings["rerank.enabled"]:
         return {}
-    return dict.fromkeys(("rerank.url", "rerank.model", "rerank.depth"), "reranking off")
+    unused = ("rerank.url", "rerank.model", "rerank.depth", "rerank.gated")
+    return dict.fromkeys(unused, "reranking off")
 
 
 def register(subparsers: _SubParsersAction[ArgumentParser], _sources: Sequence[Source]) -> None:
@@ -69,6 +70,7 @@ def register(subparsers: _SubParsersAction[ArgumentParser], _sources: Sequence[S
                 "rerank.url",
                 "rerank.model",
                 "rerank.depth",
+                "rerank.gated",
             ),
             flags={**flags, "rerank": "rerank.enabled", "no_rerank": "rerank.enabled"},
             actions=(*actions, tools, rerank, no_rerank),
