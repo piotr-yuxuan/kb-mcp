@@ -176,7 +176,7 @@ def outcome_of(counts: IndexCounts, problems: Iterable[Problem]) -> Outcome[Inde
 
 @dataclass(frozen=True)
 class Embedding:
-    """What a build embeds by, not ``Embedded``: the model's endpoint, vector cache and chunking."""
+    """What a build embeds by, not ``Embedded``: its embedder, vector cache and chunking."""
 
     embedder: Embedder
     store: Path
