@@ -160,7 +160,7 @@ and I.
 
 ## The contracts
 
-`pyproject.toml` declares twelve contracts, A to L, each with its letter as its id, so
+`pyproject.toml` declares thirteen contracts, A to M, each with its letter as its id, so
 that `uv run lint-imports --contract J` checks one alone; `tests/test_code_layout.py`
 checks the ids, in their order, against this table:
 
@@ -178,6 +178,7 @@ checks the ids, in their order, against this table:
 | J | Within each source, from the top: its declaration, preparing, fetching, its settings: the declaration names the fetcher and preparers by path and imports neither, and preparing may use fetching, never the reverse. It is exhaustive: a source's package holds these alone |
 | K | Only `sources.atlassian` uses lxml and Playwright, so that an extra can hold them later: every other context, the modules beside the sources' packages, `sources.worklog` and `sources.atlassian.settings`, which every command loads by its path, import neither, as `cli` loads what uses them by the declarations' paths. It names every other context, so a new one, or a new source, joins its list, as H's does |
 | L | The evaluation's pure modules, `golden` and `measures`, use neither of its effect modules, `rankings` and `agents`, nor any effect of another context or package of T2's list: the evaluation's own contract of [where the layout is going](#where-the-layout-is-going) |
+| M | Within the index's modules, flat in `search/`, each uses those below it: `indexing`, `builds`, `vectors`, `reader`, `embedding`, `index`, `persons`. It is not exhaustive, so `search`'s other modules stay under B alone, which ignores these seven |
 
 A orders the contexts, which B, applied per context, does not; C and D carry the order
 of the layers across contexts, which B cannot; I keeps the sources apart, and J the
@@ -235,12 +236,12 @@ table is one:
 | `sources.declaration.ScopeType` | G: `--help` imports it |
 | `sources.declaration.Source` | G: `--help` imports it |
 | `evaluation.rankings.Arms` | It holds a live client, the reranker's |
-| `search.adapters.embedding.ApiEmbedder` | It holds a live client, its `Endpoint` |
-| `search.adapters.model_api.Endpoint` | It holds a live client, httpx's |
+| `search.embedding.ApiEmbedder` | It holds a live client, its `Endpoint` |
+| `search.embedding.Endpoint` | It holds a live client, httpx's |
 | `sources.atlassian.fetch.app.fetching.Fetching` | It holds the raw store under its lock and the site's client |
 | `evaluation.rankings.EvaluatedIndex` | Pydantic cannot build it: a field is typed by the protocol `Embedder` |
 | `observability.progress.Task` | Pydantic cannot build it: a field is typed by the protocol `Display` |
-| `search.app.indexing.Embedding` | Pydantic cannot build it: a field is typed by the protocol `Embedder` |
+| `search.indexing.Embedding` | Pydantic cannot build it: a field is typed by the protocol `Embedder` |
 
 A new dataclass needs a row here with its reason, of these three kinds: a module that
 `--help` or completion imports, which contract G keeps from Pydantic; a live connection,
