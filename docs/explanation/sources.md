@@ -67,7 +67,7 @@ and the declaration imports neither ([contract
 J](code-layout.md#the-contracts)). A declaration's light checks are functions that it
 holds, which `fetch` asks before anything is asked of the user: what a source's settings
 refuse, such as an API token without its email
-([`token_without_email`](../../src/kb_mcp/sources/atlassian/declared.py)), which fails
+([`refused`](../../src/kb_mcp/sources/atlassian/declared.py)), which fails
 that source's fetch alone, or refuses a run that names it; what its options refuse, such
 as a period that does not read, which refuses the run; what its run does not apply, and
 what its echo says.
@@ -169,9 +169,11 @@ Its rules hold for any registry that the entry is given
 ([`refuse`](../../src/kb_mcp/sources/registry.py)), and refuse, naming the source: a
 name off `[a-z][a-z0-9]*` ([`SOURCE_NAME`](../../src/kb_mcp/kernel/names.py)), or one of
 [`RESERVED`](../../src/kb_mcp/kernel/names.py), `assets`, `blobs`, `http` and `https`; two of one
-name; a connector naming no setting, or neither a fetcher nor a preparer, or a login
-without a location among its settings; an option that another connector declares otherwise, or that
-takes a flag of `fetch`'s own
+name; a connector naming no setting, or neither a fetcher nor a preparer, or a location
+that is none of its settings, or a login without a location; an option whose flag is not
+one dash and a letter or two dashes and a lower-case word
+([`FLAG`](../../src/kb_mcp/sources/registry.py)), that another connector declares
+otherwise, or that takes a flag of `fetch`'s own
 ([`add_source_options`](../../src/kb_mcp/cli/options/_sources.py)); a scope type enumerated
 in a way that the help has no words for
 ([`source_groups`](../../src/kb_mcp/cli/options/_sources.py)). An
