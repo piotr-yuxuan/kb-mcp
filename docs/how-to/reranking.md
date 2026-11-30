@@ -162,13 +162,14 @@ enabled = true
 gated = true
 ```
 
-Or `KB_MCP_RERANK__GATED=true`. It acts in the hybrid mode alone: a search by words or by
-meaning alone has nothing to disagree with, and is reranked as any. A search that the
+Or `KB_MCP_RERANK__GATED=true`. It acts in the hybrid mode alone: a search by words or
+by meaning alone has nothing to disagree with, and is reranked as any. A search that the
 gate leaves alone answers at once, in its order not reranked, with no note. It was
 measured only at depth 10, on the questions that chose its threshold
 ([the gate](../explanation/reranking.md#a-gate-reranking-where-words-and-meaning-disagree)):
-leave it off until the arm `10 gated` of a measure on your machine says otherwise. Off,
-`serve` says when it starts that `rerank.gated`, if set, is not applied.
+leave it off until the arm `10 gated` of a measure on your machine says otherwise. With
+reranking off, `serve` says when it starts that `rerank.gated`, if set, is not applied,
+as it says of `rerank.url`, `rerank.model` and `rerank.depth`.
 
 ## Measure it
 

@@ -446,17 +446,16 @@ rank)); whether its first sections were reranked, which a gated reranking does o
 when the ranking's searches by words and by meaning disagree on their first places, a
 ranking of one search alone having nothing to disagree with and being reranked as any;
 a note of why meaning was not used or reranking failed; and, by relevance, how it found
-each document that the query does not name:
-its place in each search, by words and by meaning, and how many of the query's searched
-words found it. A ranking by relevance with words, by words alone or fused, judges each
-document a **strong match** or not: one that the query names, that every searched word
-found, or that both searches place within their first three. A ranking by meaning
-alone, whose nearest documents are always found, or by a date, judges none; reranking
-moves documents, not their strength. Its count, taken before twins are folded, so that
-it counts the twins that hits name, is one per way of finding: the documents
-named, those found by words, whole or a lower bound, and the nearest by meaning. It
-holds no score, since the modes' scores cannot be compared and only a reranker's judges
-relevance, and nothing of how it is shown.
+each document that the query does not name: its place in each search, by words and by
+meaning, and how many of the query's searched words found it. A ranking by relevance
+with words, by words alone or fused, judges each document a **strong match** or not: one
+that the query names, that every searched word found, or that both searches place within
+their first three. A ranking by meaning alone, whose nearest documents are always found,
+or by a date, judges none; reranking moves documents, not their strength. Its count,
+taken before twins are folded, so that it counts the twins that hits name, is one per
+way of finding: the documents named, those found by words, whole or a lower bound, and
+the nearest by meaning. It holds no score, since the modes' scores cannot be compared
+and only a reranker's judges relevance, and nothing of how it is shown.
 
 **Composes.** Tools show rankings as hits (see [tool](#tool)). Embedding the query and
 reranking are calls to services; a reranker reads each candidate's title, heading and

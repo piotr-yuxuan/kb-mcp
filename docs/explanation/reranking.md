@@ -159,8 +159,8 @@ rerankers.
 
 Reranking every search pays the reranker's time on each, and on searches where words and
 meaning already agree it can only disturb an order that both searches support. With
-`rerank.gated`, off by default, a reranking turned on reranks only the searches whose two
-searches disagree: those whose searches by words and by meaning share at most one
+`rerank.gated`, off by default, a reranking turned on reranks only the searches whose
+two searches disagree: those whose searches by words and by meaning share at most one
 document within their first ten places. The documents that the query names count in
 both, since each search places them first; so the shared count is the documents named
 within the ten, and the documents that both searches place within the first ten less
