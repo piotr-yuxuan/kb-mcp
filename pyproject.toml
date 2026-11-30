@@ -168,8 +168,12 @@ forbidden_modules = [
 id = "D"
 name = "Effects, in any context, use no use case"
 type = "forbidden"
-source_modules = ["kb_mcp.**.adapters"]
-forbidden_modules = ["kb_mcp.**.app"]
+source_modules = [
+  "kb_mcp.**.adapters",
+  "kb_mcp.sources.atlassian.fetch.site",
+  "kb_mcp.sources.atlassian.fetch.raw_store",
+]
+forbidden_modules = ["kb_mcp.**.app", "kb_mcp.sources.atlassian.fetch.fetching"]
 
 [[tool.importlinter.contracts]]
 id = "E"
