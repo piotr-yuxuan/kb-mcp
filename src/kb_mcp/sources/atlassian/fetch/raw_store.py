@@ -9,7 +9,6 @@ import os
 import re
 import shutil
 import tempfile
-from collections.abc import Callable, Mapping
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from functools import partial
@@ -20,7 +19,7 @@ import structlog
 
 from kb_mcp.kernel.fields import Fields, RepresentationError
 from kb_mcp.kernel.names import BLOBS, IDENTIFIER, RefusedError, StoreBusyError, require
-from kb_mcp.kernel.records import Problem, Record
+from kb_mcp.kernel.records import Problem
 from kb_mcp.sources.atlassian import (
     BLOGPOST,
     CONFLUENCE,
@@ -31,26 +30,27 @@ from kb_mcp.sources.atlassian import (
     Period,
     PeriodError,
 )
-from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2, jira_v3
-from kb_mcp.sources.atlassian.fetch.domain.content import (
-    CONFLUENCE_CLASSES,
+from kb_mcp.sources.atlassian.fetch import (
     REVISION,
     BlogPost,
+    Coverage,
+    DocumentId,
     Folder,
     Issue,
     Listed,
     Page,
+    Scope,
     SiteUser,
-    Snapshot,
     Space,
+    StoredSnapshot,
+    Tombstone,
+    apis,
 )
-from kb_mcp.sources.atlassian.fetch.domain.coverage import Coverage, Scope
-from kb_mcp.sources.atlassian.fetch.domain.deletions import DocumentKey, Tombstone
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterable, Iterator
+    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 
-    from kb_mcp.sources.atlassian.fetch.domain.content import FetchedDocument
+    from kb_mcp.sources.atlassian.fetch import FetchedDocument
 
 RECORD = "store.json"
 COVERAGE = "coverage.json"
@@ -68,60 +68,11 @@ HELD_IN = {
 FORMER_KINDS = {PAGE.plural: PAGE.name, BLOGPOST.plural: BLOGPOST.name}
 # The times that a coverage's entry may hold beside its period, each a field of Coverage.
 COVERAGE_TIMES = ("as_of", "whole_read_at")
-# The folder of the scopes' last whole reads of each document type, and the adapter that
-# reads the ids of their entries.
+# The folder of the scopes' last whole reads of each document type.
 LISTINGS: dict[type[FetchedDocument], str] = {Page: "spaces", BlogPost: "spaces", Issue: "projects"}
-ENTRY_IDS: dict[type[FetchedDocument], Callable[[object], set[str]]] = {
-    Page: confluence_v2.entry_ids,
-    BlogPost: confluence_v2.entry_ids,
-    Issue: jira_v3.entry_ids,
-}
 RESPONSE_NAME = re.compile(r"[A-Za-z0-9_-]+\.json")
 DIGEST = re.compile(r"[0-9a-f]{64}")
 UNREADABLE = (ValueError, OSError)
-
-
-class Representation(Record):
-    """How the snapshots of one document type are read.
-
-    ``files`` names the responses that a snapshot of the type must have. ``identity``
-    reads only the id and the revision, so that a response whose other fields changed is
-    still kept; ``snapshot`` reads it all.
-    """
-
-    files: tuple[str, ...]
-    identity: Callable[[Mapping[str, object]], tuple[str, str]]
-    snapshot: Callable[[Mapping[str, object]], Snapshot]
-
-
-CONFLUENCE_FILES = (confluence_v2.DOCUMENT, confluence_v2.VIEW, confluence_v2.ATTACHMENTS)
-REPRESENTATIONS: dict[type[FetchedDocument], Representation] = {
-    **{
-        each: Representation(
-            files=CONFLUENCE_FILES,
-            identity=confluence_v2.identity,
-            snapshot=partial(confluence_v2.snapshot, each),
-        )
-        for each in CONFLUENCE_CLASSES
-    },
-    Issue: Representation(
-        files=(jira_v3.ISSUE, jira_v3.COMMENTS),
-        identity=jira_v3.identity,
-        snapshot=jira_v3.snapshot,
-    ),
-}
-
-
-class StoredSnapshot(Record):
-    """A stored snapshot, read into the domain, with the store's record of it.
-
-    ``blobs`` maps each downloaded attachment's id to its file's SHA-256.
-    """
-
-    folder: Path
-    snapshot: Snapshot
-    fetched_at: datetime
-    blobs: Mapping[str, str]
 
 
 def _write_synced(path: Path, data: bytes) -> None:
@@ -253,12 +204,12 @@ class RawStore:
         ``put_blob``. A revision stored already keeps its responses, and records the new blobs.
         """
         self._check_writing()
-        representation = REPRESENTATIONS[document_class]
+        representation = apis.REPRESENTATIONS[document_class]
         missing = [name for name in representation.files if name not in responses]
         if missing:
             message = f"a snapshot without {', '.join(missing)}"
             raise ValueError(message)
-        identifier, revision = representation.identity(responses)
+        identifier, revision = representation.id_and_revision(responses)
         _identifier(identifier, "id")
         if not REVISION.fullmatch(revision) or RECORD in responses:
             message = "not a revision, or a response named as the store's record"
@@ -326,7 +277,7 @@ class RawStore:
 
     def _read(self, document_class: type[FetchedDocument], folder: Path) -> StoredSnapshot:
         fetched_at, blobs = self._read_record(folder)
-        snapshot = REPRESENTATIONS[document_class].snapshot(self.responses(folder))
+        snapshot = apis.REPRESENTATIONS[document_class].snapshot(self.responses(folder))
         # Only the snapshot's own attachments: a key of anything else names no file here.
         known = {attachment.id for attachment in snapshot.attachments}
         own = {key: digest for key, digest in blobs.items() if key in known}
@@ -431,7 +382,7 @@ class RawStore:
         for folder in _named(self.root / self.source / "spaces", IDENTIFIER):
             where = str((folder / "space.json").relative_to(self.root))
             try:
-                spaces.append(confluence_v2.space(Fields(_decode(folder / "space.json"), where)))
+                spaces.append(apis.space(Fields(_decode(folder / "space.json"), where)))
             except UNREADABLE as error:
                 spaces.append(Problem(where=where, reason=reason(error)))
         return spaces
@@ -441,7 +392,7 @@ class RawStore:
     ) -> list[Page | BlogPost | Problem]:
         """Read the pages, or the blog posts, last listed in a space."""
         path = self._listing(space_id, document_class)
-        return self._entries(path, partial(confluence_v2.document, document_class=document_class))
+        return self._entries(path, partial(apis.document, document_class=document_class))
 
     def _listing(self, holder: str, document_class: type[FetchedDocument]) -> Path:
         folder = self.root / self.source / LISTINGS[document_class] / _identifier(holder, "scope")
@@ -455,7 +406,7 @@ class RawStore:
         """
         path = self._listing(holder, document_class)
         try:
-            return ENTRY_IDS[document_class](_decode(path)) if path.exists() else set()
+            return apis.entry_ids(_decode(path)) if path.exists() else set()
         except UNREADABLE:
             return set()
 
@@ -489,7 +440,7 @@ class RawStore:
 
     def folders(self, space_id: str) -> list[Folder | Problem]:
         """Read the folders last listed in a space."""
-        return self._entries(self._space(space_id) / "folders.json", confluence_v2.folder)
+        return self._entries(self._space(space_id) / "folders.json", apis.folder)
 
     def put_users(self, users: list[object]) -> None:
         """Merge site users, as received, into those kept from earlier runs, by account id."""
@@ -507,7 +458,7 @@ class RawStore:
 
     def users(self) -> list[SiteUser | Problem]:
         """Read every site user kept."""
-        return self._entries(self.root / self.source / USERS, confluence_v2.person)
+        return self._entries(self.root / self.source / USERS, apis.site_user)
 
     def _entries[T](self, path: Path, read: Callable[[Fields], T]) -> list[T | Problem]:
         if not path.exists():
@@ -594,12 +545,12 @@ class RawStore:
         ]
         replace_synced(self.root / COVERAGE, _encode(entries))
 
-    def tombstones(self) -> dict[DocumentKey, Tombstone]:
+    def tombstones(self) -> dict[DocumentId, Tombstone]:
         """Read the documents that answered as gone, by source, document type and id."""
         path = self.root / TOMBSTONES
         if not path.exists():
             return {}
-        stones: dict[DocumentKey, Tombstone] = {}
+        stones: dict[DocumentId, Tombstone] = {}
         keys: dict[str, str] | None = None  # each space's key by its id, for a former entry
         unresolved: set[str] = set()
         for item in Fields.each(_record_json(path, TOMBSTONES), TOMBSTONES):

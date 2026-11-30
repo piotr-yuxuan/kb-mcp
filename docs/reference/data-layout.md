@@ -56,7 +56,7 @@ reference](telemetry/README.md) gives the file's fields.
 The site's responses and its HTML change without notice. So that a change stays local:
 
 - **One vocabulary.** [The concepts](concepts.md) define each word; this bullet says
-  which module holds which record. `sources.atlassian.fetch.domain.content` holds what
+  which module holds which record. `sources.atlassian.fetch`, the package's root, holds what
   the fetch of Confluence and Jira stores and their prepare reads: `Space`, `Folder`,
   `Page` and `BlogPost` (both `ConfluenceDocument`), `Issue`, `Attachment` (an
   [attachment](concepts.md#document)), `Comment`, `SiteUser` (a site user, whose account id is a
@@ -69,11 +69,10 @@ The site's responses and its HTML change without notice. So that a change stays 
   whose plural names where its source's view of the raw store keeps it
   (`document_type`), and names its state (`revision`). Every layer above the adapters
   works with these types alone.
-- **One module per representation.** `sources.atlassian.fetch.adapters.confluence_v2`
-  and `sources.atlassian.fetch.adapters.jira_v3` hold all that the code knows of those
-  JSON responses: field names, which response holds what, and the file names a snapshot
-  uses.
-  The API paths, query parameters and paging that 004 needs go into the same modules.
+- **One module of the representations.** `sources.atlassian.fetch.apis` holds all that
+  the code knows of Confluence's and Jira's JSON responses: field names, which response
+  holds what, and the file names a snapshot uses.
+  The API paths, query parameters and paging that 004 needs go into the same module.
   `mirror.markdown` alone writes and reads front matter. No other code indexes
   into a response or a front matter.
 - **Strict reading.** Adapters read through `kernel.fields.Fields`. Every field must be
@@ -98,7 +97,7 @@ The site's responses and its HTML change without notice. So that a change stays 
 
 ## The raw store
 
-Owned by `sources.atlassian.fetch.adapters.raw_store.RawStore`; nothing else reads or
+Owned by `sources.atlassian.fetch.raw_store.RawStore`; nothing else reads or
 writes under `<data>/raw/`. One run at a time writes, inside `RawStore.writing()`, which
 holds a lock on `<data>/raw/.lock` and raises `StoreBusyError` when another run holds
 it; every method that writes refuses to run outside it.
@@ -125,7 +124,7 @@ A [snapshot](concepts.md#snapshot) lies at:
   Finder's `.DS_Store`, AppleDouble `._` files and copies are skipped.
 
 Files of a Confluence snapshot, named by constants of
-`sources.atlassian.fetch.adapters.confluence_v2`, both GETs pinned to the version the
+`sources.atlassian.fetch.apis`, both GETs pinned to the version the
 listing gave (`version=N`):
 
 | File | Content |
@@ -134,11 +133,11 @@ listing gave (`version=N`):
 | `view.json` (`VIEW`) | `GET /wiki/api/v2/{pages,blogposts}/{id}?version=N&body-format=view` |
 | `attachments.json` (`ATTACHMENTS`) | the `results` of every page of `GET /wiki/api/v2/{pages,blogposts}/{id}/attachments`, as one list |
 
-`confluence_v2.identity` refuses a view of another page or version than the document,
+`apis.id_and_revision` refuses a view of another page or version than the document,
 so a page edited between the two GETs is never stored as one snapshot.
 
 Files of a Jira snapshot, named by constants of
-`sources.atlassian.fetch.adapters.jira_v3`:
+`sources.atlassian.fetch.apis`:
 
 | File | Content |
 |---|---|
@@ -156,7 +155,7 @@ The store's interface for snapshots:
 
 - `put(document_class, responses, fetched_at, blobs)`, with `document_class` one of `Page`, `BlogPost` and
   `Issue`, refuses a snapshot without one of the type's files (above), reads only the
-  id and the revision (the type's `identity`), stores the responses as received, and
+  id and the revision (the type's `id_and_revision`), stores the responses as received, and
   returns the folder. `blobs` maps attachment ids to digests
   of files already stored with `put_blob`: files first, snapshot last, so a record never
   names a missing file. For a revision stored already, `put` keeps the responses and
@@ -218,7 +217,7 @@ Each folder's response is read as a page's listing entry is: its id and title, a
 `parentId` and `parentType` when given; since plan 061, as a folder is a document
 ([the mirror's tree](#the-markdown-mirror)), also its status, `createdAt` and `version`
 (`number` and `createdAt`), each only when given, as the sandbox site never showed
-them (`confluence_v2.folder`).
+them (`apis.folder`).
 
 `<source>` is the name of the source of spaces, `confluence` by default; the users are
 its site's, which one source of spaces lists, so that two sites keep theirs apart and a
@@ -246,7 +245,7 @@ only.
 A project is searched by update time, which sees no deletion; a week after its last whole
 read (`ScopeType.whole_read_every`, by `coverage.whole_read_due`), and at its first fetch,
 a run also reads it whole (061), every issue by a search without a date bound that asks
-for the issues' keys alone (`jira_v3.listing_request`), and replaces its last whole read:
+for the issues' keys alone (`apis.project_listing_request`), and replaces its last whole read:
 
 ```
 <data>/raw/<source>/projects/<KEY>/issues.json     every issue of the project, as the search returned it
@@ -254,7 +253,7 @@ for the issues' keys alone (`jira_v3.listing_request`), and replaces its last wh
 ```
 
 `put_project(key, issues)` replaces the file whole; `listed_ids(holder, Issue)` reads
-the ids of its entries alone (`jira_v3.entry_ids`), as `listed_ids(space_id, Page |
+the ids of its entries alone (`apis.entry_ids`), as `listed_ids(space_id, Page |
 BlogPost)` reads a space's listing, and `holders(document_class)` gives the scopes whose
 last whole read of a type is kept: the spaces by id, the projects by key. A whole read
 that fails is counted, `fetch.scope_failed`, and the project's search goes on; its last
@@ -276,8 +275,8 @@ Two more of the store's own records, each replaced whole:
 
 - `<data>/raw/coverage.json`, read by `coverage()` and written by `put_coverage()`: for
   each scope, by its `source`, its scope `type` (`space` or `project`) and its `key`
-  (`sources.atlassian.fetch.domain.coverage.Scope`), the one period over which every
-  change was asked for, `start` and `end` (`sources.atlassian.fetch.domain.coverage.Coverage`),
+  (`sources.atlassian.fetch.Scope`), the one period over which every
+  change was asked for, `start` and `end` (`sources.atlassian.fetch.Coverage`),
   `"exact": true` on an exact entry, a project's since plan 034 and a space's since plan
   056, `as_of`, the period's end
   when a run last left it exact, which each prepare copies into its source's file of
@@ -312,7 +311,7 @@ Two more of the store's own records, each replaced whole:
 - `<data>/raw/tombstones.json`, read by `tombstones()` and written by
   `put_tombstones()`: each document absent from its scope's whole read, a space's
   listing or a project's, by its `source`, its document `type` and its `id`, with the key of that
-  `scope` (`sources.atlassian.fetch.domain.deletions.Tombstone`); an entry as plan 056
+  `scope` (`sources.atlassian.fetch.Tombstone`); an entry as plan 056
   found them names the plural `kind` and the space's id, `space`, and is Confluence's,
   of the space that Confluence's view of the store lists under that id; one whose space
   no stored listing names keeps the space's id as its scope's key, until that space's
@@ -1846,7 +1845,7 @@ none when that source signs in by an API token. A move that fails is a warning o
 source that tries it, and a run signed in by the session not moved keeps its cookies there,
 for the next run to move.
 
-`sources.atlassian.fetch.adapters.sign_in` chooses how each source signs in (015, 059): by
+`sources.atlassian.fetch.site` chooses how each source signs in (015, 059): by
 an API token when its setting `api_token`, such as `sources.jira.api_token`, is set, else
 by the saved session of its site, whose cookies a run writes back as the site renews them. A run signed in by a token reads and writes
 nothing under `<data>/session/`, and keeps nothing of the token, which the environment

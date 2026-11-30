@@ -7,8 +7,8 @@ from typing import TYPE_CHECKING, Self
 import pytest
 from playwright.sync_api import Error
 
-from kb_mcp.sources.atlassian.fetch.adapters import browser
-from kb_mcp.sources.atlassian.fetch.adapters.browser import SignInFailedError, open_sign_in_window
+from kb_mcp.sources.atlassian.fetch import site as browser
+from kb_mcp.sources.atlassian.fetch.site import SignInFailedError, open_sign_in_window
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -122,3 +122,15 @@ def test_closing_the_window_on_the_identity_provider_is_seen(
     monkeypatch.setattr(browser, "SIGN_IN_TIMEOUT_S", 5)
     with pytest.raises(SignInFailedError, match="the sign-in window was closed"):
         open_sign_in_window(SITE, tmp_path / "profile", None)
+
+
+def test_a_sign_in_not_done_in_time_says_how_long_it_waited(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """Plan 078: the wait is bounded; past it, the sign-in fails, naming the time waited."""
+    context = Context(Page(waits=2))
+    monkeypatch.setattr(browser, "sync_playwright", lambda: Playwright(context))
+    monkeypatch.setattr(browser, "SIGN_IN_TIMEOUT_S", 0)
+    with pytest.raises(SignInFailedError, match=r"^no sign-in within 0 s$"):
+        open_sign_in_window(SITE, tmp_path / "profile", None)
+    assert context.closed

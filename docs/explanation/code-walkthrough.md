@@ -136,12 +136,12 @@ a source's declaration names ([`loaded`](../../src/kb_mcp/cli/planned.py)), refu
 run for one that does not load; [`run_units`](../../src/kb_mcp/cli/recorded.py) then runs
 each unit, writing its entry in the run's record as it ends, each of a source begun by its
 light check of the run's settings, such as a site not set, then by its fetcher's
-[`preflight`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py): here it
+[`preflight`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py): here it
 finds an `--until` before `--since` from the
-[`Purview`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) of the
+[`FetchConfiguration`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) of the
 period's options, one space here.
-[`Purview.windows`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
-asks [`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py),
+[`FetchConfiguration.windows`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)
+asks [`fetch_window`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
 from the coverage that the raw store holds, for each scope's fetch window and why it
 starts there, here `given`; a `--since` that does not come before the fetch windows' end raises
 [`PeriodError`](../../src/kb_mcp/sources/atlassian/__init__.py),
@@ -153,93 +153,93 @@ interrupted, then sign in again, then failed; else 0.
 
 ### 4. The source and the site's port
 
-The fetcher's [`fetch`](../../src/kb_mcp/sources/atlassian/fetch/app/fetcher.py) calls
-[`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), which
-opens the [`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)
+The fetcher's [`fetch`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) calls
+[`run_fetch`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py), which
+opens the [`RawStore`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)
 under `<data>/raw/` and takes its lock
-([`RawStore.writing`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)):
+([`RawStore.writing`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)):
 a second run stops at once with
 [`StoreBusyError`](../../src/kb_mcp/kernel/names.py),
 and its unit fails while the next one runs.
 
 The sign-in comes from
-[`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py): an
-[`ApiToken`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py) when
+[`choose_sign_in`](../../src/kb_mcp/sources/atlassian/fetch/site.py): an
+[`ApiToken`](../../src/kb_mcp/sources/atlassian/fetch/site.py) when
 the environment gives a token, else the
-[`SavedSession`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py)
+[`SavedSession`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
 that `login` saved. Either gives an httpx client built by
-[`client`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py): TLS checked
+[`client`](../../src/kb_mcp/sources/atlassian/fetch/site.py): TLS checked
 by the system's certificates, plain http refused
-([`refuse_plain_http`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)),
+([`refuse_plain_http`](../../src/kb_mcp/sources/atlassian/fetch/site.py)),
 no redirect followed by httpx itself, and each request observed by
 [`ObservedTransport`](../../src/kb_mcp/observability/http.py). A token's
 header goes to the site's host alone
-([`ApiToken.authorise`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py));
+([`ApiToken.authorise`](../../src/kb_mcp/sources/atlassian/fetch/site.py));
 [credentials](credentials.md#on-the-wire) say why.
 
 Every request then goes through
-[`SiteClient`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py), the one port
-for the session and the token, and is a [`Request`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py):
+[`SiteClient`](../../src/kb_mcp/sources/atlassian/fetch/site.py), the one port
+for the session and the token, and is a [`Request`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py):
 a path on the site and its parameters, with no host to send the sign-in elsewhere.
-[`SiteClient.json`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py) and
-[`SiteClient.file`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py) call
-[`SiteClient.get`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py), which
+[`SiteClient.json`](../../src/kb_mcp/sources/atlassian/fetch/site.py) and
+[`SiteClient.file`](../../src/kb_mcp/sources/atlassian/fetch/site.py) call
+[`SiteClient.get`](../../src/kb_mcp/sources/atlassian/fetch/site.py), which
 retries throttling and gateway errors within bounds, and stops the run once
-[`MAX_FAILED_IN_A_ROW`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)
+[`MAX_FAILED_IN_A_ROW`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
 GETs in a row got no answer.
-[`SiteClient.once`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py) makes
-one GET, at least [`INTERVAL_S`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)
+[`SiteClient.once`](../../src/kb_mcp/sources/atlassian/fetch/site.py) makes
+one GET, at least [`INTERVAL_S`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
 after the last, and follows a redirect only to the site or to Atlassian's
-[`MEDIA_HOSTS`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py). A 401,
+[`MEDIA_HOSTS`](../../src/kb_mcp/sources/atlassian/fetch/site.py). A 401,
 or a redirect anywhere else, such as to a page to sign in, raises
-[`SignInNeededError`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py):
+[`SignInNeededError`](../../src/kb_mcp/sources/atlassian/fetch/site.py):
 exit 3.
 
-One [`Fetching`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) runs
-the space. [`Fetching.run`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+One [`Fetching`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) runs
+the space. [`Fetching.run`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
 first asks Confluence who is signed in
-([`Fetching.reachable`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)),
+([`Fetching.reachable`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)),
 so that a session that no longer holds stops the run before anything is written. Then
-[`Fetching.space`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) lists
-the space whole: [`Fetching.collect`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+[`Fetching.space`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) lists
+the space whole: [`SiteClient.collect`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
 follows each paged listing to its end, by the Confluence adapter's
-[`listing_request`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py)
-and [`listing_page`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py).
+[`listing_request`](../../src/kb_mcp/sources/atlassian/fetch/apis.py)
+and [`listing_page`](../../src/kb_mcp/sources/atlassian/fetch/apis.py).
 It stores the listings whole
-([`RawStore.put_space`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)),
+([`RawStore.put_space`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)),
 after noting what the last listing named and this one does not
-([`Fetching.track`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)).
-[`Fetching.fetch_listed`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+([`Fetching.track`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)).
+[`Fetching.fetch_listed`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
 then splits the documents listed. Updated within the fetch window, and its revision not stored
-([`RawStore.has`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)),
+([`RawStore.has`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)),
 a document is fetched by
-[`Fetching.fetch_document`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py),
+[`Fetching.fetch_document`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py),
 by the GETs of
-[`snapshot_requests`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py):
+[`snapshot_requests`](../../src/kb_mcp/sources/atlassian/fetch/apis.py):
 the page in its storage format with its labels, the page as the site renders it, and
 its attachments. Updated within the fetch window and its revision stored,
-[`Fetching.complete`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+[`Fetching.complete`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
 fetches only the files that its snapshot should have and lacks. The progress and the
 counts are of what is fetched, apart from what is listed, as `fetch.listed` says.
 
 Once the space is listed,
-[`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+[`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
 asks after the documents gone from their listing, and
-[`Fetching.users`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+[`Fetching.users`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
 names the authors seen. Last, `run_fetch` extends the coverage of each scope listed whole
-([`Coverage.extended`](../../src/kb_mcp/sources/atlassian/fetch/domain/coverage.py)),
+([`Coverage.extended`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)),
 a project's only to its earliest document not stored whole, so that the next run needs
 no `--since` and asks again for what failed, as `fetch.coverage` says, and records
 when each scope was read whole, a project a week apart; writes it, each change of the
 tombstones having been written where it was made; writes back the
 cookies that the site renewed
-([`SavedSession.keep`](../../src/kb_mcp/sources/atlassian/fetch/adapters/sign_in.py));
+([`SavedSession.keep`](../../src/kb_mcp/sources/atlassian/fetch/site.py));
 and gives its outcome, which the run's record keeps, as Ctrl-C's interruption is.
 
 ### 5. Strict reading
 
 A response is read by the adapter of its representation alone, here
-[the Confluence adapter](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py),
+[the Confluence adapter](../../src/kb_mcp/sources/atlassian/fetch/apis.py),
 and only through [`Fields`](../../src/kb_mcp/kernel/fields.py). Each field
 is asked for by its name and type
 ([`Fields.text`](../../src/kb_mcp/kernel/fields.py),
@@ -249,21 +249,21 @@ otherwise [`RepresentationError`](../../src/kb_mcp/kernel/fields.py) names
 its path and what was expected, never the value found, such as
 `document.json.version.number: expected an integer`.
 
-[`Fetching.documents`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
-reads a listing's entries so, through
-[`LISTED`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), counting and
-skipping an entry refused.
-[`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) reads
+[`Fetching.documents`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
+reads a listing's entries so, through the
+[`Representation`](../../src/kb_mcp/sources/atlassian/fetch/apis.py) of each document
+class, counting and skipping an entry refused.
+[`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) reads
 a fetched snapshot through
-[`REPRESENTATIONS`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py),
-whose [`Representation`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)
+[`REPRESENTATIONS`](../../src/kb_mcp/sources/atlassian/fetch/apis.py),
+whose [`Representation`](../../src/kb_mcp/sources/atlassian/fetch/apis.py)
 of a page pairs the adapter's
-[`identity`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py)
-and [`snapshot`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py).
-The latter builds a [`Page`](../../src/kb_mcp/sources/atlassian/fetch/domain/content.py) through
-[`document`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py),
+[`id_and_revision`](../../src/kb_mcp/sources/atlassian/fetch/apis.py)
+and [`snapshot`](../../src/kb_mcp/sources/atlassian/fetch/apis.py).
+The latter builds a [`Page`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py) through
+[`document`](../../src/kb_mcp/sources/atlassian/fetch/apis.py),
 and its files through
-[`attachment`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py):
+[`attachment`](../../src/kb_mcp/sources/atlassian/fetch/apis.py):
 frozen records of the fetch's domain, each checking its own rules. A snapshot that the
 adapter refuses is stored all the same, raw, so that `prepare` reads it once the adapter
 is fixed, without a fetch ([raw first](trade-offs.md#raw-first), [strict
@@ -271,26 +271,26 @@ reading](trade-offs.md#strict-reading-a-module-per-representation)).
 
 ### 6. The snapshot
 
-[`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) first
+[`Fetching.keep`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) first
 downloads the files that the snapshot's attachments name and that are kept
-([`Fetching.files`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py),
-[`skip_reason`](../../src/kb_mcp/sources/atlassian/fetch/domain/files.py)), each
-through [`SiteClient.file`](../../src/kb_mcp/sources/atlassian/fetch/adapters/http.py)
+([`Fetching.files`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py),
+[`skip_reason`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py)), each
+through [`SiteClient.file`](../../src/kb_mcp/sources/atlassian/fetch/site.py)
 and stored once, by its SHA-256
-([`RawStore.put_blob`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)).
-Then [`RawStore.put`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)
+([`RawStore.put_blob`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)).
+Then [`RawStore.put`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)
 stores the responses exactly as received. It reads only the id and the revision, by
-[`identity`](../../src/kb_mcp/sources/atlassian/fetch/adapters/confluence_v2.py),
+[`id_and_revision`](../../src/kb_mcp/sources/atlassian/fetch/apis.py),
 which also checks that the view is of the page's version, as two GETs may straddle an
 edit; writes each response and the store's record into a hidden folder; and renames it
 to `<data>/raw/confluence/pages/<id>/<revision>/`, under its source's name, so that a
 snapshot is complete or absent. Its responses are never written again: the next run's
-[`RawStore.has`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)
+[`RawStore.has`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)
 finds the revision and asks for none of them. Its files may still grow:
-[`Fetching.complete`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py)
+[`Fetching.complete`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py)
 downloads the kept files that the snapshot lacks, one that failed, say, and adds them to
 its record
-([`RawStore.add_blobs`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py)).
+([`RawStore.add_blobs`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py)).
 The layout: [snapshots](../reference/data-layout.md#snapshots).
 
 ### 7. HTML, pandoc and front matter
@@ -305,7 +305,7 @@ reaches its file, and only pages and blog posts are built.
 users and listings into a
 [`Catalogue`](../../src/kb_mcp/sources/atlassian/prepare/layout.py), and the newest
 snapshot of each document
-([`RawStore.latest`](../../src/kb_mcp/sources/atlassian/fetch/adapters/raw_store.py));
+([`RawStore.latest`](../../src/kb_mcp/sources/atlassian/fetch/raw_store.py));
 [`place`](../../src/kb_mcp/sources/atlassian/prepare/layout.py), which reads nothing,
 leaves out those confirmed gone, unless a listing taken since names them again, puts a
 page or a post in the space whose freshest listing names it, and names each one's file
@@ -628,8 +628,8 @@ from each document fetched, and a call of a tool is one trace:
 |---|---|
 | `fetch`, `prepare`, `index`, `embed`, the run's root | [`observed`](../../src/kb_mcp/observability/observed.py), after the command's name |
 | `fetch.source`, `prepare.source`, one a unit | [`run_stage`](../../src/kb_mcp/cli/recorded.py) |
-| `fetch.space`, `fetch.probes`, `fetch.users` | [`Fetching.space`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), [`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py), [`Fetching.users`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) |
-| `fetch.document`, a trace of its own linked to the run's | [`Fetching.fetch_document`](../../src/kb_mcp/sources/atlassian/fetch/app/fetching.py) |
+| `fetch.space`, `fetch.probes`, `fetch.users` | [`Fetching.space`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py), [`Fetching.probe_absent`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py), [`Fetching.users`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) |
+| `fetch.document`, a trace of its own linked to the run's | [`Fetching.fetch_document`](../../src/kb_mcp/sources/atlassian/fetch/fetching.py) |
 | `GET` and `POST`, one a request | [`ObservedTransport`](../../src/kb_mcp/observability/http.py), through [`client_span`](../../src/kb_mcp/observability/http.py) |
 | `prepare.read`, `prepare.build`, `prepare.write` | [`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py) |
 | `index.files` | [`change_of`](../../src/kb_mcp/search/indexing.py) |

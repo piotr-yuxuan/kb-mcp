@@ -7,6 +7,7 @@ the sources configured that sign in by session, once a site.
 from __future__ import annotations
 
 import json
+import pkgutil
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -15,10 +16,15 @@ from pydantic import BaseModel
 
 from kb_mcp.cli.main import main
 from kb_mcp.config.settings import TABLE
-from kb_mcp.sources.atlassian.fetch.adapters.browser import SignInFailedError
-from kb_mcp.sources.atlassian.fetch.adapters.session_file import COOKIES, folder_of, read_cookies
-from kb_mcp.sources.atlassian.fetch.app import login as login_module
-from kb_mcp.sources.atlassian.fetch.app.login import SignedIn
+from kb_mcp.sources.atlassian.declared import CONFLUENCE
+from kb_mcp.sources.atlassian.fetch import site as http
+from kb_mcp.sources.atlassian.fetch.site import (
+    COOKIES,
+    SignedIn,
+    SignInFailedError,
+    folder_of,
+    read_cookies,
+)
 from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.registry import SOURCES
 from kb_mcp.sources.stages import Check
@@ -26,7 +32,7 @@ from kb_mcp.sources.worklog.declared import WORKLOG
 from tests.composed import sourced
 from tests.test_cli import logged_as
 from tests.test_fetching import CLIENT_SITE as CLIENT
-from tests.test_fetching import SITE, settings
+from tests.test_fetching import HOST, SITE, FakeSite, settings, signed_in_settings
 from tests.test_observed import said
 
 if TYPE_CHECKING:
@@ -37,7 +43,11 @@ if TYPE_CHECKING:
 
     from kb_mcp.config.settings import Settings
 
+# The module of the login that Confluence and Jira name.
+login_module = pkgutil.resolve_name(CONFLUENCE.login.partition(":")[0])
+
 SIGNED_IN = f"Signed in to {SITE}; the session is saved.\n"
+SOME_FAILED = 1
 SIGN_IN_AGAIN = 3
 BAD_ARGUMENTS = 2
 
@@ -92,6 +102,32 @@ def test_the_command_says_each_site_signed_in_on_stdout(
     assert main([*login(tmp_path, "jira"), "--format", "json"]) == 0
     session = (tmp_path / "kb-mcp" / "session" / "sandbox.example.invalid").resolve()
     assert json.loads(capsys.readouterr().out) == [{"site": SITE, "session": str(session)}]
+
+
+def test_login_and_doctor_rows_hold_their_keys(
+    tmp_path: Path, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+) -> None:
+    """As JSON, a login's row per site, then the doctor's per check, each with its keys.
+
+    A login's row: the site signed in to, and the folder that keeps its session, the
+    site's own under the data directory's ``session``, named after its host. A check: what
+    it looked at, what it found, and its state; once the session is saved, the source's
+    sign-in is well.
+    """
+    monkeypatch.setenv("KB_MCP_SOURCES__JIRA__SITE", SITE)
+    opened(monkeypatch)
+    assert main([*login(tmp_path, "jira"), "--format", "json"]) == 0
+    session = (tmp_path / "kb-mcp" / "session" / HOST).resolve()
+    assert json.loads(capsys.readouterr().out) == [{"site": SITE, "session": str(session)}]
+    signed_in_settings((tmp_path / "kb-mcp").resolve())
+    monkeypatch.setattr(http, "verified_by_public_cas", lambda _: True)
+    monkeypatch.setattr(http, "client", lambda *_, **__: FakeSite().client())
+    doctor = ["doctor", "--config", str(tmp_path / "none.toml"), "--format", "json"]
+    assert main(doctor) in {0, SOME_FAILED}
+    checks = json.loads(capsys.readouterr().out)
+    assert [list(check) for check in checks] == [["name", "found", "state"]] * len(checks)
+    assert {check["state"] for check in checks} <= {"well", "sign in again", "failed"}
+    assert [check["state"] for check in checks if check["name"] == "sign-in jira"] == ["well"]
 
 
 def test_a_sign_in_that_does_not_complete_exits_3_with_an_error(

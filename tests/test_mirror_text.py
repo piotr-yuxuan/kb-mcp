@@ -9,7 +9,7 @@ import pytest
 
 from kb_mcp.kernel.names import slug
 from kb_mcp.mirror.markdown import one_line, visible
-from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Issue, Page
+from kb_mcp.sources.atlassian.fetch import BlogPost, Issue, Page
 from kb_mcp.sources.atlassian.prepare.layout import (
     asset_path,
     confluence_path,

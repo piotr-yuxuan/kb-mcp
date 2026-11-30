@@ -16,9 +16,8 @@ import pytest
 from kb_mcp.cli.main import main
 from kb_mcp.mirror import conversions as pandoc_adapter
 from kb_mcp.mirror.conversions import Pandoc, PandocError
-from kb_mcp.sources.atlassian.fetch.adapters import confluence_v2
-from kb_mcp.sources.atlassian.fetch.adapters.raw_store import RawStore
-from kb_mcp.sources.atlassian.fetch.domain.content import BlogPost, Page
+from kb_mcp.sources.atlassian.fetch import BlogPost, Page, apis
+from kb_mcp.sources.atlassian.fetch.raw_store import RawStore
 from kb_mcp.sources.atlassian.prepare import NOT_COUNTED
 from tests.recorded import unrun
 from tests.reference import STANDARD
@@ -375,9 +374,9 @@ def test_a_run_with_a_problem_exits_one_and_says_what_was_not_mirrored(
     store = RawStore(home / "data" / "raw", "confluence")
     stamp = {"number": 1, "createdAt": "2026-10-20T21:52:41Z"}
     responses = {
-        confluence_v2.DOCUMENT: v2_page(version=stamp),
-        confluence_v2.VIEW: v2_view(version=stamp),
-        confluence_v2.ATTACHMENTS: [],
+        apis.DOCUMENT: v2_page(version=stamp),
+        apis.VIEW: v2_view(version=stamp),
+        apis.ATTACHMENTS: [],
     }
     with store.writing():
         store.put(Page, responses, datetime(2026, 10, 22, 8, 15, tzinfo=UTC), {})

@@ -8,9 +8,9 @@ import pytest
 
 from kb_mcp.kernel.names import RefusedError
 from kb_mcp.sources import atlassian as names
-from kb_mcp.sources.atlassian.fetch.domain.coverage import Scope
-from kb_mcp.sources.atlassian.fetch.domain.deletions import (
+from kb_mcp.sources.atlassian.fetch import (
     ProbeAnswer,
+    Scope,
     Tombstone,
     after_probes,
     answer_of,

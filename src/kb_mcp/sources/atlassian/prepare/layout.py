@@ -21,7 +21,7 @@ from kb_mcp.kernel.names import ASSETS, ATLASSIAN_ISSUER, RefusedError, require,
 from kb_mcp.kernel.records import Problem, Record
 from kb_mcp.mirror.markdown import FrontMatter, Mention, document_id, one_line, scope_name
 from kb_mcp.sources.atlassian import BLOGPOST, EPOCH, FOLDER, ISSUE, PAGE, PROJECT, SPACE
-from kb_mcp.sources.atlassian.fetch.domain.content import (
+from kb_mcp.sources.atlassian.fetch import (
     REVISION,
     BlogPost,
     ConfluenceDocument,
@@ -34,8 +34,7 @@ from kb_mcp.sources.atlassian.fetch.domain.content import (
 )
 
 if TYPE_CHECKING:
-    from kb_mcp.sources.atlassian.fetch.domain.content import SiteUser, Snapshot
-    from kb_mcp.sources.atlassian.fetch.domain.deletions import DocumentKey, Tombstone
+    from kb_mcp.sources.atlassian.fetch import DocumentId, SiteUser, Snapshot, Tombstone
 
 TREE = "_tree.md"
 EXTENSION = re.compile(r"[a-z0-9]{1,8}")
@@ -337,7 +336,7 @@ def place(
     snapshots: Mapping[str, tuple[str, Snapshot]],
     catalogue: Catalogue,
     times: Mapping[str, datetime],
-    gone: Mapping[DocumentKey, Tombstone],
+    gone: Mapping[DocumentId, Tombstone],
 ) -> tuple[
     dict[str, tuple[Snapshot, PurePosixPath]],
     dict[PurePosixPath, PurePosixPath | None],
