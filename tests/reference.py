@@ -270,7 +270,9 @@ def undocumented(
     Each event, span and instrument recorded must be listed, on the command's page, the
     README, or the page of a command of ``besides``, whose runs ``command`` holds, as
     ``refresh`` holds the stages', with the fields, kind, attributes and unit recorded,
-    or more; each that the command's page lists must have been recorded. Each event
+    or more; each that the command's page lists must have been recorded. The command's
+    root, by its name, is matched on its page alone where the page lists it, so that the
+    page may list it with the attributes that its run adds to the README's. Each event
     logged from INFO must have been exported, a record whose body is the event, with the
     ids of the span it was logged in and the event's fields as its attributes. Nothing
     differs when the list is empty. The README's span ``<command>`` is named ``root``,
@@ -293,7 +295,8 @@ def undocumented(
     spans = every.spans | own.spans
     patterns = {name: pattern(name, root or command) for name in spans}
     for span in emitted.spans:
-        names = [name for name, matching in patterns.items() if matching.fullmatch(span.name)]
+        matched = [name for name, matching in patterns.items() if matching.fullmatch(span.name)]
+        names = [name for name in matched if name == command and name in own.spans] or matched
         if len(names) != 1:
             differences.append(f"span not listed once: {span.name}")
             continue

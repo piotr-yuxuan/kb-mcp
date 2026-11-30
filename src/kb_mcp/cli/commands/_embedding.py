@@ -1,18 +1,30 @@
-"""What the runs that build the index share, how it is built, and those that embed: the endpoint."""
+"""What runs share: how the index is built, the embedding endpoint, and the library answering.
+
+No module of the MCP SDK is imported here, so that a run answering on the command line
+does not pay for it.
+"""
 
 from __future__ import annotations
 
+import contextlib
+import functools
 from typing import TYPE_CHECKING
 
-from kb_mcp.kernel.names import EMBEDDINGS
+from kb_mcp.kernel.names import EMBEDDINGS, RERANKING
+from kb_mcp.mcp.app.tools import Library
+from kb_mcp.search.adapters.embedding import connect
 from kb_mcp.search.adapters.model_api import Endpoint, endpoint
+from kb_mcp.search.adapters.reranking import SEARCH, rerank
 from kb_mcp.search.app.indexing import Indexing
+from kb_mcp.search.app.meaning import Meaning
+from kb_mcp.search.app.reranking import Reranking
 
 if TYPE_CHECKING:
     import argparse
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
 
     from kb_mcp.config.settings import Settings
+    from kb_mcp.search.domain.indexes import SearchIndex
 
 
 def open_endpoint(arguments: argparse.Namespace, settings: Settings) -> Endpoint:
@@ -42,3 +54,25 @@ def indexing_of(settings: Settings, opening: Callable[[], Endpoint] | None) -> I
         chunking=settings.chunking,
         endpoint=opening,
     )
+
+
+@contextlib.contextmanager
+def library_of(
+    arguments: argparse.Namespace, settings: Settings, index: SearchIndex
+) -> Iterator[Library]:
+    """Give the library over ``index`` that the settings make, its servers open while it is.
+
+    The lexical mode never opens the embedding endpoint, nor reranking off the reranking
+    server.
+    """
+    opened = None if settings.search_mode == "lexical" else open_endpoint(arguments, settings)
+    with opened or contextlib.nullcontext(), contextlib.ExitStack() as stack:
+        meaning = None if opened is None else Meaning(functools.partial(connect, opened))
+        reranking = None
+        if settings.rerank.enabled:
+            reranker = stack.enter_context(
+                endpoint(settings.rerank.url, None, RERANKING, remote_allowed=False)
+            )
+            score = functools.partial(rerank, reranker, settings.rerank.model, bounds=SEARCH)
+            reranking = Reranking(score, settings.rerank.depth)
+        yield Library(index, settings.docs, meaning, settings.search_mode, reranking)
