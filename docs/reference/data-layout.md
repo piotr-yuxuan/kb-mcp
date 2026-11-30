@@ -1767,7 +1767,7 @@ Each question's `raw`:
 
 | Key | Value |
 |---|---|
-| `hits` | the hits of `search`'s first answer, at most 8, the first first: each `ref`; `section`, the number of the section shown; `read_tokens`, the tokens of `read`'s answer for that section; `snippet_evidence` and `section_evidence`, whether its snippet, and its section, hold the evidence of an expected document; `section_characters`, the length of that section's text, which `read` serves after the document's front matter; `section_evidence_at`, the offsets `[start, end]` of the hit's own document's evidence in that text, the end excluded, null where it does not hold it |
+| `hits` | the hits of `search`'s first answer, at most 8, the first first: each `ref`; `section`, the number of the section shown; `read_tokens`, the tokens of `read`'s answer for that section; `snippet_evidence` and `section_evidence`, whether its snippet, and its section, hold the evidence of an expected document; `section_characters`, the length of that section's text, which `read` of that section serves after the document's title and path, and its front matter for the first section; `section_evidence_at`, the offsets `[start, end]` of the hit's own document's evidence in that text, the end excluded, null where it does not hold it |
 | `passages` | the passages of `ask`'s first answer: each `ref`, its `characters` and whether it holds the `evidence` of an expected document; `evidence_at`, the offsets `[start, end]` of its own document's evidence in the passage as `ask` quotes it, the end excluded, null where it does not hold it |
 | `ranking` | the refs of the mode's first 30 documents, the first first |
 
