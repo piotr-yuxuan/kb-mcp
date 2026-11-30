@@ -436,7 +436,7 @@ def whole_read_due(coverage: Coverage, scope: Scope, now: datetime) -> bool:
     return last is None or now - last >= every
 
 
-# A document, known by its source, its document type's name and its id.
+# A document id qualified by its document type: its source, its type's name, its id.
 type DocumentId = tuple[str, str, str]
 
 # Gone answers in one scope beyond which the session is checked again: a count, and a
