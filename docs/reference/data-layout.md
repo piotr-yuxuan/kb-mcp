@@ -26,10 +26,10 @@ no location and is not for commands.
 | `<data>/docs/` | `docs` | `prepare` (005) | agents, and `index` (006); `embed`, for the files' digests alone (035) |
 | `<data>/conversions.sqlite` | `conversions` | `prepare` (039) | `prepare` (039) |
 | `<data>/index.sqlite` | `index` | `index` (006), `embed` (031) | the MCP server (006), `embed`'s prune (023), `index` and `embed`, which update it (035), [below](#the-indexs-tables) |
-| `<data>/index.sqlite.lock` | `index`, by `vector_cache.lock_of` | `index`, `embed` (035) | `index`, `embed` (035), [below](#updates) |
+| `<data>/index.sqlite.lock` | `index`, by `vectors.lock_of` | `index`, `embed` (035) | `index`, `embed` (035), [below](#updates) |
 | `<data>/aliases.toml` | `aliases` | the user (043) | `index` (043), [below](#the-alias-file) |
 | `<data>/vectors.sqlite` | `vectors` | `embed`, `eval` (011) | `embed`, `eval` (011), [below](#the-vector-cache) |
-| `<data>/vectors.sqlite.lock` | `vectors`, by `vector_cache.lock_of` | `embed`, `eval` (023) | `embed`, `eval` (023) |
+| `<data>/vectors.sqlite.lock` | `vectors`, by `vectors.lock_of` | `embed`, `eval` (023) | `embed`, `eval` (023) |
 | `<data>/eval/` | `evaluations` | the user, `eval` (011); its `logs/`, `scripts/evaluate.py` | `eval` (011); its indexes, `embed` (023); its results, `scripts/evaluate.py` |
 | `<data>/session/` | `session` | `login`, a `fetch` whose site renews its cookies (004) | a run signed in by the saved session (004, 015) |
 | `<data>/session/.lock` | `session`, by `adopt_former_session` | `login`, a `fetch` that moves the former session (059) | the same, which leaves the move to a run holding it (059) |
@@ -1160,7 +1160,7 @@ its front matter back whole; and adds the table `people`, one row per person and
 and a commenter's one per comment with its time in `at` (null for the other roles),
 indexed by role and name, which the filters by person read. Each person is so in the
 index twice, as each label is. No chunk's text holds the front matter's people
-(`search.domain.chunking`), so a build over files of which only `people` changed embeds
+(`search.index.CHUNKERS`), so a build over files of which only `people` changed embeds
 nothing new. Schema 5 (042) adds the column `links` to `documents`, the front matter's
 links as JSON, as `labels` is, so that a row still gives its front matter back whole; a
 participant is a row of the table `people`, without identity or time. No chunk's text
@@ -1170,9 +1170,9 @@ holds the links either. Schema 6 (043) joins the people into persons
 023 did: the column `digest` of `documents`, the SHA-256 of its file's bytes; the table
 `skipped`, each file of the mirror that the index could not take, by its `path`, with
 its `digest`, null for a file that could not be read, and its `reason`, which holds no
-content; and the meta rows `words`, the `search.domain.search.WORDS` of the code that
+content; and the meta rows `words`, the `search.index.WORDS` of the code that
 cut the sections, and `aliases`, the digest of what the alias file meant
-(`search.domain.people.aliases_digest`). The server's readers ignore them; an index
+(`search.persons.aliases_digest`). The server's readers ignore them; an index
 built before them is served, rebuilt whole by the next `index`, and refused by `embed`
 until then. Schema 7 (054) gives the tables their names now: `chunks` was `pieces`, its
 column `end` was `stop`, and `section_words` was `chunks`; an index of 6 is rebuilt whole
@@ -1197,14 +1197,14 @@ holds what the sources' files of the mirror say ([above](#a-sources-file)): the 
 table `scopes`, each source's scope with its as-of time, both written whole at each
 build and update; the view `typed`, each document with its type's roles and its scope's
 as-of time;
-and the meta row `sources`, their digest (`search.domain.indexes.sources_digest`), so
+and the meta row `sources`, their digest (`search.index.sources_digest`), so
 that a change of a source's file alone is an update. Schema 10 (061) holds documents
 of no section, the containers: a document of a type that its source's file names a
-container has none, whatever its file holds (`search.app.indexing.read_document`), so
+container has none, whatever its file holds (`search.indexing.read_document`), so
 that its row's `length` is 0 and its `last_section` one less than its `first_section`;
 its words are none, it has no chunk, and neither a search nor `ask` ever gives it,
 while `browse` and `read` do. A document of any other type has one section at least,
-an empty body one empty section (`search.domain.search.sections`). Plan 091 adds, at
+an empty body one empty section (`search.index.sections`). Plan 091 adds, at
 the same schema, as 035 did, the column `twin_key` of `documents`, with `words` `2`: an
 index built before it is served as one without twins, rebuilt whole by the next
 `index`, and refused by `embed` until then. An index of
@@ -1220,7 +1220,7 @@ index names, and only while the endpoint's fingerprint for it is the index's.
 
 ### The index's tables
 
-`search.adapters.sqlite_index` alone writes and reads `index.sqlite`. At schema 10 its
+`search.builds` and `search.reader` alone write and read `index.sqlite`. At schema 10 its
 schema, as `sqlite_master` lists it, is the tables, indexes and view below, with the
 tables of FTS5's own that hold the words of `section_words`, each named after it
 (`section_words_config`, `section_words_data`, `section_words_docsize` and
@@ -1248,7 +1248,7 @@ as they are.
 | `created`, `updated` | the front matter's times |
 | `length` | the characters of its body, below its front matter, which its sections hold end to end; 0 for a container |
 | `first_section`, `last_section` | the rowids of its first and its last section in `sections`, which run consecutively between them; for a container, which has no section, `last_section` is one less than `first_section` |
-| `twin_key` | its [twin](concepts.md#ranking) key, `search.domain.search.twin_key`: the SHA-256, in hex, of its body past the first section's heading line where that heading is its title; null for a text below `TWIN_FLOOR`, 200 characters |
+| `twin_key` | its [twin](concepts.md#ranking) key, `search.index.twin_key`: the SHA-256, in hex, of its body past the first section's heading line where that heading is its title; null for a text below `TWIN_FLOOR`, 200 characters |
 
 `types`, one row a document type of a source, as its source's file of the mirror says
 ([a source's file](#a-sources-file)): `source` and `type`, the primary key together, and
@@ -1281,7 +1281,7 @@ commenter's one a comment:
 the name by which the person is served.
 
 `person_names`, one row a spelling of a person: `person`, an id of `persons`; `name`, the
-spelling as a source writes it; `key`, the name's key (`search.domain.people.name_key`),
+spelling as a source writes it; `key`, the name's key (`search.persons.name_key`),
 without its part in brackets; and `joined`, how the spelling joined the person,
 `identity`, `alias`, `attendance` or `name`.
 
@@ -1343,7 +1343,7 @@ document's front matter goes through it.
 | `schema` | `10`, the one schema that this version writes and reads; an index of another is refused, [above](#the-index) |
 | `built_at` | when `index` last wrote the index, the moment its unit began, a time; `embed` keeps it |
 | `skipped` | how many files the index skipped, its rows of `skipped`, in decimal |
-| `words` | the `search.domain.search.WORDS` of the code that cut the sections, `2` |
+| `words` | the `search.index.WORDS` of the code that cut the sections, `2` |
 | `aliases` | the SHA-256, in hex, of what the alias file means, its lines as a JSON list of pairs, each a name then its value, in the file's order; with no file, of an empty list. The JSON is written as the fingerprint's is ([below](#the-vector-cache)), as Python's `json.dumps` writes it by default, each character outside ASCII a `\u` escape |
 | `sources` | the SHA-256, in hex, of the JSON of what the sources' files of the mirror say, by source, the names in order |
 | `build` | 32 hex digits, random, which each write of `index` or `embed` makes anew |
@@ -1352,16 +1352,16 @@ document's front matter goes through it.
 | `dimensions` | the length of each vector, in decimal; empty without a model |
 | `chunking` | how the chunks were cut, one of `kernel.names.CHUNKINGS`; empty without a model |
 
-The last four are the embedding's rows, those of `search.domain.search.Embedded`: an
+The last four are the embedding's rows, those of `search.index.Embedded`: an
 index that `index` builds whole has them empty, as no `embed` has filled it yet; an
 update copies them from the index in place. Each `embed` that writes the index sets the
 four, with a new `build`, and keeps `built_at`.
 
 ### Updates
 
-`index` (`search.app.indexing.update_index`) reads the alias file first, then digests
+`index` (`search.indexing.update_index`) reads the alias file first, then digests
 every file of the mirror, the SHA-256 of its bytes, reads the sources' files, and
-compares them with what the index holds (`search.adapters.sqlite_index.Reader.held`):
+compares them with what the index holds (`search.reader.Reader.held`):
 each document's path and digest, its source and type and whether it has no section,
 each file skipped, and the meta rows `words`, `aliases`, `sources` and `build`. With no
 file added, changed or gone, the same alias file and the same sources' files, it writes
@@ -1370,8 +1370,8 @@ the files added or changed, each file skipped again, as what kept it out may be 
 and each document held with no section whose type its source's file no longer names a
 container, or the other way round, so that its sections follow the declared type
 without a rebuild, before it takes any lock; then it writes a new file beside the index, named by
-`sqlite_index.BUILDING` (`.index-*.sqlite`), which readers and the prune skip
-(`search.adapters.sqlite_index.Writer.update`):
+`index.BUILDING` (`.index-*.sqlite`), which readers and the prune skip
+(`search.builds.Writer.update`):
 
 1. the index in place attached read-only, and every document copied whose file did not
    change, with its labels, people, sections and chunks, their rowids kept, so that each
@@ -1392,7 +1392,7 @@ finds corrupt, in the update's read or its copy), or on `index --rebuild`, `inde
 naming which. Its index has no chunks and no model's rows: the next `embed` takes their
 vectors back from the vector cache.
 
-`embed` (`search.app.indexing.fill_and_prune`) reads the index in one use: what it holds of the
+`embed` (`search.indexing.fill_and_prune`) reads the index in one use: what it holds of the
 mirror, the model it names, each document's front matter and body, and its chunks by
 path, section number, range and key. It reads no file of the mirror but to digest it,
 compares those digests with the index's, and when they differ warns,
@@ -1411,17 +1411,17 @@ fingerprint, dimensions and chunking: nothing is written, `embed.unchanged`. Els
 index, by SQLite's backup, beside it, takes the chunks removed and added, each naming
 its section by path and number, the embedding's meta rows and a new `build`, its
 `built_at` kept, and is renamed into place
-(`search.adapters.sqlite_index.SqliteIndex.fill`). Between `index` and `embed`, a
+(`search.builds.fill`). Between `index` and `embed`, a
 document added or changed has no chunks: search finds it by its words, not by its
 meaning, and `index` counts the documents awaiting vectors, those that the index's
 chunking cuts some text from; a page of white space alone, or of a title alone cut by
 sections, awaits none.
 
-`<data>/index.sqlite.lock`, beside the index (`vector_cache.lock_of`), is the writers'
+`<data>/index.sqlite.lock`, beside the index (`vectors.lock_of`), is the writers'
 lock: `index` and `embed` take it exclusive by `flock` from their check that the index
 is still the build they read until the rename, never while they read files or ask the
 model. A run that finds it held says so, `index.lock_wait`, and gives up after a minute
-(`conversions.WAIT_S`, which `vector_cache` imports), naming the lock; one that finds
+(`conversions.WAIT_S`, which `vectors` imports), naming the lock; one that finds
 the index written by another meanwhile starts again once, `index.restarted`, then stops. The file is never removed,
 and `flock` releases it at a process's end, a kill included. The index stays in SQLite's
 rollback journal, never in WAL mode, whose `-wal` file a rename would pair with the new
@@ -1432,8 +1432,8 @@ removed.
 
 Once the files are read, each write of `index` joins the rows of `people` of every
 document, copied or read, into persons (043, 058,
-`search.adapters.sqlite_index.Writer.join`), by the first of the rules of [the
-concepts](concepts.md#person) that answers (`search.domain.people.joined`, rules 2 to
+`search.builds.Writer.join`), by the first of the rules of [the
+concepts](concepts.md#person) that answers (`search.persons.joined`, rules 2 to
 4 its `RULES`):
 
 1. a row with an identity is the identity's person, under each of its names, unless an
@@ -1450,12 +1450,12 @@ concepts](concepts.md#person) that answers (`search.domain.people.joined`, rules
    person, when they are one;
 5. else, a person by name alone, shared by every name without an identity of its key.
 
-A name's key (`search.domain.people.name_key`) is the name casefolded, decomposed by
+A name's key (`search.persons.name_key`) is the name casefolded, decomposed by
 Unicode NFKD without the combining marks of U+0300 to U+036F, casefolded again, its
 runs of white space made one space, trimmed, and a trailing part in brackets dropped
 when a name comes before it: `Hélène  Example` and `helene example` share one, and
 `Kim (not in the header)` has `kim`. The join keeps that part, though
-(`search.domain.people.Joining.compared_key`), however it is spaced, for the names of a
+(`search.persons.Joining.compared_key`), however it is spaced, for the names of a
 key that two parts or more tell apart, as a site or the user wrote them: `Alex (Ops)` and
 `Alex (Sales)` are two persons, and a bare `Alex` is neither; a meeting's `Robin (Ops)`
 is the identity named `Robin (Ops)`, not one named `Robin (Sales)`, and a bare `Robin`
@@ -1473,10 +1473,10 @@ them. The same rows in any order give the same persons.
 
 A person's id is `p-` and the first 16 hex digits of the SHA-256 of `identity`, a line
 feed and the identity, or of `name`, a line feed and the key by which the join compares
-the name (`search.domain.people.person_id`): stable while what anchors the person
+the name (`search.persons.person_id`): stable while what anchors the person
 stays. An identity of the issuer `atlassian` hashes as its account id did before
 identities had an issuer, `account`, a line feed and its value alone
-(`search.domain.people.LEGACY_BARE_ISSUERS`), so that every id made then stays; any
+(`search.persons.LEGACY_BARE_ISSUERS`), so that every id made then stays; any
 other issuer's, under `identity`, whole, so that no two issuers' identities are one
 person. Two identities that an
 alias makes one keep the id of the one that it names. A second note on a name, which parts its annotated spellings, anchors
@@ -1488,9 +1488,9 @@ name, else its most frequent spelling; ties go to the first row in the join's or
 document, in the order of their paths' text whichever file was written last, then
 role, name and identity, the rows of documents that link by `summary` last, so that
 their summaries' persons are known. The join reads the `summary` links that name a
-document of the same source, by its id (`search.adapters.sqlite_index.SUMMARY_LINKS`);
+document of the same source, by its id (`search.builds.SUMMARY_LINKS`);
 a document so named that has summaries itself, as a file edited by hand may, is no
-summary (`search.domain.people.joined`), and `index.built` names it by its path, in
+summary (`search.persons.joined`), and `index.built` names it by its path, in
 `chained`, as does `index`'s JSON, in `counts.persons.chained`
 ([below](#what-index-and-embed-print)).
 
@@ -1511,7 +1511,7 @@ can make a work-log name ambiguous, so no person is patched document by document
 
 `<data>/aliases.toml` (`Settings.aliases`) is the user's: the program never writes it.
 `index` alone reads it, at the start of each run, before the mirror
-(`search.adapters.aliases.read_aliases`, through `search.app.indexing.update_index`),
+(`search.indexing.read_aliases`, through `search.indexing.update_index`),
 and the index records the digest of what it means, its meta row `aliases`; `embed` and
 `serve` never do, and `eval` builds its indexes without aliases. Each line is a name
 as some source writes it, or an identity as the front matter writes it, then the
@@ -1561,11 +1561,11 @@ quoted for its colon:
 
 ### Models and vectors
 
-No model runs in this program (plan 018): `search.adapters.embedding` alone asks an
+No model runs in this program (plan 018): `search.embedding` alone asks an
 OpenAI-compatible endpoint, the setting `embedding_url` (by default Ollama's
 `http://127.0.0.1:11434/v1`), and `search.adapters.reranking` alone a reranking server,
 the setting `rerank.url` (by default `http://127.0.0.1:9931/v1`, plan 022). Both
-connect through `search.adapters.model_api`, which refuses an address that is not a
+connect through `search.embedding.endpoint`, which refuses an address that is not a
 literal loopback one by the kernel's rule (`kernel.names.refused_endpoint`): for embeddings unless
 the command is given `--allow-remote-embeddings`, for reranking always. Nothing that
 the reranking server answers is stored. The embedding's fingerprint is the SHA-256 of
@@ -1609,7 +1609,7 @@ prune holds the lock, and needs about their size free in SQLite's temporary fold
 (`SQLITE_TMPDIR`, else `TMPDIR`, else `/var/tmp`) and as much again beside the store,
 for its WAL. The result says so; a conversion that fails, for want of space, says why,
 leaves the deletions, and the next prune tries again. An evaluation's index builds whole
-through `search.app.indexing.build_index`, every file read, with no writers' lock, as
+through `search.indexing.build_index`, every file read, with no writers' lock, as
 each of those files has one writer; a later index that reads the store does so too, and
 so takes the store's lock, and adds its files to what the prune follows. Under
 `<data>/eval/`, `indexes/<chunking>/<model>.sqlite` (each `/` and `:` of the name
@@ -1622,7 +1622,7 @@ A `<data>/models/` folder left by plan 011 is read by nothing.
 
 ### The vector cache
 
-`search.adapters.vector_cache` alone writes and reads `<data>/vectors.sqlite`, whose one
+`search.vectors` alone writes and reads `<data>/vectors.sqlite`, whose one
 table is `vectors`: `key`, the primary key, and `vector`, never null. Each run that opens
 the store sets `auto_vacuum = INCREMENTAL`, then `journal_mode = WAL`, so that a store
 that it makes gives the pages freed back, and two runs may use it at once, a write
@@ -1640,14 +1640,14 @@ converts it ([above](#models-and-vectors)).
   `chunks.vector` holds the same bytes.
 - **The embedding's fingerprint**, the index's meta row `fingerprint`, is the SHA-256, in
   hex, of the bytes of one JSON object, its keys in this order
-  (`search.adapters.embedding.ApiEmbedder.fingerprint`): `model`, the model's name as the
+  (`search.embedding.ApiEmbedder.fingerprint`): `model`, the model's name as the
   setting `model` writes it, so that `bge-m3` and `bge-m3:latest` have two; `digest`, the
   digest that Ollama lists for it, two or more joined by `+` in sorted order, or empty
   from a server that lists none; `dimensions`, a number, the length of its vectors;
   `query` and `document`, the prefixes that the model's card asks for before a query and
   before each text embedded, which the card calls a document, each empty when none is
   known; and `format`, the number `1`, the version of how the adapter turns texts into
-  vectors (`search.adapters.embedding.FORMAT`). The JSON is written as Python's
+  vectors (`search.embedding.FORMAT`). The JSON is written as Python's
   `json.dumps` writes it by default: `, ` between two members, `: ` after a key, no other
   space outside the strings, and each character outside ASCII written as a `\u` escape.
   The endpoint's address is not in it.
@@ -1674,7 +1674,7 @@ before it could build or fill, its one problem saying why; and `problems` and
 | `index` | the index's path |
 | `types` | the documents that the index holds, by type, the most first, then by name |
 | `sections` | the sections that it holds |
-| `chunks`, `embedded`, `characters` | always 0 from `index`, which embeds nothing: the chunks given a vector, the texts that the model embedded and the characters of the texts that the chunks embed, which a whole build by meaning counts (`search.app.indexing.build_index`), as `eval`'s |
+| `chunks`, `embedded`, `characters` | always 0 from `index`, which embeds nothing: the chunks given a vector, the texts that the model embedded and the characters of the texts that the chunks embed, which a whole build by meaning counts (`search.indexing.build_index`), as `eval`'s |
 | `persons` | the join's outcome, as below |
 | `copied`, `added`, `replaced`, `removed` | the documents of the index in place that the write copied, those new to it, those that replaced its own, their files changed, and those gone; a whole rebuild copies none, and adds them all |
 | `awaiting` | the documents that await vectors from `embed`: those with no chunk, whose body the index's chunking cuts some text from; null when the index names no model |
