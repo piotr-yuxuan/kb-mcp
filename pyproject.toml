@@ -80,11 +80,11 @@ containers = [
   "kb_mcp.mcp",
   "kb_mcp.search",
   "kb_mcp.sources.*.fetch",
-  "kb_mcp.sources.*.prepare",
+  "kb_mcp.sources.worklog.prepare",
 ]
 layers = ["(main)", "(commands)", "(options)", "(app)", "(adapters)", "(domain)"]
 exhaustive = true
-exhaustive_ignores = ["layout", "planned", "recorded", "runs", "site_html"]
+exhaustive_ignores = ["planned", "recorded", "runs"]
 
 [[tool.importlinter.contracts]]
 id = "C"
@@ -171,6 +171,7 @@ name = "Use cases and commands reach the network through effects only"
 type = "forbidden"
 source_modules = [
   "kb_mcp.**.app",
+  "kb_mcp.sources.atlassian.prepare",
   "kb_mcp.cli.commands",
   "kb_mcp.cli.planned",
   "kb_mcp.cli.recorded",
