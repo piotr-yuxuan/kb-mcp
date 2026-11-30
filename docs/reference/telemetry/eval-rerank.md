@@ -10,9 +10,10 @@ spans; then it is ranked as deep as the deepest depth, untimed, for Recall@N, an
 answered as `ask` answers. A question is never a span of its own. The build's tasks are
 `files`, each file read by its path, and `texts to embed`, those that the vector cache
 lacks; then the task `questions` reports every question in each arm, as the README says
-of tasks, each named by its arm, `depth 0` for the order not reranked, and its id, then,
-once one of the arm is done, by the MRR@10 of those done, such as `depth 30 q12: MRR@10
-0.700`.
+of tasks, each named by its arm, `depth 0` for the order not reranked, `depth 10 gated`
+for the gated arm, which the hybrid mode measures after it when depth 10 is among the
+depths, and its id, then, once one of the arm is done, by the MRR@10 of those done, such
+as `depth 30 q12: MRR@10 0.700`.
 
 ## Events
 
