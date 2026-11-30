@@ -1,9 +1,7 @@
 """Pandoc, which writes HTML and org as Markdown, and its conversions so far.
 
-``--sandbox`` keeps pandoc from reading any file but its input, or fetching anything. The
-cache's layout and its replacement: docs/reference/data-layout.md, "Pandoc's conversions".
-A key holds the whole of pandoc's input, with the converter's name, so a row never stales;
-a converter's name stands for one function, as two under one name would share rows.
+``--sandbox`` keeps pandoc from reading any file but its input, or fetching anything. A
+converter's name stands for one function, as two under one name would share rows.
 """
 
 from __future__ import annotations

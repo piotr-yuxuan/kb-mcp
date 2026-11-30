@@ -1,8 +1,4 @@
-"""The site's rendered HTML, made plain for pandoc: the one module that knows its markup.
-
-Each kind of markup is a construct, a function that rewrites one element in place, to what
-the data layout's "Confluence's and Jira's bodies" says.
-"""
+"""The site's rendered HTML, made plain for pandoc: the one module that knows its markup."""
 
 from __future__ import annotations
 
