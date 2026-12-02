@@ -5,8 +5,10 @@ from __future__ import annotations
 import json
 import os
 import pty
+import re
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -21,13 +23,15 @@ from structlog.testing import capture_logs
 
 from kb_mcp.cli.commands.serve import served
 from kb_mcp.cli.main import main
-from kb_mcp.mcp.app.tools import SearchFilters, UnanswerableError
+from kb_mcp.mcp.app.tools import Library, SearchFilters, UnanswerableError
 from kb_mcp.search.indexing import Embedding, build_index
-from tests.answers import TOOLS, estimate, parts
+from kb_mcp.search.reader import SqliteIndex
+from tests.answers import TOOLS, continuation, estimate, hits_of, parts
 from tests.collector import Collector, attributes, collecting
 from tests.endpoint import Scripted, serving, tiny
 from tests.mirrors import MOMENT, fillers, issue, page, write
 from tests.test_observed import CONTROL, said
+from tests.test_settings import user_log_folder
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -357,6 +361,102 @@ def test_a_tool_that_fails_is_measured_and_said_with_its_error_type(
     duration = telemetry.measured()["mcp.server.operation.duration"]
     (point,) = duration.data.data_points
     assert dict(point.attributes or {})["error.type"] == error_type
+
+
+def test_a_call_says_which_documents_and_sections_it_showed(home: Path) -> None:
+    """``shown`` in the log file: each hit of the answer, in its order, or the document read.
+
+    What an agent sees of the answer is the expectation: the hits that fit its budget, not
+    all those ranked, each with its passage's section; for a read, the section opened, that
+    ``find`` chose included, and null for a document opened whole. A tool that shows no
+    document, and a call refused, show none.
+    """
+    calls: list[tuple[str, dict[str, object]]] = [
+        ("search", {"query": "lorem", "limit": 50}),
+        ("ask", {"question": "lorem", "max_passages": 20}),
+        ("search", {"sort": "updated", "limit": 3}),
+        ("read", {"ref": "PROJ-7"}),
+        ("read", {"ref": "900003", "section": 2}),
+        ("read", {"ref": "900003", "find": "ipsum"}),
+        ("read", {"ref": "none-such"}),
+        ("status", {}),
+        ("search", {"query": "lorem", "filters": {"scope": "space:NOPE"}}),
+    ]
+    _, _, results = talk(started(home), calls)
+    (path,) = user_log_folder(home.resolve()).glob("serve-*.jsonl")
+    lines = map(json.loads, path.read_text(encoding="utf-8").splitlines())
+    logged = [line for line in lines if line["event"] == "serve.call"]
+    assert [line["tool"] for line in logged] == [tool for tool, _ in calls]
+    answers = [result["content"][0]["text"] for result in results]
+    for answer, line in zip(answers[:3], logged, strict=False):
+        seen = [{"ref": hit.ref, "section": hit.section} for hit in hits_of(answer)]
+        assert len(seen) > 1
+        assert line["shown"] == seen
+    found = re.search(r", section (\d+) of \d+\.", answers[5])
+    assert found is not None
+    assert [line["shown"] for line in logged[3:]] == [
+        [{"ref": "jira:PROJ-7", "section": None}],
+        [{"ref": "confluence:900003", "section": 2}],
+        [{"ref": "confluence:900003", "section": int(found[1])}],
+        [],
+        [],
+        [],
+    ]
+    assert results[-1]["isError"] is True
+
+
+@pytest.mark.parametrize(
+    ("name", "asked"),
+    [("search", {"query": "quokka", "limit": 50}), ("ask", {"question": "quokka"})],
+)
+def test_a_page_cut_by_the_budget_and_the_next_say_what_they_showed(
+    tmp_path: Path, name: str, asked: dict[str, object]
+) -> None:
+    """The hits that the answer's budget left out are not shown; the next page shows its own.
+
+    Accented words cost a token a letter, so that fewer hits fit than were asked for.
+    """
+    documents = [
+        (page(str(5000 + number), f"Quokka {number}"), f"quokka {number} {'ééééééééé ' * 240}\n")
+        for number in range(45)
+    ]
+    data = served_home(tmp_path, "", documents).parent / "data"
+    library = Library(SqliteIndex(data / "index.sqlite"), data / "docs")
+    tool, seen = served(getattr(library, name), SearchFilters), []
+    with capture_logs() as events:
+        for _ in range(2):
+            answer = tool(**asked)
+            seen.append([{"ref": hit.ref, "section": hit.section} for hit in hits_of(answer)])
+            _, asked = continuation(answer) or ("", {})
+    assert [event["shown"] for event in events if event["event"] == "serve.call"] == seen
+    assert 0 < len(seen[0]) < (8 if name == "ask" else 45)
+    assert seen[1]
+    assert not [each for each in seen[1] if each in seen[0]]
+
+
+def test_two_calls_at_once_each_say_what_they_showed(home: Path) -> None:
+    """The SDK runs tools on threads: each call logs its own documents, never the other's.
+
+    Both have their answer before either is logged, and neither is left for the next call.
+    """
+    data = home.parent / "data"
+    library = Library(SqliteIndex(data / "index.sqlite"), data / "docs")
+    both = threading.Barrier(2)
+
+    def read(ref: str) -> str:
+        answer = library.read(ref)
+        both.wait(WAIT)
+        return answer
+
+    tool = served(read, SearchFilters)
+    with capture_logs() as events, ThreadPoolExecutor(2) as threads:
+        for _ in range(2):
+            list(threads.map(lambda ref: tool(ref=ref), ("PROJ-7", "196845")))
+    logged = [event for event in events if event["event"] == "serve.call"]
+    shown = sorted((event["arguments"]["ref"], event["shown"]) for event in logged)
+    page_shown = ("196845", [{"ref": "confluence:196845", "section": None}])
+    issue_shown = ("PROJ-7", [{"ref": "jira:PROJ-7", "section": None}])
+    assert shown == [page_shown, page_shown, issue_shown, issue_shown]
 
 
 def test_refused_settings_exit_before_serving(tmp_path: Path, capsys: CaptureFixture[str]) -> None:
