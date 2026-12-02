@@ -48,6 +48,7 @@ UNKNOWN = frozenset({"extra_forbidden", "invalid_key"})
 # Why a golden question is skipped, and what to do about it.
 STALE = "an expected ref that names no document of the index"
 UPDATE = "An index older than the mirror misses documents; kb-mcp index brings it up to date."
+NONE_HELD = "Those not held, expected: [], measure no ranking: add one with an expected ref."
 
 
 class GoldenError(ValueError):
@@ -106,7 +107,7 @@ class Question(Record):
 
     id: str
     text: str
-    expected: tuple[str, ...]  # paths, relevance 2
+    expected: tuple[str, ...]  # paths, relevance 2; none for a question not held
     partial: tuple[str, ...] = ()  # paths, relevance 1
     groups: tuple[str, ...] = ()  # such as the kind of wording, or the language
     evidence: Mapping[str, str] = Field(default_factory=dict)  # a phrase of an expected path
@@ -147,7 +148,7 @@ class GoldenQuestion(BaseModel):
             f"question: at most {LONGEST_QUESTION} characters": (
                 len(self.question) > LONGEST_QUESTION
             ),
-            "expected: at least one ref": not self.expected,
+            "partial: only beside an expected ref": bool(self.partial) and not self.expected,
             "evidence: only for an expected ref": not set(self.evidence) <= set(self.expected),
             "evidence: a phrase of a word or more": not all(
                 WORD.search(plain(phrase)) for phrase in self.evidence.values()
@@ -213,8 +214,9 @@ def read_golden(
                 evidence={paths[ref]: phrase for ref, phrase in given.evidence.items()},
             )
         )
-    if not questions:
-        message = " ".join(["No question left to measure.", *skipping(skipped)])
+    if not any(question.expected for question in questions):
+        none = [NONE_HELD] if questions else []
+        message = " ".join(["No question left to measure.", *none, *skipping(skipped)])
         raise GoldenError(message)
     return questions, skipped
 
@@ -225,12 +227,17 @@ def skipping(skipped: Sequence[Mapping[str, str]]) -> list[str]:
     return [*said, UPDATE] if said else []
 
 
+def leaving(not_held: int) -> list[str]:
+    """Say how many questions not held a run left out, if any."""
+    return [f"Left out, not held, expected: []: {not_held}."] if not_held else []
+
+
 def chosen(questions: Sequence[Question], sample: int | None, seed: int) -> list[Question]:
     """Choose ``sample`` questions by the seed, in their order, or every one without it."""
     if sample is None:
         return list(questions)
     if not 0 < sample <= len(questions):
-        message = f"--sample: 1 to {len(questions)}, the golden file's questions"
+        message = f"--sample: 1 to {len(questions)}, the golden file's questions with an answer"
         raise GoldenError(message)
     picked = np.random.default_rng(seed).choice(len(questions), size=sample, replace=False)
     return [questions[index] for index in sorted(int(each) for each in picked)]

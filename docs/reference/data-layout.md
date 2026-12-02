@@ -1745,6 +1745,7 @@ nothing of the program reads those logs.
 | `golden_sha256` | the SHA-256 of the golden file read |
 | `built_at` | when the run began, in ISO 8601, UTC |
 | `skipped` | the golden questions left out, each `{"id", "ref", "why"}`: the first of its expected refs that names no document of the index, and why |
+| `not_held` | the ids of the golden questions that the mirror holds no answer to, `expected: []`; an empty list for none; absent from files written before plan 114 |
 | `test` | the paired test: its `kind`, its `samples` and its `seed` |
 | `indexes` | each evaluated index, a model and a chunking, as below |
 | `verdicts` | the default rules' verdicts, as below: the search mode's for each index, then the chunking's for each model, then the embedding model's for each chunking over which two models or more were measured |
@@ -1766,6 +1767,7 @@ Each of `indexes`, its measures by mode (`lexical`, `semantic`, `hybrid`):
 | `asked_per` | by mode, then question id: the question's own measures of `ask`, as `asked` has them |
 | `aligned` | how many questions `groups`' `section` averages: those whose expected document, with evidence, every index and mode of the run found in its first ten |
 | `raw` | by mode, then question id: `hits`, `passages` and `ranking`, as below |
+| `warned` | by mode, then question id, those of `not_held` among them: whether `search`'s first answer warns that nothing matches strongly; null by meaning alone, which judges none; absent from files written before plan 114 |
 
 Each question's `raw`:
 
@@ -1823,9 +1825,11 @@ Each of `arms`:
 `model`; `outcomes`, each run's outcome, as `--format json` gives it; `verdict`, with
 `keeps_ask`, null when no question is in the tests, and `differences`, B less A on
 `success`, `calls` and `tokens`; `counted`, the runs by outcome; `pairs`, the questions
-in the tests; `left_out`, those that a run never attempted leaves out; and `no_result`,
+in the tests; `left_out`, those that a run never attempted leaves out; `no_result`,
 by surface, `A` and `B`, the runs in the tests that were attempted and gave no result,
-each counted as a failure.
+each counted as a failure; and `declined`, by surface, `[declined, attempted]` over the runs
+on questions not held, which no test reads. In an outcome, `graded` has `declined`, null for
+a question held; for one not held, its `recall` and `precision` are null.
 
 ## The session
 

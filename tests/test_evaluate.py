@@ -39,7 +39,7 @@ from kb_mcp.search.app.meaning import Meaning
 from kb_mcp.search.embedding import ModelError
 from kb_mcp.search.indexing import build_index
 from kb_mcp.search.reader import SqliteIndex, reading
-from tests.answers import hits_of
+from tests.answers import NO_STRONG, hits_of
 from tests.endpoint import (
     DIGEST,
     Reranks,
@@ -120,7 +120,11 @@ def golden(data: Path, text: str = GOLDEN) -> list:
         (f"- {{id: q1, question: {'x' * 501}, expected: ['4002']}}", r"question: at most 500"),
         ("- {id: q1, question: x, expected: ['4002']}\n" * 2, "an id given twice"),
         ("[]", "golden: no question"),
-        ("- {id: q1, question: x, expected: []}", r"golden\[0\]: expected: at least one ref"),
+        ("- {id: q1, question: x, expected: []}", r"No question left to measure.*expected ref"),
+        (
+            "- {id: q1, question: x, expected: [], partial: ['4002']}",
+            r"golden\[0\]: partial: only beside an expected ref",
+        ),
         (
             "- {id: q1, question: x, expected: ['4002'], evidence: {'4003': y}}",
             r"golden\[0\]: evidence: only for an expected ref",
@@ -331,7 +335,11 @@ GOLDEN_REFUSALS: list[tuple[Golden, tuple[str, ...]]] = [
     ),
     (
         Golden("- {id: q1, question: x, expected: []}"),
-        ("golden[0]", "expected: at least one ref"),
+        ("No question left to measure", "expected: []", "add one with an expected ref"),
+    ),
+    (
+        Golden("- {id: q1, question: x, expected: [], partial: ['4002']}"),
+        ("golden[0]", "partial: only beside an expected ref"),
     ),
     (
         Golden("- {id: q1, question: x, expected: ['4002'], evidence: {'4003': y}}"),
@@ -550,7 +558,8 @@ def test_two_refs_of_one_document_count_once(data: Path) -> None:
     assert q1.partial == ("confluence/ENG/4003-words.md",)
     assert rules.measure(list(q1.expected), q1).recall == 1.0
     answer = AgentAnswer(found=True, answer="x", sources=("4002",))
-    assert grade(answer, q1, {"4002": q1.expected[0]}.get, lambda _: "").recall == 1.0
+    graded = grade(answer, q1, {"4002": q1.expected[0]}.get, lambda _: "", answered=1)
+    assert graded.recall == 1.0
 
 
 def test_no_question_left_refuses(data: Path, capsys: CaptureFixture[str]) -> None:
@@ -562,6 +571,178 @@ def test_no_question_left_refuses(data: Path, capsys: CaptureFixture[str]) -> No
     assert main(["eval", "--yes", str(data / "golden.yaml"), *options(data)]) == REFUSED
     assert "No question left to measure" in capsys.readouterr().err
     assert not (data / "eval").exists()
+
+
+# Three questions that the mirror holds no answer to: no word of n1 is in it, one of n2's two
+# is, and the one of n3 is, so that words take it for a strong match.
+NOT_HELD = """
+- {id: n1, question: zebra crossing, expected: []}
+- {id: n2, question: holiday allowance, expected: [], groups: [en]}
+- {id: n3, question: canteen, expected: []}
+"""
+
+
+def test_a_question_the_mirror_does_not_hold_is_read(data: Path) -> None:
+    """``expected: []``, written out: a question with no expected document, and not skipped."""
+    resolve = Library(SqliteIndex(data / "index.sqlite"), data / "docs").resolve
+    questions, skipped = read_golden(GOLDEN + NOT_HELD, resolve)
+    assert skipped == []
+    assert questions[:3] == golden(data)
+    assert questions[3:] == [
+        Question(id="n1", text="zebra crossing", expected=()),
+        Question(id="n2", text="holiday allowance", expected=(), groups=("en",)),
+        Question(id="n3", text="canteen", expected=()),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("more", "named"),
+    [
+        ("expected: [], evidence: {'4002': meal}", "evidence: only for an expected ref"),
+        ("expected: [], partial: ['4002']", "partial: only beside an expected ref"),
+        ("groups: [en]", r"golden\[3\]\.expected: missing"),
+    ],
+    ids=["evidence", "a helping ref", "the key forgotten"],
+)
+def test_a_question_not_held_takes_neither_evidence_nor_a_helping_ref(
+    data: Path, more: str, named: str
+) -> None:
+    """Nor is one without the key ``expected`` taken for one: forgotten, it is refused."""
+    with pytest.raises(GoldenError, match=named):
+        golden(data, f"{GOLDEN}- {{id: n1, question: x, {more}}}\n")
+
+
+@pytest.mark.parametrize(("command", "results"), READERS)
+def test_a_golden_file_with_no_question_held_is_refused(
+    data: Path, capsys: CaptureFixture[str], command: list[str], results: str | None
+) -> None:
+    """Exit 2, saying why and what to add, and naming the question skipped; nothing is measured."""
+    stale = "- {id: q4, question: lost, expected: ['9999']}\n"
+    assert read_by(data, command, NOT_HELD + stale) == REFUSED
+    err = capsys.readouterr().err
+    event = "eval.agent.refused" if results is None else "eval.refused"
+    assert ("error", event) in said(err)
+    for each in ("No question left to measure", "expected: []", "add one with", "q4, for '9999'"):
+        assert each in err
+    assert not (data / "eval").exists()
+
+
+def measured_keys(data: Path, command: list[str], results: str, text: str) -> dict[str, object]:
+    """Run ``eval`` on golden questions; give what its results file measures, the times aside."""
+    for kept in data.glob(results):
+        kept.unlink()
+    assert read_by(data, command, text) == 0
+    [kept] = data.glob(results)
+    written = json.loads(kept.read_text("utf-8"))
+    measures = ("per", "groups", "ranks", "asked", "asked_per", "aligned", "raw", "recall")
+    return {
+        "skipped": written["skipped"],
+        "measured": [
+            {key: each[key] for key in measures if key in each}
+            for each in written.get("indexes", written.get("arms"))
+        ],
+        "verdicts": [
+            {key: each[key] for key in ("control", "reason", "means", "adjusted", "losses")}
+            for each in written["verdicts"]
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    ("command", "results"),
+    [*READERS[:2], (["eval", "--yes", "--depth", "2", "--sample", "2"], READERS[1][1])],
+    ids=["eval", "depth", "sample"],
+)
+def test_questions_not_held_change_no_measure_of_the_others(
+    data: Path, capsys: CaptureFixture[str], command: list[str], results: str
+) -> None:
+    """With and without them, before and among the others: the same measures, sample, verdicts.
+
+    ``eval --depth`` measures none of them, and says how many it left out.
+    """
+    stale = "- {id: q4, question: lost, expected: ['9999']}\n"
+    alone = measured_keys(data, command, results, GOLDEN + stale)
+    first, _, rest = NOT_HELD.partition("- {id: n2")
+    q1, _, others = GOLDEN.partition("- id: q2")
+    among = f"{first}{q1.lstrip()}- {{id: n2{rest}- id: q2{others}{stale}"
+    capsys.readouterr()
+    assert measured_keys(data, command, results, among) == alone
+    left_out = "Left out, not held, expected: []: 3." in capsys.readouterr().out.splitlines()
+    assert left_out is ("--depth" in command)
+
+
+def test_eval_says_where_the_server_warns(data: Path, capsys: CaptureFixture[str]) -> None:
+    """Three counts by mode: an expected document first, none first, and not held.
+
+    By words, as the mirror is written: q1's are in no document, so it warns and nothing
+    expected is first; q2's are all in its document and q3 names its own, so neither warns;
+    n1 and n2 warn, and n3, whose word a page holds, does not. In every mode, the results
+    say of each question what the second line of ``search``'s answer says, and by meaning
+    alone, whose ranking judges none, null.
+    """
+    command = ["eval", "--yes", "--chunking", "windows"]
+    assert read_by(data, command, GOLDEN + NOT_HELD) == 0
+    out = capsys.readouterr().out.splitlines()
+    said_by_mode = [line for line in out if line.startswith("Warned, windows, ")]
+    assert [line.split(", ")[2].split(":")[0] for line in said_by_mode] == ["lexical", "hybrid"]
+    assert said_by_mode[0] == (
+        "Warned, windows, lexical: 0 of 2 with an expected document first, 1 of 1 without,"
+        " 2 of 3 not held"
+    )
+    [results] = (data / "eval" / "results").glob("*.json")
+    written = json.loads(results.read_text("utf-8"))
+    assert written["not_held"] == ["n1", "n2", "n3"]
+    [index] = written["indexes"]
+    library = Library(
+        SqliteIndex(data / "eval" / "indexes" / "windows" / "tiny.sqlite"),
+        data / "docs",
+        Meaning(connect_scripted()),
+    )
+    asked = {each["id"]: each["question"] for each in yaml.safe_load(GOLDEN + NOT_HELD)}
+    for mode in ("lexical", "hybrid"):
+        second = {
+            name: library.in_mode(mode).search(text).splitlines()[1] for name, text in asked.items()
+        }
+        assert index["warned"][mode] == {name: line == NO_STRONG for name, line in second.items()}
+    assert index["warned"]["semantic"] == dict.fromkeys(asked)
+
+
+def test_without_a_question_not_held_eval_says_nothing_of_warnings(
+    data: Path, capsys: CaptureFixture[str]
+) -> None:
+    """The results keep the others' warnings, and an empty list of those not held."""
+    assert read_by(data, ["eval", "--yes", "--chunking", "windows"], GOLDEN) == 0
+    assert "Warned" not in capsys.readouterr().out
+    [results] = (data / "eval" / "results").glob("*.json")
+    written = json.loads(results.read_text("utf-8"))
+    assert written["not_held"] == []
+    assert written["indexes"][0]["warned"]["lexical"] == {"q1": True, "q2": False, "q3": False}
+
+
+def test_a_page_that_quotes_the_warning_is_no_warning(data: Path) -> None:
+    """Only the header's second line warns: a page may hold the same words, on their own line."""
+    write(data / "docs", page("4004", "Tips"), f"# Tips\n\nzanzibar\n\n{NO_STRONG}\n")
+    build_index(data / "docs", data / "index.sqlite", MOMENT)
+    text = "- {id: q1, question: zanzibar, expected: ['4004']}\n"
+    answer = Library(SqliteIndex(data / "index.sqlite"), data / "docs").search("zanzibar")
+    assert NO_STRONG in answer
+    settings = Settings(data_dir=data, model="tiny")
+    [run] = evaluate(settings, golden(data, text), evaluated_indexes(tiny()), ticking(), MOMENT)
+    assert run.warned["lexical"] == {"q1": False}
+
+
+def test_a_fallback_on_a_question_not_held_stops_the_evaluation(
+    data: Path, capsys: CaptureFixture[str]
+) -> None:
+    """Exit 1, naming the mode: words under meaning's name would mislead there too."""
+    (data / "golden.yaml").write_text(GOLDEN + NOT_HELD, encoding="utf-8")
+    command = ["eval", "--yes", "--chunking", "windows", str(data / "golden.yaml")]
+    with serving(Scripted(refused={"zebra crossing"})) as url:
+        assert main([*command, *options(data, url)]) == ExitStatus.FAILED
+    err = capsys.readouterr().err
+    assert ("error", "eval.not_evaluated") in said(err)
+    assert "tiny, semantic: Ranked by words alone" in err
+    assert not (data / "eval" / "results").exists()
 
 
 def test_meaning_answers_the_paraphrase_that_words_miss(data: Path) -> None:
