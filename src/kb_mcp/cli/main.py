@@ -73,8 +73,9 @@ def parser(
     the settings configure, as ``fetch``'s takes its sources and their options. Its help
     ends with who asks before acting, the subcommands whose declaration says they write,
     and every exit status with what it means. What it parses holds ``commands``, every
-    subcommand's name and each of ``RETIRED``, whose old log files a run removes, and
-    ``sources``, which a run and its declaration's checks read.
+    subcommand's name and each of ``RETIRED``, whose old log files a run removes, but
+    ``serve``, whose files keep what agents asked, for good; and ``sources``, which a run
+    and its declaration's checks read.
     """
     program = parser_class(
         prog=PROGRAM,
@@ -92,7 +93,7 @@ def parser(
     for name in (name for name in found if not name.startswith("_")):
         importlib.import_module(f"{options.__name__}.{name}").register(subparsers, sources)
     program.set_defaults(
-        commands=frozenset({*subparsers.choices, *RETIRED}), sources=tuple(sources)
+        commands=frozenset({*subparsers.choices, *RETIRED} - {"serve"}), sources=tuple(sources)
     )
     writing = ", ".join(
         name
