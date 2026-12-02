@@ -17,7 +17,7 @@ import structlog
 from opentelemetry import metrics, trace
 
 from kb_mcp.evaluation import GATED, SAMPLE_SEED
-from kb_mcp.evaluation.golden import GoldenError, chosen, read_golden, skipping
+from kb_mcp.evaluation.golden import GoldenError, chosen, leaving, read_golden, skipping
 from kb_mcp.evaluation.measures import (
     CUTOFF,
     DEPTH_DIVIDER,
@@ -54,6 +54,7 @@ from kb_mcp.kernel.names import (
     STAMP,
     ExitStatus,
 )
+from kb_mcp.mcp.app.responses import NO_STRONG
 from kb_mcp.mcp.app.tools import SEARCH_LIMIT, UNRERANKED, Library, UnanswerableError
 from kb_mcp.observability.progress import task
 from kb_mcp.search.adapters.reranking import EVALUATION, RerankError, rerank, served
@@ -71,6 +72,7 @@ if TYPE_CHECKING:
     from kb_mcp.config.settings import Loaded, SearchMode, Settings
     from kb_mcp.evaluation.golden import Question
     from kb_mcp.kernel.names import Chunking, Detail
+    from kb_mcp.mcp.app.tools import Shown
     from kb_mcp.search.adapters.reranking import Reranked
     from kb_mcp.search.embedding import Embedder, Endpoint
 
@@ -158,14 +160,19 @@ def seed_of(arguments: argparse.Namespace) -> int:
 
 def golden_of(
     arguments: argparse.Namespace, settings: Settings, refused: str
-) -> tuple[str, list[Question], list[dict[str, str]]] | None:
-    """Read the golden file, its refs resolved as ``read`` does, and its sample; None if refused."""
+) -> tuple[str, list[Question], list[Question], list[dict[str, str]]] | None:
+    """Read the golden file, its refs resolved as ``read`` does; None if refused.
+
+    Give its text, the questions held, or their sample, those not held, and those skipped.
+    """
     path = arguments.golden
     try:
         resolve = Library(SqliteIndex(settings.index), settings.docs).resolve
         text = path.read_text(encoding="utf-8")
         questions, skipped = read_golden(text, resolve)
-        return text, chosen(questions, arguments.sample, seed_of(arguments)), skipped
+        held = [question for question in questions if question.expected]
+        not_held = [question for question in questions if not question.expected]
+        return text, chosen(held, arguments.sample, seed_of(arguments)), not_held, skipped
     except UnicodeDecodeError as error:
         reason = f"{path}: not UTF-8, at byte {error.start}; save it as UTF-8"
     except UnanswerableError as error:
@@ -231,7 +238,7 @@ def evaluate(
             of_index, library = prepared(evaluated, settings, questions, clock, built_at)
             with task("questions", len(MODES) * len(questions)) as asked:
                 for mode in MODES:
-                    of_index.per[mode], of_index.ranks[mode] = {}, {}
+                    of_index.per[mode], of_index.ranks[mode], of_index.warned[mode] = {}, {}, {}
                     of_index.asked[mode], of_index.raw[mode] = {}, {}
                     spent, asking, served = [], [], library.in_mode(mode)
                     for question in asked.each(
@@ -240,10 +247,7 @@ def evaluate(
                             running, arm=mode, per=of_index.per[mode], asked=of_index.asked[mode]
                         ),
                     ):
-                        shown, note = library.ranked(question.text, mode, limit=RANKED)
-                        if note:
-                            message = f"{name}, {mode}:{note}"
-                            raise EvaluationError(message)
+                        shown = ranked_in(library, question, mode, name)
                         paths = [each.path for each in shown[:CUTOFF]]
                         started = clock()
                         quoted = library.quoted(question.text, mode)
@@ -263,6 +267,7 @@ def evaluate(
                             {each.path: each.text for each in shown},
                             len(search) // CHARACTERS_PER_TOKEN,
                         )
+                        of_index.warned[mode][question.id] = warns(search, mode)
                         of_index.ranks[mode][question.id] = [
                             paths.index(path) + 1 if path in paths else None
                             for path in question.expected
@@ -346,6 +351,49 @@ def evaluate(
     return measured
 
 
+def ranked_in(library: Library, question: Question, mode: SearchMode, model: str) -> list[Shown]:
+    """Rank a question in a mode; a ranking that fell back to another stops the evaluation."""
+    shown, note = library.ranked(question.text, mode, limit=RANKED)
+    if note:
+        message = f"{model}, {mode}:{note}"
+        raise EvaluationError(message)
+    return shown
+
+
+def warns(answer: str, mode: SearchMode) -> bool | None:
+    """Say whether ``search``'s first answer warns of no strong match; None by meaning alone."""
+    return None if mode == "semantic" else answer.split("\n")[1:2] == [NO_STRONG]
+
+
+def library_of(evaluated: EvaluatedIndex, settings: Settings) -> tuple[Path, Library]:
+    """Give where an evaluated index is, and a library over it, whose model is its embedder's."""
+    name = evaluated.embedder.name
+    safe = name.replace("/", "_").replace(":", "_")
+    index = settings.evaluation_indexes / evaluated.chunking / f"{safe}.sqlite"
+    meaning = Meaning({name: evaluated.embedder}.__getitem__)
+    return index, Library(SqliteIndex(index), settings.docs, meaning, "lexical")
+
+
+def warned(
+    evaluated: EvaluatedIndex,
+    settings: Settings,
+    not_held: Sequence[Question],
+    of_index: IndexMeasures,
+) -> None:
+    """Add whether ``search`` warns on each question not held: neither timed nor measured else.
+
+    A question that the index holds no answer to has no rank; a fallback stops the evaluation.
+    """
+    library = library_of(evaluated, settings)[1]
+    # The served answers' attributes stay off the run's span; their spans stay in its trace.
+    hidden = trace.NonRecordingSpan(trace.get_current_span().get_span_context())
+    with trace.use_span(hidden):
+        for mode, question in itertools.product(MODES, not_held):
+            ranked_in(library, question, mode, of_index.model)
+            answer = library.in_mode(mode).search(question.text)
+            of_index.warned[mode][question.id] = warns(answer, mode)
+
+
 def prepared(
     evaluated: EvaluatedIndex,
     settings: Settings,
@@ -355,8 +403,7 @@ def prepared(
 ) -> tuple[IndexMeasures, Library]:
     """Build an evaluated index; give its measures, costs counted, and a library over it."""
     embedder, name = evaluated.embedder, evaluated.embedder.name
-    safe = name.replace("/", "_").replace(":", "_")
-    index = settings.evaluation_indexes / evaluated.chunking / f"{safe}.sqlite"
+    index, library = library_of(evaluated, settings)
     index.parent.mkdir(parents=True, exist_ok=True)
     started = clock()
     embedding = Embedding(embedder, settings.vectors, chunking=evaluated.chunking)
@@ -385,9 +432,6 @@ def prepared(
             json.dumps(sorted(held.documents.items())).encode()
         ).hexdigest(),
     )
-    # The model that the index names is this embedder's.
-    meaning = Meaning({name: embedder}.__getitem__)
-    library = Library(SqliteIndex(index), settings.docs, meaning, "lexical")
     refs = (
         (question.id, path)
         for question in questions
@@ -599,29 +643,32 @@ def of_indexes(
     read = golden_of(arguments, settings, "eval.refused")
     if read is None:
         return ExitStatus.REFUSED, None
-    golden, questions, skipped = read
+    golden, questions, not_held, skipped = read
     built_at = datetime.now(UTC)
-    measured = measuring(
-        arguments,
-        settings,
-        lambda opened: evaluate(
-            settings,
-            questions,
-            [
-                EvaluatedIndex(connect(opened, name), chunking)
-                for name in arguments.model or [settings.model]
-                for chunking in arguments.chunking or CHUNKINGS
-            ],
-            time.perf_counter,
-            built_at,
-        ),
-    )
+
+    def measured_by(opened: Endpoint) -> list[IndexMeasures]:
+        indexes = [
+            EvaluatedIndex(connect(opened, name), chunking)
+            for name in arguments.model or [settings.model]
+            for chunking in arguments.chunking or CHUNKINGS
+        ]
+        found = evaluate(settings, questions, indexes, time.perf_counter, built_at)
+        for evaluated, of_index in zip(indexes, found, strict=True):
+            warned(evaluated, settings, not_held, of_index)
+        return found
+
+    measured = measuring(arguments, settings, measured_by)
     if measured is None:
         return ExitStatus.FAILED, None
     ruled = verdicts(measured, questions, settings)
-    results = kept(settings, built_at, "", record(measured, golden, built_at, ruled, skipped))
+    ids = [question.id for question in not_held]
+    written = record(measured, golden, built_at, ruled, skipped) | {"not_held": ids}
     return ExitStatus.OK, IndexesEvaluated(
-        indexes=measured, verdicts=ruled, skipped=skipped, results=results
+        indexes=measured,
+        verdicts=ruled,
+        not_held=ids,
+        skipped=skipped,
+        results=kept(settings, built_at, "", written),
     )
 
 
@@ -634,7 +681,7 @@ def of_depths(
     read = golden_of(arguments, settings, "eval.refused")
     if read is None:
         return ExitStatus.REFUSED, None
-    golden, questions, skipped = read
+    golden, questions, not_held, skipped = read
     built_at = datetime.now(UTC)
     depths = tuple(sorted(set(arguments.depth)))
 
@@ -673,6 +720,7 @@ def of_depths(
         arms=found,
         verdicts=ruled,
         mode=settings.search_mode,
+        left_out=len(not_held),
         skipped=skipped,
         results=kept(settings, built_at, "-rerank", results),
     )
@@ -712,4 +760,4 @@ def text(result: IndexesEvaluated | DepthsEvaluated, detail: Detail) -> str:
         f"{arm.failed} at depth {arm.name}" for arm in result.arms if arm.failed
     ):
         lines.append(f"Questions not reranked, their reranking having failed: {failed}.")
-    return "\n".join([*lines, *closing])
+    return "\n".join([*lines, *leaving(result.left_out), *closing])

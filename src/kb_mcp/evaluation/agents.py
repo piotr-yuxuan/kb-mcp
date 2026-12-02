@@ -26,7 +26,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from kb_mcp.config.file import git_root
 from kb_mcp.config.settings import unsafe_location
 from kb_mcp.evaluation import CALL_S, CALLS, HANDED, INPUT, OUTPUT, PAST
-from kb_mcp.evaluation.golden import Question, skipping
+from kb_mcp.evaluation.golden import Question, leaving, skipping
 from kb_mcp.evaluation.measures import (
     AgentAnswer,
     AgentRunOutcome,
@@ -518,7 +518,10 @@ def judged(
         raise AgentsError(message) from None
     calls = logged(directory, run)
     broken = next((BROKEN[each.status] for each in calls if each.status in BROKEN), "")
-    graded = grade(answer, question, resolve, body) if answer and not broken else None
+    answered = sum(each.status == "answered" for each in calls)
+    graded = (
+        grade(answer, question, resolve, body, answered=answered) if answer and not broken else None
+    )
     if harness is None:
         result, reason = "pending", ""
     elif not returned:
@@ -565,8 +568,16 @@ def concluded(directory: Path, runs: Runs, outcomes: Sequence[AgentRunOutcome]) 
     by_question: dict[str, dict[str, AgentRunOutcome]] = {}
     for outcome in outcomes:
         by_question.setdefault(outcome.question, {})[outcome.surface] = outcome
+    held = {each.id for each in runs.questions if each.expected}
     settled = [
-        each for each in by_question.values() if all(o.result != "pending" for o in each.values())
+        each
+        for question, each in by_question.items()
+        if question in held and all(o.result != "pending" for o in each.values())
+    ]
+    attempted = [
+        each
+        for each in outcomes
+        if each.question not in held and each.result != "pending" and each.reason not in UNATTEMPTED
     ]
     pairs = [
         (each["A"], each["B"])
@@ -589,6 +600,13 @@ def concluded(directory: Path, runs: Runs, outcomes: Sequence[AgentRunOutcome]) 
         no_result={
             side: sum(pair[place].result == "no result" for pair in pairs)
             for place, side in enumerate("AB")
+        },
+        declined={
+            side: (
+                sum(each.result == "success" for each in attempted if each.surface == side),
+                sum(each.surface == side for each in attempted),
+            )
+            for side in "AB"
         },
     )
     kept = {
@@ -616,7 +634,8 @@ def prepared(
     read = golden_of(arguments, settings, "eval.agent.refused")
     if read is None:
         return ExitStatus.REFUSED, None
-    golden, asked, skipped = read
+    golden, held, not_held, skipped = read
+    asked, left_out = (held, len(not_held)) if arguments.sample else ([*held, *not_held], 0)
     try:
         check_out(arguments.out, home)
     except OSError as error:
@@ -624,7 +643,11 @@ def prepared(
         return ExitStatus.REFUSED, None
     if arguments.dry_run:
         return ExitStatus.OK, RunsPrepared(
-            runs=2 * len(asked), directory=arguments.out, written=False, skipped=skipped
+            runs=2 * len(asked),
+            directory=arguments.out,
+            written=False,
+            left_out=left_out,
+            skipped=skipped,
         )
     given = ("--data-dir", str(settings.data_dir)) if arguments.data_dir else ()
     config = arguments.config.expanduser().absolute()
@@ -649,7 +672,11 @@ def prepared(
         structlog.get_logger().error("eval.agent.not_prepared", reason=reason)
         return ExitStatus.FAILED, None
     return ExitStatus.OK, RunsPrepared(
-        runs=len(runs.runs), directory=arguments.out, written=True, skipped=skipped
+        runs=len(runs.runs),
+        directory=arguments.out,
+        written=True,
+        left_out=left_out,
+        skipped=skipped,
     )
 
 
@@ -725,7 +752,8 @@ def text(result: object, detail: Detail) -> str:
                 if result.written
                 else f"{result.runs} runs would be prepared in {result.directory}"
             )
-            return "\n".join([said, *skipping(result.skipped), ""])
+            closing = [*leaving(result.left_out), *skipping(result.skipped)]
+            return "\n".join([said, *closing, ""])
         case Results():
             counted = ", ".join(f"{name} {count}" for name, count in result.counted.items())
             verdict = {
@@ -747,6 +775,10 @@ def text(result: object, detail: Detail) -> str:
                 ),
                 f"{verdict}; runs without a result, counted as failures: {failures}",
             ]
+            if any(runs for _, runs in result.declined.values()):
+                sides = result.declined.items()
+                said = ", ".join(f"{side} {count} of {runs}" for side, (count, runs) in sides)
+                lines.append(f"declined: {said}")
             lines += [
                 f"{each.run} {each.question} {each.surface}: {each.result}"
                 f"{f' ({each.reason})' if each.reason else ''}; calls: {made or 'none'};"
