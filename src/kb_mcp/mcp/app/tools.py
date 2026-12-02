@@ -1,6 +1,7 @@
 """The tools of the MCP server, as the methods of one library over the index.
 
-A call that cannot be answered as asked raises ``UnanswerableError``.
+A call that cannot be answered as asked raises ``UnanswerableError``. The documents that an
+answer shows, each its ref and section, go in the list that the server sets in ``SHOWN``.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import typing
 import unicodedata
 from collections import Counter
 from contextlib import contextmanager
+from contextvars import ContextVar
 from copy import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal, TypedDict
@@ -87,6 +89,7 @@ NOT_MIRRORED = (
     "Not mirrored: the mirror holds no such document. It holds what was downloaded;"
     " status() says which scopes, and search() finds by words."
 )
+SHOWN = ContextVar[list[dict[str, object]]]("shown")
 TRACER = trace.get_tracer(__name__)
 # The searches asked by meaning that ranked by words alone, by the mode asked.
 FALLBACKS = metrics.get_meter(__name__).create_counter(
@@ -843,10 +846,11 @@ class Library:
                     "kb_mcp.reranked": bool(ranked.order),
                 }
             )
-            items = []
+            items, places = [], []
             person, held = about(reader, kept, [entry.path for entry in shown])
             for number, entry in enumerate(shown, offset + 1):
                 passage = snippet_of(reader, entry, ranked, planned)
+                places.append({"ref": entry.front.ref, "section": passage.number})
                 snippet = replace(passage, text=responses.short(passage.text, responses.SNIPPET))
                 items.append(responses.hit(number, entry, snippet, ranked, held.get(entry.path)))
 
@@ -865,6 +869,7 @@ class Library:
         span = responses.span(offset, count, built_at)
         header = responses.found(ranked, len(planned.words), total, span + notes)
         content = responses.as_of_days(shown[:count]) + person + "\n\n".join(items[:count])
+        SHOWN.get([]).extend(places[:count])
         return responses.answer(header, content, footer)
 
     def ask(
@@ -891,6 +896,9 @@ class Library:
                 "kb_mcp.reranked": bool(ranked.order),
                 "kb_mcp.passages": len(pairs),
             }
+        )
+        SHOWN.get([]).extend(
+            {"ref": entry.front.ref, "section": passage.number} for entry, passage in pairs
         )
         return answer
 
@@ -1113,23 +1121,27 @@ class Library:
             itself = document_id(front.source, front.id)
             listed = [each for each in scope if each.front.parent == itself]
             frame += "\n\n" + responses.children(listed, browsed)
-        ref = front.ref
-        later = responses.call(self.read, ref=ref, section=section, offset=end, max_chars=max_chars)
+        later = responses.call(
+            self.read, ref=front.ref, section=section, offset=end, max_chars=max_chars
+        )
         allowed = responses.budget(max_chars, READ_CHARS) - responses.RESERVE
         stop = begin + responses.cut(text, allowed - responses.tokens(frame + later))
         footer = ""
         if stop < end:
             onward = responses.call(
-                self.read, ref=ref, section=section, offset=stop, max_chars=max_chars
+                self.read, ref=front.ref, section=section, offset=stop, max_chars=max_chars
             )
             footer = f"More: {onward}"
         elif section and section < len(bounds):
-            footer = f"Next section: {responses.call(self.read, ref=ref, section=section + 1)}"
+            footer = (
+                f"Next section: {responses.call(self.read, ref=front.ref, section=section + 1)}"
+            )
         part = f", section {section} of {len(bounds)}" if section else ""
         header = (
             f"Characters {begin} to {stop} of {entry.length}{part}."
             f" Index built {responses.stamp(built_at)}."
         )
+        SHOWN.get([]).append({"ref": front.ref, "section": section})
         return responses.answer(header, f"{frame}\n\n{text[: stop - begin]}", footer)
 
     def browse(
