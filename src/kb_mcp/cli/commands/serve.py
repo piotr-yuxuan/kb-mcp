@@ -22,7 +22,7 @@ from kb_mcp.cli.commands._embedding import library_of
 from kb_mcp.config.settings import values_of
 from kb_mcp.kernel.names import PROGRAM, ExitStatus
 from kb_mcp.mcp.app.surface import surface
-from kb_mcp.mcp.app.tools import FALLBACKS, UnanswerableError, search_filters, untitled
+from kb_mcp.mcp.app.tools import FALLBACKS, SHOWN, UnanswerableError, search_filters, untitled
 from kb_mcp.search.index import UnavailableIndexError
 from kb_mcp.search.reader import SqliteIndex
 
@@ -70,9 +70,10 @@ def served(method: Callable[..., str], filters: type) -> Callable[..., str]:
             "gen_ai.operation.name": "execute_tool",
             "gen_ai.tool.name": name,
         }
-        answer, began = "", time.perf_counter()
+        answer, shown, began = "", [], time.perf_counter()
         try:
-            answer = method(*arguments, **options)
+            with SHOWN.set(shown):
+                answer = method(*arguments, **options)
         except UnanswerableError as error:
             measured["error.type"] = "tool_error"
             raise ToolError(str(error)) from None
@@ -89,6 +90,7 @@ def served(method: Callable[..., str], filters: type) -> Callable[..., str]:
                 error=measured.get("error.type"),
                 seconds=round(seconds, 3),
                 size=len(answer.encode()),
+                shown=shown,
             )
         ANSWER_SIZE.record(len(answer.encode()), {"gen_ai.tool.name": name})
         return answer

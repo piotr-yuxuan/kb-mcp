@@ -831,9 +831,9 @@ build id: a write token, never a revision of content; a cursor is valid under on
 and a writer whose index another build replaced since it read it starts again.
 
 Durable data outside the data directory is no store, and in no run's purview: a run's
-log file belongs to its run and is kept 30 days in the log folder, each run removing
-older ones; the folder that `eval-agents` writes, which the user names, and its
-`results.json` belong to the evaluation.
+log file belongs to its run and stays in the log folder, `serve`'s for good and any
+other's 30 days, each run removing older ones; the folder that `eval-agents` writes,
+which the user names, and its `results.json` belong to the evaluation.
 
 **Composes.** Data flows from copies to derived stores, memos serving the derivations on
 the way. The mirror is the boundary past which no connector is known. It is also the one
