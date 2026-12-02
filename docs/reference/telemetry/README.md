@@ -40,9 +40,10 @@ such as `fetch-20261022T210509Z-4242.jsonl`; a step's command names its file, as
 - **What.** One JSON object a line, every event and record from DEBUG, from `run.start`
   to the run's end.
 - **How long.** A run first removes the files of this pattern whose run started more
-  than 30 days before, whichever of the program's commands is named, so that a folder
-  shared with another program keeps that program's files; past 256 MiB, a line
-  `log.capped` ends the file.
+  than 30 days before, when they are named after one of the program's commands, so that a
+  folder shared with another program keeps that program's files. `serve`'s stay for good,
+  for [the questions that agents asked](../../how-to/golden-questions.md#draw-questions-from-what-agents-asked).
+  Past 256 MiB, a line `log.capped` ends the file.
 - **When it cannot be written,** from the start or later, as on a full disk, the run
   says `log.unwritable` once and goes on without.
 

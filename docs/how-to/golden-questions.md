@@ -102,3 +102,24 @@ search](../explanation/search-evaluation.md) explains each measure, the tests, t
 default rules and how the defaults were chosen; [chunking](../explanation/chunking.md),
 the chunkings and how they compared. To measure whether `ask` helps agents, see
 [evaluating with agents](evaluate-with-agents.md).
+
+## Draw questions from what agents asked
+
+The best golden questions are in the words of those who ask. Each call that an agent makes
+leaves an event `serve.call` in its server's log file, and no run removes these files: the
+[log folder](../reference/data-layout.md#the-log-folder) holds one for each server,
+`serve-<start>-<pid>.jsonl`. The event holds the `tool`, its `arguments`, the question among
+them, and `shown`, the ref and the section of each document that the answer showed
+([its fields](../reference/telemetry/serve.md#events)). In one file, read in order:
+
+- an `ask` or a `search` followed by a `read` of a ref that it showed: the question, and a
+  first guess at its expected document, to check by reading it;
+- the same question asked again in other words, and no `read`: a question that found nothing,
+  worth its own golden question once you know which document answers it.
+
+`eval-agents` asks through servers of its own, whose files lie among the others. It starts
+them with `--tools`, which the file's `run.start` names in its `arguments`: leave those files
+out, unless your own client gives `--tools` too.
+
+The files hold names and titles: draw the questions on this machine, and look a golden file
+over before it leaves it.
