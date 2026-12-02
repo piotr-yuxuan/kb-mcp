@@ -79,7 +79,9 @@ client this project serves needs them yet, so none is offered.
 each golden question is put to a Claude Code subagent twice, on surface A (`search`,
 `read`, `browse`, `status`) and on surface B (the five), each surface first for half of
 the questions. A run succeeds when its answer says the base holds it, every quote is in
-the document its ref names, and each expected document's evidence is quoted. B is
+the document its ref names, and each expected document's evidence is quoted. On a question
+that the mirror holds no answer to, a run succeeds when the agent says so after a call that
+was answered; these runs are counted by surface and left out of the comparison. B is
 compared with A on success, calls and tokens handed over, by a paired sign test,
 Holm-adjusted, each difference with a seeded 95% bootstrap interval. If B's success is
 lower with an adjusted p-value below 0.05, `ask` leaves the default `--tools`.
