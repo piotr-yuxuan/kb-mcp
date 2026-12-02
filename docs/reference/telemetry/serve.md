@@ -15,7 +15,7 @@ no task.
 
 | Event | Level | Fields | When |
 |---|---|---|---|
-| `serve.call` | debug | `tool`, `arguments`, `error`, `seconds`, `size` | A tool answers: its name, the arguments, `tool_error` when it could not answer as asked, or the class of what it raised, such as `builtins.KeyError`, how long it took, the answer's bytes |
+| `serve.call` | debug | `tool`, `arguments`, `error`, `seconds`, `size`, `shown` | A tool answers: its name, the arguments, `tool_error` when it could not answer as asked, or the class of what it raised, such as `builtins.KeyError`, how long it took, the answer's bytes, and the documents that the answer showed, in its order, each a `ref` and a `section`: the hits of `search` and `ask`, with the section of their passage, but neither the twins that a hit names nor the first passage's second quote; the document that `read` opened, its section null when it was opened whole; none for another tool |
 | `search.fallback` | warning | `mode`, `reason` | A search or an ask by meaning is ranked by words alone, and says why to the agent: no vectors, an endpoint that does not answer, a model of other weights |
 | `rerank.request` | debug | `model`, `texts`, `characters`, `tokens` | A search's or an ask's first documents reranked: how many texts, how long in all, the tokens that the server counted; never their text |
 | `rerank.fallback` | warning | `kind`, `reason` | A reranking fails, of kind `unanswered`, `refused` or `bad_answer`: the search keeps its order and says why; after a failure but a refusal, those of the next 30 seconds ask nothing and say nothing here |
