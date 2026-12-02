@@ -1369,12 +1369,15 @@ only once an endpoint is set, and only to this machine.
   explains a run. Telemetry carries the same titles and queries, hence off by default,
   and to a literal loopback address alone, as embeddings are.
 - **Cost.** The log folder holds the company's titles: it passes the data directory's
-  guard, its files are readable by their owner alone, and they go after 30 days. Seeing
-  telemetry needs a container, Grafana's LGTM.
+  guard, and its files are readable by their owner alone. They go after 30 days, but
+  `serve`'s, which stay for good: the questions that agents asked, in their own words, are
+  what golden questions are drawn from; so do the debug events around them, in fields that
+  follow the code. Seeing telemetry needs a container, Grafana's LGTM.
 - **Rejected.** Logs without titles, which could not say which document was slow or
-  failed; telemetry on by default, or to a collector elsewhere.
+  failed; telemetry on by default, or to a collector elsewhere; a journal of the calls in
+  the data directory, a format of its own to keep, for what the logs hold already.
 - **Settled** by the user, in
-  plan 016;
+  plan 016, and for `serve`'s files in plan 113;
   [observability](observability.md) explains it further.
 
 ## Data off synchronised folders and git trees

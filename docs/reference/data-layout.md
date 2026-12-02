@@ -47,9 +47,10 @@ by default the user's log folder as platformdirs places it:
 judges it as it does the data directory, and names `logs.dir` when it refuses it.
 `observability.observed.log_file` alone writes there: one file a run,
 `<command>-<start>-<pid>.jsonl`, 0600, in a folder that it makes 0700, and it removes
-the files of that pattern, named after any of the program's commands, whose run
-started more than 30 days before. The program reads none back. [The telemetry
-reference](telemetry/README.md) gives the file's fields.
+the files of that pattern, named after any of the program's commands but `serve`, whose
+run started more than 30 days before. `serve`'s hold the questions that agents asked, and
+the program removes none, whatever its age; the user may. The program reads none back.
+[The telemetry reference](telemetry/README.md) gives the file's fields.
 
 ## The ontology, and where details of the site live
 
@@ -738,8 +739,9 @@ is:
   `--allow-remote-embeddings`, and to the reranking server when it is on, which are
   chunks of the bodies; `<data>/vectors.sqlite` keeps vectors under a digest, never a
   text;
-- the log folder, for 30 days: `serve.call` gives each tool call's arguments at DEBUG,
-  a name given to a filter or in a query among them; `index.person_ambiguous` and
+- the log folder, `serve`'s files for good and any other's for 30 days: `serve.call` gives
+  each tool call's arguments at DEBUG, a name given to a filter or in a query among them,
+  and the refs of the documents that it showed; `index.person_ambiguous` and
   `index.alias_unused`, at WARNING, the names that the join could not give one person
   and the aliases that changed nothing, which stderr shows too, as does telemetry's
   endpoint when one is set;
