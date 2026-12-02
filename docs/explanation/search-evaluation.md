@@ -141,6 +141,11 @@ whose expected ref names no document there is skipped, and named with its ref: a
 older than the mirror misses documents, and `kb-mcp index` brings it up to date. A
 helping ref that names none is dropped, and two refs of one document count once.
 
+A golden file may also hold questions **not held**, `expected: []`: the mirror holds no
+answer to them. Every measure of a ranking divides by the documents expected, so these
+questions have none, and are asked in a pass of their own, after the others, which no mean,
+time or test reads.
+
 ### The measures, on one worked example
 
 Take one question whose answers are documents A and B, with P helping, and a ranking
@@ -230,6 +235,30 @@ from a results file of plan 099 on:
 ```bash
 uv run python -c 'import json, sys; [print(question, each["ref"], each["evidence_at"][0], each["characters"] - each["evidence_at"][1]) for run in json.load(open(sys.argv[1]))["indexes"] for question, raw in run["raw"]["hybrid"].items() for each in raw["passages"] if each.get("evidence_at")]' <data>/eval/results/<time>.json
 ```
+
+### When there is nothing to find
+
+The measures above say how well the mirror's documents are found. They cannot say what
+happens when no document answers, where an agent that trusts the first hit invents an
+answer. The server's defence is the line "No strong match", under the header of a first
+answer whose first document is not a strong match. `eval` counts it on three kinds of
+questions. Take ten questions, in one mode:
+
+| Questions | Asked | Warned | Read as |
+|---|---|---|---|
+| held, an expected document first | 5 | 1 | one false alarm: the agent doubts a right hit |
+| held, another document first, or none | 3 | 2 | two warnings earned: the agent rephrases |
+| not held | 2 | 1 | one earned, and one missed: a wrong hit looks strong |
+
+The line says `1 of 5 with an expected document first, 2 of 3 without, 1 of 2 not held`. One
+rate over all ten, 4 of 10, would say nothing: a server that always warned would score 10 of
+10, and its warning would mean nothing. Nor do two counts suffice: a warning on a question
+held whose first hit is wrong is right, as the agent should search again. No rule reads the
+counts, since no bar is known yet. A question not held is its author's word: a page written
+since would make it wrong.
+
+`eval-agents` puts the same questions to agents, where success is to **decline**: to say,
+after a call that was answered, that the base does not hold the answer.
 
 ### Reading MRR@10 with Success@1 and Recall@10
 

@@ -199,8 +199,9 @@ Each measure is then one command, which asks before it runs (`--yes` runs it at 
 as a script does). It measures the settings' model, chunking and search mode, first
 not reranked, then reranked. It stops with exit 1, saying why, when a server does not
 answer as it begins, or a search falls back to words, which would measure something
-else; a golden file of which no question is left, or a sample refused, exits 2. A
-question whose expected ref names no document of the index is skipped and named, as
+else; a golden file of which no question with an expected document is left, or a sample
+refused, exits 2. Questions not held, `expected: []`, are left out, and counted under the
+table. A question whose expected ref names no document of the index is skipped and named, as
 [golden questions](golden-questions.md) says. A question whose reranking fails during
 the run, the server not answering, refusing the request or answering what does not
 parse, is measured at that depth in its order not reranked, as a search answers then,

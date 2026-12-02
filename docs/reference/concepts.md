@@ -1074,8 +1074,9 @@ each vector under its cache key, from the embedding's fingerprint and the text e
 ### golden question
 
 A question that the user writes in a golden file, an input [store](#store), with the
-refs of the documents that answer it and of those that help; the evaluation scores
-[rankings](#ranking) against it.
+refs of the documents that answer it and of those that help, or with none, for a question
+**not held**: one that the mirror holds no answer to. The evaluation scores
+[rankings](#ranking) against the questions held.
 
 - **In the code.** [`GoldenQuestion`](../../src/kb_mcp/evaluation/golden.py),
   [`Golden`](../../src/kb_mcp/evaluation/golden.py) and
@@ -1092,7 +1093,11 @@ per thousand of their tokens, a ratio of two sums over the questions that have e
 Section@10, compared across the [arms](#evaluation) of models, chunkings and modes,
 averages the questions that are aligned: those for which every arm found, within the
 cutoff, an expected document that has evidence, not necessarily the same one.
+A question's first answer is also said to **warn**, or not, that nothing matches strongly,
+whether the question is held or not; a ranking by meaning alone judges none.
 An agent's answer is graded alike: found, grounded in its quotes, and its evidence quoted.
+An agent **declines** a question not held when, having been answered at least once, it says
+that the base does not hold it.
 
 - **In the code.** [`Measures`](../../src/kb_mcp/evaluation/measures.py),
   [`measure`](../../src/kb_mcp/evaluation/measures.py),

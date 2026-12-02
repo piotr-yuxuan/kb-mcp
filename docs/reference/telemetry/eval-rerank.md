@@ -7,7 +7,8 @@ model, the whole build of its index, as the events below list it, then the searc
 them, the reranked ones through the reranking server. A question's `search` is timed as
 the server answers it, the attributes that it sets on its call's span kept off the run's
 spans; then it is ranked as deep as the deepest depth, untimed, for Recall@N, and
-answered as `ask` answers. A question is never a span of its own. The build's tasks are
+answered as `ask` answers. A question is never a span of its own, and one not held is never
+asked. The build's tasks are
 `files`, each file read by its path, and `texts to embed`, those that the vector cache
 lacks; then the task `questions` reports every question in each arm, as the README says
 of tasks, each named by its arm, `depth 0` for the order not reranked, `depth 10 gated`
@@ -19,7 +20,7 @@ as `depth 30 q12: MRR@10 0.700`.
 
 | Event | Level | Fields | When |
 |---|---|---|---|
-| `eval.refused` | error | `reason` | The golden file is refused, by the field at fault, or as not UTF-8, naming it and saying to save it as UTF-8, or for a ref that names several documents, naming it, then the refs to choose from, or no question of it is left once those whose expected ref names no document of the index are skipped, each named; or the sample is refused: exit 2 |
+| `eval.refused` | error | `reason` | The golden file is refused, by the field at fault, or as not UTF-8, naming it and saying to save it as UTF-8, or for a ref that names several documents, naming it, then the refs to choose from, or no question with an expected document is left once those whose expected ref names no document of the index are skipped, each named; or the sample is refused: exit 2 |
 | `eval.not_evaluated` | error | `reason` | A model fails, a source's file of the mirror does not read, naming it and `kb-mcp prepare`, the build waits for the vector cache's lock past 60 s, naming it and saying to wait for the `kb-mcp embed` or the prune that holds it to end, or to stop it, the reranking server does not answer as the run lists its models, or a search falls back to words, which would measure another arm: exit 1. A reranking that fails is no longer one: its question is measured in its order not reranked, and counted |
 | `index.document` | debug | `path`, `type`, `sections` | A file of the mirror is indexed for the model |
 | `index.built` | info | `documents`, `sections`, `skipped`, `chunks`, `embedded`, `persons` | The model's index is complete, its people joined into persons without aliases |
