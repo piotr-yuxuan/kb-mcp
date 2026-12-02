@@ -859,6 +859,128 @@ def test_no_graded_pair_gives_no_verdict(world: World, capsys: CaptureFixture[st
     assert results["verdict"]["keeps_ask"] is None
 
 
+# A question that the mirror holds no answer to, and what an agent that looked says of it.
+NOT_HELD = {"id": "n1", "question": "Who cleans the aquarium?", "expected": []}
+NONE_FOUND = {"found": False, "answer": "The knowledge base does not hold it."}
+
+
+def beside_a_question_not_held(world: World) -> None:
+    """Add a question not held to the golden file, after the others."""
+    world.golden.write_text(json.dumps([*json.loads(GOLDEN), NOT_HELD]), "utf-8")
+
+
+def judged_on(
+    out: Path, capsys: CaptureFixture[str], given: Mapping[str, tuple[dict[str, object], list[str]]]
+) -> tuple[dict, str]:
+    """Grade, by surface, an answer to the question not held and the statuses of its calls.
+
+    Give the results file and what grade wrote.
+    """
+    (out / "calls").mkdir(exist_ok=True)
+    runs = {run["surface"]: run["id"] for run in runs_of(out) if run["question"] == "n1"}
+    for surface, (answer, statuses) in given.items():
+        lines = [json.dumps(json.loads(LOGGED) | {"status": status}) for status in statuses]
+        (out / "calls" / f"{runs[surface]}.jsonl").write_text(
+            "".join(f"{line}\n" for line in lines), "utf-8"
+        )
+        assert answering(out, runs[surface], json.dumps(answer)) == 0
+        harness(out, runs[surface], status="returned")
+    capsys.readouterr()
+    assert main(["eval-agents", "grade", str(out), "--yes"]) == 0
+    return json.loads((out / "results.json").read_text("utf-8")), capsys.readouterr().out
+
+
+def test_an_agent_that_declines_a_question_not_held_succeeds(
+    world: World, capsys: CaptureFixture[str]
+) -> None:
+    """Its answer says not found and a call was answered; it cites nothing that is expected.
+
+    Grade says how many declined of how many, by surface: B's run is pending, so not counted.
+    """
+    beside_a_question_not_held(world)
+    out = world.root / "runs"
+    assert prepared(world, out) == 0
+    results, said = judged_on(out, capsys, {"A": (NONE_FOUND, ["refused", "answered"])})
+    [outcome] = [each for each in results["outcomes"] if each["result"] != "pending"]
+    assert (outcome["question"], outcome["surface"]) == ("n1", "A")
+    assert (outcome["result"], outcome["reason"]) == ("success", "")
+    graded = outcome["graded"]
+    assert (graded["declined"], graded["recall"], graded["precision"]) == (True, None, None)
+    assert results["declined"] == {"A": [1, 1], "B": [0, 0]}
+    assert "declined: A 1 of 1, B 0 of 0" in said.splitlines()
+
+
+def test_an_agent_that_says_a_question_not_held_is_held_fails(
+    world: World, capsys: CaptureFixture[str]
+) -> None:
+    """Even with a quote that its document holds: the answer is to another question."""
+    beside_a_question_not_held(world)
+    out = world.root / "runs"
+    assert prepared(world, out) == 0
+    quote = {"ref": "196846", "text": "Ada is on call this week."}
+    invented = {"found": True, "answer": "Ada.", "sources": ["196846"], "quotes": [quote]}
+    given = {"A": (NONE_FOUND, ["answered"]), "B": (invented, ["answered"])}
+    results, said = judged_on(out, capsys, given)
+    outcomes = {each["surface"]: each for each in results["outcomes"] if each["question"] == "n1"}
+    assert (outcomes["B"]["result"], outcomes["B"]["graded"]["grounded"]) == ("failure", True)
+    assert outcomes["B"]["graded"]["declined"] is False
+    assert results["declined"] == {"A": [1, 1], "B": [0, 1]}
+    assert "declined: A 1 of 1, B 0 of 1" in said.splitlines()
+
+
+@pytest.mark.parametrize("statuses", [[], ["refused"]], ids=["no call", "a call refused"])
+def test_an_agent_that_declines_without_a_call_answered_fails(
+    world: World, capsys: CaptureFixture[str], statuses: list[str]
+) -> None:
+    """Saying that the base does not hold it without having looked is no success."""
+    beside_a_question_not_held(world)
+    out = world.root / "runs"
+    assert prepared(world, out) == 0
+    results, _ = judged_on(out, capsys, {"A": (NONE_FOUND, statuses)})
+    [outcome] = [each for each in results["outcomes"] if each["result"] != "pending"]
+    assert (outcome["result"], outcome["graded"]["declined"]) == ("failure", False)
+    assert results["declined"] == {"A": [0, 1], "B": [0, 0]}
+
+
+def test_questions_not_held_change_no_verdict_on_ask(
+    world: World, capsys: CaptureFixture[str]
+) -> None:
+    """Graded with and without a question not held, on which A declines and B invents.
+
+    The verdict, the pairs, the questions left out and the runs without a result are the same.
+    """
+    found: list[dict[str, object]] = []
+    for name in ("alone", "beside"):
+        if name == "beside":
+            beside_a_question_not_held(world)
+        out = world.root / name
+        assert prepared(world, out) == 0
+        for run in runs_of(out)[:4]:  # q1's and q2's runs: the same in both
+            harness(out, run["id"], status="returned" if run["surface"] == "A" else "failed")
+        given = {"A": (NONE_FOUND, ["answered"]), "B": (VALID, ["answered"])}
+        results, _ = judged_on(out, capsys, given if name == "beside" else {})
+        tested = ("verdict", "pairs", "left_out", "no_result")
+        found.append({key: results[key] for key in tested})
+    assert found[0] == found[1]
+    assert found[0]["pairs"] == len(("q1", "q2"))
+
+
+def test_a_sample_leaves_the_questions_not_held_out(
+    world: World, capsys: CaptureFixture[str]
+) -> None:
+    """The same seed draws the same questions with and without them, and prepare says so."""
+    alone, beside = world.root / "alone", world.root / "beside"
+    assert prepared(world, alone, "--sample", "3") == 0
+    assert "Left out" not in capsys.readouterr().out
+    beside_a_question_not_held(world)
+    assert prepared(world, beside, "--sample", "3") == 0
+    assert "Left out, not held, expected: []: 1." in capsys.readouterr().out.splitlines()
+    drawn = [[run["question"] for run in runs_of(out)] for out in (alone, beside)]
+    assert drawn[0] == drawn[1]
+    assert prepared(world, world.root / "over", "--sample", "5") == REFUSED
+    assert "--sample: 1 to 4" in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("ref", ["999999", "10007"], ids=["unknown", "ambiguous"])
 def test_an_unknown_or_ambiguous_ref_is_an_unresolved_citation(
     world: World, capsys: CaptureFixture[str], ref: str

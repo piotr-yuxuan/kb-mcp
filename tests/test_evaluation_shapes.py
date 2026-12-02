@@ -21,7 +21,18 @@ import pytest
 from kb_mcp.cli.main import main
 from kb_mcp.kernel.names import ExitStatus
 from tests.endpoint import Reranks, serving
-from tests.test_agents_eval import GOLDEN, PROGRAM, QUESTIONS, VALID, World, harness, runs_of, world
+from tests.test_agents_eval import (
+    GOLDEN,
+    NONE_FOUND,
+    NOT_HELD,
+    PROGRAM,
+    QUESTIONS,
+    VALID,
+    World,
+    harness,
+    runs_of,
+    world,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
@@ -55,6 +66,8 @@ MEASURED = {
     "asked_groups.<mode>": "<group>",
     "raw": "<mode>",
     "raw.<mode>": "<question>",
+    "warned": "<mode>",
+    "warned.<mode>": "<question>",
     "documents": "<source>",
     "documents.<source>": "<type>",
 }
@@ -80,7 +93,12 @@ INDEXED = {
     "windows": "<chunking>",
     "tiny": "<model>",
 }
-GRADED = {"outcomes[].calls": "<tool>", "counted": "<result>", "no_result": "<surface>"}
+GRADED = {
+    "outcomes[].calls": "<tool>",
+    "counted": "<result>",
+    "no_result": "<surface>",
+    "declined": "<surface>",
+}
 
 
 def under(prefix: str, keyed: Mapping[str, str]) -> dict[str, str]:
@@ -155,14 +173,14 @@ def test_the_shapes_of_what_the_evaluation_prints_and_writes(
 ) -> None:
     """D4: every key path and value type of the commands' JSON and stored formats, as fixed.
 
-    eval on two chunkings, one rule without a verdict, a question skipped; the reranking
-    depths on a sample; and eval-agents' runs on one question, a call and an answer on
-    each surface, one answer refused first, then graded. The harness files are the
-    orchestrator's.
+    eval on two chunkings, one rule without a verdict, a question skipped, one not held; the
+    reranking depths on a sample; and eval-agents' runs on one question, a call and an
+    answer on each surface, one answer refused first, and on one not held, which A declines,
+    naming what it read, and B answers, then graded. The harness files are the orchestrator's.
     """
     golden = world.root / "stale.yaml"
     stale = {"id": "q5", "question": "Where is the lost page?", "expected": ["9999"]}
-    golden.write_text(json.dumps([*json.loads(GOLDEN), stale]), encoding="utf-8")
+    golden.write_text(json.dumps([*json.loads(GOLDEN), stale, NOT_HELD]), encoding="utf-8")
     # Without windows, the setting's, the chunking's rule gives no verdict, and says why.
     chunkings = ["--chunking", "sections", "--chunking", "section-paths", "--format", "json"]
     evaluated = printed(capsys, ["eval", "--yes", str(golden), *chunkings])
@@ -183,9 +201,10 @@ def test_the_shapes_of_what_the_evaluation_prints_and_writes(
     }
 
     out, agents = world.root / "runs", ["eval-agents", "--format", "json"]
-    given = [str(world.golden), "--out", str(out), "--model", "haiku", "--sample", "1", "--yes"]
+    world.golden.write_text(json.dumps([json.loads(GOLDEN)[0], NOT_HELD]), encoding="utf-8")
+    given = [str(world.golden), "--out", str(out), "--model", "haiku", "--yes"]
     prepared = printed(capsys, [*agents, "prepare", *given])
-    runs = {run["surface"]: run for run in runs_of(out)}
+    runs = {run["surface"]: run for run in runs_of(out) if run["question"] != NOT_HELD["id"]}
     asked = {"A": ["search", '{"query": "kafka logs"}'], "B": ["ask", '{"question": "Kafka?"}']}
     called = [
         printed(capsys, [*agents, "call", str(out), run["id"], *asked[surface]])
@@ -198,10 +217,16 @@ def test_the_shapes_of_what_the_evaluation_prints_and_writes(
         printed(capsys, [*agents, "answer", str(out), runs[surface]["id"], json.dumps(answer)])
         for surface, answer in (("A", VALID), ("B", quoted))
     ]
-    for run in runs.values():
-        harness(out, run["id"], status="returned", model="claude-haiku-test", tokens=1000)
+    read = NONE_FOUND | {"sources": VALID["sources"]}
+    not_held = {run["surface"]: run for run in runs_of(out) if run["question"] == NOT_HELD["id"]}
+    for surface, answer in (("A", read), ("B", VALID)):
+        run = not_held[surface]["id"]
+        called.append(printed(capsys, [*agents, "call", str(out), run, *asked[surface]]))
+        answered.append(printed(capsys, [*agents, "answer", str(out), run, json.dumps(answer)]))
+    ids = [run["id"] for run in (*runs.values(), *not_held.values())]
+    for run in ids:
+        harness(out, run, status="returned", model="claude-haiku-test", tokens=1000)
     graded = printed(capsys, [*agents, "grade", str(out), "--yes"])
-    ids = [run["id"] for run in runs.values()]
     prompt = (out / runs["A"]["prompt"]).read_text("utf-8")
     schema = prompt.split("The answer's schema:\n")[1]
     instructions = prompt.split("The server's instructions:\n")[1].split("\n\nIts tools,")[0]

@@ -49,7 +49,7 @@ def answered(**fields: object) -> AgentAnswer:
 
 def graded(answer: AgentAnswer) -> Graded:
     """Grade an answer to the question, refs and bodies as above."""
-    return grade(answer, QUESTION, REFS.get, BODIES.__getitem__)
+    return grade(answer, QUESTION, REFS.get, BODIES.__getitem__, answered=1)
 
 
 @pytest.mark.parametrize("ref", sorted(set(REFS) - {"OPS-1"}))
@@ -104,7 +104,8 @@ def test_grounding_compares_as_evidence_does(body: str, quote: str, *, held: boo
     """
     question = Question(id="q1", text="", expected=("doc.md",), evidence={"doc.md": quote})
     answer = answered(quotes=({"ref": "doc", "text": quote},))
-    found = grade(answer, question, {"doc": "doc.md"}.get, {"doc.md": body}.__getitem__)
+    read = {"doc.md": body}.__getitem__
+    found = grade(answer, question, {"doc": "doc.md"}.get, read, answered=1)
     assert found.grounded is held
     assert quoting([("doc.md", body)], question).evidence == float(held)
 

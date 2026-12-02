@@ -154,17 +154,17 @@ def register(
         "eval",
         help="measure search and ask on golden questions, by mode, model and chunking, or depth",
         epilog=(
-            "With --format json: indexes, each model's and chunking's measures of search and"
-            " ask by mode and group, with its ranks, times and costs, and the documents that it"
-            " indexed, by source and type, and their digest; verdicts, the default"
-            " rules' verdicts, the search mode's for each model and chunking, then the"
-            " chunking's for each model, then the embedding model's for each chunking of two"
-            " models or more, each arm a model in a mode; with --depth, arms in place of"
-            " indexes, each depth's measures of search and ask by group, with its ranks, times,"
-            " tokens and Recall@N, and the questions whose reranking failed, measured in their"
-            " order not reranked, depth 0 that order, and verdicts, the default rule's on the"
-            " reranking depth; skipped, the golden questions left out, each with its ref and"
-            " why; results, the file that keeps them."
+            "With --format json: indexes, each model's and chunking's measures of search and ask"
+            " by mode and group, with its ranks, times, costs and warnings, and the documents that"
+            " it indexed, by source and type, and their digest; not_held, the ids of the questions"
+            " without an answer; verdicts, the default rules' verdicts, the search mode's for each"
+            " model and chunking, then the chunking's for each model, then the embedding model's"
+            " for each chunking of two models or more, each arm a model in a mode; with --depth,"
+            " arms in place of indexes, each depth's measures of search and ask by group, with its"
+            " ranks, times, tokens and Recall@N, and the questions whose reranking failed,"
+            " measured in their order not reranked, depth 0 that order, and verdicts, the default"
+            " rule's on the reranking depth; skipped, the golden questions left out, each with its"
+            " ref and why; results, the file that keeps them."
         ),
     )
     actions, flags = golden_options(parser)
