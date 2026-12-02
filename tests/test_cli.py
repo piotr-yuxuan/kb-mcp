@@ -1254,15 +1254,15 @@ def test_check_writes_one_log_file_at_the_platform_s_default_from_run_start_to_r
     assert end["seconds"] >= 0
 
 
-def test_a_run_removes_every_command_s_log_files_past_30_days_but_not_another_program_s(
+def test_a_run_removes_the_log_files_past_30_days_but_serve_s_and_another_program_s(
     home: Path,
 ) -> None:
-    """``check`` removes ``doctor``'s and ``serve``'s as its own, by plan 016.
+    """``check`` removes ``doctor``'s as its own, by plan 016, and never ``serve``'s, by 113.
 
     A command that is rarely run, such as ``doctor``, so keeps none past 30 days, nor does
-    one that plan 031 removed, whose files hold titles and queries. A file of the same shape
-    named after no command, another program's in a shared folder, stays, as does a command's
-    of yesterday.
+    one that plan 031 removed, whose files hold titles and queries. ``serve``'s hold the
+    questions that agents asked, kept for good. A file of the same shape named after no
+    command, another program's in a shared folder, stays, as does a command's of yesterday.
     """
     folder = user_log_folder(home.resolve())
     folder.mkdir(parents=True)
@@ -1270,19 +1270,21 @@ def test_a_run_removes_every_command_s_log_files_past_30_days_but_not_another_pr
     gone = [
         f"check-{old}-7.jsonl",
         f"doctor-{old}-8.jsonl",
-        f"serve-{old}-9.jsonl",
         f"download-{old}-10.jsonl",
         f"mirror-{old}-11.jsonl",
         f"sync-{old}-12.jsonl",
     ]
     kept = [
         f"backup-{old}-7.jsonl",
+        f"serve-{old}-9.jsonl",
         f"index-{datetime.now(UTC) - timedelta(days=1):%Y%m%dT%H%M%SZ}-7.jsonl",
     ]
     for name in [*gone, *kept]:
         (folder / name).write_text("{}\n", encoding="utf-8")
     assert main(["check", "--config", str(home / "none.toml")]) == 0
-    (written,) = {path.name for path in folder.iterdir()} - set(kept)
+    names = {path.name for path in folder.iterdir()}
+    assert set(kept) <= names
+    (written,) = names - set(kept)
     assert written.startswith("check-")
     assert written not in gone
 
