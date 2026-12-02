@@ -133,6 +133,9 @@ def eval_results(golden: str = GOLDEN_SHA256, shift: float = 0, day: str = "2026
             mode: {q: {"hits": hits[q], "passages": [], "ranking": []} for q in HITS}
             for mode in MODES
         },
+        "warned": {
+            mode: dict.fromkeys(SEARCHED, None if mode == "semantic" else False) for mode in MODES
+        },
     }
     reason = "a challenger of its family was not run"
     verdicts = [
@@ -141,7 +144,7 @@ def eval_results(golden: str = GOLDEN_SHA256, shift: float = 0, day: str = "2026
     ]
     built = f"{day}T09:00:00+00:00"
     found = {"golden_sha256": golden, "built_at": built, "skipped": [SKIPPED], "test": TEST}
-    return found | {"indexes": [index], "verdicts": verdicts}
+    return found | {"not_held": [], "indexes": [index], "verdicts": verdicts}
 
 
 def rerank_results() -> dict:

@@ -56,7 +56,8 @@ working tree. It writes `runs.json`, the runs in the order to run them, each que
 both surfaces, each surface first for every other question; and `prompts/<run>.md`,
 each run's prompt: the rules, the question, the server's instructions and tools as
 `serve --tools` lists them for the run's surface, the bridge's command and the answer's
-schema. The same golden file and seed give the same runs.
+schema. The same golden file and seed give the same runs. Questions not held come last;
+`--sample` draws from the others alone, and `prepare` says how many it left out.
 
 ## Run each one with a subagent
 
@@ -111,7 +112,16 @@ words, one case, whole words. A ref that names no document, or several, such as 
 that a page and an issue share, is an unresolved citation: it cites no document and
 grounds no quote, and the grading goes on. A run succeeds when its answer says the base
 holds it, every quote is grounded, and each expected document's evidence is within a
-quote. A run returned without an answer kept is a failure. One `failed` or `invalid`,
+quote. On a question not held, `expected: []`, it succeeds when the agent declines: its
+answer says `"found": false`, and at least one of its calls was answered, so that declining
+without looking fails. These runs are in no test, so they cannot move the verdict on `ask`;
+`grade` says how many declined, of those attempted, on each surface:
+
+```
+declined: A 6 of 8, B 7 of 8
+```
+
+A run returned without an answer kept is a failure. One `failed` or `invalid`,
 or whose call timed out or failed, was attempted and gave no result: it counts as a
 failure of its surface. One whose call lacked the consent, or was of runs prepared
 before it was given per call, was never attempted: its question leaves the tests, on

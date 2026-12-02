@@ -17,6 +17,24 @@ read as numbers:
   evidence: {"196845": "Pause, drain, then roll back."}
 ```
 
+A question that the mirror holds no answer to says so by an empty list, written out; it has
+neither `evidence` nor `partial`:
+
+```yaml
+- id: none-01
+  question: What is the on-call rota of the mobile team?
+  expected: []
+```
+
+Such questions show what the others cannot: whether the server warns that nothing matches
+strongly when there is nothing to find, and whether agents say so instead of inventing an
+answer ([where the server warns](#where-the-server-warns), [evaluating with
+agents](evaluate-with-agents.md)). Write 15 to 20 of them, as agents would ask them: near
+what the mirror covers, such as a team, a product or a year that it lacks, since a question
+about nothing like it is too easy. Look in the live site and in the mirror before writing
+one, and again after a refresh: a page added later makes it wrong, and nothing here can find
+that. They change no measure, verdict or sample of the other questions.
+
 Then run:
 
 ```bash
@@ -84,11 +102,11 @@ An index older than the mirror misses documents; kb-mcp index brings it up to da
 ```
 
 A helping ref that names no document is dropped, and two refs of one document count
-once. Only a golden file of which no question is left is refused, exit 2. The numbers go
-to `<data>/eval/results/`: each question's measures and the refs of the documents that
-its answers showed, by its id, never its text ([evaluation
-results](../reference/data-layout.md#evaluation-results)); look them over before
-sharing them.
+once. Only a golden file of which no question with an expected document is left is refused,
+exit 2. The numbers go to `<data>/eval/results/`: each question's measures and the refs of
+the documents that its answers showed, by its id, never its text ([evaluation
+results](../reference/data-layout.md#evaluation-results)); look them over before sharing
+them.
 
 `--model` names models to measure, the setting's by default, all served by the
 endpoint; `--chunking` names chunkings, every one by default:
@@ -102,6 +120,21 @@ search](../explanation/search-evaluation.md) explains each measure, the tests, t
 default rules and how the defaults were chosen; [chunking](../explanation/chunking.md),
 the chunkings and how they compared. To measure whether `ask` helps agents, see
 [evaluating with agents](evaluate-with-agents.md).
+
+## Where the server warns
+
+With questions not held in the file, each index's table of `search` is followed by a line by
+words, with the first index alone as in the table, and a line by both searches; by meaning
+alone the server judges no match strong:
+
+```
+Warned, windows, hybrid: 2 of 78 with an expected document first, 31 of 78 without, 12 of 17 not held
+```
+
+It counts the questions whose first answer says "No strong match". The first count is of
+false alarms, so lower is better; the second and the third are of warnings earned, so higher
+is better. No rule reads them: a first run says where a bar could stand. `eval --depth`
+measures no question not held, and says how many it left out.
 
 ## Draw questions from what agents asked
 

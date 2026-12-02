@@ -451,14 +451,17 @@ class Graded(Record):
     """How an answer serves its question."""
 
     found: bool  # the agent said that the base holds the answer
-    recall: float  # the share of the expected documents cited, as source or quote
+    recall: float | None  # share of the expected documents cited, or quoted; None: not held
     precision: float | None  # of the documents cited, the share expected or helping
     grounded: bool  # every quote is held by the document its ref names, as evidence is
     evidence: bool  # each expected document's evidence is within a quote of it
+    declined: bool | None  # of a question not held: not found, after a call answered
 
     @property
     def success(self) -> bool:
-        """Found, every quote grounded, and every expected document's evidence quoted."""
+        """Found, every quote grounded, every evidence quoted; not held, declined."""
+        if self.declined is not None:
+            return self.declined
         return self.found and self.grounded and self.evidence
 
 
@@ -467,8 +470,14 @@ def grade(
     question: Question,
     resolve: Callable[[str], str | None],
     body: Callable[[str], str],
+    *,
+    answered: int,
 ) -> Graded:
-    """Grade an answer, a quote grounded when the ``body`` of the path its ref names holds it."""
+    """Grade an answer, a quote grounded when the ``body`` of the path its ref names holds it.
+
+    ``answered`` counts the run's calls that the server answered: declining takes one.
+    """
+    held = bool(question.expected)
     quoted = [(resolve(quote.ref), quote.text) for quote in answer.quotes]
     cited = {resolve(ref) for ref in answer.sources} | {path for path, _ in quoted}
     cited.discard(None)
@@ -480,10 +489,11 @@ def grade(
     )
     return Graded(
         found=answer.found,
-        recall=len(cited & set(question.expected)) / len(question.expected),
-        precision=len(cited & known) / len(cited) if cited else None,
+        recall=len(cited & set(question.expected)) / len(question.expected) if held else None,
+        precision=len(cited & known) / len(cited) if cited and held else None,
         grounded=grounded,
         evidence=evidence,
+        declined=None if held else not answer.found and answered > 0,
     )
 
 
@@ -580,6 +590,24 @@ class IndexMeasures(Record):
     # By mode, then question, for the results alone: search's hits, with the tokens that
     # reading each costs and whether it holds evidence; ask's passages; the ranking's refs.
     raw: dict[str, dict[str, dict[str, list]]] = Field(default_factory=dict, exclude=True)
+    warned: dict[str, dict[str, bool | None]] = Field(default_factory=dict)  # mode, question
+
+    def warnings(self, modes: Sequence[str]) -> list[str]:
+        """Say how often the server warns in each mode that judges, given questions not held."""
+        lines = []
+        for mode in modes:
+            warned, per = self.warned.get(mode, {}), self.per.get(mode, {})
+            not_held = [each for name, each in warned.items() if name not in per]
+            if not not_held or None in not_held:
+                continue
+            first = [warned[name] for name, each in per.items() if each.success]
+            without = [warned[name] for name, each in per.items() if not each.success]
+            lines.append(
+                f"Warned, {self.chunking}, {mode}: {sum(first)} of {len(first)} with an expected"
+                f" document first, {sum(without)} of {len(without)} without, {sum(not_held)} of"
+                f" {len(not_held)} not held"
+            )
+        return [*lines, ""] if lines else []
 
 
 class Arm(Record):
@@ -608,6 +636,7 @@ class IndexesEvaluated(Record):
 
     indexes: list[IndexMeasures]
     verdicts: list[Verdict]
+    not_held: list[str]  # the ids of the golden questions that no document answers
     skipped: list[dict[str, str]]  # the golden questions left out, each with its ref and why
     results: Path
 
@@ -618,6 +647,7 @@ class DepthsEvaluated(Record):
     arms: list[Arm]
     verdicts: list[Verdict]
     mode: str
+    left_out: int = Field(exclude=True)  # the questions not held, which no arm measures
     skipped: list[dict[str, str]]  # the golden questions left out, each with its ref and why
     results: Path
 
@@ -649,6 +679,7 @@ class Results(Record):
     left_out: int  # questions out of the tests, a run of theirs never attempted
     pairs: int  # questions in the tests, both their runs judged
     no_result: dict[str, int]  # by surface, the runs attempted without a result: failures
+    declined: dict[str, tuple[int, int]]  # by surface, on questions not held: of how many runs
 
 
 class RunsPrepared(Record):
@@ -657,6 +688,7 @@ class RunsPrepared(Record):
     runs: int
     directory: Path
     written: bool
+    left_out: int = Field(exclude=True)  # the questions not held, by a sample
     skipped: list[dict[str, str]]  # the golden questions left out, each with its ref and why
 
 
@@ -689,7 +721,7 @@ def table(measured: Sequence[IndexMeasures], detail: Detail = "detailed") -> str
                     f" {each.ndcg:.3f} | {each.success:.3f} | {section} | {each.tokens:,.0f} |"
                     f" {median_s * 1000:.0f} ms | {tail_s * 1000:.0f} ms |"
                 )
-        lines += ["", ASK_HEADER, ASK_DIVIDER]
+        lines += ["", *of_index.warnings(modes), ASK_HEADER, ASK_DIVIDER]
         for mode in modes:
             median_s, tail_s = of_index.ask_times[mode]
             for group in grouped(of_index.asked_groups[mode], detail):

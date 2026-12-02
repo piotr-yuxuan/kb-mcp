@@ -144,6 +144,7 @@ def held_everywhere(text: str, phrase: str) -> list[bool]:
         question,
         str,
         lambda _: text,
+        answered=1,
     )
     quote = AgentAnswer(found=True, answer="x", quotes=(Quote(ref="a", text=phrase),))
     return [
@@ -151,7 +152,7 @@ def held_everywhere(text: str, phrase: str) -> list[bool]:
         measure(["a"], question, {"a": text}).section == 1.0,
         quoting([("a", text)], question).evidence == 1.0,
         graded.evidence,
-        grade(quote, question, str, lambda _: text).grounded,
+        grade(quote, question, str, lambda _: text, answered=1).grounded,
     ]
 
 
