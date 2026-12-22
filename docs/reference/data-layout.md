@@ -1056,6 +1056,11 @@ transcript, the word-by-word record. The MCP server says so to agents in its
 instructions, and its `source` filter says it of entries and transcripts; `read` opens a
 document by its id.
 
+### Conversations
+
+A source of the `chat` connector reads a conversation archive in place, in the format that
+[its page](conversation-archive.md) gives, and never writes it.
+
 ### A source's file
 
 Each source's prepare writes, beside its documents, `<source>/_source.json`

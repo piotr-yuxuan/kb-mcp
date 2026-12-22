@@ -80,6 +80,9 @@ the command and those who change its code, unless it is marked for contributors.
   settings' model.
 - [Data layout](reference/data-layout.md): what each part of the program writes and
   reads under the data directory and in the log folder.
+- [The conversation archive](reference/conversation-archive.md): the format of the files
+  that another program writes from a messaging system, and that a source of the `chat`
+  connector reads.
 - [The MCP server's tools and prompts](reference/mcp-tools.md): what `serve` offers
   agents, with each tool's and each prompt's parameters.
 - [Telemetry](reference/telemetry/README.md): the log file, its fields and levels, the
