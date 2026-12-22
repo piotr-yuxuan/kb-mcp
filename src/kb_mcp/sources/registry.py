@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 from kb_mcp.kernel.names import RESERVED, SOURCE_NAME
 from kb_mcp.sources.atlassian import declared as atlassian
+from kb_mcp.sources.chat.declared import CHAT
 from kb_mcp.sources.declaration import Source
 from kb_mcp.sources.worklog.declared import WORKLOG
 
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
     from kb_mcp.sources.declaration import Option
 
 # Every connector, in name order, and its source, of its name.
-CONNECTORS = (*atlassian.CONNECTORS, WORKLOG)
+CONNECTORS = (*atlassian.CONNECTORS, CHAT, WORKLOG)
 SOURCES = tuple(Source(name=each.name, connector=each) for each in CONNECTORS)
 # A flag of an option: one dash and a letter, or two and a lower-case word.
 FLAG = re.compile(r"-[a-z]|--[a-z][a-z0-9_-]*")

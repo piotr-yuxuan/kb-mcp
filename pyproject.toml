@@ -115,6 +115,7 @@ source_modules = [
   "kb_mcp.sources.*.declared",
   "kb_mcp.sources.atlassian.prepare.layout",
   "kb_mcp.sources.atlassian.prepare.site_html",
+  "kb_mcp.sources.chat.prepare.conversation",
   "kb_mcp.search.index",
   "kb_mcp.search.persons",
   "kb_mcp.sources.atlassian.fetch.apis",
@@ -265,7 +266,7 @@ forbidden_modules = ["requests", "rich"]
 id = "I"
 name = "No source imports another"
 type = "independence"
-modules = ["kb_mcp.sources.atlassian", "kb_mcp.sources.worklog"]
+modules = ["kb_mcp.sources.atlassian", "kb_mcp.sources.chat", "kb_mcp.sources.worklog"]
 
 [[tool.importlinter.contracts]]
 id = "J"
@@ -285,6 +286,7 @@ source_modules = [
   "kb_mcp.mcp",
   "kb_mcp.search",
   "kb_mcp.sources.atlassian.settings",
+  "kb_mcp.sources.chat",
   "kb_mcp.sources.declaration",
   "kb_mcp.sources.registry",
   "kb_mcp.sources.stages",

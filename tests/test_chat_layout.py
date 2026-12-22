@@ -41,6 +41,7 @@ def body(*messages: Message, **earlier: Message) -> str:
         as_of=at("2024-12-14 18:00"),
         url=None,
         periods={**periods, "2024-W50": messages},
+        revisions={},
     )
     return room.body("2024-W50", "chat")
 

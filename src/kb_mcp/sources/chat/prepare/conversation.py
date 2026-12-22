@@ -52,6 +52,7 @@ class Conversation(Record):
     as_of: datetime
     url: str | None
     periods: Mapping[str, tuple[Message, ...]]
+    revisions: Mapping[str, str]  # each file's, the digest of its bytes, by its period
 
     @cached_property
     def held(self) -> dict[str, tuple[str, Message]]:

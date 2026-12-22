@@ -65,7 +65,9 @@ place. No later stage knows a connector.
 **In the code.** The package [`sources/atlassian/`](../../src/kb_mcp/sources/atlassian/)
 holds two connectors, Confluence and Jira, which share one way to sign in, one raw store
 and one coverage file; [`sources/worklog/`](../../src/kb_mcp/sources/worklog/) holds the
-work log's, whose fetch reads its folder in place into a copy store of each source's. A
+work log's, whose fetch reads its folder in place into a copy store of each source's;
+[`sources/chat/`](../../src/kb_mcp/sources/chat/), that of a conversation archive, which
+has no fetch. A
 connector is a [`Connector`](../../src/kb_mcp/sources/declaration.py), with
 [`Connector.scope_types`](../../src/kb_mcp/sources/declaration.py),
 [`Connector.fetcher`](../../src/kb_mcp/sources/declaration.py) and
@@ -797,10 +799,10 @@ extends, with the files that it changed, its
 [`Problem`](../../src/kb_mcp/kernel/records.py).
 
 **Home.** `Invocation`, `Running`, `Level`, `Format`, `ConsoleLines`, `CappedFile`,
-`Outcome`, `Counts`, `PrepareCounts`, `AtlassianCounts`, `Changes`, `Problem`,
-`OutcomeWarning`, `Ending`, `Check`, `ExitStatus`, `Configuration`, `Unit`, `Recorded`,
-`Outcomes`, `Planned`, `Progress`, `Done`, `Ran`, `Row`, `Ended`, `RunRecord`,
-`SourcesRefusedError`, `FetchConfiguration`, `FetchCounts`, `Fetching` and
+`Outcome`, `Counts`, `PrepareCounts`, `AtlassianCounts`, `ChatCounts`, `Changes`,
+`Problem`, `OutcomeWarning`, `Ending`, `Check`, `ExitStatus`, `Configuration`, `Unit`,
+`Recorded`, `Outcomes`, `Planned`, `Progress`, `Done`, `Ran`, `Row`, `Ended`,
+`RunRecord`, `SourcesRefusedError`, `FetchConfiguration`, `FetchCounts`, `Fetching` and
 `TooManyFailuresError`.
 
 ### store
@@ -1064,7 +1066,9 @@ author. A **message group** is whole consecutive messages of one day under one h
 [section](#section). Every line of a message is quoted, so that no text passes for a
 heading nor for another person's message.
 
-- **In the code.**
+- **In the code.** [`CHAT`](../../src/kb_mcp/sources/chat/declared.py), whose archive the
+  one module that knows its format reads, by
+  [`read_conversation`](../../src/kb_mcp/sources/chat/prepare/archive.py);
   [`Conversation`](../../src/kb_mcp/sources/chat/prepare/conversation.py), whose files are
   its [`Conversation.periods`](../../src/kb_mcp/sources/chat/prepare/conversation.py), each
   written as a document's body by
@@ -1233,8 +1237,8 @@ value.
   [`Option`](../../src/kb_mcp/sources/declaration.py), which may replace a setting for one
   run.
 - **Home.** `Settings`, `Sources`, `Logs`, `Telemetry`, `Rerank`, `LocalPath`,
-  `SettingKind`, `Loaded`, `Ignored`, `SettingsError`, `Option`, `ConfluenceTable` and
-  `JiraTable`.
+  `SettingKind`, `Loaded`, `Ignored`, `SettingsError`, `Option`, `ConfluenceTable`,
+  `JiraTable` and `ChatTable`.
 
 ## Mechanics
 
