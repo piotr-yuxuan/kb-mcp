@@ -49,6 +49,7 @@ from tests.endpoint import URL, Reranks, Scripted, nothing_listening, serving, t
 from tests.mirrors import MOMENT, PERSONS, fillers, issue, page, worklog_document, write
 from tests.reference import README, Emitted, Traced, documented, operations, undocumented
 from tests.samples import v2_space
+from tests.test_chat_source import FIXTURE as CHAT_FIXTURE
 from tests.test_evaluate import GOLDEN
 from tests.test_fetching import SITE, FakeSite
 from tests.test_prepare_atlassian import FETCHED, SPACE_ID, listing_page, page_responses
@@ -268,6 +269,17 @@ def a_store_with_a_page_of_each_ending(data: Path) -> None:
     (data / "conversions.sqlite").write_bytes(hashlib.shake_256(b"cache").digest(8192))
 
 
+def conversations_prepared_then_lost(
+    patch: MonkeyPatch, archive: Path, arguments: list[str]
+) -> None:
+    """Prepare the example of a conversation archive, then again once it lacks a conversation."""
+    shutil.copytree(CHAT_FIXTURE, archive)
+    patch.setenv("KB_MCP_SOURCES__CHAT__PATH", str(archive))
+    assert main([*arguments, "chat"]) == ExitStatus.OK
+    shutil.rmtree(archive / "orchard-rota")
+    assert main([*arguments, "chat"]) == ExitStatus.FAILED
+
+
 def test_prepare_records_as_documented(
     telemetry: InMemory, monkeypatch: MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -277,7 +289,7 @@ def test_prepare_records_as_documented(
     BREAK. The work log, configured, fails its row at first, not fetched yet; fetched, it
     is prepared whole, then in a dry run, then with a conversion that fails; then a pandoc
     that gives no version, and Ctrl-C. Then two sources of the pages of one site, each
-    row refused.
+    row refused. The archive of conversations is prepared, then has lost one.
     """
     data = tmp_path / "data"
     a_store_with_a_page_of_each_ending(data)
@@ -312,6 +324,8 @@ def test_prepare_records_as_documented(
             assert main(worklog_alone) == ExitStatus.OK
         with emitted.gathering(telemetry, "prepare"):
             assert main([*worklog_alone, "--dry-run"]) == ExitStatus.OK
+        with patch.context() as chat, emitted.gathering(telemetry, "prepare"):
+            conversations_prepared_then_lost(chat, tmp_path / "archive", arguments)
         todo = worklog / "todo.org"
         todo.write_text(todo.read_text("utf-8").replace("Drafted on", "Drafted BREAK on"), "utf-8")
         assert main(fetch) == ExitStatus.OK

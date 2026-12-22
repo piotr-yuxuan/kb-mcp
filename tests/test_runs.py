@@ -571,6 +571,7 @@ def test_a_refresh_whose_source_lacks_its_site_fails_that_source_alone(
         "  prepare: source confluence: all that its store holds",
         "  prepare: source jira: will not run, as its fetch will not",
         "  prepare: source worklog: all that its store holds",
+        "  prepare: source chat: left out, not configured",
     ]
     assert (home / "data" / "docs" / "worklog").is_dir()
     assert logged_as(home, "run.resumable") == []

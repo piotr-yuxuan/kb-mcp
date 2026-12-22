@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
     from kb_mcp.sources.declaration import Option
 
-# Every connector, in name order, and its source, of its name.
+# Every connector, the site's first, then in name order, and its source, of its name.
 CONNECTORS = (*atlassian.CONNECTORS, CHAT, WORKLOG)
 SOURCES = tuple(Source(name=each.name, connector=each) for each in CONNECTORS)
 # A flag of an option: one dash and a letter, or two and a lower-case word.

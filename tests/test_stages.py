@@ -230,6 +230,7 @@ def test_confluence_and_jira_share_their_roles_and_the_work_log_has_its_own() ->
     } == {
         "confluence": (CONFLUENCE.fetcher, 1),
         "jira": (CONFLUENCE.fetcher, 1),
+        "chat": (None, 1),
         "worklog": ("kb_mcp.sources.worklog.fetch.app.fetcher", 1),
     }
     assert CONFLUENCE.fetcher is not None

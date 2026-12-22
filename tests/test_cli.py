@@ -740,6 +740,8 @@ def test_check_in_detail_shows_every_setting_its_value_and_its_layer(
         "chunking: windows [default]\n"
         "embedding_url: http://127.0.0.1:11434/v1 [default]\n"
         "embedding_api_key: not set [default]\n"
+        "sources.chat.path: (not set) [default]\n"
+        "sources.chat.connector: chat [default]\n"
         "sources.confluence.spaces: (none) [default]\n"
         "sources.confluence.site: (not set) [default]\n"
         "sources.confluence.email: (not set) [default]\n"

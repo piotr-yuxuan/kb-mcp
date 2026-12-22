@@ -86,6 +86,7 @@ CONFIGURED = {
     "sources.jira.site": SITE,
     "sources.jira.email": None,
     "sources.jira.api_token": None,
+    "sources.chat.path": Path("/work/archive"),
     "sources.worklog.path": Path("/work/todo"),
     "sources.worklog.archives": True,
 }
@@ -113,7 +114,7 @@ def arguments(stage: str, *given: str) -> argparse.Namespace:
         ("fetch", ("jira",), ["jira"]),
         ("fetch", ("jira", "confluence", "jira"), ["confluence", "jira"]),
         ("fetch", ("worklog", "jira"), ["jira", "worklog"]),
-        ("prepare", (), ["confluence", "jira", "worklog"]),
+        ("prepare", (), ["confluence", "jira", "chat", "worklog"]),
         ("prepare", ("jira",), ["jira"]),
         ("prepare", ("worklog", "jira"), ["jira", "worklog"]),
     ],
@@ -135,7 +136,8 @@ def test_what_each_command_leaves_out_says_why() -> None:
     settings = CONFIGURED | {"sources.jira.projects": (), "sources.worklog.path": None}
     found, left = chosen(arguments("fetch"), settings, "fetch")
     assert [source.name for source in found] == ["confluence"]
-    assert left == {"jira": "not configured", "worklog": "not configured"}
+    unfetched = {"chat": "read in place, it has nothing to fetch"}
+    assert left == {"jira": "not configured", "worklog": "not configured", **unfetched}
     memo = sourced(CONFLUENCE, replace(WORKLOG, name="memo", fetcher=None))
     found, left = chosen(parser(sources=memo).parse_args(["fetch"]), settings, "fetch")
     assert ([source.name for source in found], left) == (
@@ -143,11 +145,11 @@ def test_what_each_command_leaves_out_says_why() -> None:
         {"memo": "read in place, it has nothing to fetch"},
     )
     found, left = chosen(arguments("prepare"), settings, "prepare")
-    assert [source.name for source in found] == ["confluence", "jira"]
+    assert [source.name for source in found] == ["confluence", "jira", "chat"]
     assert left == {"worklog": "not configured"}
     found, left = chosen(arguments("prepare", "confluence"), CONFIGURED, "prepare")
     assert [source.name for source in found] == ["confluence"]
-    assert left == {"jira": "not named", "worklog": "not named"}
+    assert left == {"jira": "not named", "chat": "not named", "worklog": "not named"}
 
 
 @pytest.fixture

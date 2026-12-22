@@ -493,10 +493,10 @@ model's, empty when the endpoint reports none.
 usage: kb-mcp prepare [-h] [--config CONFIG] [--data-dir DATA_DIR] [-q | -v |
                       --log-level {debug,info,warning,error}] [--format {text,json}]
                       [--detail {short,detailed}] [-y] [--dry-run]
-                      [{confluence,jira,worklog} ...]
+                      [{confluence,jira,chat,worklog} ...]
 
 positional arguments:
-  {confluence,jira,worklog}
+  {confluence,jira,chat,worklog}
                         the sources to prepare, given together; by default those that
                         keep a store, and each one read in place that is configured
 
@@ -523,6 +523,10 @@ jira:
   Jira, on the Atlassian site: the issues of its projects, with their comments and
   files: each project searched by update time, read whole every 7 days for what it
   no longer holds.
+
+chat:
+  Conversations: an archive that another program writes, read in place, never
+  written: each conversation read whole, in place.
 
 worklog:
   The user's work log: org files read in place, never written: its folder, read

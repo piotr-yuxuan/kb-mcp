@@ -269,6 +269,16 @@ def test_a_second_prepare_writes_nothing(prepare: Callable[..., Any], docs: Path
     assert files_of(docs) == before
 
 
+def test_the_help_says_that_each_conversation_is_read_in_place(
+    capsys: CaptureFixture[str],
+) -> None:
+    """``prepare --help`` names the source by what it reads, one scope a conversation."""
+    with pytest.raises(SystemExit):
+        main(["prepare", "--help"])
+    said = " ".join(capsys.readouterr().out.split())
+    assert "read in place, never written: each conversation read whole, in place." in said
+
+
 def test_a_dry_run_writes_nothing(prepare: Callable[..., Any], docs: Path) -> None:
     """Its row is not run, and no file of the mirror is made."""
     assert prepare("--dry-run")["ending"] == "not run"
