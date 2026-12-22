@@ -543,10 +543,12 @@ what it could not read of the other source's, which fails nothing of its own.
 Confluence's and Jira's counts: `documents`, how many it prepared; `converted`, the
 conversions pandoc ran, and `reused`, those the cache gave, a document's file and a
 space's tree being one each; `changes`, the files `written`, `unchanged` and
-`removed`; `unsupported`, what the mirror does not show, by name. The work log's:
-`documents`, `converted`, `reused` and `changes`, as theirs; `held_back`, by each
-problem's place, what keeps its last copy; in a dry run, `documents` and `to_remove`,
-the files that a run would remove, what pandoc would convert not counted.
+`removed`; `unsupported`, what the mirror does not show, by name. The conversations':
+the files `written`, `unchanged` and `removed`, always 0, then the `conversations`
+that it took and their `documents`. The work log's: `documents`, `converted`, `reused`
+and `changes`, as theirs; `held_back`, by each problem's place, what keeps its last
+copy; in a dry run, `documents` and `to_remove`, the files that a run would remove,
+what pandoc would convert not counted.
 ```
 
 ## `refresh`
