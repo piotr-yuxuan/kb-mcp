@@ -405,6 +405,12 @@ DAMAGES: dict[str, tuple[Callable[[Path], None], str, str, str]] = {
         "",
         "",
     ),
+    "a period of 41 characters": (
+        moved(LAST, LAST.replace("2024-W50", "2024-W50".ljust(41, "A"))),
+        LAST.replace("2024-W50", "2024-W50".ljust(41, "A")),
+        "",
+        "",
+    ),
     "a period without its year": (
         moved(LAST, LAST.replace("2024-W50", "W50")),
         LAST.replace("2024-W50", "W50"),
@@ -417,6 +423,15 @@ DAMAGES: dict[str, tuple[Callable[[Path], None], str, str, str]] = {
     "an id off its rule": (damaged(2, id=f"{TOLD}-1"), LAST, "line 2", "id"),
     "an id of 65 characters": (damaged(2, id="1" * 65), LAST, "line 2", "id"),
     "an id given twice": (damaged(2, id="1733738400000"), LAST, "line 2", "id"),
+    "an id given twice but for its case": (
+        replaced(
+            LAST,
+            lambda held: held.replace(b"1733738400000", b"AbC1").replace(b"1733738880000", b"abc1"),
+        ),
+        LAST,
+        "line 2",
+        "id",
+    ),
     "an id of another file": (damaged(2, id="1733390400000"), LAST, "line 2", "id"),
     "no time": (damaged(2, published=None), LAST, "line 2", "published"),
     "a time to the minute": (

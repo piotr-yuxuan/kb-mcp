@@ -35,7 +35,7 @@ AUTHOR_TYPE = re.compile(f"{PERSON}|Application")
 MEDIA_TYPE = re.compile("text/markdown")
 MESSAGE_ID = re.compile(r"[A-Za-z0-9]{1,64}")
 ISSUER = re.compile(r"[a-z][a-z0-9-]*")
-PERIOD = re.compile(r"[0-9]{4}[0-9A-Z-]*")
+PERIOD = re.compile(r"(?=.{1,40}\Z)[0-9]{4}[0-9A-Z-]*")
 # A line break, other than a line feed, that ``visible`` drops: a space keeps its words apart.
 BREAK = re.compile(r"\r(?!\n)|[\x0b\x0c\x1c-\x1e\x85]")
 TIME = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z")
@@ -129,7 +129,7 @@ def read_conversation(folder: Path, rule: re.Pattern[str]) -> Conversation | Non
     url = ruled(fields, "url", URL, absent=True)
     periods: dict[str, tuple[Message, ...]] = {}
     revisions: dict[str, str] = {}
-    places: dict[str, str] = {}  # each message's file and line, by its id
+    places: dict[str, str] = {}  # each message's file and line, by its id in one case
     files = listed(folder / "messages", f"{folder.name}/messages")
     for path in (each for each in files if each.match("[!.]*.jsonl")):
         where = f"{folder.name}/messages/{path.name}"
@@ -140,7 +140,9 @@ def read_conversation(folder: Path, rule: re.Pattern[str]) -> Conversation | Non
     ordered = sorted(periods, key=lambda period: periods[period][0].published)
     for before, after in pairwise(ordered):
         if periods[after][0].published < periods[before][-1].published:
-            message = f"{places[periods[after][0].id]}.published: within {before}, another period"
+            message = (
+                f"{places[periods[after][0].id.lower()]}.published: within {before}, another period"
+            )
             raise RepresentationError(message)
     return Conversation(
         id=folder.name,
@@ -169,10 +171,10 @@ def messages(data: bytes, where: str, places: dict[str, str]) -> Iterator[Messag
         if before is not None and found.published < before:
             message = f"{fields.path}.published: before the line above"
             raise RepresentationError(message)
-        if found.id in places:
-            message = f"{fields.path}.id: given already, by {places[found.id]}"
+        if (key := found.id.lower()) in places:
+            message = f"{fields.path}.id: given already, by {places[key]}"
             raise RepresentationError(message)
-        before, places[found.id] = found.published, fields.path
+        before, places[key] = found.published, fields.path
         yield found
 
 

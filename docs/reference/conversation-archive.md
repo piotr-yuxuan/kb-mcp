@@ -22,9 +22,9 @@ of Teams, Slack or Matrix to read them is a defect of the writer.
 - UTF-8. Times are ISO 8601 in UTC, ending in `Z`, to the second or finer.
 - A field without a value is left out, never `null`.
 - The writer chooses the period and names the file by it, beginning with the year, in digits,
-  capitals and hyphens: `2026-W51` today; a day, or numbered parts, for a busy channel. A
-  message never changes file, so a finer cut applies to new periods only. A period without
-  messages has no file.
+  capitals and hyphens, 40 characters at most: `2026-W51` today; a day, or numbered parts, for a
+  busy channel. A message never changes file, so a finer cut applies to new periods only. A
+  period without messages has no file.
 
 ## `source.json`
 
@@ -51,7 +51,7 @@ not overlap, and a reader orders them by `published`, not by their names.
 | field | | rule |
 |---|---|---|
 | `type` | required | `Note`, or `Tombstone` for a deleted message |
-| `id` | required | `[A-Za-z0-9]{1,64}`, unique in its conversation, lasting. The writer drops any other character from the origin's id and refuses a clash; the origin's own form may stand in a free field |
+| `id` | required | `[A-Za-z0-9]{1,64}`, unique in its conversation whatever the case of its letters, lasting. The writer drops any other character from the origin's id and refuses a clash; the origin's own form may stand in a free field |
 | `published` | required | when it was posted |
 | `attributedTo` | required on a `Note` | `type`: `Person`, or `Application` for a bot; `name`: the full display name, one line, never blank, `Unknown` where the origin gives none; `identity`, if known |
 | `identity` | | `issuer`, `[a-z][a-z0-9-]*`, the authority that issued the value: for Teams, `entra-<tenant id>`; `value`, one line |
