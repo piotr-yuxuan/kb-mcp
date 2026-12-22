@@ -1,8 +1,8 @@
 # Sandbox corpus: the world bible
 
 This folder holds a fictional company's wiki and engineering tickets, seeded into the
-sandbox site to evaluate search, and the work log of one of its engineers, which the
-work log connector reads from this folder.
+sandbox site to evaluate search, and the work log of one of its engineers and four of its
+conversations, which the work log's and the chat connectors read from this folder.
 Everything here is invented. This file is the single reference for the facts that
 pages, tickets and golden questions share: write against it, and change it first when
 a shared fact changes.
@@ -16,6 +16,12 @@ a shared fact changes.
   journal of 12 to 16 October 2026, its six meetings and their summaries, and the
   meetings' transcripts under `transcripts/` and `meetings/`; `worklog/golden.yaml`, its
   18 golden questions, in `eval`'s own format, by document id.
+- `chat/`: an archive of four conversations, from 14 September to 20 October 2026, in
+  [its format](../docs/reference/conversation-archive.md): the Payouts team's group, known
+  from its first day here alone, the group of the EUR buffer's go-live, the chat of the
+  ledger migration's meetings, and the channel of payments engineering, in threads, where
+  two people are called Sam Marlowe, of Payments Core and of Merchant Support;
+  `chat/golden.yaml`, its 21 golden questions, by document id.
 - `seed_corpus.py`: seeds the sandbox, or checks it with `--check`.
 
 ## Writing rules
