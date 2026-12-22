@@ -128,13 +128,15 @@ def run(arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, None
     FALLBACKS.add(0, {"kb_mcp.mode": settings.search_mode})
     index = SqliteIndex(settings.index)
     with library_of(arguments, settings, index) as library:
-        offered = surface(library, arguments.tools)
         values = values_of(loaded.settings)
         held: list[str] = []
         with contextlib.suppress(UnavailableIndexError), index.reading() as reader:
             held = sorted(name for name, _ in reader.values("source"))
         configured = [each.name for each in arguments.sources if each.prepared_by_default(values)]
-        filters = search_filters(list(dict.fromkeys([*configured, *held])))
+        names = dict.fromkeys([*configured, *held])
+        filters = search_filters(list(names))
+        said = [each.connector.instruction for each in arguments.sources if each.name in names]
+        offered = surface(library, arguments.tools, said)
         tools = [
             Tool.from_function(
                 served(getattr(library, name), filters),

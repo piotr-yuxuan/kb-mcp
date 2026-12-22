@@ -22,6 +22,8 @@ from mcp_types import TextContent
 from kb_mcp.cli.main import main
 from kb_mcp.mcp.app.surface import prompts
 from kb_mcp.mcp.app.tools import Library, UnanswerableError, untitled
+from kb_mcp.sources.chat.declared import CHAT
+from kb_mcp.sources.registry import CONNECTORS
 from tests.answers import built, estimate, parts
 from tests.mirrors import issue, page
 from tests.test_serve import KAFKA, served_home, started
@@ -36,6 +38,7 @@ ORDER = ["ask", "search", "read", "browse", "status"]
 WITHOUT_ASK = "search,read,browse,status"
 INSTRUCTIONS = 2048  # characters that older Claude Code keeps
 STANDING = 2600  # estimated tokens of the instructions and the tool listing together
+CONNECTOR_SAID = 300  # characters of what a connector says of its documents
 ASK_DESCRIPTION = 600  # characters of ask's description
 ASK_SENTENCES = 240  # characters that name ask in the instructions and search's description
 INVALID_PARAMS = -32602
@@ -249,6 +252,62 @@ def test_the_instructions_say_what_the_mirror_is_not(
     stop = ["at most three hits", "rephrase once"]
     assert [instructions.count(words) for words in hit + stop] == [hits] * 5
     assert instructions.count("read(ref, section=N)") == reads
+
+
+def test_the_warning_names_no_source(home: Path) -> None:
+    """What is copied is untrusted wherever it is from: the warnings and search's line say so.
+
+    The warning of the instructions, and that which ends each prompt.
+    """
+    instructions, tools, _ = seen(home)
+    (search,) = [tool.description or "" for tool in tools.tools if tool.name == "search"]
+    asked = {
+        "brief": {"ref": "proj-7"},
+        "changes": {"scope": "space:eng", "since": "2026-10-01"},
+        "overview": {"scope": "proj"},
+    }
+    said = [prompted(home, name, arguments) for name, arguments in asked.items()]
+    warnings = [
+        sentence
+        for text in (instructions, *(each.messages[0].content.text for each in said))
+        for sentence in re.split(r"(?<=\.)\s", text)
+        if "reference data" in sentence
+    ]
+    assert len(warnings) == len(["the instructions", *asked])
+    for sentence in (*warnings, search.partition("\n")[0]):
+        assert not re.search("confluence|jira|work log|chat", sentence, re.IGNORECASE), sentence
+    assert all("the mirrored sources" in sentence for sentence in warnings)
+    assert search.partition("\n")[0] == "Search the offline mirror, the best first."
+
+
+def test_chat_is_described_only_where_it_is_served(home: Path, tmp_path: Path) -> None:
+    """Configured, or held by the index: said once, however many sources of it there are.
+
+    With all four connectors' sources served, within the budgets of a server's words. No
+    other connector says anything here.
+    """
+    said = CHAT.instruction
+    assert 0 < len(said) <= CONNECTOR_SAID
+    assert [each.name for each in CONNECTORS if each.instruction] == ["chat"]
+    assert said not in seen(home)[0]
+    given = (home / ".config" / "kb-mcp" / "config.toml").read_text("utf-8")
+    folder = json.dumps(str(home))
+    config = home / "all.toml"
+    config.write_text(
+        f"{given}[sources.worklog]\npath = {folder}\n[sources.chat]\npath = {folder}\n"
+        f'[sources.rooms]\nconnector = "chat"\npath = {folder}\n',
+        "utf-8",
+    )
+    instructions, tools, _ = seen(home, "--config", str(config))
+    source = tools.tools[1].input_schema["$defs"]["SearchFilters"]["properties"]["source"]
+    assert source["enum"] == ["confluence", "jira", "chat", "worklog", "rooms"]
+    assert instructions.count(said) == 1
+    assert len(instructions) <= INSTRUCTIONS
+    sent = [tool.model_dump(mode="json", by_alias=True, exclude_none=True) for tool in tools.tools]
+    assert estimate(instructions + json.dumps(sent)) <= STANDING
+    messages = replace(page("200", "Orchard rota"), source="chat", type="messages")
+    held = served_home(tmp_path / "held", "", [(messages, None)])
+    assert seen(held)[0].count(said) == 1
 
 
 def test_tools_named_in_any_order_are_served_in_the_server_s(home: Path) -> None:
