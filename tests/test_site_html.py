@@ -588,7 +588,8 @@ def test_an_escaped_emoji_is_its_character_outside_code(probe_page: str) -> None
         "<p><b>Goals</b> \\uD83E\\uDD45 <code>\\uD83D\\uDE80</code> \\uD83D\\uDE80"
         " tag\\uDB40\\uDC41s</p>"
         '<p><img src="https://other.example.invalid/x.png" alt="\\uD83C\\uDFA8 Brainstorm"></p>'
-        "<pre>\\uD83D\\uDE80</pre>"
+        '<div class="preformatted panel"><div class="preformattedContent panelContent">'
+        "<pre>\\uD83D\\uDE80</pre></div></div>"
     )
     assert markdown(html).split("\n\n") == [
         "## 🗓 Date",
