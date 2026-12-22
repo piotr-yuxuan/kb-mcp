@@ -58,8 +58,9 @@ connector, which kb-mcp itself is to Claude's apps.
 
 **Composes.** Every source is of one connector, and reads one origin at its location.
 The connector does a source's part of fetch, observing the origin into the source's copy
-stores, and of prepare, deriving its documents into the mirror. No later stage knows a
-connector.
+stores, and of prepare, deriving its documents into the mirror. A connector whose origin
+is itself a copy that another program keeps has no fetch: its prepare reads that copy in
+place. No later stage knows a connector.
 
 **In the code.** The package [`sources/atlassian/`](../../src/kb_mcp/sources/atlassian/)
 holds two connectors, Confluence and Jira, which share one way to sign in, one raw store
@@ -136,7 +137,9 @@ as it was, so that no gap is ever claimed covered; the covered start says which 
 history was never fetched. A scope's **as-of time** is the last moment at which it is
 known complete: a run that leaves its coverage exact sets it to the coverage's end, and
 one that leaves it inexact leaves it as it was. The coverage and the as-of time are kept
-in its source's copy store, since they record what the origin answered. Not an API
+in its source's copy store, since they record what the origin answered. Copying adds no
+freshness: where the origin is itself a copy that another program keeps, a scope's as-of
+time is the one that the copy states, never the moment at which it was read. Not an API
 token's scopes, nor an MCP client's `--scope`.
 
 **Composes.** A scope holds documents, each in exactly one scope, and its documents form
@@ -147,10 +150,11 @@ missing from a whole read is probed (see [document](#document)). The coverage de
 where the next fetch starts: a scope read whole is asked again from its covered start
 while its coverage is inexact; a scope searched by update time ends its period at the
 earliest change that it failed to store, which keeps its coverage exact; a read in place
-covers its scope up to the moment of the read. A source read in place has one scope, the
-whole source. A search by update time sees no deletion: only a whole read, which its
-scope type may make less often, starts a document's absence. `browse` walks a scope's
-tree.
+covers its scope up to the moment of the read, or up to the as-of time that its origin
+states. A source read in place has one scope, the whole source, unless its origin states
+an as-of time for each of its parts, which are then its scopes. A search by update time
+sees no deletion: only a whole read, which its scope type may make less often, starts a
+document's absence. `browse` walks a scope's tree.
 
 **In the code.** On the fetching side:
 [`Scope`](../../src/kb_mcp/sources/atlassian/fetch/__init__.py),
@@ -199,8 +203,9 @@ document id (source, id). "Identity" is kept for persons. A document has:
   labels and subtype are filtered; a subtype is the origin's own finer kind of a
   document within its document type, from the origin's open set of values, such as an
   issue's type or a file's media type. Created and updated are filtered and sorted. URL,
-  where the origin shows the document, is resolved by `read` and `search`. Version, the
-  revision's number where the origin numbers its revisions, is stored and not shown.
+  where the origin shows the document, is resolved by `read` and `search`, unless several
+  documents share it: it is then shown alone. Version, the revision's number where the
+  origin numbers its revisions, is stored and not shown.
   Breadcrumb, the titles of the places above the document, its parents' where it has
   them, is searched and put in the context prefix of some chunkings;
 - a parent: the document id of the document above it at its origin, if it has one. The
@@ -218,11 +223,12 @@ document id (source, id). "Identity" is kept for persons. A document has:
   listing names it yet, which forgets any earlier answer of gone so that it is asked
   again on a later run. A first answer of gone makes it probed gone, and a second, on a
   later run at least a set time after the first, confirmed gone. A document missing from
-  a read in place that met no problem is confirmed gone at once. Only a confirmed
-  absence removes a document from the mirror. A run removes nothing while its sign-in is
-  in doubt: when one scope gets more answers of gone in one run than a set count, or
-  than a set share of its stored documents, the run checks the sign-in before believing
-  them;
+  a read in place that met no problem is confirmed gone at once. Of an origin that
+  promises to take nothing away, an absence is a problem, and removes nothing. Only a
+  confirmed absence removes a document from the mirror. A run removes nothing while its
+  sign-in is in doubt: when one scope gets more answers of gone in one run than a set
+  count, or than a set share of its stored documents, the run checks the sign-in before
+  believing them;
 - a body, in Markdown, cut into sections, unless its type is a container, and its
   attachments, whose files lie beside its own in the mirror.
 
@@ -341,8 +347,8 @@ other role once for each spelling and identity. A mention has:
 - its document;
 - a role, from one closed set that every connector maps onto: from the origin's fields,
   `author`, `creator` and `assignee`; from activity, `commenter`, with the times of the
-  comments; from attendance, `participant`; from the text, `tagged`, for a person
-  @-mentioned, a role that no connector extracts;
+  comments or messages; from attendance, `participant`; from the text, `tagged`, for a
+  person @-mentioned, a role that no connector extracts;
 - an identity, when the origin gives one: (issuer, value), the issuer being the
   authority that issued the value, as the connector declares it for each source. Several
   sites of one cloud service may share one issuer; an origin hosted by a client issues
@@ -386,7 +392,9 @@ alias, by attendance or by name. Rule 4 is the one partial match that joins: an
 inference, not the user's word, which a namesake who took part without being listed
 would mislead. Elsewhere a first word only informs: a tool that narrows to a person
 shows, as "perhaps the same, not joined", each person by name whose one-word key begins
-one of that person's spellings, with the alias line that would join them.
+one of that person's spellings, with the alias line that would join them. Likewise
+`index` proposes, and never joins, two identities of two issuers whose full names match
+one to one, with the alias line that would join them.
 
 For example, a Jira issue's reporter (`author`), creator, assignee and each comment's
 author (`commenter`) are mentions whose identity is the account id; a meeting of the work log names its participants by
@@ -589,7 +597,8 @@ whose run enables it alone, in this order:
 
 - **fetch,** per source: the origin into the copy stores, by its scope types'
   enumeration;
-- **prepare,** per source: the copy stores into the mirror;
+- **prepare,** per source: the copy stores, or an origin read in place by a connector
+  without a fetch, into the mirror;
 - **index,** over the whole: the mirror, the scopes' as-of times and the aliases into
   the index's words and persons;
 - **embed,** over the whole: the index's documents, cut into chunks by the chunking,
@@ -1042,6 +1051,18 @@ form are the [data layout](data-layout.md#the-work-log)'s.
   [`turns`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py), and its prepare
   heads its turn groups and notes
   ([`headed`](../../src/kb_mcp/sources/worklog/prepare/domain/turn_groups.py)).
+
+### conversation
+
+What people wrote to each other in one place of a messaging system: one [scope](#scope)
+of a source of the `chat` connector, whose origin is a **conversation archive**, a folder
+that another program writes in one [format](conversation-archive.md) whatever that system
+is. The archive cuts a conversation into files, each of one period, and each file is a
+[document](#document). A **message** is what one author posted at one moment, known by
+its id within its conversation; once deleted, it keeps its time and, where known, its
+author. A **message group** is whole consecutive messages of one day under one heading: a
+[section](#section). Every line of a message is quoted, so that no text passes for a
+heading nor for another person's message.
 
 ### conversion cache
 
