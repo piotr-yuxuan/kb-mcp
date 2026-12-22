@@ -27,6 +27,9 @@ the command and those who change its code, unless it is marked for contributors.
   keeps every document and vector, and the old program kept as the way back until the end.
 - [Add the work log](how-to/work-log.md): a folder of org files written as Markdown into the mirror
   beside Confluence and Jira, read in place, indexed and served to agents.
+- [Add conversations](how-to/conversations.md): an archive of conversations, which another
+  program writes, read in place, indexed and served to agents; the first use, the persons
+  to join, and how to stop serving one.
 - [Sign in with an API token kept by sops](how-to/api-token-with-sops.md): a token in
   place of the browser's session, encrypted at rest and given to the command in its
   environment alone.

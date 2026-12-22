@@ -1,12 +1,13 @@
 # Sources
 
-The mirror has three [sources](../reference/concepts.md#source): Confluence and Jira, on the Atlassian site, and the user's
-work log, a folder of org files on this machine. Each is one instance of a
+The mirror has four [sources](../reference/concepts.md#source): Confluence and Jira, on the Atlassian site, the user's
+work log, a folder of org files on this machine, and conversations, from an archive that
+another program keeps there. Each is one instance of a
 [connector](../reference/concepts.md#connector), a declaration and the code that it
-names, and the three connectors are declared alike, so that a new one is a package and
+names, and the four connectors are declared alike, so that a new one is a package and
 one line of a registry. This page says why a source is put together as it is; [bring every
-source up to date](../how-to/refresh.md) and [add the work log](../how-to/work-log.md)
-say how to use them, and [add a source](../how-to/add-a-source.md) how to write one.
+source up to date](../how-to/refresh.md), [add the work log](../how-to/work-log.md) and
+[add conversations](../how-to/conversations.md) say how to use them, and [add a source](../how-to/add-a-source.md) how to write one.
 
 ## Three stages, not a bundle
 
@@ -32,7 +33,8 @@ with their front matter ([`FrontMatter`](../../src/kb_mcp/mirror/markdown.py)).
 Each source's package is nested by stage: `sources/atlassian/fetch/` brings the site's
 changes into the raw store, and `sources/atlassian/prepare/` writes Confluence's and
 Jira's files from it; `sources/worklog/fetch/` reads the work log's folder in place into
-its copy store, and `sources/worklog/prepare/` writes its files.
+its copy store, and `sources/worklog/prepare/` writes its files; `sources/chat/prepare/`
+reads its archive in place and writes its files, with no fetch.
 Each writes through the mirror's common part: the front matter, which search reads back,
 the writer of the files that changed, and pandoc. So the mirror imports no source, and no
 source another ([the code's layout](code-layout.md#the-stages-within-a-source)).
@@ -40,9 +42,10 @@ source another ([the code's layout](code-layout.md#the-stages-within-a-source)).
 ## A connector is a declaration, a source one instance of it
 
 A connector is data that names the code of its stages
-([`Connector`](../../src/kb_mcp/sources/declaration.py)), and the three are declared alike:
+([`Connector`](../../src/kb_mcp/sources/declaration.py)), and the four are declared alike:
 [`CONFLUENCE`](../../src/kb_mcp/sources/atlassian/declared.py),
-[`JIRA`](../../src/kb_mcp/sources/atlassian/declared.py) and
+[`JIRA`](../../src/kb_mcp/sources/atlassian/declared.py),
+[`CHAT`](../../src/kb_mcp/sources/chat/declared.py) and
 [`WORKLOG`](../../src/kb_mcp/sources/worklog/declared.py). A source is one configured
 instance of one connector, its name and its connector
 ([`Source`](../../src/kb_mcp/sources/declaration.py)); everything that runs per source
@@ -52,7 +55,7 @@ and the settings may name others of its connectors.
 
 | Part | Where | Holds | Loaded |
 |---|---|---|---|
-| Declaration | `sources/<package>/declared.py` | its name, summary, scope types and options, its settings' names and location, its table, its fetcher, preparers, login and checks by module path, and its light checks | at every parse: standard library alone |
+| Declaration | `sources/<package>/declared.py` | its name, summary, scope types and options, its settings' names and location, its table, its fetcher, preparers, login and checks by module path, its light checks, and what the server tells agents of its documents | at every parse: standard library alone |
 | Tables | `sources/<package>/settings.py` | the Pydantic model of `[sources.<name>]`, its sign-in's settings included | with the settings |
 | Fetcher | `sources/<package>/fetch/`, or its `app/` | a `Fetcher`; none for a source read in place | by the run that uses it |
 | Preparers | `sources/<package>/prepare/`, or its `app/` | a `Preparer` each, one per source today | by the run that uses it |
@@ -142,6 +145,7 @@ are its fetch's:
 |---|---|---|---|---|
 | `confluence` | `space`, by `--space` | listed whole | `page`, `blogpost` | `--since`, `--until`, `--max-file-mb` |
 | `jira` | `project`, by `--project` | searched by update time | `issue` | the same |
+| `chat` | `conversation`, each one that the archive holds | read whole, in place | `messages` | none |
 | `worklog` | `folder`, its one scope the whole source | read whole, in place | `entry`, `transcript`, `day`, `meeting` | none |
 
 The Atlassian scope types are declared beside the names that the fetch reads
@@ -157,7 +161,8 @@ opening with its connector's help.
 
 ## The registry, a list in the code
 
-[`CONNECTORS`](../../src/kb_mcp/sources/registry.py) holds the connectors in name order,
+[`CONNECTORS`](../../src/kb_mcp/sources/registry.py) holds the connectors, the Atlassian
+package's first, then in name order,
 and [`SOURCES`](../../src/kb_mcp/sources/registry.py) a source of each, of its name. The
 entry, [`main`](../../src/kb_mcp/cli/main.py), takes the sources as a parameter, `SOURCES`
 by default, adds those that the settings name, and hands them to the parser's declarations
@@ -216,7 +221,7 @@ The settings file holds a table per source, `[sources.<name>]`, and the entry co
 them into the settings' model, in name order, each at its place among the fields
 ([`settings_model`](../../src/kb_mcp/config/settings.py)), which
 [`Loaded`](../../src/kb_mcp/config/settings.py) carries for all that reads a
-setting's path. The sources are the registry's, `confluence`, `jira` and `worklog`, which
+setting's path. The sources are the registry's, `confluence`, `jira`, `chat` and `worklog`, which
 always exist, and each other that the settings file or the environment names, of the
 connector that its `connector` names, by default its own name's
 ([`named_sources`](../../src/kb_mcp/config/file.py),
@@ -230,6 +235,7 @@ naming it ([`refuse_not_a_source`](../../src/kb_mcp/config/settings.py)).
 So `config` imports no source: each table lives in its package
 ([`ConfluenceTable`](../../src/kb_mcp/sources/atlassian/settings.py),
 [`JiraTable`](../../src/kb_mcp/sources/atlassian/settings.py),
+[`ChatTable`](../../src/kb_mcp/sources/chat/settings.py),
 [`WorklogTable`](../../src/kb_mcp/sources/worklog/settings.py)), with the rules that only
 it uses ([`site_address`](../../src/kb_mcp/sources/atlassian/settings.py)). The file, the
 environment (`KB_MCP_SOURCES__CONFLUENCE__SPACES`), the flags, layers, secrets and messages
@@ -286,7 +292,8 @@ index since the rule.
 ([`owned`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py),
 [`worklog_owned`](../../src/kb_mcp/sources/worklog/prepare/adapters/owned.py)), and the
 writer removes those alone
-([`write_changed`](../../src/kb_mcp/mirror/files.py)). A source is code that the user
+([`write_changed`](../../src/kb_mcp/mirror/files.py)); the conversations' names none, as
+nothing of theirs is ever removed. A source is code that the user
 installs and trusts, run in process: no writer is bound to its folder, and ownership is
 tested for each source.
 
@@ -409,13 +416,15 @@ through the entry, with no line of `src/` naming it.
   content, and a live re-fetch on `read`**, each a change of its own: a key of the front
   matter, which rewrites every file; a field of the declaration, for a source that is only
   federated; a port in `mcp` that fetchers implement, which would change contract E.
-- **The server's words for sources.** Its instructions, the `source` filter's values
-  ([`SearchFilters`](../../src/kb_mcp/mcp/app/tools.py)), the id that `read` looks up, for
+- **All of the server's words for sources.** A connector declares what the server says of
+  its documents
+  ([`Connector.instruction`](../../src/kb_mcp/sources/declaration.py)), said only where a
+  source of it is served, and the warning on what is copied names no source. The opening of
+  the instructions and the work log's sentence stay the server's own
+  ([`surface`](../../src/kb_mcp/mcp/app/surface.py)), as do the id that `read` looks up, for
   Confluence's and the work log's documents alone
   ([`ENTRIES`](../../src/kb_mcp/search/reader.py)), and the front matter's
-  Atlassian-shaped keys stay, until the first plan that adds a source composes them from the
-  declarations: until a fourth source there is nothing to compose, and changing the keys
-  rebuilds every file and the index.
+  Atlassian-shaped keys: changing these rebuilds every file and the index.
 - **Choosing a source's fetcher or preparers in the settings**: a declaration names them.
   **New places under the data directory, checks per source in `doctor`, a writer bound to a
   source's folder, isolation**: a source is code that the user installs and trusts.
@@ -494,6 +503,33 @@ so that moving one under `transcripts/archive/` keeps its id, and a copy left be
 its original is told apart by its path, with a warning. A name is a label: no number,
 order or time is read from it.
 
+## Conversations are read from another program's archive
+
+What people write to each other sits in a messaging system, whose keys, markup and sign-in
+are its own. None of that is read here. Another program, which knows the system, keeps an
+**archive** in [one small format](../reference/conversation-archive.md), and the `chat`
+connector reads that format alone, naming no system
+([`read_conversation`](../../src/kb_mcp/sources/chat/prepare/archive.py)): a second system
+is a second writer there, and no line here. The line between the two is what each can know.
+The archive says what was said, since real messages stand beside it alone; this program
+decides how it is found and shown, since the golden questions are here.
+
+The archive is itself a copy, so it takes no fetch and no copy store: its prepare reads it in
+place ([`prepare`](../../src/kb_mcp/sources/chat/prepare/__init__.py)). Each conversation is a
+scope, dated by the moment that the archive states, never by the reading, as copying adds
+no freshness. And since the archive promises to take nothing away, an absence is never a
+deletion: what it has lost stays in the mirror, and is a problem until it is restored or let
+go by the user's hand. A message withdrawn is one that the archive marks deleted, in place.
+
+A document is a file of the archive, so that the writer, who knows how busy a conversation
+is, chooses the period. Its body is cut into **groups** of whole messages, each a section, so
+that a passage holds an exchange rather than a line
+([`Conversation.body`](../../src/kb_mcp/sources/chat/prepare/conversation.py)). A message's own
+line gives its author, its time, its mark and what it answers, and every line of its text is
+quoted: cut at headings, a text that typed one, or another person's message line, would
+otherwise pass for the program's. [The
+trade-offs](trade-offs.md#conversations-from-an-archive) give what this costs.
+
 ## One front matter for every source
 
 A work-log document takes the keys every document has, so that search and the index read
@@ -518,6 +554,8 @@ a meeting's names as its `:PARTICIPANTS:` writes them
 ([`participants`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py)),
 a transcript's speakers
 ([`speakers`](../../src/kb_mcp/sources/worklog/fetch/domain/worklog.py)).
+A conversation fills `commenter` alone, each person who wrote, with the times of their
+messages.
 So the filters by person read every source alike
 ([`KEPT`](../../src/kb_mcp/search/reader.py)), and a role
 that a source adds is one more value of `role`, where a key of its own would change
@@ -582,6 +620,12 @@ persons, the name of two identities, a participant whose word is two participant
 first, or one whose summaries name another than the one identity of its name, goes to
 the person by name of its key, and the build says so, for the user to settle by an
 alias.
+
+Two origins that each give identities, such as the site and a messaging system, name one
+colleague twice, and a name of the work log that matched one identity then matches two. So the
+build proposes, and never makes, the join of two identities whose full name each issuer gives
+to one alone, by the line of the alias file that would make it
+([`proposals`](../../src/kb_mcp/search/persons.py)): the user pastes it, or does not.
 
 A speaker is joined within its meeting alone, as the user wrote that meeting's
 participants for it: there, one "Sam" is one person, and no alias, written for a name

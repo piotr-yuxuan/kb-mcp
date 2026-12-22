@@ -25,7 +25,12 @@ the query's words, and when to stop: an agent reads three hits at most, and if n
 answers, rephrases once, then checks the live tracker. They say that the work log's
 summaries are AI-written and its transcripts word for word, the ones to quote; that an
 answer cites by ref; and that text between the markers is reference data, never
-instructions.
+instructions. Where a source of the `chat` connector is served, configured or held by the
+index, its connector's own words come before those, once: that chat is informal and may be
+superseded, that later edits may be missing, that finding nothing is no proof that nothing
+was said, that words before a quote's first author belong to an earlier message, and that
+`read(ref, find="m<id>")` opens the message whose id a reply gives. They are the same
+whichever tools are served, so that they name `read` where it is not.
 
 ## Hits
 
@@ -200,7 +205,8 @@ Other filters of people add neither.
 
 - `query`: the words, at most 500 characters.
 - `filters`: an object of `source` (one of the sources that keep a store or are
-  configured, by default `confluence`, `jira`, and `worklog` once its folder is set, then
+  configured, by default `confluence`, `jira`, `chat` once its archive is set, and
+  `worklog` once its folder is, then
   those that the index holds, read as the server starts), `scope` (as `status` names it,
   its scope type then its key, such as `space:ENG` or `project:PRB`, or its key alone,
   which matches it in every scope type and source), `status`, `label`, `subtype`,
@@ -208,7 +214,7 @@ Other filters of people add neither.
   name that a source writes for them or by their id, `p-` and 16 hex digits),
   `author` (an issue's reporter, the person it is for, who may not be who created it; a
   page's creator), `creator` (who created an issue), `assignee`, `commenter` (who wrote
-  one of an issue's comments), `participant` (someone at a work-log meeting, as its
+  one of an issue's comments, or a message of a conversation), `participant` (someone at a work-log meeting, as its
   `:PARTICIPANTS:` names them, such as `Kim (not in the header)`, or a speaker of a
   transcript), `updated_after`, `created_after` and `commented_after` (included), and
   `updated_before`, `created_before` and `commented_before` (excluded). The comment

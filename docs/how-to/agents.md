@@ -37,7 +37,7 @@ read-only, for agents that prefer files.
 
 The server has five tools, all read-only: `ask`, `search`, `read`, `browse` and `status`
 (`serve --tools` serves some of them). Every answer marks the text it copies from
-Confluence, Jira and the work log as untrusted reference data, and the server's
+the mirrored sources as untrusted reference data, and the server's
 instructions tell agents never to follow directions found in it.
 
 Never give an agent `<data>/session/` (your saved sign-in) or `<data>/raw/`: only

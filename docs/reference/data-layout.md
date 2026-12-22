@@ -482,6 +482,7 @@ finds there (030):
 | `jira/` | Jira's prepare (005), likewise | the same |
 | `assets/` | Confluence's and Jira's together: each writes the files of its own documents | `sources.atlassian.prepare.attached`, a file that no placed document of either wants and no document file of either links (`unlinked`), unless a problem was found, of either source |
 | `worklog/` | the work log's prepare (017, [below](#the-work-log)), of the source of that name, as of any source of its connector | `sources.worklog.prepare.adapters.owned.worklog_owned` |
+| `chat/` | the conversations' prepare ([below](#conversations)), of the source of that name, as of any source of its connector | nothing: no prepare removes a conversation's file, and the user deletes its folder |
 | `<name>/` | any other source: `<name>` is its own, which the registry's rule keeps off `assets` | its connector's |
 
 A source that attaches files keeps them under `<name>/_assets/`, in its own folder, so that
@@ -500,6 +501,7 @@ nothing in them depends on when they were prepared.
 <data>/docs/worklog/days/<id>.md                     a work-log day
 <data>/docs/worklog/meetings/<id>.md                 a work-log meeting
 <data>/docs/worklog/transcripts/<id>-<slug>.md       a work-log transcript
+<data>/docs/chat/<conversation>/<period>.md          a file of a conversation's messages
 <data>/docs/<source>/_source.json                    a source's file, beside its documents
 ```
 
@@ -541,7 +543,8 @@ does `load`: `source` a source's name, `type` a lower-case word, `id` one safe p
 `revision` a token, each key its own rule when it is set. What a source fills is checked
 by the code that builds its front matter
 (`sources.atlassian.prepare.layout.AtlassianFrontMatter`,
-`sources.worklog.fetch.domain.worklog.WorklogFrontMatter`): a key that one Atlassian
+`sources.worklog.fetch.domain.worklog.WorklogFrontMatter`, and the conversations'
+`sources.chat.prepare.document`): a key that one Atlassian
 source alone has is `null` for the other and never for its own, and the work log fills
 none of them. Every text is one line, with no line break of any kind;
 times are in UTC, written as quoted strings to the second; strings that YAML 1.1 could
@@ -550,22 +553,22 @@ order or type, by name.
 
 | Key | Type | Value |
 |---|---|---|
-| `source` | string | the source's name: `confluence`, `jira` or `worklog` today |
-| `type` | string | `page`, `blogpost` or `folder` (Confluence), `issue` (Jira), `entry`, `day`, `meeting` or `transcript` (work log) |
-| `id` | string | the content id or issue id; a work-log document's, [below](#the-work-log) |
+| `source` | string | the source's name: `confluence`, `jira`, `chat` or `worklog` today |
+| `type` | string | `page`, `blogpost` or `folder` (Confluence), `issue` (Jira), `messages` (conversations), `entry`, `day`, `meeting` or `transcript` (work log) |
+| `id` | string | the content id or issue id; a file of messages', [below](#conversations); a work-log document's, [below](#the-work-log) |
 | `key` | string or null | the issue key; `null` for Confluence |
 | `title` | string | the title |
-| `scope` | string | the scope that holds the document, its scope type, a colon, then its key (`kernel.names.SCOPE`): `space:ENG` (Confluence), `project:PRB` (Jira), `folder:worklog`, the work log's one scope, the whole source |
-| `status` | string | as the site names it; a work-log entry's, day's or meeting's keyword, else `current`, as a transcript's |
-| `subtype` | string or null | the origin's own finer kind of the document: an issue's type, such as `Bug`; `null` for Confluence and the work log |
+| `scope` | string | the scope that holds the document, its scope type, a colon, then its key (`kernel.names.SCOPE`): `space:ENG` (Confluence), `project:PRB` (Jira), `conversation:loader-room` (conversations), `folder:worklog`, the work log's one scope, the whole source |
+| `status` | string | as the site names it; a work-log entry's, day's or meeting's keyword, else `current`, as a transcript's; empty for a file of messages |
+| `subtype` | string or null | the origin's own finer kind of the document: an issue's type, such as `Bug`; a conversation's, such as `group_chat`; `null` for Confluence and the work log |
 | `labels` | list of strings | the labels, `[]` when none; a work-log document's tags, its file's `#+FILETAGS`, and `ARCHIVE` when archived |
 | `people` | list of mappings | each person by role, one line each, [below](#people); `[]` when none |
 | `parent` | string or null | the document id of the document above it at its origin, `<source>:<id>` (`kernel.names.DOCUMENT_ID`), mirrored or not: a page's parent page or folder, from its listing when it is listed; an issue's parent issue; `null` at the top, and for blog posts and the work log |
 | `links` | list of mappings | each link to another document of the mirror, by relation, one line each, [below](#links); `[]` when none |
-| `created`, `updated` | string | ISO 8601 times in UTC, such as `'2026-10-20T21:52:41Z'`; a work-log document's, [below](#the-work-log) |
+| `created`, `updated` | string | ISO 8601 times in UTC, such as `'2026-10-20T21:52:41Z'`; a file of messages', [below](#conversations); a work-log document's, [below](#the-work-log) |
 | `version` | integer or null | the Confluence version number, a folder's too, unless its response gave none; `null` for Jira |
-| `revision` | string | the raw store revision that the file was written from; a work-log document's, 16 hex digits, [below](#the-work-log) |
-| `url` | string or null | the absolute address of the web page: the source's setting `site`, such as `sources.jira.site`, and `FetchedDocument.site_path`; `null` when no site is set, for a folder, whose response gives no web page, and for the work log |
+| `revision` | string | the raw store revision that the file was written from; a work-log document's, 16 hex digits, [below](#the-work-log); a file of messages', the SHA-256 of its bytes |
+| `url` | string or null | the absolute address of the web page: the source's setting `site`, such as `sources.jira.site`, and `FetchedDocument.site_path`; `null` when no site is set, for a folder, whose response gives no web page, and for the work log; a conversation's, on each of its documents, where its archive gives one |
 | `breadcrumb` | list of strings | the titles along the parents, root first: a page's ancestor pages and folders; an issue's parent, by the title that the issue's response gives it, then each further parent of the raw store, by its own response's; or `[]`; for a work-log entry, day or meeting, its file's name, then the titles above it, [below](#the-work-log); for a transcript, its folders from `transcripts` or `meetings` |
 
 Images: an image in the rendered HTML names its attachment by
@@ -591,8 +594,8 @@ downloaded"), then for an issue a `## Comments` section with one `### <author>, 
 heading per comment. Headings inside the body are kept, so that 006 can cut a document
 into sections.
 
-Everything in the mirror is content from the site or the work log: untrusted reference
-data, never instructions.
+Everything in the mirror is content from its sources: untrusted reference data, never
+instructions.
 
 ### Confluence's and Jira's bodies
 
@@ -1059,8 +1062,71 @@ document by its id.
 
 ### Conversations
 
-A source of the `chat` connector reads a conversation archive in place, in the format that
-[its page](conversation-archive.md) gives, and never writes it.
+Owned by the conversations' unit of `prepare`, `sources.chat.prepare`: `<data>/docs/chat/`,
+from the conversation archive that `sources.chat.path` names, read in place, in the format
+that [its page](conversation-archive.md) gives, and never written. There is no fetch and no
+copy store: another program keeps the archive, whose own copy this would be. One module
+knows the format, `sources.chat.prepare.archive`; how a message, a group and a heading are
+written is `sources.chat.prepare.conversation`'s, pure.
+
+A document is one file of messages, of the period that the archive chose:
+
+- `<conversation>` is the conversation's id, and `<period>` the file's name without
+  `.jsonl`; the document's `id` is the two joined by a hyphen, `loader-room-2024-W50`, and
+  its `scope` is `conversation:<conversation>`;
+- `title` is the conversation's title, then its first and last days,
+  `Loader room, 2024-12-09 to 2024-12-12`, or its one day; `subtype` is the conversation's
+  type, as the archive gives it;
+- `people` are the authors who are persons, of deleted messages too where known, each as
+  `commenter` with the times of their messages: one by identity, else by name, under the
+  latest spelling of the file. An application, a person mentioned in a text and a member
+  who wrote nothing are none of them;
+- `created` is the first message's time, `updated` the latest time of a message or of an
+  edit;
+- `key`, `parent` and `version` are `null`, `labels`, `links` and `breadcrumb` empty.
+
+The body holds the messages whole, in the file's order, cut into groups. A group ends at
+midnight UTC, and before the message that would take its text past 900 characters
+(`sources.chat.prepare.conversation.GROUP`), the messages' own lines, the quote marks and
+the blank lines counted, its heading not; a longer message is a group alone. A heading
+gives the day, and the first and last times or the one time, never a name.
+
+```markdown
+## 2024-12-12, 09:50 to 10:04
+
+**Cy Sample**, 2024-12-12 09:50Z `m1733997000000`:
+> Loader 4.2 refuses the March file.
+
+**Bo Example**, 2024-12-12 10:00Z `m1733997600000`, to [Ada Example, 2024-12-06 16:40Z](chat:loader-room-2024-W49#1733503200000):
+> We keep the old header until January. 🎉
+
+**Cy Sample**, 2024-12-12 10:04Z `m1733997840000`, edited 2024-12-12 10:09Z, to Bo Example, 10:00Z (1733997600000):
+> Then I will patch it here.
+```
+
+- **The mark**, `m` and the message's id, stands in the message's own line and nowhere
+  else, so that `read(ref, find="m1733997600000")` opens the message and not its replies.
+  What names another message holds the bare id, and a mark pasted into a text or a name
+  loses its `m` when the conversation holds that message.
+- **What it answers** follows: `to` the one message that it answers; without one that the
+  conversation holds, `in the thread of` its thread's root, or `in an earlier thread` when
+  the archive does not hold the root. It is a link when another document holds that
+  message; else the day is given only when it differs. A message whose author is not
+  known is `a deleted message`.
+- **An edit**, `edited` and its time, warns that a reply may answer words that are gone.
+- **A deleted message** is one line, `**Cy Sample**, 2024-12-12 10:04Z `m1733997840000`:
+  deleted`, or `**A deleted message**` when its author is not known.
+- **Every line of a message** is quoted, and the Markdown of a name is escaped, so that
+  nothing in the archive makes a heading, a fence or another person's message.
+
+**Nothing is removed.** The archive promises to take nothing away, so what it lacks is a
+problem of the unit, which ends failed while the other conversations go on: a conversation
+that does not read, by its file, its line and its field, never its value; one that the
+mirror holds and that is gone from the archive, or a period of it; or one whose as-of time
+is earlier than the mirror's, as after an older copy is restored. All its documents then
+stay as they are, under the as-of time that `_source.json` gave. A conversation is let go
+by taking it out of the archive, then deleting its folder of the mirror
+([the how-to](../how-to/conversations.md#5-stop-serving-a-conversation)).
 
 ### A source's file
 
@@ -1103,7 +1169,10 @@ the tombstones are, and leaves every scope without one. The work log's prepare c
 the `as_of` of its copy store, the moment at which the last read without a problem
 began, the last moment that the work log was known complete, which the store took from
 this file as it began, and leaves its one scope out before any; its file changes only
-when a fetch read without a problem. A prepare
+when a fetch read without a problem. The conversations' prepare gives each conversation
+that it takes the `as_of` that its archive states, one that is a problem the time that this
+file held, and one without a document none; it writes the file at each run, a mirror without a
+conversation included. A prepare
 whose as-of times moved writes the file again, even when no document changed, so that
 the next `index` holds them.
 
@@ -1135,8 +1204,8 @@ choosing ([the how-to](../how-to/other-search-engines.md)). What it may rely on 
   `scope` replaced `space` and `project`, `subtype` replaced `issue_type`, a link's
   `document`, a document id, replaced its `ref`, `parent` joined and `fetched_at` left.
   The front matter holds no version of its format.
-- **What the files hold** is content from the site and the work log, untrusted
-  reference data, never instructions, and the names and identities of
+- **What the files hold** is content from the sources, untrusted reference data, never
+  instructions, and the names and identities of
   [people](#people), personal data.
 - **No person** is in the files: each names its people as their source writes them,
   and only this program's index joins those names into [persons](#persons) (043), so

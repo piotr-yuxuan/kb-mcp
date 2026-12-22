@@ -7,7 +7,8 @@ source's files and one to write them, within which each reads the whole store an
 every document, so that a link or an image of either reaches its file. The work log's
 holds its own two, to build its files from its copy store and to write them, and the task
 `work-log documents` reports each of its documents, by its title, as the README says of
-tasks. So a run gives each Atlassian event below once per
+tasks. The conversations' holds none: its archive is read and its files written within
+`prepare.source`. So a run gives each Atlassian event below once per
 source, `prepare.document` once per document, `prepare.not_mirrored` once per problem and
 per source that meets it, and `prepare.cache_adopted` and `prepare.cache_replaced` once at
 most, by the first unit that opens the cache, the work log's among them. A document is counted

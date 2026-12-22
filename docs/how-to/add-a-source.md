@@ -88,10 +88,14 @@ standard library alone, since `--help` imports it: it names the table, the fetch
 preparers by module path. Each scope type says how a fetch enumerates its documents and
 which document types it holds ([`ScopeType`](../../src/kb_mcp/sources/declaration.py),
 [`DocumentType`](../../src/kb_mcp/sources/declaration.py)); one read in place has one
-scope, the whole source, and no key. A connector that signs in also names its `account`,
+scope, the whole source, and no key, unless its origin states an as-of time for each of its
+parts, which are then its scopes, each by its key, as
+[a conversation archive's](../../src/kb_mcp/sources/chat/declared.py) are. A connector that signs in also names its `account`,
 and one with a fetcher its `fetcher`; a light check of a source's settings goes in
 `refused`, and one of its fetch's options in `options_refused`, as Confluence's do
-([`CONFLUENCE`](../../src/kb_mcp/sources/atlassian/declared.py)). Create
+([`CONFLUENCE`](../../src/kb_mcp/sources/atlassian/declared.py)); and what agents must know of
+its documents, in a few words, in `instruction`, which the server says where it serves a
+source of it. Create
 `src/kb_mcp/sources/notes/declared.py`:
 
 ```python
@@ -252,10 +256,10 @@ In `src/kb_mcp/sources/registry.py`, import the connector, beside the others:
 from kb_mcp.sources.notes.declared import NOTES
 ```
 
-and add it to the registry, in name order:
+and add it to the registry, in name order after the site's:
 
 ```python
-CONNECTORS = (*atlassian.CONNECTORS, NOTES, WORKLOG)
+CONNECTORS = (*atlassian.CONNECTORS, CHAT, NOTES, WORKLOG)
 ```
 
 That one line gives it a source of its name, which makes `[sources.notes]` a setting,
@@ -270,7 +274,7 @@ theirs, and [the tests](../../tests/test_code_layout.py) fail, naming what diffe
 it joins them. In `pyproject.toml`, add it to contract I's `modules`:
 
 ```toml
-modules = ["kb_mcp.sources.atlassian", "kb_mcp.sources.notes", "kb_mcp.sources.worklog"]
+modules = ["kb_mcp.sources.atlassian", "kb_mcp.sources.chat", "kb_mcp.sources.notes", "kb_mcp.sources.worklog"]
 ```
 
 and to contract K's `source_modules`, beside the work log:
@@ -288,7 +292,7 @@ uv run lint-imports
 It ends with:
 
 ```text
-Contracts: 11 kept, 0 broken.
+Contracts: 14 kept, 0 broken.
 ```
 
 ## 8. Test it
@@ -340,10 +344,16 @@ def test_a_note_is_mirrored_found_and_gone_with_its_file(tmp_path: Path) -> None
     assert not file.exists()
 ```
 
+Two tests hold every package's size and types. In `tests/test_code_size.py`, the new context
+takes a row in `CEILINGS`, at the bound that its failure gives, and one in `TARGETS`, whose
+sums stay within `BUDGET`; the user approves both, in the plan that adds the source. Once it
+is in `CONVERGED`, or in `HOMED` of `tests/test_concepts.py`, each of its types also needs a
+**Home.** on [the concepts page](../reference/concepts.md).
+
 Some tests name the registry whole, or give every setting by its path, so they name a new
 source too: those of `tests/test_registry.py`, `tests/test_stages.py`, `tests/test_settings.py`,
-`tests/test_cli.py`, `tests/test_sources.py`, `tests/test_echo.py` and `tests/test_docs.py`
-that do fail until they do, each naming what it lacks, such as
+`tests/test_cli.py`, `tests/test_sources.py`, `tests/test_runs.py`, `tests/test_echo.py` and
+`tests/test_docs.py` that do fail until they do, each naming what it lacks, such as
 `KeyError: 'sources.notes.folder'`. Run them all, and give each its line:
 
 ```bash
@@ -429,10 +439,12 @@ that it runs for from `run.source`. No other source keeps a store yet: its place
 plan's to add, since the data guard judges each
 ([`Settings.parts`](../../src/kb_mcp/config/settings.py)).
 
-## What it does not get yet
+## What the server says of it
 
-The server's words for sources wait until a plan composes them from the declarations:
-
-- **The `source` filter** takes `confluence`, `jira` or `worklog` alone
-  ([`SearchFilters`](../../src/kb_mcp/mcp/app/tools.py)), and the server's instructions name
-  those three ([`CLOSING`](../../src/kb_mcp/mcp/app/surface.py)).
+The `source` filter takes any source that is configured or that the index holds
+([`search_filters`](../../src/kb_mcp/mcp/app/tools.py)), and the warning on what is copied
+names none ([`CLOSING`](../../src/kb_mcp/mcp/app/surface.py)). What a connector's
+`instruction` says comes before that warning, once, where a source of it is served
+([`surface`](../../src/kb_mcp/mcp/app/surface.py)): with every connector's, the server's words
+stay within the bounds that `tests/test_surface.py` holds. The opening of the instructions
+still names Confluence, Jira and the work log alone.

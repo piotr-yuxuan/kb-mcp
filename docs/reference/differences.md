@@ -38,9 +38,10 @@ whose API answers for it
 
 An aspiration. The [connector](concepts.md#connector) and [scope](concepts.md#scope)
 entries name a repository, git, Notion and Google Drive as kinds of origin, as they name
-Confluence, Jira and the work log. Connectors read only those three, in
-[`sources/atlassian/`](../../src/kb_mcp/sources/atlassian/) and
-[`sources/worklog/`](../../src/kb_mcp/sources/worklog/).
+Confluence, Jira and the work log. Connectors read only those three and a conversation
+archive, in [`sources/atlassian/`](../../src/kb_mcp/sources/atlassian/),
+[`sources/worklog/`](../../src/kb_mcp/sources/worklog/) and
+[`sources/chat/`](../../src/kb_mcp/sources/chat/).
 
 ## tool: the count of hits on a call's span
 

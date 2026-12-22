@@ -28,7 +28,9 @@ Confluence and Jira each sign in on their own site, which may be one; a second J
 is a second source, such as `[sources.clientjira]` with `connector = "jira"`, its own
 projects and its own site. A table that names
 nothing (no space, no project, no folder) leaves its source out of `fetch`, and the work log
-out of `prepare`. The work log has its own guide: [add the work log](work-log.md).
+out of `prepare`. The work log has its own guide: [add the work log](work-log.md). So have
+conversations, read from an archive that another program keeps: [add
+conversations](conversations.md).
 
 ## 2. Refresh
 
@@ -50,7 +52,8 @@ as every command that writes does. The run's work is units, in this order:
    copy store, `<data>/copies/worklog/`.
 2. **prepare**, a unit per source: each source that keeps a store, from all that its store
    holds, even a space no longer configured, and the work log, when configured, from its copy
-   store alone, the files of documents gone removed. A source's prepare runs only once its
+   store alone, the files of documents gone removed; and conversations, when configured, from
+   their archive, in place, as they have no fetch. A source's prepare runs only once its
    fetch is done: a source whose fetch failed, or must sign in again, is `not run`, and its
    files of the mirror stay as they were, while the other sources go on. Prepare reaches no
    site and signs in nowhere, but it reads the site's address, which gives each document its
@@ -138,8 +141,9 @@ A refresh takes the sources named, once each, in the registry's order, however y
 them; together, before or after the options, never split by one: it fetches and prepares
 them alone, then indexes and embeds the whole mirror. It takes those that `fetch` takes,
 `confluence`, `jira` and `worklog`. Without a name, it fetches every one configured, and
-prepares every one that keeps a store of spaces or projects, and the work log when
-configured. A source named but not configured is refused, naming its setting, as is a run
+prepares every one that keeps a store of spaces or projects, and the work log and
+conversations when configured. Conversations have nothing to fetch, so `refresh` refuses
+their name, and `prepare chat` prepares them alone. A source named but not configured is refused, naming its setting, as is a run
 left with none, and so is a source named whose settings it cannot run with, such as Jira
 without its site, before anything is asked. A flag of a source not taken, such as
 `--project` with `refresh confluence`, is said not applied.
