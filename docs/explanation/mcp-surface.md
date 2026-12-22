@@ -51,7 +51,8 @@ each definition one, which repeats its name and tells a client nothing more, and
 drops them, about 470 characters a request. What a connector says of its documents, such as
 that chat is informal, is sent only where the server serves a source of it, once, in 300
 characters at most: with every connector's source served, that much more reaches the
-bound.
+bound. It is said whichever tools are served, so that chat's names `read` where `read` is
+not.
 
 **Answers within a budget, and continued**, plan 006's own practice. Every answer fits 4,000 estimated tokens at
 its defaults, and ends with the call that continues it when cut: an agent never needs

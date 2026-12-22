@@ -75,6 +75,13 @@ def test_two_names_of_one_pair_are_proposed_once() -> None:
     ]
 
 
+def test_an_identity_whose_names_are_two_persons_is_not_proposed() -> None:
+    """Two lines of one identity would make a file that is refused, and one would be a guess."""
+    names = [("Ada Example", ADA, 1), ("Ada Sample", "atlassian:other", 1)]
+    both = [("Ada Example", ADA_CHAT, 1), ("Ada Sample", ADA_CHAT, 1)]
+    assert proposed(*names, *both) == ()
+
+
 @pytest.mark.parametrize(
     ("held", "aliases"),
     [

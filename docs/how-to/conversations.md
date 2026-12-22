@@ -107,7 +107,7 @@ mirror holds it already, all its documents stay as they are.
 | a file, a line and a field, then what is wrong with it | mend the archive: have its program write that conversation again |
 | `as_of: earlier than the mirror's` | the archive is an older copy, such as a backup restored: bring it up to date |
 | `gone from the archive` | restore the conversation or the file; or, if it is gone on purpose, stop serving it, below |
-| `chat/_source.json: not JSON` | nothing: the file is written again, and the next run says nothing |
+| `chat/_source.json: not JSON` | nothing: the file is written again, and the next run says nothing of it. A conversation that was a problem in that same run has lost its as-of day until it is taken again |
 
 When nothing is prepared at all, the message names `sources.chat.path`: it is not a folder,
 holds no `source.json`, or holds one of a format that this version does not read.

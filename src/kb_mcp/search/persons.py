@@ -364,7 +364,8 @@ def proposals(rows: Iterable[PersonRow], joining: Joining) -> tuple[Proposal, ..
 
     A name of two words or more by ``name_key``. Identities that an alias makes one are one,
     so that a name still held twice in an issuer is that of namesakes, never proposed. The
-    target is Atlassian's identity, else that of the most mentions, ties by text.
+    target is Atlassian's identity, else that of the most mentions, ties by text. One whose
+    names give it two targets is two persons', and is not proposed.
     """
     owners = {person: identity for identity, person in joining.owned.items()}
     mentions: Counter[str] = Counter()
@@ -387,7 +388,8 @@ def proposals(rows: Iterable[PersonRow], joining: Joining) -> tuple[Proposal, ..
             to = order[0]
             counts = (mentions[each], mentions[to])
             found[each, to] = Proposal(name=names[to], identity=each, target=to, mentions=counts)
-    return tuple(found.values())
+    targets = Counter(identity for identity, _ in found)
+    return tuple(each for each in found.values() if targets[each.identity] == 1)
 
 
 def joined(

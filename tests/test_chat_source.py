@@ -717,6 +717,90 @@ def test_a_source_s_file_that_does_not_read_is_a_problem_and_written_again(
     assert prepare()["ending"] == "done"
 
 
+def test_an_as_of_time_never_leads_its_documents(
+    prepare: Callable[..., Any], archive: Path, docs: Path, config: Path
+) -> None:
+    """A document that cannot be written leaves the time that dated what the mirror holds."""
+    prepare()
+    stated(as_of="2024-12-20T18:00:00Z")(archive)
+    blocked = docs / "orchard-rota" / "2024-W50.md"
+    blocked.unlink()
+    (blocked / "in the way").mkdir(parents=True)
+    assert main(["prepare", "chat", "--yes", "--config", str(config)]) == ExitStatus.FAILED
+    assert as_of(docs) == {"conversation:orchard-rota": at("2024-12-14 18:00")}
+
+
+def test_what_states_a_conversation_is_read_before_its_messages(
+    prepare: Callable[..., Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """So that a fetch that ends between the two leaves newer messages by an older time."""
+    read, was = [], Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes", lambda self: read.append(self.name) or was(self))
+    prepare()
+    files = [name for name in read if name == Path(STATED).name or name.endswith(".jsonl")]
+    assert files == ["conversation.json", "2024-W49.jsonl", "2024-W50.jsonl"]
+
+
+def test_periods_are_ordered_by_their_messages_and_not_by_their_names(
+    prepare: Callable[..., Any], archive: Path, docs: Path
+) -> None:
+    """The second part of a busy week comes before its tenth, whatever their names' order."""
+    parts = {
+        "2024-W50-2": [
+            note("1", "2024-12-09T10:00:00Z", "a"),
+            note("2", "2024-12-10T10:00:00Z", "b"),
+        ],
+        "2024-W50-10": [
+            note("3", "2024-12-10T10:00:00Z", "c"),
+            note("4", "2024-12-11T10:00:00Z", "d"),
+        ],
+    }
+    write(archive, "busy", parts)
+    assert prepare()["problems"] == []
+    assert sorted(files_of(docs / "busy")) == ["2024-W50-10.md", "2024-W50-2.md"]
+
+
+@pytest.mark.parametrize("closed", ["orchard-rota", "orchard-rota/messages"])
+@pytest.mark.parametrize("before", [True, False], ids=["taken before", "never taken"])
+def test_a_folder_that_cannot_be_read_is_no_absence(
+    prepare: Callable[..., Any], archive: Path, docs: Path, closed: str, *, before: bool
+) -> None:
+    """A permission lost is a fault to mend: nothing is said gone, nor to delete, nor done."""
+    if before:
+        prepare()
+    held = files_of(docs)
+    (archive / closed).chmod(0)
+    try:
+        row = prepare(exits=ExitStatus.FAILED)
+    finally:
+        (archive / closed).chmod(0o700)
+    (problem,) = row["problems"]
+    assert problem["where"].startswith("orchard-rota")
+    assert "Permission denied; mend the archive" in problem["reason"]
+    assert "delete" not in problem["reason"]
+    assert {name: each for name, each in files_of(docs).items() if name != "_source.json"} == {
+        name: each for name, each in held.items() if name != "_source.json"
+    }
+    dated = {"conversation:orchard-rota": at("2024-12-14 18:00")} if before else {}
+    assert as_of(docs) == dated
+
+
+def test_an_archive_that_cannot_be_listed_is_refused(
+    prepare: Callable[..., Any], archive: Path, docs: Path
+) -> None:
+    """The source is refused whole, since no conversation could be told gone or there."""
+    prepare()
+    held = files_of(docs)
+    archive.chmod(0o100)
+    try:
+        (problem,) = prepare(exits=ExitStatus.FAILED)["problems"]
+    finally:
+        archive.chmod(0o700)
+    assert "sources.chat.path" in problem["reason"]
+    assert "Permission denied" in problem["reason"]
+    assert files_of(docs) == held
+
+
 def test_a_message_is_opened_by_its_mark_and_not_its_reply(
     prepare: Callable[..., Any], archive: Path, served: Callable[[], Library]
 ) -> None:

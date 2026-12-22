@@ -23,7 +23,7 @@ from kb_mcp.mirror.files import (
     write_changed,
 )
 from kb_mcp.mirror.markdown import FrontMatter, Mention, SourceFile, dump, one_line, scope_name
-from kb_mcp.sources.chat.prepare.archive import CONVERSATION, read_conversation, unread
+from kb_mcp.sources.chat.prepare.archive import CONVERSATION, listed, read_conversation, unread
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -72,12 +72,20 @@ def prepare(run: SourceRun) -> Outcome[ChatCounts]:
         for each in conversations
         for period in each.periods
     }
-    count, roles = len(wanted), {each.name: (ROLE,) for each in source.connector.document_types}
-    stated = PurePosixPath(source.name, SOURCE_FILE)
-    wanted[stated] = dumped(SourceFile(roles=roles, as_of=as_of))
-    # Nothing is its own to remove.
-    changes = write_changed(run.settings.docs, wanted, lambda _: set(), remove=False)
-    counts = ChatCounts(**dict(changes), conversations=len(conversations), documents=count)
+    roles = {each.name: (ROLE,) for each in source.connector.document_types}
+    stated = dumped(SourceFile(roles=roles, as_of=as_of))
+    # The as-of times go last, so that a run cut short leaves none ahead of its documents.
+    done = [
+        write_changed(run.settings.docs, files, lambda _: set(), remove=False)
+        for files in (wanted, {PurePosixPath(source.name, SOURCE_FILE): stated})
+    ]
+    counts = ChatCounts(
+        written=sum(each.written for each in done),
+        unchanged=sum(each.unchanged for each in done),
+        removed=0,
+        conversations=len(conversations),
+        documents=len(wanted),
+    )
     log = structlog.get_logger()
     for problem in problems:
         log.warning("chat.problem", where=problem.where, reason=problem.reason)
@@ -104,7 +112,7 @@ def read_archive(
     taken: dict[str, set[str]] = {}  # the periods of each conversation that the mirror holds
     for path in documents(docs, (f"{source.name}/*/*.md",)):
         taken.setdefault(path.parent.name, set()).add(path.stem)
-    found = {path.parent.name for path in archive.glob(f"*/{CONVERSATION}")}
+    found = {path.name for path in listed(archive, "the archive") if path.is_dir()}
     read: list[Conversation] = []
     as_of: dict[str, datetime] = {}
     for name in sorted(found | taken.keys()):
@@ -115,30 +123,35 @@ def read_archive(
         except RefusedError as error:
             refused.append(error)
         else:
-            read.append(conversation)
-            was = conversation.as_of if conversation.periods else None
+            read += [] if conversation is None else [conversation]
+            was = conversation.as_of if conversation and conversation.periods else None
         as_of |= {} if was is None else {scope: was}
     parted = [one_line(str(error)).partition(": ") for error in refused]
     return read, as_of, [Problem(where=where, reason=reason) for where, _, reason in parted]
 
 
-def whole(run: SourceRun, name: str, held: Collection[str], was: datetime | None) -> Conversation:
+def whole(
+    run: SourceRun, name: str, held: Collection[str], was: datetime | None
+) -> Conversation | None:
     """Read a conversation, or refuse it, saying what was wrong, where, and what to do.
 
     Refused too, of one whose periods ``held`` the mirror holds, dated ``was``: one gone, one
-    without one of these periods, and one of an earlier as-of time.
+    without one of these periods, and one of an earlier as-of time. None for a folder that
+    holds no conversation, and never did.
     """
     folder, mirrored = run.source_table.path / name, run.settings.docs / run.source.name / name
     stay = "; its documents in the mirror stay as they are until then" if held else ""
     restore = f"restore it or, if it is gone on purpose, delete {mirrored}{stay}"
-    if not (folder / CONVERSATION).exists():
-        message = f"{name}: gone from the archive; {restore}"
-        raise RefusedError(message)
     try:
         conversation = read_conversation(folder, run.source.connector.scope_types[0].key)
     except (RepresentationError, RefusedError) as error:
         message = f"{error}; mend the archive{stay}"
         raise RefusedError(message) from None
+    if conversation is None:
+        if not held:
+            return None
+        message = f"{name}: gone from the archive; {restore}"
+        raise RefusedError(message)
     if was is not None and conversation.as_of < was:
         message = (
             f"{name}/{CONVERSATION}.as_of: earlier than the mirror's, as after an older copy"

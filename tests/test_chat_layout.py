@@ -207,10 +207,15 @@ def test_a_deleted_message_keeps_its_time() -> None:
         ("# A title\n```\ncode", "> # A title\n> ```\n> code"),
         ("see `m1` and _m1_, M1 too", "> see `1` and _1_, 1 too"),
         ("m2, xm1, m1x, `m404`", "> 2, xm1, m1x, `m404`"),
+        ("`mAbC`, MABC, mabc", "> `AbC`, ABC, abc"),
     ],
-    ids=["blank", "markup", "marks", "no mark"],
+    ids=["blank", "markup", "marks", "no mark", "another case"],
 )
 def test_every_line_of_a_message_is_quoted_and_holds_no_mark(text: str, written: str) -> None:
-    """Each line is behind ``>``; the mark of a message that is held loses its ``m``."""
-    found = body(said("1", "2024-12-12 10:00", text), said("2", "2024-12-12 10:01"))
+    """Each line is behind ``>``; the mark of a message that is held loses its ``m``.
+
+    In any case, as the index finds words.
+    """
+    others = (said("2", "2024-12-12 10:01"), said("AbC", "2024-12-12 10:02"))
+    found = body(said("1", "2024-12-12 10:00", text), *others)
     assert found.partition(":\n")[2].startswith(f"{written}\n\n**Ada")

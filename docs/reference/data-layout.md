@@ -1107,7 +1107,7 @@ gives the day, and the first and last times or the one time, never a name.
 - **The mark**, `m` and the message's id, stands in the message's own line and nowhere
   else, so that `read(ref, find="m1733997600000")` opens the message and not its replies.
   What names another message holds the bare id, and a mark pasted into a text or a name
-  loses its `m` when the conversation holds that message.
+  loses its `m`, in either case, when the conversation holds that message.
 - **What it answers** follows: `to` the one message that it answers; without one that the
   conversation holds, `in the thread of` its thread's root, or `in an earlier thread` when
   the archive does not hold the root. It is a link when another document holds that
@@ -1550,7 +1550,8 @@ them. The same rows in any order give the same persons.
 Two identities of one full name are never joined by it, but proposed when they are of two
 issuers (`search.persons.proposals`): a name whose key has two words or more, that one
 identity alone holds in each of two issuers or more, identities that an alias makes one
-being one. A name that an issuer gives to two is that of namesakes, and is not proposed.
+being one. A name that an issuer gives to two is that of namesakes, and is not proposed, nor
+is an identity whose names would give it two targets.
 Each such identity is proposed as an alias of one of them: Atlassian's, else that with the
 most mentions, ties by text. The build warns of each by the line to add to the alias
 file, once those who hold the name are known to be one person, with the mentions of each:

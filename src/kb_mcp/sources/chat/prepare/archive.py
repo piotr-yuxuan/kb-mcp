@@ -51,6 +51,17 @@ def read_file(path: Path, where: str) -> bytes:
         raise RepresentationError(message) from None
 
 
+def listed(folder: Path, where: str) -> list[Path]:
+    """List a folder of the archive by name, none for one not there; refuse one not readable."""
+    try:
+        return sorted(folder.iterdir())
+    except FileNotFoundError:
+        return []
+    except OSError as error:
+        message = f"{where}: {error.strerror}"
+        raise RepresentationError(message) from None
+
+
 def decoded(data: bytes, where: str) -> Fields:
     """Read one JSON object in UTF-8, which ``where`` names."""
     try:
@@ -90,6 +101,7 @@ def unread(archive: Path) -> str | None:
     if not archive.is_dir():
         return "not a folder"
     try:
+        listed(archive, "the archive")
         value = decoded(read_file(archive / SOURCE, SOURCE), SOURCE).value
     except RepresentationError as error:
         return str(error)
@@ -100,11 +112,13 @@ def unread(archive: Path) -> str | None:
     return f"{SOURCE}: {given}, and this program reads {FORMAT}"
 
 
-def read_conversation(folder: Path, rule: re.Pattern[str]) -> Conversation:
-    """Read a conversation whole, its id by ``rule``, or refuse it.
+def read_conversation(folder: Path, rule: re.Pattern[str]) -> Conversation | None:
+    """Read a conversation whole, its id by ``rule``, or refuse it; None for a folder of none.
 
     Its ``conversation.json`` is read first: the messages may then be newer than it says.
     """
+    if folder / CONVERSATION not in listed(folder, folder.name):
+        return None
     where = f"{folder.name}/{CONVERSATION}"
     fields = decoded(read_file(folder / CONVERSATION, where), where)
     if ruled(fields, "id", rule) != folder.name:
@@ -116,7 +130,8 @@ def read_conversation(folder: Path, rule: re.Pattern[str]) -> Conversation:
     periods: dict[str, tuple[Message, ...]] = {}
     revisions: dict[str, str] = {}
     places: dict[str, str] = {}  # each message's file and line, by its id
-    for path in sorted((folder / "messages").glob("[!.]*.jsonl")):
+    files = listed(folder / "messages", f"{folder.name}/messages")
+    for path in (each for each in files if each.match("[!.]*.jsonl")):
         where = f"{folder.name}/messages/{path.name}"
         require(PERIOD, path.stem, where)
         data = read_file(path, where)

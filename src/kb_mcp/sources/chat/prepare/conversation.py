@@ -59,6 +59,11 @@ class Conversation(Record):
         """Give each message by its id, with the period whose file holds it."""
         return {each.id: (period, each) for period, found in self.periods.items() for each in found}
 
+    @cached_property
+    def marked(self) -> frozenset[str]:
+        """Give the ids of the messages held in one case, as the index compares words."""
+        return frozenset(map(str.lower, self.held))
+
     def titled(self, period: str) -> str:
         """Name a period's document: the conversation's title, then its first and last days."""
         messages = self.periods[period]
@@ -74,7 +79,7 @@ class Conversation(Record):
 
         Its own line is where a message's mark stands, and nowhere else.
         """
-        return MARK.sub(lambda mark: mark[1] if mark[1] in self.held else mark[0], text)
+        return MARK.sub(lambda mark: mark[1] if mark[1].lower() in self.marked else mark[0], text)
 
     def answered(self, message: Message, period: str, source: str) -> str:
         """Say what a message answers: another message, else its thread; nothing if neither.
