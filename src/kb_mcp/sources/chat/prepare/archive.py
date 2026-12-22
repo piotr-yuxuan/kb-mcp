@@ -137,7 +137,7 @@ def read_conversation(folder: Path, rule: re.Pattern[str]) -> Conversation | Non
         data = read_file(path, where)
         periods[path.stem] = tuple(messages(data, where, places))
         revisions[path.stem] = sha256(data).hexdigest()
-    ordered = sorted(periods, key=lambda period: periods[period][0].published)
+    ordered = sorted(periods, key=lambda each: [periods[each][at].published for at in (0, -1)])
     for before, after in pairwise(ordered):
         if periods[after][0].published < periods[before][-1].published:
             message = (

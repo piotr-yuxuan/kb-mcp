@@ -452,6 +452,17 @@ DAMAGES: dict[str, tuple[Callable[[Path], None], str, str, str]] = {
         "line 1",
         "published",
     ),
+    "periods that overlap, by an id of letters": (
+        replaced(
+            FIRST,
+            lambda held: held.replace(b"2024-12-05T09:20", b"2024-12-09T10:09").replace(
+                b"1733390400000", b"AbC1"
+            ),
+        ),
+        FIRST,
+        "line 1",
+        "published",
+    ),
     "an edit without a time": (damaged(2, updated=TOLD), LAST, "line 2", "updated"),
     "no author": (damaged(2, attributedTo=None), LAST, "line 2", "attributedTo"),
     "an author by name alone": (damaged(2, attributedTo=TOLD), LAST, "line 2", "attributedTo"),
@@ -759,7 +770,11 @@ def test_what_states_a_conversation_is_read_before_its_messages(
 def test_periods_are_ordered_by_their_messages_and_not_by_their_names(
     prepare: Callable[..., Any], archive: Path, docs: Path
 ) -> None:
-    """The second part of a busy week comes before its tenth, whatever their names' order."""
+    """The second part of a busy week comes before its tenth, whatever their names' order.
+
+    So does the ninth, whose one message is of the very second that begins the tenth. A
+    name may be 40 characters long.
+    """
     parts = {
         "2024-W50-2": [
             note("1", "2024-12-09T10:00:00Z", "a"),
@@ -771,6 +786,15 @@ def test_periods_are_ordered_by_their_messages_and_not_by_their_names(
         ],
     }
     write(archive, "busy", parts)
+    touching = {
+        "2024-W50-9": [note("AbC", "2024-12-09T10:00:00Z", "a")],
+        "2024-W50-10": [
+            note("5", "2024-12-09T10:00:00Z", "b"),
+            note("6", "2024-12-09T10:05:00Z", "c"),
+        ],
+        "2024-W50".ljust(40, "Z"): [note("7", "2024-12-10T10:00:00Z", "d")],
+    }
+    write(archive, "touching", touching)
     assert prepare()["problems"] == []
     assert sorted(files_of(docs / "busy")) == ["2024-W50-10.md", "2024-W50-2.md"]
 
