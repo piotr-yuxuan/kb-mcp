@@ -159,6 +159,15 @@ class Alias(Record):
         return SEVERAL if isinstance(self.means, Ambiguity) else None
 
 
+class Proposal(Record):
+    """Two identities, of two issuers, that are perhaps one person: one full name's, each alone."""
+
+    name: str  # as a mention of the target's writes it
+    identity: str  # whose alias, of the target, would join them
+    target: str
+    mentions: tuple[int, int]  # the identity's, then the target's
+
+
 class Spelling(Record):
     """A name of a person as a source writes it, its key, and how it joined the person."""
 
@@ -183,6 +192,7 @@ class Joined(Record):
     ambiguous: tuple[Ambiguity, ...]  # one per key, by key
     unused: tuple[Alias, ...]  # the aliases that changed nothing, in their order
     chained: tuple[int, ...] = ()  # the summaries that have summaries, dropped, by number
+    proposed: tuple[Proposal, ...] = ()  # by name key, then by identity
 
 
 class JoinOutcome(Record):
@@ -192,6 +202,7 @@ class JoinOutcome(Record):
     ambiguous: tuple[Ambiguity, ...] = ()
     unused: tuple[Alias, ...] = ()
     chained: tuple[str, ...] = ()  # the paths of the summaries that summarise others too
+    proposed: tuple[Proposal, ...] = ()
 
 
 class Joining:
@@ -348,6 +359,37 @@ RULES: tuple[tuple[str, Callable[[PersonRow, Joining], Meant]], ...] = (
 )
 
 
+def proposals(rows: Iterable[PersonRow], joining: Joining) -> tuple[Proposal, ...]:
+    """Propose to join the identities of two issuers or more that alone hold a full name there.
+
+    A name of two words or more by ``name_key``. Identities that an alias makes one are one,
+    so that a name still held twice in an issuer is that of namesakes, never proposed. The
+    target is Atlassian's identity, else that of the most mentions, ties by text.
+    """
+    owners = {person: identity for identity, person in joining.owned.items()}
+    mentions: Counter[str] = Counter()
+    holding: dict[str, dict[tuple[str, str], str]] = {}  # a name's issuers and holders, as written
+    for row in (each for each in rows if each.identity is not None):
+        person = joining.owned[row.identity]
+        holder = owners.get(held := joining.moved.get(person, person), held)
+        mentions[holder] += 1
+        if " " in (key := name_key(row.name)):
+            holding.setdefault(key, {})[row.identity.partition(":")[0], holder] = row.name
+    found: dict[tuple[str, str], Proposal] = {}
+    for _, written in sorted(holding.items()):
+        names = {holder: name for (_, holder), name in written.items() if holder in joining.owned}
+        order = sorted(
+            names,
+            key=lambda each: (not each.startswith(f"{ATLASSIAN_ISSUER}:"), -mentions[each], each),
+        )
+        alone = len({issuer for issuer, _ in written}) == len(written)
+        for each in sorted(order[1:]) if alone else ():
+            to = order[0]
+            counts = (mentions[each], mentions[to])
+            found[each, to] = Proposal(name=names[to], identity=each, target=to, mentions=counts)
+    return tuple(found.values())
+
+
 def joined(
     rows: Iterable[PersonRow], summaries: Mapping[int, Collection[int]], aliases: Mapping[str, str]
 ) -> Joined:
@@ -449,6 +491,7 @@ def joined(
         ),
         unused=tuple(alias for alias in joining.aliases.values() if alias.reason is not None),
         chained=tuple(sorted(chained)),
+        proposed=proposals(ordered, joining),
     )
 
 

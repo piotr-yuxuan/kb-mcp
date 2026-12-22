@@ -584,6 +584,7 @@
   "event index.lock_wait",
   "event index.not_built",
   "event index.person_ambiguous",
+  "event index.person_proposed",
   "event index.prune_deferred",
   "event index.prune_skipped",
   "event index.pruned",

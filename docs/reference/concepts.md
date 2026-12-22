@@ -422,6 +422,8 @@ gives a site user's;
 [`person_id`](../../src/kb_mcp/search/persons.py),
 [`JoinOutcome`](../../src/kb_mcp/search/persons.py),
 [`Alias`](../../src/kb_mcp/search/persons.py),
+[`proposals`](../../src/kb_mcp/search/persons.py), each a
+[`Proposal`](../../src/kb_mcp/search/persons.py),
 [`name_key`](../../src/kb_mcp/search/persons.py),
 [`first_word`](../../src/kb_mcp/search/persons.py),
 [`RULES`](../../src/kb_mcp/search/persons.py),
@@ -440,7 +442,8 @@ hashed before identities had an issuer, the word `account` and its value alone
 identity under the word `identity`.
 
 **Home.** `Mention`, `PersonRow`, `Ambiguity`, `Meant`, `Alias`, `Spelling`, `Person`,
-`Joined`, `JoinOutcome`, `Joining`, `Activity`, `AliasFileError` and `SiteUser`.
+`Joined`, `JoinOutcome`, `Joining`, `Proposal`, `Activity`, `AliasFileError` and
+`SiteUser`.
 
 ### ranking
 

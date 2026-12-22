@@ -416,12 +416,13 @@ With --format json: `run`, the run's id, which refresh --resume takes, but for a
 whose data directory does not exist, which records nothing, as its text says after the
 id; `ending` (done, failed, interrupted); `counts`, null when nothing was built:
 `types`, the documents held by type, `sections`, `persons`, the join's `count`, the
-names `ambiguous` and the aliases `unused`, the documents `copied`, `added`,
-`replaced` and `removed`, `awaiting`, those awaiting vectors, null when the index
-names no model, `unchanged`, whether nothing was written, `rebuilt`, why the index was
-rebuilt whole, if it was, and `index`, its path; `problems`, each file skipped, or why
-nothing was built, and `warnings`, each name that could be several persons and each
-alias that changed nothing, each with its `where` and `reason`.
+names `ambiguous`, the aliases `unused` and those `proposed`, the documents `copied`,
+`added`, `replaced` and `removed`, `awaiting`, those awaiting vectors, null when the
+index names no model, `unchanged`, whether nothing was written, `rebuilt`, why the
+index was rebuilt whole, if it was, and `index`, its path; `problems`, each file
+skipped, or why nothing was built, and `warnings`, each alias that may join two
+identities, each name that could be several persons and each alias that changed
+nothing, each with its `where` and `reason`.
 ```
 
 ## `login`

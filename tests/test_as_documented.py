@@ -34,6 +34,7 @@ from kb_mcp.cli.main import main
 from kb_mcp.cli.recorded import RunRecord
 from kb_mcp.kernel.names import ExitStatus
 from kb_mcp.mirror.conversions import Pandoc
+from kb_mcp.mirror.markdown import Mention
 from kb_mcp.search import vectors as vectors_module
 from kb_mcp.search.indexing import Embedding, build_index
 from kb_mcp.sources.atlassian.declared import CONFLUENCE
@@ -397,10 +398,10 @@ def test_index_records_as_documented(telemetry: InMemory, tmp_path: Path) -> Non
 
     The mirror holds a page, one with a front matter refused, and the people of PERSONS,
     two of whose names could be several persons, with an alias whose key none holds, and
-    two transcripts whose summaries link each other, which neither can be. An
-    address off this machine, in the settings, is never asked. The update waits for the
-    index's lock, then finds the index written by another run, and starts again; a run
-    with nothing changed writes nothing; then no mirror.
+    two transcripts whose summaries link each other, which neither can be, and one full
+    name of two issuers. An address off this machine, in the settings, is never asked.
+    The update waits for the index's lock, then finds the index written by another run,
+    and starts again; a run with nothing changed writes nothing; then no mirror.
     """
     data = tmp_path / "data"
     fillers(data / "docs", 5)
@@ -408,6 +409,9 @@ def test_index_records_as_documented(telemetry: InMemory, tmp_path: Path) -> Non
         write(data / "docs", front)
     for one, other in (("t-20261022-1", "t-20261022-2"), ("t-20261022-2", "t-20261022-1")):
         write(data / "docs", worklog_document("transcript", one, "Loop", ("Alex",), other))
+    for number, identity in ((901, "atlassian:900"), (902, "entra-1:900")):
+        wrote = Mention(role="author", name="Kim Placeholder", identity=identity)
+        write(data / "docs", page(str(number), "Rota", people=(wrote,)))
     (data / "aliases.toml").write_text('"Jo Placeholder" = "Robin Example"\n', encoding="utf-8")
     broken = data / "docs" / "confluence" / "ENG" / "1-broken.md"
     broken.write_text("---\ntitle: no other key\n---\n", encoding="utf-8")

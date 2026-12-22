@@ -741,8 +741,9 @@ is:
   text;
 - the log folder, `serve`'s files for good and any other's for 30 days: `serve.call` gives
   each tool call's arguments at DEBUG, a name given to a filter or in a query among them,
-  and the refs of the documents that it showed; `index.person_ambiguous` and
-  `index.alias_unused`, at WARNING, the names that the join could not give one person
+  and the refs of the documents that it showed; `index.person_proposed`,
+  `index.person_ambiguous` and `index.alias_unused`, at WARNING, the names and identities
+  that are perhaps one person's, the names that the join could not give one person
   and the aliases that changed nothing, which stderr shows too, as does telemetry's
   endpoint when one is set;
 - the folder given to `eval-agents` by `--out`, whose calls and answers hold what the
@@ -1470,12 +1471,27 @@ finds among several identities' persons, or among persons other than its summari
 or rule 4 among several persons, is ambiguous: it goes by rule 5 to the person by name
 of its key, which may be one of them, and the build warns of it, as
 `index.person_ambiguous` ([index's telemetry](telemetry/index.md)); two identities of
-one name are no warning. The join cannot tell a
+one name are no such warning. The join cannot tell a
 note in brackets from a part that tells names apart: two notes of one name,
 `Kim (not in the header)` and `Kim (late)`, part it too, each a person by name alone,
 and the build warns of that name, under the first of them, when they are two persons
 or more; an alias of the name to one of its spellings, such as `"Kim" = "Kim"`, joins
 them. The same rows in any order give the same persons.
+
+Two identities of one full name are never joined by it, but proposed when they are of two
+issuers (`search.persons.proposals`): a name whose key has two words or more, that one
+identity alone holds in each of two issuers or more, identities that an alias makes one
+being one. A name that an issuer gives to two is that of namesakes, and is not proposed.
+Each such identity is proposed as an alias of one of them: Atlassian's, else that with the
+most mentions, ties by text. The build warns of each by the line to add to the alias
+file, once those who hold the name are known to be one person, with the mentions of each:
+
+```text
+Ada Example: perhaps one person; if so, add to aliases.toml: "entra-1:a" = "atlassian:5b10a" (41 mentions, 212 mentions)
+```
+
+A run that writes nothing proposes nothing; `index --rebuild --detail detailed` gives them
+all again.
 
 A person's id is `p-` and the first 16 hex digits of the SHA-256 of `identity`, a line
 feed and the identity, or of `name`, a line feed and the key by which the join compares
@@ -1695,8 +1711,9 @@ before it could build or fill, its one problem saying why; and `problems` and
 | `ambiguous` | each name that could be several persons, one a key, in the order of the keys: `name`, as the first of its rows writes it, and `persons`, the ids of those it could be, in no set order |
 | `unused` | each alias that changed nothing: `name`, its name or identity as the alias file writes it; `key`, the name's key, or the identity as written; `target`, its value as the file writes it; `means`, the id of the person that the value names, an object as an entry of `ambiguous` when it names several, or null when it names nobody; and `held`, whether a name without an identity has its key, or a mention its identity. Why it changed nothing is its warning's `reason` |
 | `chained` | the paths of the documents that `summary` links name and that link so themselves, which the join takes for no summary ([persons](#persons)), sorted as text |
+| `proposed` | each alias that would join two identities of one full name, in the order of the names' keys, then of the identities: `name`, as a mention of the target's writes it; `identity`, the one to alias; `target`, the one that it would mean; and `mentions`, the first's count, then the second's. Its warning comes before those of `ambiguous`, some of which it settles |
 
-A run that writes nothing gives `count` alone, the three lists empty, and no warning;
+A run that writes nothing gives `count` alone, the four lists empty, and no warning;
 each file skipped is still a problem.
 
 `embed`'s `counts`:
