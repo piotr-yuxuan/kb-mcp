@@ -90,7 +90,8 @@ kb-mcp refresh
 ```
 
 It fetches the sources that have a fetch, prepares the conversations beside them, then
-indexes and embeds. `kb-mcp prepare chat` prepares the conversations alone. A new
+indexes and embeds. Conversations have no fetch, so with no other source configured `refresh`
+has nothing to refresh and says so: run `prepare`, `index` and `embed` instead. A new
 colleague shows as a new proposal.
 
 An answer's as-of day, for a conversation, is the moment up to which the archive says that
