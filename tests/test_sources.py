@@ -51,6 +51,7 @@ from kb_mcp.sources.worklog.declared import WORKLOG
 from tests.composed import MODEL, sourced
 from tests.recorded import unrun
 from tests.reference import Emitted
+from tests.test_chat_source import FIXTURE as CHAT_FIXTURE
 from tests.test_confirmation import QUESTION, Terminal
 from tests.test_fetching import FOLDERS, PAGES, SITE, FakeSite
 from tests.test_incremental_fetch import FIRST, SECOND, WEEK, RefreshSite, stored_pages
@@ -516,10 +517,13 @@ def test_each_key_that_the_help_names_is_one_of_the_json(
 ) -> None:
     """Fetch's and prepare's --help name, in backquotes, keys that their --format json writes.
 
-    A run and a dry run of each, over the scripted site and the work log, write every key
-    that the help names, so that the help cannot tell a script of a key that is gone.
+    A run and a dry run of each, over the scripted site, the work log and an archive of
+    conversations, write every key that the help names, so that the help cannot tell a
+    script of a key that is gone.
     """
     config = settings_file(home, worklog, atlassian=True)
+    with config.open("a", encoding="utf-8") as file:
+        file.write(f'[sources.chat]\npath = "{CHAT_FIXTURE}"\n')
     written: set[str] = set()
     for stage, options in (
         ("fetch", ("--since", "2026-10-02")),
