@@ -2349,8 +2349,8 @@ def test_index_json_keys(data: Path, capsys: CaptureFixture[str]) -> None:
     assert again["ending"] == "failed"
     assert again["counts"]["unchanged"] is True
     assert list(again["counts"]["types"]) == ["transcript", "meeting", "issue", "page"]
-    lists = {name: [] for name in INDEX_PERSONS - {"count"}}
-    alone = {"count": persons["count"], **lists}
+    alone = {"count": persons["count"], "ambiguous": [], "unused": [], "chained": []}
+    alone["proposed"] = []
     assert again["counts"]["persons"] == alone
     assert (again["problems"], again["warnings"]) == (document["problems"], [])
     shutil.rmtree(data / "docs")

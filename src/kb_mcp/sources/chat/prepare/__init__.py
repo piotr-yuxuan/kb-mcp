@@ -129,7 +129,7 @@ def whole(run: SourceRun, name: str, held: Collection[str], was: datetime | None
     without one of these periods, and one of an earlier as-of time.
     """
     folder, mirrored = run.source_table.path / name, run.settings.docs / run.source.name / name
-    stay = "; its documents in the mirror stay as they are" if held else ""
+    stay = "; its documents in the mirror stay as they are until then" if held else ""
     restore = f"restore it or, if it is gone on purpose, delete {mirrored}{stay}"
     if not (folder / CONVERSATION).exists():
         message = f"{name}: gone from the archive; {restore}"
