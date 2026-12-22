@@ -1064,6 +1064,16 @@ author. A **message group** is whole consecutive messages of one day under one h
 [section](#section). Every line of a message is quoted, so that no text passes for a
 heading nor for another person's message.
 
+- **In the code.**
+  [`Conversation`](../../src/kb_mcp/sources/chat/prepare/conversation.py), whose files are
+  its [`Conversation.periods`](../../src/kb_mcp/sources/chat/prepare/conversation.py), each
+  written as a document's body by
+  [`Conversation.body`](../../src/kb_mcp/sources/chat/prepare/conversation.py), in groups
+  bounded by [`GROUP`](../../src/kb_mcp/sources/chat/prepare/conversation.py);
+  [`Message`](../../src/kb_mcp/sources/chat/prepare/conversation.py) and its
+  [`Author`](../../src/kb_mcp/sources/chat/prepare/conversation.py).
+- **Home.** `Conversation`, `Message` and `Author`.
+
 ### conversion cache
 
 The memo [store](#store) of pandoc's output, under `<data>/conversions.sqlite`, each
