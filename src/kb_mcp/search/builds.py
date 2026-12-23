@@ -277,7 +277,7 @@ class Writer:
         Documents go to the join by the order of their paths, so that its ties go as in a
         whole build, whichever file was edited last. Give back how many persons there are,
         and what the join left apart: the names that could be several persons, the aliases
-        that changed nothing and, by path, the summaries that it drops.
+        that changed nothing, by path the summaries that it drops, and what it proposes.
         """
         self.aliases = aliases_digest(aliases)
         numbered = self._connection.execute(BY_PATH).fetchall()
@@ -319,6 +319,7 @@ class Writer:
             ambiguous=found.ambiguous,
             unused=found.unused,
             chained=tuple(sorted(path for _, place, path in numbered if place in found.chained)),
+            proposed=found.proposed,
         )
 
     def update(self, change: Change, index: Path) -> Outcome[IndexCounts]:

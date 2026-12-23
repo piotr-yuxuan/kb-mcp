@@ -19,6 +19,7 @@ READ = {
     "searched": "each {} searched by update time",
     "in place": "its {}, read whole, in place",
 }
+KEYED_IN_PLACE = "each {} read whole, in place"
 # How often a scope type searched by update time is read whole besides, said of its interval.
 WHOLE = ", read whole every {.days} days for what it no longer holds"
 
@@ -45,7 +46,11 @@ def source_groups(
             source.name,
             f"{source.connector.help}: "
             + "; ".join(
-                READ[each.enumeration].format(each.name)
+                (
+                    KEYED_IN_PLACE
+                    if each.enumeration == "in place" and each.key is not None
+                    else READ[each.enumeration]
+                ).format(each.name)
                 + ("" if each.whole_read_every is None else WHOLE.format(each.whole_read_every))
                 for each in source.connector.scope_types
             )

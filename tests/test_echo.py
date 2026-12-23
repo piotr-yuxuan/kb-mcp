@@ -302,7 +302,7 @@ def test_the_echo_says_why_the_run_does_not_apply_a_setting_whatever_its_layer(
         for line in echo.splitlines()
         if line.endswith(" not named)")
     ]
-    assert marked == ["sources.confluence.site", "sources.jira.site"]
+    assert marked == ["sources.confluence.site", "sources.jira.site", "sources.chat.path"]
 
 
 @pytest.mark.usefixtures("runs")
@@ -451,9 +451,11 @@ def test_a_command_that_writes_says_what_it_reads_what_it_ignores_then_its_comma
         f"  data_dir: {data}\n"
         f"  sources.confluence.site: {SITE}\n"
         "  sources.jira.site: (not set)\n"
+        "  sources.chat.path: (not set)\n"
         "  sources.worklog.path: (not set)\n"
         "  source confluence: all that its store holds\n"
         "  source jira: all that its store holds\n"
+        "  source chat: left out, not configured\n"
         "  source worklog: left out, not configured\n"
         f"{unset}"
         f"ignored: {UNKNOWN}: names no setting\n"
@@ -465,11 +467,13 @@ def test_a_command_that_writes_says_what_it_reads_what_it_ignores_then_its_comma
         f"  data_dir: {data} [--data-dir]\n"
         f"  sources.confluence.site: {SITE} [config.toml]\n"
         "  sources.jira.site: (not set) [default]\n"
+        "  sources.chat.path: (not set) [default]\n"
         "  sources.worklog.path: (not set) [default]\n"
         f"  logs.dir: {user_log_folder(home.resolve())} [default]\n"
         "  telemetry.endpoint: (not set) [default]\n"
         "  source confluence: all that its store holds\n"
         "  source jira: all that its store holds\n"
+        "  source chat: left out, not configured\n"
         "  source worklog: left out, not configured\n"
         f"{unset}"
         f"ignored: {UNKNOWN}: names no setting\n"

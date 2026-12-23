@@ -34,7 +34,7 @@ A path that starts with `~` starts in the home directory.
 **Sources.** Each source is a table, `[sources.<name>]`, its name a lower-case word that
 starts with a letter, none of `assets`, `blobs`, `http` and `https`, nor a name that the
 settings' model holds, such as `json`. The table's `connector` names
-its connector, by default its own name: `confluence`, `jira` and `worklog` are always
+its connector, by default its own name: `confluence`, `jira`, `chat` and `worklog` are always
 there and need none, and a second site of Jira is a source of its own, such as
 `[sources.clientjira]` with `connector = "jira"`, whose settings are Jira's, below, under
 its name, and whose variables follow, such as `KB_MCP_SOURCES__CLIENTJIRA__SITE`.
@@ -50,6 +50,8 @@ A table or a variable of a source of no known connector is refused, naming it.
 | `chunking` | `KB_MCP_CHUNKING` | one of `sections`, `windows`, `section-paths`, `small-to-big` | `"windows"` | How embed cuts documents into the chunks it embeds: sections, windows, section-paths, small-to-big; search follows the index. By default windows, which ranked best when the chunkings were compared. |
 | `embedding_url` | `KB_MCP_EMBEDDING_URL` | text | `"http://127.0.0.1:11434/v1"` | The OpenAI-compatible API that embeds, up to /embeddings, excluded. |
 | `embedding_api_key` | `KB_MCP_EMBEDDING_API_KEY` | secret | unset | The embedding endpoint's API key, if it needs one, a secret: from the environment alone. |
+| `sources.chat.path` | `KB_MCP_SOURCES__CHAT__PATH` | path | unset | The conversation archive's folder, absolute or under ~, which holds source.json and a folder for each conversation; read in place, never written. |
+| `sources.chat.connector` | `KB_MCP_SOURCES__CHAT__CONNECTOR` | text | `"chat"` | The connector that reads the source: by default the one of its name, which a source of the registry always keeps. |
 | `sources.confluence.spaces` | `KB_MCP_SOURCES__CONFLUENCE__SPACES` | list of text | `[]` | The spaces to fetch when no --space is given, by key. |
 | `sources.confluence.site` | `KB_MCP_SOURCES__CONFLUENCE__SITE` | text | unset | The source's Atlassian site: https://\<name>.atlassian.net. |
 | `sources.confluence.email` | `KB_MCP_SOURCES__CONFLUENCE__EMAIL` | text | unset | The email address of the Atlassian account that signs in. |

@@ -27,6 +27,9 @@ the command and those who change its code, unless it is marked for contributors.
   keeps every document and vector, and the old program kept as the way back until the end.
 - [Add the work log](how-to/work-log.md): a folder of org files written as Markdown into the mirror
   beside Confluence and Jira, read in place, indexed and served to agents.
+- [Add conversations](how-to/conversations.md): an archive of conversations, which another
+  program writes, read in place, indexed and served to agents; the first use, the persons
+  to join, and how to stop serving one.
 - [Sign in with an API token kept by sops](how-to/api-token-with-sops.md): a token in
   place of the browser's session, encrypted at rest and given to the command in its
   environment alone.
@@ -80,6 +83,9 @@ the command and those who change its code, unless it is marked for contributors.
   settings' model.
 - [Data layout](reference/data-layout.md): what each part of the program writes and
   reads under the data directory and in the log folder.
+- [The conversation archive](reference/conversation-archive.md): the format of the files
+  that another program writes from a messaging system, and that a source of the `chat`
+  connector reads.
 - [The MCP server's tools and prompts](reference/mcp-tools.md): what `serve` offers
   agents, with each tool's and each prompt's parameters.
 - [Telemetry](reference/telemetry/README.md): the log file, its fields and levels, the

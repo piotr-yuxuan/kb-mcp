@@ -46,6 +46,7 @@ flowchart LR
 | `prepare` | the raw store | `<data>/docs/`, `<data>/conversions.sqlite` | each file renamed into place, each conversion committed as it is made | the document is reported, its last good file kept; a damaged cache is replaced |
 | `fetch`, of the work log | its folder, in place; the mirror's dates, once, when its copy store begins | `<data>/copies/worklog/` | a lock, and the store's file renamed into place | the file is named by its path, its documents keep their last copies; none is found gone |
 | `prepare`, of the work log | its copy store | `<data>/docs/worklog/`, `<data>/conversions.sqlite` | each file renamed into place, each conversion committed as it is made | the document is named by its file and id, and no file is removed; without a copy store, the unit fails, naming `fetch` |
+| `prepare`, of conversations | their archive, in place; the mirror's as-of times and the files that it holds | `<data>/docs/chat/` | each file renamed into place | the conversation is named by its file, line and field, and its documents and as-of time stay; nothing is ever removed |
 | `index` | the index; the mirror, each file digested and those changed read; the user's alias file, if any | `<data>/index.sqlite`, only when something changed | the index built aside, what did not change copied from the old, then renamed into place under the index's lock | the file is skipped and named; a name that could be several persons is the person by name of its key, and named; with an alias file refused, the old index stays |
 | `embed` | the index; the mirror's digests alone; the endpoint, for new texts | `<data>/index.sqlite`, only when its chunks or model changed, `<data>/vectors.sqlite` | as `index`, the index copied whole aside; the vector cache pruned under its own lock, its deletions one transaction | a chunk refused is named and asked again; without the endpoint, or with an index of another cut, the old index stays; a prune it cannot trust deletes nothing |
 | `serve` | the index; the endpoint, for queries; the reranking server, when on | nothing | the index opened read-only for each call | without meaning, the search ranks by words and says why; without the reranker, it keeps its order and says why |
@@ -63,7 +64,8 @@ the work log's folder
 unit per source's preparer,
 [`prepare_atlassian`](../../src/kb_mcp/sources/atlassian/prepare/__init__.py) for
 Confluence's and Jira's,
-[`prepare_worklog`](../../src/kb_mcp/sources/worklog/prepare/app/prepare.py) for the work log;
+[`prepare_worklog`](../../src/kb_mcp/sources/worklog/prepare/app/prepare.py) for the work log
+and [`prepare`](../../src/kb_mcp/sources/chat/prepare/__init__.py) for conversations;
 `index`, the words of the mirror's files that changed, whichever sources were prepared
 ([`update_index`](../../src/kb_mcp/search/indexing.py)); and `embed`, the vectors of
 the chunks that the index lacks, then the prune

@@ -52,6 +52,7 @@ def test_the_registry_holds_confluence_jira_and_the_work_log_in_name_order() -> 
     assert [(each.name, each.connector.name) for each in SOURCES] == [
         ("confluence", "confluence"),
         ("jira", "jira"),
+        ("chat", "chat"),
         ("worklog", "worklog"),
     ]
 
@@ -82,6 +83,7 @@ def test_the_scope_types_are_the_concepts_and_the_raw_store_s_types() -> None:
     } == {
         "confluence": [("space", "listed", ["page", "blogpost", "folder"])],
         "jira": [("project", "searched", ["issue"])],
+        "chat": [("conversation", "in place", ["messages"])],
         "worklog": [("folder", "in place", ["entry", "transcript", "day", "meeting"])],
     }
     assert [*CONFLUENCE.document_types, *JIRA.document_types] == [
@@ -447,6 +449,7 @@ def test_confluence_and_jira_sources_each_sign_in_by_their_own_site() -> None:
     } == {
         "confluence": (("site", "email", "api_token"), "site", LOGIN),
         "jira": (("site", "email", "api_token"), "site", LOGIN),
+        "chat": ((), None, None),
         "worklog": (("archives",), None, None),
     }
 

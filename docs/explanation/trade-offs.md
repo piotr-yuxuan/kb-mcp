@@ -248,9 +248,9 @@ whichever source wrote them; [sources](sources.md#three-stages-not-a-bundle) say
   0.41 s more per prepare of both on a store of 1,474 documents. Two sign-in checks, holds
   on the store and reports per fetch of both. A preparer that converts finds pandoc for
   itself, so pandoc gone mid-run fails its unit where it used to stop the run. And the
-  server's words for sources stay Atlassian-shaped until a fourth source needs otherwise,
-  its instructions naming Confluence, Jira and the work log; a new source's documents are
-  cited and read by their refs as any other's, since plan 057.
+  server's opening still names Confluence, Jira and the work log alone; a new source's
+  connector says of its documents what agents must know, where a source of it is served,
+  and they are cited and read by their refs as any other's, since plan 057.
 - **Rejected.** One bundle per source, which suits a system where the three come as one,
   such as Google Drive, Notion or SharePoint, and fits neither git nor persons. Keeping
   each source by name in `cli` and `config`, on which `sync` dispatched since plan 017,
@@ -800,6 +800,57 @@ under another title's path.
   user's answers, its questions answered by their defaults when the user
   approved it.
 
+## Conversations from an archive
+
+What people wrote to each other is read from an archive that another program writes in [one
+format](../reference/conversation-archive.md), in place, by a connector that names no
+messaging system ([`CHAT`](../../src/kb_mcp/sources/chat/declared.py)). A conversation is a
+scope, one of its files a document, a group of whole messages a section, and every line of a
+message is quoted ([the data layout](../reference/data-layout.md#conversations)). Nothing is
+removed: what the archive has lost is a problem, and stays. `index` proposes, and never
+makes, the join of two issuers' identities of one full name
+([`proposals`](../../src/kb_mcp/search/persons.py)).
+
+- **Why.** Real messages stand beside the archive alone, so a cleaner of a system's markup
+  here would be written blind, while the cut into groups is tuned by golden questions, which
+  stand here alone. A second system is a second writer there and no change here. A group, up
+  to 900 characters, holds an exchange, where a message alone is often one line: in a
+  simulation, a cut at silences left 43% of the sections with one message, against 23%. A
+  heading holds no name, since over 16 invented questions names lost one and pulled the
+  quote towards the speaker. The as-of time is the archive's, since reading a copy again
+  makes nothing fresher. One conversation refused leaves the others going on.
+- **Cost.** The archive must write the format before anything is found. One line off it
+  holds back its whole conversation until it is mended, and a line that has gone from a file
+  still there goes unnoticed. To stop serving a conversation takes two deletions, out of the
+  archive and out of the mirror, and there is no option to leave one out. A word withdrawn
+  stays until the archive marks its message deleted.
+
+  A message has no document, section, link or vector of its own: links alone would have cost
+  some 49,000 to 74,000 tokens over one archive, by estimate. So a message is cited by its
+  group, and a pointer such as `chat:loader-room-2024-W49#1733503200000`, given to `read`,
+  does not open the message: `find` with its mark does. A mark that a text pastes loses its
+  `m`, so where an archive gives very short ids, an ordinary word of that form does too. A
+  day ends at midnight UTC, wherever its authors are.
+
+  Under the default chunking, 73% of the passages in a simulation began inside a message
+  whose author's line stood just before them, so that an agent may credit those words to
+  nobody, or to the next name; the server says so, and the golden questions of
+  [the sandbox](../../sandbox/README.md) count it. A hit of `search` joins its lines into
+  one, where a text formatted like a message's own line may still pass for one; `read` and
+  `ask` keep the quote marks.
+
+  Each colleague whom two issuers name is two persons until the user pastes an alias, and a
+  name of the work log that was theirs goes meanwhile to a person by name alone. A proposal
+  that the user refuses is made again at each build that writes. That an author is a program
+  is not said, but it is no person. How conversations move the rankings by meaning, and
+  whether a conversation's title lets them crowd out pages, is not known.
+- **Rejected.** Reading a messaging system's own markup here: some 140 lines more, blind, and
+  as many for each system. A document for each message or each thread. A cut at silences, and
+  names in the headings. Removing what the archive no longer holds, as a read in place
+  otherwise does: an older copy restored, or a folder half synchronised, would empty the
+  mirror. Joining two identities by their name, which joins two people now and then.
+- **Settled** by plan 115, each on the user's word.
+
 ## Persons joined by identity, then exact name
 
 Each build of the index joins the names of every source into persons
@@ -889,7 +940,8 @@ joined ([`person`](../../src/kb_mcp/mcp/app/responses.py)).
 - **Rejected.** Fuzzy matching, initials, and a first-name rule over the whole mirror:
   each joins two people now and then, and a new colleague of an old one's first name
   would move the old one's meetings without a word. Joining by email, which no source
-  keeps. Merging two identities by a guess, such as one name; chained aliases. A tool `person(name, since)`, about 250
+  keeps. Merging two identities by a guess, such as one name, where a build proposes
+  the alias instead ([above](#conversations-from-an-archive)); chained aliases. A tool `person(name, since)`, about 250
   estimated tokens on every request, which takes neither words nor other filters. The
   aliases as a setting, a new kind of setting through the layers and the generated
   reference, logged by every run. Person documents under `<data>/docs/`, which other

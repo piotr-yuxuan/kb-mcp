@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import json
 import os
 import sqlite3
 import tomllib
@@ -162,6 +163,16 @@ def outcome_of(counts: IndexCounts, problems: Iterable[Problem]) -> Outcome[Inde
         counts,
         problems,
         (
+            *(
+                OutcomeWarning(
+                    where=each.name,
+                    reason="perhaps one person; if so, add to aliases.toml:"
+                    f" {json.dumps(each.identity, ensure_ascii=False)}"
+                    f" = {json.dumps(each.target, ensure_ascii=False)}"
+                    f" ({each.mentions[0]} mentions, {each.mentions[1]} mentions)",
+                )
+                for each in counts.persons.proposed
+            ),
             *(
                 OutcomeWarning(where=each.name, reason=f"could be {len(each.persons)} persons")
                 for each in counts.persons.ambiguous
@@ -512,6 +523,9 @@ def update_index(
         log.warning("index.file_skipped", path=each.where, reason=each.reason)
     if outcome.problems:
         log.warning("index.lacks_files", count=len(outcome.problems))
+    for proposal in report.persons.proposed:
+        said = {"spelling": proposal.name, **proposal.model_dump(exclude={"name"})}
+        log.warning("index.person_proposed", **said)
     for ambiguity in report.persons.ambiguous:
         log.warning(
             "index.person_ambiguous", spelling=ambiguity.name, persons=len(ambiguity.persons)

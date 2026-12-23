@@ -802,7 +802,7 @@ class Library:
         limit: int = SEARCH_LIMIT,
         cursor: str | None = None,
     ) -> str:
-        """Search the offline mirror of Confluence, Jira and the work log, the best first.
+        """Search the offline mirror, the best first.
 
         Words match without regard to case or accents; issue keys, page ids and page
         addresses in the query put their documents first. With sort="updated" or

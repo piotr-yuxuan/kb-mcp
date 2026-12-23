@@ -1,0 +1,128 @@
+# The conversations' questions, in eval's format: refs by document id. Written from the
+# conversations, before any ranking of them was looked at.
+- id: h01
+  question: Where did the Payouts team agree to put its example bank files, rather than on laptops?
+  expected: [payouts-team-2026-W38]
+  groups: [chat, chat-decision]
+  evidence:
+    payouts-team-2026-W38: Samples live in testdata
+- id: h02
+  question: Does the Payouts stand-up meet on Fridays since it changed its hour?
+  expected: [payouts-team-2026-W38]
+  groups: [chat, chat-decision]
+  evidence:
+    payouts-team-2026-W38: Friday's is a written note
+- id: h03
+  question: What do sellers read in place of the word buffer, in the English help text about euros?
+  expected: [eur-buffer-2026-W40]
+  groups: [chat, chat-decision]
+  evidence:
+    eur-buffer-2026-W40: an earlier daily close
+- id: h04
+  question: If CHG-2307 had not been approved in time, on which date would the EUR change have gone live?
+  expected: [eur-buffer-2026-W41]
+  groups: [chat, chat-decision]
+  evidence:
+    eur-buffer-2026-W41: the fallback is the 27th
+- id: h05
+  question: What happens to a payments pull request that does not say how to undo the change?
+  expected: [payments-engineering-2026-W40]
+  groups: [chat, chat-decision]
+  evidence:
+    payments-engineering-2026-W40: leaving it empty blocks the merge
+- id: h06
+  question: How long are idempotency keys on refunds kept, after the design review?
+  expected: [payments-engineering-2026-W42]
+  groups: [chat, chat-decision]
+  evidence:
+    payments-engineering-2026-W42: keys live 48 hours, not 24
+- id: h07
+  question: Who may halt the ledger migration on the day, and how do they say so?
+  expected: [ledger-migration-2026-W42]
+  groups: [chat, chat-decision]
+  evidence:
+    ledger-migration-2026-W42: Anyone can say it, and it needs no reason
+- id: h08
+  question: When Yusuf is on leave, up to what amount can Morgan approve a payout made by hand?
+  expected: [payouts-team-2026-W39]
+  groups: [chat, chat-reply]
+  evidence:
+    payouts-team-2026-W39: up to 25,000 pounds
+- id: h09
+  question: What still depends on the payout-shadow queue?
+  expected: [payouts-team-2026-W40]
+  groups: [chat, chat-reply]
+  evidence:
+    payouts-team-2026-W40: audit export still reads it
+- id: h10
+  question: Whom should the homeware marketplace write to about its new daily run?
+  expected: [payouts-team-2026-W41]
+  groups: [chat, chat-reply]
+  evidence:
+    payouts-team-2026-W41: Give them the team address, not a person
+- id: h11
+  question: What would have made us put the former EUR close back on the day of the go-live?
+  expected: [eur-buffer-2026-W40]
+  groups: [chat, chat-reply]
+  evidence:
+    eur-buffer-2026-W40: more than 40 payouts are missing from it
+- id: h12
+  question: How long does Oskar himself deal with marketplaces unhappy about the new EUR close?
+  expected: [eur-buffer-2026-W40]
+  groups: [chat, chat-reply]
+  evidence:
+    eur-buffer-2026-W40: for the first five working days
+- id: h13
+  question: Why was settlement_ref turned down as the name of a ledger column?
+  expected: [ledger-migration-2026-W41]
+  groups: [chat, chat-reply]
+  evidence:
+    ledger-migration-2026-W41: means two things in this company already
+- id: h14
+  question: What made the index build fail during Monday's rehearsal of the ledger migration?
+  expected: [ledger-migration-2026-W43]
+  groups: [chat, chat-reply]
+  evidence:
+    ledger-migration-2026-W43: my script naming two indexes alike
+- id: h15
+  question: How early in the morning can we ring our settlement bank's operations desk?
+  expected: [payouts-team-2026-W38]
+  groups: [chat, chat-fact]
+  evidence:
+    payouts-team-2026-W38: answers from 07:30 now, not 08:00
+- id: h16
+  question: When does the client certificate for the bank's test gateway run out?
+  expected: [payouts-team-2026-W39]
+  groups: [chat, chat-fact]
+  evidence:
+    payouts-team-2026-W39: expires on 30 November
+- id: h17
+  question: By when did Finance want the corrections to September's payout fees?
+  expected: [payouts-team-2026-W40]
+  groups: [chat, chat-fact]
+  evidence:
+    payouts-team-2026-W40: must reach us by noon on the 5th
+- id: h18
+  question: Where are we having lunch for Dara's five years at the company?
+  expected: [payouts-team-2026-W42]
+  groups: [chat, chat-fact]
+  evidence:
+    payouts-team-2026-W42: the ramen place on Tanner Row
+- id: h19
+  question: Which room do we meet in on the morning of the ledger migration?
+  expected: [ledger-migration-2026-W42]
+  groups: [chat, chat-fact]
+  evidence:
+    ledger-migration-2026-W42: in Meridian, fourth floor
+- id: h20
+  question: On which afternoon in October are Support's phones not answered, because of training?
+  expected: [payments-engineering-2026-W41]
+  groups: [chat, chat-fact]
+  evidence:
+    payments-engineering-2026-W41: phones close at 16:00 on the 23rd
+- id: h21
+  question: What latency did card-auth hold during October's load test at last November's shape?
+  expected: [payments-engineering-2026-W42]
+  groups: [chat, chat-fact]
+  evidence:
+    payments-engineering-2026-W42: p99 at 612 ms

@@ -51,6 +51,7 @@ from kb_mcp.sources.worklog.declared import WORKLOG
 from tests.composed import MODEL, sourced
 from tests.recorded import unrun
 from tests.reference import Emitted
+from tests.test_chat_source import FIXTURE as CHAT_FIXTURE
 from tests.test_confirmation import QUESTION, Terminal
 from tests.test_fetching import FOLDERS, PAGES, SITE, FakeSite
 from tests.test_incremental_fetch import FIRST, SECOND, WEEK, RefreshSite, stored_pages
@@ -86,6 +87,7 @@ CONFIGURED = {
     "sources.jira.site": SITE,
     "sources.jira.email": None,
     "sources.jira.api_token": None,
+    "sources.chat.path": Path("/work/archive"),
     "sources.worklog.path": Path("/work/todo"),
     "sources.worklog.archives": True,
 }
@@ -113,7 +115,7 @@ def arguments(stage: str, *given: str) -> argparse.Namespace:
         ("fetch", ("jira",), ["jira"]),
         ("fetch", ("jira", "confluence", "jira"), ["confluence", "jira"]),
         ("fetch", ("worklog", "jira"), ["jira", "worklog"]),
-        ("prepare", (), ["confluence", "jira", "worklog"]),
+        ("prepare", (), ["confluence", "jira", "chat", "worklog"]),
         ("prepare", ("jira",), ["jira"]),
         ("prepare", ("worklog", "jira"), ["jira", "worklog"]),
     ],
@@ -135,7 +137,8 @@ def test_what_each_command_leaves_out_says_why() -> None:
     settings = CONFIGURED | {"sources.jira.projects": (), "sources.worklog.path": None}
     found, left = chosen(arguments("fetch"), settings, "fetch")
     assert [source.name for source in found] == ["confluence"]
-    assert left == {"jira": "not configured", "worklog": "not configured"}
+    unfetched = {"chat": "read in place, it has nothing to fetch"}
+    assert left == {"jira": "not configured", "worklog": "not configured", **unfetched}
     memo = sourced(CONFLUENCE, replace(WORKLOG, name="memo", fetcher=None))
     found, left = chosen(parser(sources=memo).parse_args(["fetch"]), settings, "fetch")
     assert ([source.name for source in found], left) == (
@@ -143,11 +146,11 @@ def test_what_each_command_leaves_out_says_why() -> None:
         {"memo": "read in place, it has nothing to fetch"},
     )
     found, left = chosen(arguments("prepare"), settings, "prepare")
-    assert [source.name for source in found] == ["confluence", "jira"]
+    assert [source.name for source in found] == ["confluence", "jira", "chat"]
     assert left == {"worklog": "not configured"}
     found, left = chosen(arguments("prepare", "confluence"), CONFIGURED, "prepare")
     assert [source.name for source in found] == ["confluence"]
-    assert left == {"jira": "not named", "worklog": "not named"}
+    assert left == {"jira": "not named", "chat": "not named", "worklog": "not named"}
 
 
 @pytest.fixture
@@ -514,10 +517,13 @@ def test_each_key_that_the_help_names_is_one_of_the_json(
 ) -> None:
     """Fetch's and prepare's --help name, in backquotes, keys that their --format json writes.
 
-    A run and a dry run of each, over the scripted site and the work log, write every key
-    that the help names, so that the help cannot tell a script of a key that is gone.
+    A run and a dry run of each, over the scripted site, the work log and an archive of
+    conversations, write every key that the help names, so that the help cannot tell a
+    script of a key that is gone.
     """
     config = settings_file(home, worklog, atlassian=True)
+    with config.open("a", encoding="utf-8") as file:
+        file.write(f'[sources.chat]\npath = "{CHAT_FIXTURE}"\n')
     written: set[str] = set()
     for stage, options in (
         ("fetch", ("--since", "2026-10-02")),

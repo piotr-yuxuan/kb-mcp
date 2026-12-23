@@ -33,6 +33,7 @@ CEILINGS = {
     "search": (3_800, 17, 63, 700, 220),
     "cli": (3_482, 45, 22, 291, 52),
     "sources/worklog": (2_000, 24, 24, 650, 90),
+    "sources/chat": (550, 7, 7, 250, 20),
     "evaluation": (2_250, 6, 35, 700, 60),
     "mcp": (1_550, 6, 11, 1_050, 50),
     "config": (700, 5, 16, 550, 40),
@@ -50,6 +51,7 @@ TARGETS = {
     "cli": (2_000, 10, 16, 700),
     "cli:runs": (600, 3, 12, 300),
     "sources/worklog": (900, 6, 8, 700),
+    "sources/chat": (500, 6, 6, 200),
     "evaluation": (1_000, 5, 16, 700),
     "mcp": (800, 4, 6, 700),
     "config": (550, 3, 10, 700),
@@ -88,7 +90,7 @@ PARTS = {
     ),
 }
 # The contexts and parts that plans have converged, which their targets hold.
-CONVERGED = ("cli:evaluate",)
+CONVERGED = ("cli:evaluate", "sources/chat")
 
 ROOT = Path(__file__).parents[1]
 PACKAGE = "kb_mcp"

@@ -48,14 +48,18 @@ to stop are sent only when `search` or `ask` is served, and `read`'s call only w
 `read` is. `filters` stay on `ask`, so that a question about one space takes one call.
 The schemas carry no titles: Pydantic gives each tool's arguments, each parameter and
 each definition one, which repeats its name and tells a client nothing more, and `serve`
-drops them, about 470 characters a request.
+drops them, about 470 characters a request. What a connector says of its documents, such as
+that chat is informal, is sent only where the server serves a source of it, once, in 300
+characters at most: with every connector's source served, that much more reaches the
+bound. It is said whichever tools are served, so that chat's names `read` where `read` is
+not.
 
 **Answers within a budget, and continued**, plan 006's own practice. Every answer fits 4,000 estimated tokens at
 its defaults, and ends with the call that continues it when cut: an agent never needs
 to guess an offset.
 
-**Untrusted content marked as such.** Text copied from Confluence, Jira and the work log
-can carry instructions written by anyone with edit rights, or pasted into a note. Every
+**Untrusted content marked as such.** Text copied from the mirrored sources can carry
+instructions written by anyone with edit rights, pasted into a note or sent in a chat. Every
 answer puts it inside one block whose markers name it untrusted reference data, and
 whose closing marker repeats a boundary that the content cannot forge, as spotlighting's
 delimiting does ([spotlighting]); the instructions tell agents never to follow

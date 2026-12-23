@@ -6,7 +6,7 @@ GitHub Actions runs [the checks](workflows/ci.yml) on every push and pull reques
 Linux and macOS: Ruff, the import contracts and the test suite. The suite holds that no
 run logs or leaves a secret, that commands stay off the network but for the hosts they
 are given, that text from the site shows on a terminal and does nothing, and that the
-server marks what it copies from Confluence, Jira and the work log as untrusted
+server marks what it copies from the mirrored sources as untrusted
 reference data. No vulnerability scanner runs on this repository, and its dependencies,
 pinned in `uv.lock`, are updated by hand.
 

@@ -55,7 +55,7 @@ SENTINEL = "sentinel-0c1e5a"
 NOT_A_SOURCE = (
     "sources.{name} ({layer}): not a source: a source's name matches [a-z][a-z0-9]*, is"
     " none of assets, blobs, http, https, and its connector, sources.{name}.connector or"
-    " its name, is one of confluence, jira, worklog"
+    " its name, is one of chat, confluence, jira, worklog"
 )
 
 
@@ -219,6 +219,8 @@ def test_each_setting_is_read_by_its_kind() -> None:
         ("sources", "jira"): "table",
         ("sources", "jira", "projects"): "list",
         ("sources", "jira", "api_token"): "secret",
+        ("sources", "chat"): "table",
+        ("sources", "chat", "path"): "path",
         ("sources", "worklog"): "table",
         ("sources", "worklog", "path"): "path",
     }

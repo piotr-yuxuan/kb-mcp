@@ -7,7 +7,8 @@ source's files and one to write them, within which each reads the whole store an
 every document, so that a link or an image of either reaches its file. The work log's
 holds its own two, to build its files from its copy store and to write them, and the task
 `work-log documents` reports each of its documents, by its title, as the README says of
-tasks. So a run gives each Atlassian event below once per
+tasks. The conversations' holds none: its archive is read and its files written within
+`prepare.source`. So a run gives each Atlassian event below once per
 source, `prepare.document` once per document, `prepare.not_mirrored` once per problem and
 per source that meets it, and `prepare.cache_adopted` and `prepare.cache_replaced` once at
 most, by the first unit that opens the cache, the work log's among them. A document is counted
@@ -30,6 +31,8 @@ and timed, never a span of its own: a span each would make a run's trace too lar
 | `prepare.cache_adopted` | info | `sources`, `rows` | The cache of conversions was of the layout without `source`, as the tag `pre-kb-mcp` wrote it: each of its `rows` became a row of each of the `sources`, so that the run converts nothing that it holds |
 | `prepare.cache_replaced` | warning | `reason` | The cache of conversions was damaged, no database, of a format that SQLite cannot read or may not write, or with a schema that names other columns: deleted and started empty, so that the run converts everything; `reason`, SQLite's error name, `integrity_check`, or `UnicodeDecodeError` when SQLite's report quotes a name of the schema that is no longer UTF-8, never content |
 | `prepare.pandoc_missing` | error | `reason` | Pandoc went from PATH once the run began: each of Confluence's and Jira's units fails, writing nothing, the run exiting as its units rank |
+| `chat.problem` | warning | `where`, `reason` | A conversation refused, or that the archive has lost whole or in part, or whose as-of time went back: the file, the line and the field, never the value, why, and what to do. Its documents and their as-of time stay as they are, and the others go on, but the unit fails. Also the source's file of the mirror, when it does not read and is written again |
+| `chat.end` | info | `written`, `unchanged`, `removed`, `conversations`, `documents`, `problems` | The conversations' files are written: how many changed, and how many were already so, the source's file among them; none removed, ever; the conversations taken, their documents, and how many problems |
 | `worklog.store_unread` | error | `source`, `reason` | The work log's copy store cannot be read: none yet, which `kb-mcp fetch` and the source write, or a file that does not read, by its path and field: the unit fails, writing nothing, and the others go on |
 | `worklog.document` | debug | `path`, `id`, `title`, `type` | A document's file is built from its copy: its path in the mirror, its id, its title, `entry`, `day`, `meeting` or `transcript` |
 | `worklog.end` | info | `documents`, `written`, `unchanged`, `removed`, `converted`, `reused`, `pruned`, `problems`; in a dry run, `documents` and `to_remove` | The work log's files are written: how many changed, were already so, were removed; the conversions pandoc ran, those the cache gave, and those deleted from the source's rows, which this run did not use, none when it has problems. Or, in a dry run, counted: the documents to write, the files to remove |

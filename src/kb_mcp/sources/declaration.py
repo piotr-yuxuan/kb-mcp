@@ -99,7 +99,8 @@ class Connector:
     options' values too, what its run does not apply of the settings, by setting, and why;
     ``described``, given the same, the lines that a run's echo says of it;
     ``options_refused``, given the options' values alone, by flag, None when not given, why
-    no run can go on with them, refusing it, or None.
+    no run can go on with them, refusing it, or None. ``instruction``, if any, is what the
+    server tells agents of the documents of its sources.
     """
 
     name: str
@@ -122,6 +123,7 @@ class Connector:
     described: (
         Callable[[Source, Mapping[str, object], Mapping[str, object]], tuple[str, ...]] | None
     ) = None
+    instruction: str = ""
 
     @property
     def document_types(self) -> tuple[DocumentType, ...]:

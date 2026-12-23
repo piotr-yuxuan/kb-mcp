@@ -416,12 +416,13 @@ With --format json: `run`, the run's id, which refresh --resume takes, but for a
 whose data directory does not exist, which records nothing, as its text says after the
 id; `ending` (done, failed, interrupted); `counts`, null when nothing was built:
 `types`, the documents held by type, `sections`, `persons`, the join's `count`, the
-names `ambiguous` and the aliases `unused`, the documents `copied`, `added`,
-`replaced` and `removed`, `awaiting`, those awaiting vectors, null when the index
-names no model, `unchanged`, whether nothing was written, `rebuilt`, why the index was
-rebuilt whole, if it was, and `index`, its path; `problems`, each file skipped, or why
-nothing was built, and `warnings`, each name that could be several persons and each
-alias that changed nothing, each with its `where` and `reason`.
+names `ambiguous`, the aliases `unused` and those `proposed`, the documents `copied`,
+`added`, `replaced` and `removed`, `awaiting`, those awaiting vectors, null when the
+index names no model, `unchanged`, whether nothing was written, `rebuilt`, why the
+index was rebuilt whole, if it was, and `index`, its path; `problems`, each file
+skipped, or why nothing was built, and `warnings`, each alias that may join two
+identities, each name that could be several persons and each alias that changed
+nothing, each with its `where` and `reason`.
 ```
 
 ## `login`
@@ -493,10 +494,10 @@ model's, empty when the endpoint reports none.
 usage: kb-mcp prepare [-h] [--config CONFIG] [--data-dir DATA_DIR] [-q | -v |
                       --log-level {debug,info,warning,error}] [--format {text,json}]
                       [--detail {short,detailed}] [-y] [--dry-run]
-                      [{confluence,jira,worklog} ...]
+                      [{confluence,jira,chat,worklog} ...]
 
 positional arguments:
-  {confluence,jira,worklog}
+  {confluence,jira,chat,worklog}
                         the sources to prepare, given together; by default those that
                         keep a store, and each one read in place that is configured
 
@@ -524,6 +525,10 @@ jira:
   files: each project searched by update time, read whole every 7 days for what it
   no longer holds.
 
+chat:
+  Conversations: an archive that another program writes, read in place, never
+  written: each conversation read whole, in place.
+
 worklog:
   The user's work log: org files read in place, never written: its folder, read
   whole, in place.
@@ -538,10 +543,12 @@ what it could not read of the other source's, which fails nothing of its own.
 Confluence's and Jira's counts: `documents`, how many it prepared; `converted`, the
 conversions pandoc ran, and `reused`, those the cache gave, a document's file and a
 space's tree being one each; `changes`, the files `written`, `unchanged` and
-`removed`; `unsupported`, what the mirror does not show, by name. The work log's:
-`documents`, `converted`, `reused` and `changes`, as theirs; `held_back`, by each
-problem's place, what keeps its last copy; in a dry run, `documents` and `to_remove`,
-the files that a run would remove, what pandoc would convert not counted.
+`removed`; `unsupported`, what the mirror does not show, by name. The conversations':
+the files `written`, `unchanged` and `removed`, always 0, then the `conversations`
+that it took and their `documents`. The work log's: `documents`, `converted`, `reused`
+and `changes`, as theirs; `held_back`, by each problem's place, what keeps its last
+copy; in a dry run, `documents` and `to_remove`, the files that a run would remove,
+what pandoc would convert not counted.
 ```
 
 ## `refresh`

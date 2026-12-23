@@ -2286,7 +2286,7 @@ INDEX_COUNTS = {
     "unchanged",
     "rebuilt",
 }
-INDEX_PERSONS = {"count", "ambiguous", "unused", "chained"}
+INDEX_PERSONS = {"count", "ambiguous", "unused", "chained", "proposed"}
 INDEX_AMBIGUITY = {"name", "persons"}
 INDEX_ALIAS = {"name", "key", "target", "means", "held"}
 INDEX_PROBLEM = {"where", "reason"}
@@ -2350,6 +2350,7 @@ def test_index_json_keys(data: Path, capsys: CaptureFixture[str]) -> None:
     assert again["counts"]["unchanged"] is True
     assert list(again["counts"]["types"]) == ["transcript", "meeting", "issue", "page"]
     alone = {"count": persons["count"], "ambiguous": [], "unused": [], "chained": []}
+    alone["proposed"] = []
     assert again["counts"]["persons"] == alone
     assert (again["problems"], again["warnings"]) == (document["problems"], [])
     shutil.rmtree(data / "docs")
