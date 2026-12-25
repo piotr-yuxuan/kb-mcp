@@ -13,8 +13,10 @@ if TYPE_CHECKING:
 # About 300 tokens, of which a fifth is said again by the next passage.
 SIZE = 1_200
 SAID_AGAIN = 240
+# Of a title or a heading, no more goes with each passage that stands below it.
+LONGEST_HEADING = 200
 
-HEADING = re.compile(r"(#{1,6})\s+(.+?)\s*#*$")
+HEADING = re.compile(r"(#{1,6})\s+(\S.*)")
 FENCE = re.compile(r"\s*(```+|~~~+)")
 SENTENCE_END = re.compile(r"[.!?\n]\s+|\s")
 
@@ -125,7 +127,8 @@ def _headed(words: str) -> Iterator[tuple[int, int, str]]:
             if waiting is not None and level <= path[-1][0]:
                 yield *waiting, said
                 waiting = None
-            path = [*(above for above in path if above[0] < level), (level, heading[2])]
+            title = heading[2].rstrip()[:LONGEST_HEADING]
+            path = [*(above for above in path if above[0] < level), (level, title)]
             said = " > ".join(title for _, title in path)
         begins = start if waiting is None else waiting[0]
         if heading is not None and not rest:

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from typing import TYPE_CHECKING
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote
 
 from lxml import html
 
@@ -51,6 +51,9 @@ FILLED_LATER = {
     "jira-table": "issues of Jira",
     "metadata-summary-macro": "a report of page properties",
 }
+# No table that somebody reads is wider, and longer words are not said again where a cell spans.
+WIDEST = 100
+SAID_AGAIN = 200
 NO_LANGUAGE = frozenset({"none", "plain", "text"})
 JIRA_QUERY = re.compile(r'"jqlQuery">([^<]+)<')
 PANELS = {"information": "Info", "note": "Note", "tip": "Tip", "warning": "Warning"}
@@ -182,7 +185,7 @@ class _Writer:
 
     def items(self, element: HtmlElement) -> Iterator[str]:
         """Write the lines of a list, what an item holds being set in under its mark."""
-        number = int(element.get("start", "1")) if element.get("start", "1").isdecimal() else 1
+        number = _count(element, "start")
         for child in element:
             if child.tag in LISTS:
                 yield from ("  " + line for line in self.items(child))
@@ -215,14 +218,15 @@ class _Writer:
         if not rows:
             return []
         width = max(map(len, rows))
-        rows = [[*row, *[""] * (width - len(row))] for row in rows]
-        head = rows.pop(0) if headed else [""] * width
+        head = rows.pop(0) if headed else []
+        head += [""] * (width - len(head))
         return ["\n".join(f"| {' | '.join(row)} |" for row in (head, ["---"] * width, *rows))]
 
     def row(self, cells: list[HtmlElement], down: dict[int, tuple[int, str]]) -> list[str]:
         """Give the cells of one row, `down` holding those that reach it from above."""
         line: list[str] = []
         waiting = iter(cells)
+        farthest = max(down, default=-1)
         while True:
             left, said = down.pop(len(line), (0, ""))
             if left:
@@ -232,18 +236,19 @@ class _Writer:
                 continue
             cell = next(waiting, None)
             if cell is None:
-                if not down or max(down) < len(line):
+                if farthest < len(line):
                     return line
                 line.append("")
                 continue
             blocks = self.blocks(cell)
             said = "<br>".join(blocks).replace("\n", "<br>").replace("|", "\\|")
-            for _ in range(_span(cell, "colspan")):
-                if _span(cell, "rowspan") > 1:
-                    down[len(line)] = (_span(cell, "rowspan") - 1, said)
+            below = min(_count(cell, "rowspan"), WIDEST) - 1
+            for _ in range(max(min(_count(cell, "colspan"), WIDEST - len(line)), 1)):
+                if below > 0:
+                    down[len(line)] = (below, said if len(said) <= SAID_AGAIN else "")
                 line.append(said)
                 # Words are said again wherever the cell reaches; what is longer, only once.
-                said = "" if "<br>" in said else said
+                said = "" if "<br>" in said or len(said) > SAID_AGAIN else said
 
     def inline(self, element: HtmlElement) -> str:
         """Write an element that stands among words."""
@@ -322,9 +327,10 @@ def _filled_later(element: HtmlElement) -> str:
     return f"[{said}, which the site fills in only when the page is open in a browser]"
 
 
-def _span(cell: HtmlElement, name: str) -> int:
-    said = cell.get(name, "1")
-    return min(int(said), 100) if said.isdecimal() and int(said) else 1
+def _count(element: HtmlElement, name: str) -> int:
+    """Give a number that an element states of itself, or one; of a number without end, a part."""
+    said = element.get(name, "1")
+    return int(said[:9]) if said.isdecimal() else 1
 
 
 def _tidy(said: str) -> str:
@@ -345,6 +351,8 @@ def _image(element: HtmlElement) -> str:
     address = element.get("src", "")
     if "/images/icons/" in address or "/universal_avatar/" in address:
         return alt
-    last = unquote(urlsplit(address).path.rpartition("/")[2])
+    # Its author may have typed anything there: it is taken apart as words, and never refused.
+    path = re.split(r"[?#]", address, maxsplit=1)[0].rpartition("//")[2].partition("/")[2]
+    last = unquote(path.rpartition("/")[2])
     name = element.get("data-linked-resource-default-alias") or alt or (last if "." in last else "")
     return f"[image: {name}]" if name else "[image]"

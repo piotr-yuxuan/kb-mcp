@@ -44,6 +44,9 @@ def written(html: str) -> str:
             "(tick)",
         ),
         ('<p><img src="/a/my%20plan.png?width=4"/></p>', "[image: my plan.png]"),
+        ('<p><img src="http://[your-host]/logo.png"/></p>', "[image: logo.png]"),
+        ('<p><img src="https://a.example"/></p>', "[image]"),
+        (f'<ol start="{"9" * 5_000}"><li>c</li></ol>', "999999999. c"),
         ("<pre>a ``` b</pre>", "````\na ``` b\n````"),
         ("<p>run <code>ls</code></p>", "run `ls`"),
     ],
@@ -68,6 +71,17 @@ def test_a_merged_cell_is_said_in_each_row() -> None:
         "| Left | a\\|b | Tall |",
         "| Short |  | Tall |",
     ]
+
+
+def test_no_table_grows_without_measure() -> None:
+    """A cell may say that it spans a hundred places, and a thousand of them may."""
+    cell = f'<td colspan="100" rowspan="100">{"word " * 100}</td>'
+    page = f"<table><tr>{cell * 1_000}</tr>{'<tr><td>x</td></tr>' * 300}</table>"
+
+    said = written(page)
+
+    assert len(said) < 10 * len(page)
+    assert said.count("word") == 100 * 1_000
 
 
 def test_what_only_a_browser_fills_in_is_said_to_be_missing() -> None:

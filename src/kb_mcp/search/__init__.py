@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from kb_mcp.search.passages import CUT_BY, Part, cut, with_place
+from kb_mcp.search.passages import CUT_BY, LONGEST_HEADING, Part, cut, with_place
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 
@@ -203,6 +203,7 @@ class Search:
         `between` is what stands in the text between two of its parts.
         """
         self.take_out(ref)
+        title = title[:LONGEST_HEADING]
         for passage in cut(parts, between):
             read = with_place(title, passage.heading, passage.words)
             alike = _digest(passage.words) if len(passage.words) >= ALIKE else None
