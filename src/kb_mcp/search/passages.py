@@ -13,15 +13,22 @@ if TYPE_CHECKING:
 # About 300 tokens, of which a fifth is said again by the next passage.
 SIZE = 1_200
 SAID_AGAIN = 240
-# How this file cuts, as kept with each passage: texts that were cut otherwise are cut again.
-CUT_BY = (
-    f"paragraphs under their headings, in passages of {SIZE} characters, {SAID_AGAIN} of them"
-    " said again"
-)
 
 HEADING = re.compile(r"(#{1,6})\s+(.+?)\s*#*$")
 FENCE = re.compile(r"\s*(```+|~~~+)")
 SENTENCE_END = re.compile(r"[.!?\n]\s+|\s")
+
+
+def with_place(title: str, heading: str, words: str) -> str:
+    """Give what a model reads of a passage: its words, under where they stand."""
+    return "\n".join(filter(None, (title, heading, words)))
+
+
+# How this file cuts, as kept with each passage: texts that were cut otherwise are cut again.
+CUT_BY = (
+    f"paragraphs under their headings, in passages of {SIZE} characters, {SAID_AGAIN} of them"
+    f" said again, each read as {with_place('title', 'heading', 'words')!r}"
+)
 
 
 @dataclass(frozen=True, slots=True)

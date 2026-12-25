@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from kb_mcp.search.passages import CUT_BY, Part, cut
+from kb_mcp.search.passages import CUT_BY, Part, cut, with_place
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 
@@ -204,7 +204,7 @@ class Search:
         """
         self.take_out(ref)
         for passage in cut(parts, between):
-            read = f"{title}\n{passage.heading}\n{passage.words}"
+            read = with_place(title, passage.heading, passage.words)
             alike = _digest(passage.words) if len(passage.words) >= ALIKE else None
             row = self._kept.execute(
                 "INSERT INTO search_passage"
@@ -254,7 +254,7 @@ class Search:
             " GROUP BY digest ORDER BY min(id)",
             (made_by,),
         )
-        return [(digest, "\n".join(filter(None, said))) for digest, *said in rows]
+        return [(digest, with_place(*said)) for digest, *said in rows]
 
     def learn(self, digest: str, meaning: Meaning) -> None:
         """Keep what a model says that a passage means, if a text says these words still."""
