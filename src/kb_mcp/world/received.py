@@ -32,7 +32,14 @@ def understood(what: str) -> Iterator[None]:
     except KeyError as error:
         message = f"what came for {what} has no field {error}"
         raise RefusedError(message) from None
-    except (TypeError, ValueError, IndexError, AttributeError) as error:
+    except (
+        TypeError,
+        ValueError,
+        LookupError,
+        AttributeError,
+        OverflowError,
+        RecursionError,
+    ) as error:
         why = type(error).__name__
         message = f"what came for {what} has not the shape that this version knows ({why})"
         raise RefusedError(message) from None

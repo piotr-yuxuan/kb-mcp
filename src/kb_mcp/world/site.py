@@ -111,14 +111,18 @@ class Site:
     ) -> tuple[dict[str, Any], Mapping[str, str]]:
         """Give what the site answers, and the headers that proved to it that it was me."""
         url = self.address + path
-        if urlsplit(url).netloc != urlsplit(self.address).netloc:
+        try:
+            elsewhere = urlsplit(url).netloc != urlsplit(self.address).netloc
+            request = self._client.build_request(
+                "GET", url, params=asked or None, headers={"Accept": "application/json"}
+            )
+        except ValueError, httpx.InvalidURL:
+            elsewhere = True
+        if elsewhere:
             message = (
                 f"{self.address} pointed elsewhere for a part of its answer, which is not followed"
             )
             raise RefusedError(message)
-        request = self._client.build_request(
-            "GET", url, params=asked or None, headers={"Accept": "application/json"}
-        )
         reply = patiently(self._client, request, self._wait, as_me=self._as_me)
         where = urlsplit(url).path
         shown = request.extensions["shown"]

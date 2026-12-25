@@ -280,6 +280,17 @@ def test_a_file_that_cannot_be_read_fails_alone(office: Office, log: Path) -> No
     assert "payout gateway rollback" in read(office, "t-20261020-1")
 
 
+def test_a_file_nested_without_end_fails_alone(office: Office, log: Path) -> None:
+    """BrokenReadingAgesNothing: one odd file ends neither its scope's others nor the run."""
+    deep = log / "transcripts" / "2026-10-29-deep.org"
+    deep.write_text("".join(f"{'*' * level} Level\n" for level in range(1, 1_500)))
+
+    said = office.run("refresh", "--yes")
+
+    assert said.status == 1
+    assert "such as log:t-20261029-2026-10-29-deep: what came for" in said.aside
+
+
 def test_a_link_that_leads_nowhere_fails_alone(office: Office, log: Path) -> None:
     """OthersGoOn: neither the other transcripts nor the scopes after it wait for its mending."""
     (log / "transcripts" / "2026-10-23 1.org").symlink_to(log / "nowhere.org")

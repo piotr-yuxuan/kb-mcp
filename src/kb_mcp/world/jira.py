@@ -67,8 +67,8 @@ class Jira:
     def fetch(self, ref: str) -> Document:
         """Read an issue that the last list named, with all its comments."""
         path = f"/rest/api/3/issue/{parted(ref)[1]}"
-        issue = self._site.get(path, expand="renderedFields")
         with understood(ref):
+            issue = self._site.get(path, expand="renderedFields")
             comments = list(self._comments(f"{path}/comment"))
         return self.make(ref, json.dumps({"issue": issue, "comments": comments}).encode())
 

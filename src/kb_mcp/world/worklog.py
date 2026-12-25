@@ -35,7 +35,9 @@ FOLDERS = ("transcripts", "meetings")
 DAY = re.compile(r"<(\d{4}-\d{2}-\d{2})(?: [^\s\d>]+)?>")
 # Where an archived heading stood: some titles, then a day, then what was below it.
 STOOD = re.compile(r"(?:^|.*/)(<\d{4}-\d{2}-\d{2}[^>/]*>)(?:/(.*))?")
-MOMENT = re.compile(r"[<\[](\d{4}-\d{2}-\d{2})(?: [^\s\d>\]]+)?(?: (\d{1,2}:\d{2}))?[^>\]\n]*[>\]]")
+MOMENT = re.compile(
+    r"[<\[](\d{4}-\d{2}-\d{2})(?: [^\s\d>\]]+)?(?: (\d{1,2}:\d{2}))?[^>\]\n]{0,60}[>\]]"
+)
 FILE_LINK = re.compile(r"\[\[(?:file(?:\+\w+)?:|(?=\./))(.+?\.org)(?:::[^\]]*)?\](?:\[[^\]]*\])?\]")
 LINK = re.compile(r"\[\[([^\]]+)\](?:\[([^\]]+)\])?\]")
 QUOTE = re.compile(r"\s*#\+begin_quote\b", re.IGNORECASE)
@@ -95,10 +97,11 @@ class WorkLog:
         self._transcripts = self._list_transcripts()
         if key == "transcripts":
             return Shown({ref: self._touched(path) for ref, path in self._transcripts.items()})
-        self._found = {
-            whole_name(self._name, name): json.dumps(sent).encode()
-            for name, sent in self._notes(journal)
-        }
+        with understood(JOURNAL):
+            self._found = {
+                whole_name(self._name, name): json.dumps(sent).encode()
+                for name, sent in self._notes(journal)
+            }
         return Shown({ref: files.digest(sent) for ref, sent in self._found.items()})
 
     def fetch(self, ref: str) -> Document:

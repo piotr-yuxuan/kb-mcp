@@ -206,7 +206,9 @@ def test_a_conversation_off_its_rules_is_refused_whole(
     assert "gone" not in office.run("read", "chat:orchard-rota-2024-W50").out
 
 
-@pytest.mark.parametrize("sent", ['{"format": true}', '{"format": "1"}', '{"format": 2}', "[]"])
+@pytest.mark.parametrize(
+    "sent", ['{"format": true}', '{"format": "1"}', '{"format": 2}', "[]", "[" * 10**6]
+)
 def test_an_archive_of_another_format_is_refused(office: Office, archive: Path, sent: str) -> None:
     """BrokenReadingAgesNothing: a format that is not known is not guessed at."""
     (archive / "source.json").write_text(sent)

@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 import httpx
 import pytest
 
+from tests.office import SITE
+
 if TYPE_CHECKING:
     from tests.office import Office
 
@@ -45,6 +47,7 @@ def test_a_site_out_of_reach_ends_its_scope_at_once(office: Office) -> None:
         httpx.Response(200, text="<html>Maintenance</html>"),
         httpx.Response(200, json=["not", "an", "object"]),
         httpx.Response(200, json={"id": "1"}),
+        httpx.Response(200, text='{"id":' * 100_000),
         httpx.Response(200, headers={"Content-Encoding": "gzip"}, stream=httpx.ByteStream(b"no")),
     ],
 )
@@ -59,6 +62,21 @@ def test_what_is_no_document_is_not_taken_for_one(office: Office, answer: httpx.
     assert "Maintenance" not in said.aside
     assert office.run("read", "wiki:1").status == 1
     assert office.run("read", "wiki:2").status == 0
+
+
+@pytest.mark.parametrize("following", ["/wiki/\x00", "/wiki/" + "a" * 70_000, "[x"])
+def test_an_address_that_is_none_ends_its_scope_alone(office: Office, following: str) -> None:
+    """BrokenReadingAgesNothing: whatever a list says is next, the other scopes are read."""
+    office.run("follow", "confluence", SITE, "HR", "--name", "zebra", "--yes")
+    office.site.write("7", "Leave", "<p>Ask a week before.</p>", space="HR")
+    odd = httpx.Response(200, json={"results": [], "_links": {"next": following}})
+    office.site.fail = lambda path: odd if path.endswith("/spaces/101/pages") else None
+
+    said = office.run("refresh", "--yes")
+
+    assert said.status == 1
+    assert "pointed elsewhere for a part of its answer" in said.aside
+    assert "Ask a week before" in office.run("read", "zebra:7").out
 
 
 def test_a_space_that_does_not_exist_is_named(office: Office) -> None:
