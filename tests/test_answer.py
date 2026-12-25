@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import replace
 from datetime import UTC, datetime
+from hashlib import sha256
+from itertools import count
 
 import pytest
 
-from kb_mcp.answer import ROOM, Answer, Behind, Item
+from kb_mcp.answer import ROOM, Answer, Behind, Item, marked
 from kb_mcp.shared.refused import RefusedError
 
 DAY = datetime(2026, 12, 1, tzinfo=UTC)
@@ -100,6 +103,17 @@ def test_the_marks_cannot_be_closed_from_within() -> None:
 
     assert said.partition("<<<")[2][:8] != mark
     assert said.endswith(">>>")
+
+
+def test_a_mark_stands_in_none_of_the_words(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whoever tries long enough can write words that hold the very mark made of them."""
+    monkeypatch.setattr("kb_mcp.answer.DIGEST", 1)
+    tried = (f"Try {number}" for number in count())
+    words = next(one for one in tried if sha256(one.encode()).hexdigest()[0] in one)
+
+    mark = re.search(r"<<<(.) Try", marked(words))[1]
+
+    assert mark not in words
 
 
 def test_nothing_quoted_passes_for_the_next() -> None:

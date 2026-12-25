@@ -88,6 +88,27 @@ def test_what_is_taken_out_is_kept_nowhere(evaluation: Evaluation) -> None:
     assert "none of its questions can be measured now" in str(evaluation.trial(trial.number))
 
 
+def test_what_left_during_a_trial_does_not_count_as_asked(evaluation: Evaluation) -> None:
+    """EachTrialForgetsAlike: a question that the document answered, and one that came to it."""
+    first, second, third = map(evaluation.keep, ("Who pays?", "Who else?", "Who then?"))
+    ada, bo = (["wiki:1"], "Ada pays"), (["wiki:2"], "Bo pays")
+    evaluation.judge(first, [("wiki:1", "Ada pays")])
+    for number in (second, third):
+        evaluation.judge(number, [("wiki:2", "Bo pays")])
+    evaluation.take_out("wiki:1")
+
+    trial = evaluation.tried(
+        "words",
+        TUNED,
+        NOW,
+        {first: [], second: [bo, ada], third: [bo]},
+        lambda ref: ref != "wiki:1",
+    )
+
+    evaluation.judge(first, [("wiki:1", "Ada pays")])
+    assert evaluation.trial(trial.number).shares == {third: 1.0}
+
+
 @pytest.mark.parametrize(
     ("text", "words", "held"),
     [
