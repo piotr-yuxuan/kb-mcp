@@ -37,8 +37,8 @@ class HeldBackError(RefusedError):
     def __init__(self, server: str, why: str) -> None:
         """Say what was held back, and how I would say yes."""
         super().__init__(
-            f"no text was sent to {server}: {why}. Say yes to it for one run with"
-            f" --send-text-to {server}, or set a model that runs on this machine."
+            f"no text was sent to {server}: {why}. Only --send-text-to {server} says yes to it,"
+            " for one run; or set a model that runs on this machine."
         )
 
 
