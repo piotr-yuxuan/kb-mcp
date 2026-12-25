@@ -113,8 +113,8 @@ class Behind:
         """Give it as whoever goes on types it."""
         return f"{self.much}-{self.digest}"
 
-    def moved(self, given: Sequence[str]) -> list[str]:
-        """Say so when what stands there now is not what earlier answers gave."""
+    def notes(self, given: Sequence[str]) -> list[str]:
+        """Give a note when what stands there now is not what earlier answers gave."""
         if self.digest in {"", _digest(given)}:
             return []
         note = (

@@ -169,9 +169,9 @@ def test_going_on_tells_when_the_ground_has_moved() -> None:
     behind = Behind.read(str(Behind.of(["a", "b"])))
 
     assert behind.much == 2
-    assert behind.moved(["a", "b"]) == []
-    assert "has changed since" in behind.moved(["a", "c"])[0]
-    assert Behind.read("2").moved(["a", "c"]) == []
+    assert behind.notes(["a", "b"]) == []
+    assert "has changed since" in behind.notes(["a", "c"])[0]
+    assert Behind.read("2").notes(["a", "c"]) == []
     with pytest.raises(RefusedError, match="two is not what an answer said"):
         Behind.read("two")
 

@@ -52,7 +52,7 @@ def ask(run: Run, question: str, narrowed: Narrowed, behind: Behind = START) -> 
     with begun(run, narrowed.within, behind.much) as answer:
         narrowing, open_names = _narrow(run, narrowed, answer.places)
         found = quote(run, answer, question, means, narrowing)
-    notes += open_names + behind.moved(_given(found.passages[: behind.much]))
+    notes += open_names + behind.notes(_given(found.passages[: behind.much]))
     if found.undated:
         notes.append(
             f"{found.undated} passages were left out, whatever they speak of, since nothing says"
@@ -144,7 +144,7 @@ def read(run: Run, ref: str, behind: Behind = START) -> str:
     if text[at:] or not at:
         at += answer.quote(_item(held, text[at:], start=at, facts=held.document.facts))
     return answer.give(
-        behind.moved(text[: behind.much]),
+        behind.notes(text[: behind.much]),
         more=f"Read {held.document.ref} again with start {Behind.of(text[:at])}.",
     )
 
@@ -164,7 +164,7 @@ def browse(run: Run, place: str, behind: Behind = START) -> str:
     refs = [one.ref for one in listed]
     notes = [] if answer.missed else [f"{scope} is {age.whole}."]
     return answer.give(
-        notes + behind.moved(refs[: behind.much]),
+        notes + behind.notes(refs[: behind.much]),
         more=f"Ask again with skip {Behind.of(refs[: behind.much + len(answer.quoted)])}.",
     )
 
