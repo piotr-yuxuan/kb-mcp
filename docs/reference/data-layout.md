@@ -11,8 +11,9 @@ files of [SQLite](https://sqlite.org):
 Beside a file that is in use, SQLite keeps two more, whose names end in `-wal` and `-shm`: copy
 or move the folder only while no `kb-mcp` runs, an agent's server among them.
 
-The folder may be entered by you alone (mode 0700), and the files read by you alone (0600). They
-are not encrypted by themselves: that is for the disk. All can be made again from your sources,
+The files can be read by you alone (mode 0600), and so can the folder that the program makes for
+them be entered (0700); one that was there already keeps its mode. They are not encrypted by
+themselves: that is for the disk. All can be made again from your sources,
 but for two things: what is gone from them, and what you said yourself, of persons and of
 questions.
 
@@ -35,6 +36,20 @@ by.
 | `worklog` | `d-`, `m-`, `e-` or `t-`, as [the guide](../how-to/work-log.md) says | `log:d-20261026` |
 
 A scope is the name of its source, a slash and its key: `wiki/ENG`.
+
+A page that moves to another space keeps its number, and so its ref. An issue that moves to
+another project gets another key there: it is another document from then on, and the one with the
+old key is said to be gone.
+
+## What is not copied
+
+No answer knows of these, and none says so:
+
+- of Confluence, the comments on a page, and what its attached files and its images hold: only
+  their names stand in the text;
+- of Jira, attached files, and the fields that a site adds of its own;
+- of a work log, what stands in `todo.org` before its first heading, and the drawers of
+  properties.
 
 ## The tables
 

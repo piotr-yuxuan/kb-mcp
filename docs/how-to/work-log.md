@@ -57,7 +57,7 @@ What we decided.
 **A ref stays when you archive, close or tag** what it leads to. An entry is known by its title,
 and by its property `CREATED` if it has one. So a new title makes another document of it, and
 the old one is said to be gone. Give an entry that you mean to retitle the property `ID`, as
-`M-x org-id-get-create` does: it then keeps its ref.
+`M-x org-id-get-create` does: its ref changes once more, and then no more, whatever its title.
 
 ## What was said, and by whom
 
@@ -81,8 +81,10 @@ If your notes say "Kim" and the transcripts "Kim Example", [say who is who](who-
 
 ## What to know
 
-- **Everything is copied**, also what org would not publish, such as `COMMENT` and `:noexport:`.
-  Keep what must not be found in another folder.
+- **All that stands below a heading is copied**, also what org would not publish, such as
+  `COMMENT` and `:noexport:`, but for drawers of properties. Keep what must not be found in
+  another folder.
+- **What stands before the first heading** of `todo.org` is not copied, and no answer says so.
 - **Two entries alike in title** are told apart by their text: change the text of one, and its
   ref changes.
 - **A disk that is not there** empties nothing: without `todo.org`, the scope is not read, and
