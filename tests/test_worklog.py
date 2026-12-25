@@ -101,21 +101,52 @@ def test_closing_or_archiving_changes_no_ref(office: Office, log: Path) -> None:
     assert "gone" not in read(office, "t-20261020-1")
 
 
-def test_archiving_one_of_two_alike_keeps_both_refs(office: Office, log: Path) -> None:
+@pytest.mark.parametrize("above", ["", "** Notes\n"])
+def test_archiving_one_of_two_alike_keeps_both_refs(office: Office, log: Path, above: str) -> None:
     """A citation never opens other words: the order of two entries of one title says nothing."""
     journal, archive = log / "todo.org", log / "todo.org_archive"
-    first, second = "* TODO Water it\nThe fern.\n", "* TODO Water it\nThe cactus.\n"
+    first, second = (f"* TODO Water it\n{above}The {one}.\n" for one in ("fern", "cactus"))
     before = journal.read_text()
     journal.write_text(before + first + second)
     office.run("refresh", "--yes")
-    fern = re.search(r"\[(log:e-\w+--\w+)\][^\[]*The fern\.", office.run("ask", "fern").out)
+    fern = re.search(r"\[(log:e-\w+--\w+)\](?:(?!\[log:).)*The fern\.", _asked(office), re.DOTALL)
 
     journal.write_text(before + second)
-    archive.write_text(archive.read_text() + first)
+    archive.write_text(archive.read_text() + first.replace("TODO", "DONE"))
     office.run("refresh", "--yes")
 
     assert fern
     assert "The fern." in office.run("read", fern[1]).out
+
+
+def _asked(office: Office) -> str:
+    return office.run("ask", "fern").out
+
+
+def test_two_meetings_keep_their_refs_while_i_write_there(office: Office, log: Path) -> None:
+    """A citation holds: what tells two meetings of one title apart is who was there."""
+    journal = log / "todo.org"
+    before = journal.read_text()
+    office.run("refresh", "--yes")
+    listed = office.run("browse", "log:d-20261026").out
+
+    journal.write_text(before.replace("the on-call rota.", "the on-call rota, twice."))
+    assert journal.read_text() != before
+    office.run("refresh", "--yes")
+
+    assert office.run("browse", "log:d-20261026").out == listed
+
+
+def test_a_disk_that_is_not_there_empties_nothing(office: Office, log: Path) -> None:
+    """GoneOnlyWhenNotShown: an empty folder, where the disk is not mounted, shows nothing."""
+    office.run("refresh", "--yes")
+    for one in log.iterdir():
+        one.rename(log.parent / one.name)
+
+    said = office.run("refresh", "--yes")
+
+    assert "log/transcripts: broken off: todo.org cannot be read" in said.aside
+    assert "gone from its source" not in read(office, "t-20261020-1")
 
 
 def test_a_day_that_only_the_archive_names_is_a_day(office: Office, log: Path) -> None:
@@ -139,6 +170,7 @@ def test_a_sentence_with_a_colon_is_no_speaker(office: Office, log: Path) -> Non
     path.write_text(
         "Kim Example: We looked at it.\nAnd the reason is this: the queue was full.\n"
         "sam: So resize it.\nJan van der Berg: Agreed.\n"
+        "Maria dos Santos: Not me.\nJean d'Ormesson: Nor me.\nAda of York: Why not?\n"
     )
     office.run("refresh", "--yes")
 
@@ -147,6 +179,8 @@ def test_a_sentence_with_a_colon_is_no_speaker(office: Office, log: Path) -> Non
     assert "[Kim Example]\nWe looked at it.\nAnd the reason is this: the queue was full." in said
     assert "[sam]\nSo resize it." in said
     assert "[Jan van der Berg]\nAgreed." in said
+    assert "[Maria dos Santos]\nNot me." in said
+    assert "[Jean d'Ormesson]\nNor me.\n\n[not said by whom]\nAda of York: Why not?" in said
 
 
 def test_an_entry_without_a_date_has_none(office: Office, log: Path) -> None:
@@ -210,7 +244,7 @@ def test_a_folder_that_is_not_there_is_not_an_empty_one(office: Office, log: Pat
     said = office.run("refresh", "--yes")
 
     assert said.status == 1
-    assert "is its disk connected?" in said.aside
+    assert "is its disk there?" in said.aside
     assert "gone" not in read(office, "d-20261027")
 
 

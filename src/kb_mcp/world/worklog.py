@@ -42,9 +42,13 @@ QUOTE_END = re.compile(r"\s*#\+end_quote\b", re.IGNORECASE)
 # Who speaks: a time perhaps, then a name of a few words, a colon, and what they say.
 TURN = re.compile(r"\s*(\[[^\]]*\]\s+)?([^\W\d_][^:\[\]]{0,63}?)\s*:\s+(.*)")
 NO_NAMES = frozenset({"SCHEDULED", "DEADLINE", "CLOSED", "CLOCK"})
-PARTICLES = frozenset(["al", "bin", "da", "de", "del", "der", "di", "du", "el", "la", "van", "von"])
+# What stands in small between the words of a name, in the languages that have it.
+PARTICLES = re.compile(
+    "abu|a[flv]|bint?|d[aeio]|d[ao]s|de[lnr]|du|el?|ibn|l[aeo]s?|te[nr]|v[ao]n|y|zu[mr]?"
+)
 SMALL_WORDS, CAPITAL_WORDS = 2, 5
 BETWEEN_NAMES = re.compile(r",(?![^(\[]*[)\]])")
+ELIDED = re.compile(r"^[dl]['\u2019](?=\w)")
 NUMBER = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
@@ -85,11 +89,14 @@ class WorkLog:
 
     def list(self, key: str, _: Collection[str] = ()) -> Shown:
         """List a scope whole: what changes with each document, by its ref."""
+        # A disk that is not mounted leaves an empty folder: no work log is without its journal.
+        journal = files.read(self._root, self._root / JOURNAL)
         self._transcripts = self._list_transcripts()
         if key == "transcripts":
             return Shown({ref: _touched(path) for ref, path in self._transcripts.items()})
         self._found = {
-            f"{self._name}:{number}": json.dumps(sent).encode() for number, sent in self._notes()
+            f"{self._name}:{number}": json.dumps(sent).encode()
+            for number, sent in self._notes(journal)
         }
         return Shown({ref: files.digest(sent) for ref, sent in self._found.items()})
 
@@ -136,9 +143,9 @@ class WorkLog:
             found[ref] = path
         return found
 
-    def _notes(self) -> Iterator[tuple[str, dict[str, Any]]]:
+    def _notes(self, said: str) -> Iterator[tuple[str, dict[str, Any]]]:
         """Cut the journal and its archive into entries, days and meetings, each with its number."""
-        journal = org.parse(files.read(self._root, self._root / JOURNAL))
+        journal = org.parse(said)
         saved = _touched_at(self._root / JOURNAL)
         texts = [journal]
         if (self._root / ARCHIVE).exists():
@@ -167,21 +174,33 @@ class WorkLog:
         return ref if ref in self._transcripts else None
 
 
-def _apart(known: Iterable[tuple[str, Heading]]) -> Iterator[tuple[str, Heading]]:
-    """Tell headings of one number apart by what stands right below them.
+def _apart(known: Iterable[tuple[str, Heading]]) -> list[tuple[str, Heading]]:
+    """Tell headings of one number apart by their drawers, and those of one drawer by their words.
 
-    Their order would not do: archiving one changes it, and its ref would then open another.
+    Their order would not do: archiving one changes it, and its ref would then open another. Two
+    that are alike in all are one.
     """
     known = list(known)
-    alike = Counter(number for number, _ in known)
-    used: Counter[str] = Counter()
-    for said, heading in known:
-        number = said
-        if alike[said] > 1:
-            lines = (heading.properties.get("PARTICIPANTS", ""), *heading.lines)
-            number += f"--{files.digest('\n'.join(lines).encode())[:8]}"
-        used[number] += 1
-        yield number + (f"--{used[number]}" if used[number] > 1 else ""), heading
+    for told in (_drawer, _words):
+        alike = Counter(number for number, _ in known)
+        known = [
+            (f"{number}--{files.digest(said.encode())[:8]}", one)
+            if alike[number] > 1 and (said := told(one))
+            else (number, one)
+            for number, one in known
+        ]
+    return known
+
+
+def _drawer(heading: Heading) -> str:
+    """Give what a drawer says of its heading, but for what archiving adds to it."""
+    said = (heading.properties.get(one) for one in ("ID", "MEETING", "PARTICIPANTS"))
+    return "\n".join(filter(None, said))
+
+
+def _words(heading: Heading) -> str:
+    """Give the words of a heading and of all below it, but not whether it is done."""
+    return org.markdown(replace(heading, written=heading.title))
 
 
 def _sort(top: list[Heading], days: dict[str, _Day]) -> list[Heading]:
@@ -323,14 +342,13 @@ def _turns(lines: list[str]) -> Iterator[Part]:
     for at, line in enumerate(lines):
         turn = TURN.fullmatch(line) if speech and not org.SETTING.fullmatch(line) else None
         begins, ends_here = at in closed, bool(closed and QUOTE_END.match(line))
-        if turn and not _is_name(turn[2]):
-            turn = None
-        if turn or begins or ends_here or (speech and org.is_heading(line)):
+        begun, who = _speaker(turn[2]) if turn else (False, None)
+        if begun or begins or ends_here or (speech and org.is_heading(line)):
             if words := org.words(said):
                 yield Part(words, by)
             by, said = None, []
-        if turn:
-            by = Named(turn[2], role="speaker")
+        if turn and who:
+            by = who
             line = f"{turn[1] or ''}{turn[3]}"  # noqa: PLW2901 - the name goes before the words
         if begins or ends_here:
             speech = begins
@@ -340,15 +358,20 @@ def _turns(lines: list[str]) -> Iterator[Part]:
         yield Part(words, by)
 
 
-def _is_name(said: str) -> bool:
-    """Say whether what stands before a colon can be a name, and not how a sentence begins.
+def _speaker(said: str) -> tuple[bool, Named | None]:
+    """Say whether what stands before a colon begins what somebody says, and who that is.
 
-    A name has few words, each with a capital but for such as `de`; or is one or two in small.
+    A name has few words, each with a capital but for such as `de`; or is one or two in small. What
+    only begins and ends with a capital may be one: nobody is named, least of all who spoke before.
     """
-    words = [word for word in said.split() if word not in PARTICLES]
+    words = [ELIDED.sub("", word) for word in said.split() if not PARTICLES.fullmatch(word)]
     small = [word for word in words if word[0].islower()]
     few = SMALL_WORDS if small else CAPITAL_WORDS
-    return said not in NO_NAMES and len(words) <= few and small in ([], words)
+    if said in NO_NAMES or not words:
+        return False, None
+    if len(words) <= few and small in ([], words):
+        return True, Named(said, role="speaker")
+    return words[0] not in small and words[-1] not in small, None
 
 
 def _number(within: Path) -> str:

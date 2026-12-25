@@ -28,7 +28,7 @@ def read(root: Path, path: Path) -> str:
         message = f"{named} is not in UTF-8"
         raise RefusedError(message) from None
     except (OSError, RuntimeError) as error:
-        message = f"{named} cannot be read in {root} ({type(error).__name__})"
+        message = f"{named} cannot be read in {root} ({type(error).__name__}): is its disk there?"
         raise RefusedError(message) from None
 
 
@@ -49,7 +49,7 @@ def under(root: Path, names: tuple[str, ...], suffix: str) -> list[Path]:
         raise RefusedError(message)
 
     if not root.is_dir():
-        message = f"{root} is not there, or is no folder: is its disk connected?"
+        message = f"{root} is not there, or is no folder: is its disk there?"
         raise RefusedError(message)
     for name in names:
         if (root / name).is_dir():
