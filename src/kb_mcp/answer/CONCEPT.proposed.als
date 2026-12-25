@@ -46,7 +46,8 @@ pred go_on[pre, post: State, a, b: Answer] {
   no post.quoted[b] & post.over[b]
   post.quoted - b -> Item = pre.quoted
   post.over - b -> Item = pre.over
-  post.missed = pre.missed + b -> pre.missed[a]
+  -- What cannot be looked at now may be more than the first missed, or less.
+  post.missed - b -> Place = pre.missed
   post.says = pre.says
 }
 pred step[pre, post: State] {
@@ -87,12 +88,12 @@ assert GoingOnLosesNothingAndEnds {
 }
 check GoingOnLosesNothingAndEnds for 4
 
--- "a new answer takes up what this one left over, and names again the places that this one missed"
-assert WhatWasMissedStaysTold {
+-- "names each place that cannot be looked at now"
+assert WhatIsMissedNowIsTold {
   all a, b, c: State, disj x, y: Answer |
-    some a.missed[x] and go_on[a, b, x, y] and give[b, c, y] implies c.says[y] = NotAllLookedAt
+    go_on[a, b, x, y] and some b.missed[y] and give[b, c, y] implies c.says[y] = NotAllLookedAt
 }
-check WhatWasMissedStaysTold for 4
+check WhatIsMissedNowIsTold for 4
 
 -- "After something is quoted in an answer"
 run Story {
