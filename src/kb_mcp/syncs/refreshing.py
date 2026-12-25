@@ -44,7 +44,7 @@ def refresh(run: Run) -> list[Scope]:
 
         def site(address: str) -> Site:
             as_me = AsMe(
-                headers=lambda: sign_ins.credential(address).headers,
+                headers=lambda: sign_ins.credential(address),
                 renew=partial(sign_ins.renew, address),
                 expire=partial(sign_ins.expire, address),
             )
