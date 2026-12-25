@@ -63,10 +63,24 @@ place "of a document".
 
 - **Why.** An agent needs the sentences that answer, with where they stand. The best document for
   a question often holds the answer in another place than the first one found in it.
-- **Cost.** There is no list of the documents about a subject: `browse` names what a scope holds,
-  and `ask` what answers.
-- **Rejected.** A second tool that lists documents: two lists that answer one question, between
-  which an agent must choose.
+- **Cost.** There is no list of the documents about a subject: `ask` gives what answers, and
+  `browse` lists documents by what is known of them, such as their date, and not by what they
+  say.
+- **Rejected.** Listing the documents that a question finds: two lists that answer one question,
+  between which an agent must choose.
+
+### One date to a document
+
+What has changed since Monday is asked of the documents, and not of a search: `browse` lists all
+of them, the newest first, by the date of their last change.
+
+- **Why.** A search quotes the best passages, stops when an answer is full, and knows of an issue
+  only when its words were written: one that was closed on Tuesday, without a word, would be
+  missing, and nothing would say so.
+- **Cost.** The copy keeps one state of each document. A list of October leaves out what has
+  changed again since, and can only say how many these are.
+- **Rejected.** Going by the dates of the parts too: a list would then mix what changed in a time
+  and what was only spoken of in it.
 
 ### Words and meaning together, and no reranker
 

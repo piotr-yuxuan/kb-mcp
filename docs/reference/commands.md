@@ -21,7 +21,8 @@ positional arguments:
     refresh     Read every scope that is followed, and say which could not be read whole.
     ask         Print the passages that answer a question.
     read        Print one document.
-    browse      Name the documents at the top of a scope, or right below a document.
+    browse      List documents, the newest first: what fits or, of a place alone, what is
+                right there.
     status      Say how old each scope is, and why one could not be read to its end.
     unfollow    Read a scope no more; its documents stay, and grow old.
     forget      Remove a scope with all its documents, or one, and what you judged by
@@ -136,17 +137,28 @@ options:
 ## kb-mcp browse
 
 ```text
-usage: kb-mcp browse [-h] [--data-dir FOLDER] [--skip SKIP] place
+usage: kb-mcp browse [-h] [--data-dir FOLDER] [--who WHO]
+                     [--as {author,editor,assignee,commenter,participant,speaker}]
+                     [--since WHEN] [--until WHEN] [--having FACT] [--skip SKIP]
+                     [place]
 
-Name the documents at the top of a scope, or right below a document.
+List documents, the newest first: what fits or, of a place alone, what is right there.
 
 positional arguments:
-  place              a scope, such as wiki/ENG, or the ref of a document
+  place                 a source or a scope, such as wiki or wiki/ENG, or the ref of a
+                        document; all, unless you say
 
 options:
-  -h, --help         show this help message and exit
-  --data-dir FOLDER  where the copy is kept
-  --skip SKIP        what an answer said, such as 16-ab12cd34
+  -h, --help            show this help message and exit
+  --data-dir FOLDER     where the copy is kept
+  --who WHO             what this person wrote, said or took part in
+  --as {author,editor,assignee,commenter,participant,speaker}
+                        what WHO is to the text
+  --since WHEN          from the beginning of a day, a month or a year in UTC, taken
+                        whole: 2026-10-19, 2026-10 or 2026
+  --until WHEN          to the end of such a day, month or year
+  --having FACT         a fact that a document has, such as status=Done or label=api
+  --skip SKIP           what an answer said, such as 16-ab12cd34
 ```
 
 ## kb-mcp status

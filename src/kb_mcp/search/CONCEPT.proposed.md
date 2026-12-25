@@ -32,6 +32,7 @@ passages, only words can find them, and the search says so.
 - take out (text): none of its passages is found any more.
 - ask (question, meaning, narrowing): the question comes with its meaning, where a model could say it, and passages
   are given, the best first, with how each was found, and how many were left out because nothing says when they are.
+- fit (narrowing): the texts that hold a part that fits it whole are named, in no order.
 
 ## Words to use
 

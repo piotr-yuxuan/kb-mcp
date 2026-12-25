@@ -17,7 +17,7 @@ from kb_mcp.copy.documents import (
     Age,
     Document,
     Held,
-    Listed,
+    Listing,
     Mention,
     Part,
     Reading,
@@ -41,7 +41,7 @@ __all__ = [
     "Copy",
     "Document",
     "Held",
-    "Listed",
+    "Listing",
     "Mention",
     "OvertakenError",
     "Part",
@@ -74,6 +74,17 @@ CREATE TABLE IF NOT EXISTS copy_document (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS copy_document_scope ON copy_document (source, scope);
 CREATE INDEX IF NOT EXISTS copy_document_above ON copy_document (above);
+"""
+# The document above another, in the scope of both, and all that stand below one, at any depth.
+ABOVE = """
+SELECT 1 FROM copy_document a
+WHERE a.ref = d.above AND a.source = d.source AND a.scope = d.scope
+"""
+UNDER = """
+WITH RECURSIVE under (ref) AS (
+    SELECT ref FROM copy_document WHERE above = ?
+    UNION SELECT c.ref FROM copy_document c JOIN under ON c.above = under.ref
+) SELECT ref FROM under
 """
 
 
@@ -386,27 +397,43 @@ class Copy:
         )
         return Held(document, Scope(row[12], row[13]), moments.read(row[14]), moments.read(row[15]))
 
-    def list(self, place: Scope | str) -> list[Listed]:
-        """Name the documents right below this one or, in a scope, those that stand below none."""
-        if isinstance(place, Scope):
-            self._known(place)
-            where = (
-                "d.source = ? AND d.scope = ? AND NOT EXISTS (SELECT 1 FROM copy_document a"
-                " WHERE a.ref = d.above AND a.source = d.source AND a.scope = d.scope)"
-            )
-            values = (place.source, place.key)
+    def list(
+        self,
+        place: Collection[Scope] | str,
+        among: Collection[str] | None = None,
+        since: datetime | None = None,
+        until: datetime | None = None,
+    ) -> Listing:
+        """Name the documents at the top of these scopes, or right below this one.
+
+        With `among`, name those of them that stand there at any depth. A time goes by the date of
+        each document.
+        """
+        if isinstance(place, str):
+            where = "d.above = ?" if among is None else f"d.ref IN ({UNDER})"
+            values = self.ref(place)
         else:
-            where, values = "d.above = ?", (self.ref(place),)
+            where = "(d.source, d.scope) IN (SELECT value ->> 0, value ->> 1 FROM json_each(?))"
+            if among is None:
+                where += f" AND NOT EXISTS ({ABOVE})"
+            values = json.dumps([(scope.source, scope.key) for scope in place])
         rows = self._kept.execute(
-            "SELECT ref, title, kind, as_of, gone,"  # noqa: S608
-            " (SELECT count(*) FROM copy_document b WHERE b.above = d.ref)"
-            f" FROM copy_document d WHERE {where} ORDER BY title, ref",
-            values,
+            "SELECT ref, dated, (SELECT count(*) FROM copy_document b WHERE b.above = d.ref)"  # noqa: S608
+            f" FROM copy_document d WHERE {where} ORDER BY dated DESC, title, ref",
+            (values,),
         )
-        return [
-            Listed(ref, title, kind, moments.read(as_of), moments.read(gone), below)
-            for ref, title, kind, as_of, gone, below in rows
-        ]
+        first, end = moments.written(since), moments.written(until)
+        below, undated, later = {}, 0, 0
+        for ref, dated, under in rows:
+            if among is not None and ref not in among:
+                continue
+            if dated is None and (first or end):
+                undated += 1
+            elif end and dated >= end:
+                later += 1
+            elif not first or dated >= first:
+                below[ref] = under
+        return Listing(below, undated, later)
 
     def refs(self, scope: Scope) -> list[str]:
         """Give the refs of the documents that a scope showed at its last reading."""

@@ -89,6 +89,11 @@ def test_an_agent_finds_its_way(office: Office) -> None:
 
     assert "wiki/ENG: 2 documents" in office.call("status").content[0].text
     assert "[wiki:1] Invoices" in office.call("browse", place="wiki/ENG").content[0].text
+    assert "Nothing was found" in office.call("browse", since="2026-11").content[0].text
+    fits = office.call("browse", who="Ada Example", role="author", since="2026", until="2026-10")
+    assert "[wiki:1] Invoices" in fits.content[0].text
+    refused = office.call("browse", having=["kind=issue"]).content[0].text
+    assert "No text has the kind issue" in refused
 
 
 def test_what_is_asked_at_once_is_answered_apart(office: Office) -> None:
@@ -112,7 +117,7 @@ def test_what_is_asked_at_once_is_answered_apart(office: Office) -> None:
     [
         lambda run: asking.ask(run, "invoice", asking.Narrowed()),
         lambda run: asking.read(run, "wiki:1"),
-        lambda run: asking.browse(run, "wiki/ENG"),
+        lambda run: asking.browse(run, "wiki/ENG", asking.Narrowed()),
     ],
 )
 def test_what_is_forgotten_meanwhile_stops_no_answer(
@@ -205,4 +210,4 @@ def test_the_command_serves_over_its_two_streams(office: Office) -> None:
 
     assert said.returncode == 0
     assert all(line.startswith('{"jsonrpc"') for line in said.stdout.splitlines())
-    assert "What stands between marks was written by others" in said.stdout
+    assert "What stands between marks was written by others" in said.stdout.replace("\\n", " ")

@@ -123,6 +123,17 @@ def _asked(office: Office) -> str:
     return office.run("ask", "fern").out
 
 
+@pytest.mark.usefixtures("log")
+def test_a_list_of_some_time_counts_what_has_no_date(office: Office) -> None:
+    """The state of the copy: of an entry without a day, nothing says when it last changed."""
+    everything = office.run("browse", "log", "--having", "kind=entry").out
+    undated = len(re.findall(r"^entry(?!.*dated )", everything, re.MULTILINE))
+    said = office.run("browse", "log", "--having", "kind=entry", "--since", "2020").out
+
+    assert undated > 0
+    assert f"{undated} left out: nothing says when they last changed." in said
+
+
 def test_two_meetings_keep_their_refs_while_i_write_there(office: Office, log: Path) -> None:
     """A citation holds: what tells two meetings of one title apart is who was there."""
     journal = log / "todo.org"

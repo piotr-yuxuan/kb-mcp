@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import re
 import sqlite3
 from typing import TYPE_CHECKING
 
@@ -595,7 +596,97 @@ def test_a_scope_is_browsed_from_its_top(office: Office) -> None:
     assert "[wiki:2] Payout rollback (as of 2026-12-01)\npage, 1 below" in top
     assert "Night rota" not in top
     assert "[wiki:3] Night rota" in below
-    assert "The copy has no wiki/HR; it has wiki/ENG." in office.run("browse", "wiki/HR").aside
+    assert "The copy has no wiki/HR; it has wiki, wiki/ENG" in office.run("browse", "wiki/HR").aside
+
+
+@pytest.fixture
+def busy(office: Office) -> Office:
+    """Give an office whose documents were changed on several days, at several depths."""
+    changed = {"number": 1, "authorId": "acc-2"}
+    office.site.people["acc-2"] = "Grace Example"
+    office.site.write(
+        "3", "Night rota", "<p>Call.</p>", parentId="2", parentType="page",
+        version=changed | {"createdAt": "2026-11-24T08:00:00.000Z"},
+    )  # fmt: skip
+    office.site.write(
+        "4", "Rota of June", "<p>Call.</p>", parentId="3", parentType="page",
+        version=changed | {"createdAt": "2026-06-02T08:00:00.000Z"},
+    )  # fmt: skip
+    # Nobody wrote a word of it since October: somebody closed it in November.
+    office.site.raise_issue(
+        "PAY-7",
+        "Payout is late",
+        "<p>Since Monday.</p>",
+        updated="2026-11-25T09:00:00.000+0000",
+        status={"name": "Done"},
+    )
+    office.run("follow", "jira", SITE, "PAY", "--yes")
+    office.run("refresh", "--yes")
+    return office
+
+
+def browsed(office: Office, *said: str) -> list[str]:
+    """Give the refs that a list names, in its order."""
+    return re.findall(
+        r"^(?:<<<\w+ )?\d+\. \[(\S+)\]", office.run("browse", *said).out, re.MULTILINE
+    )
+
+
+def test_a_list_says_what_has_changed_since_a_day(busy: Office) -> None:
+    """The action list: all that fits, at any depth and of any source, the newest first."""
+    assert browsed(busy, "--since", "2026-11-23") == ["jira:PAY-7", "wiki:3"]
+    assert browsed(busy) == ["jira:PAY-7", "wiki:3", "wiki:1", "wiki:2", "wiki:4"]
+
+    said = busy.run("browse", "--since", "2026-11-23").out
+    assert "wiki/ENG is known whole as of 2026-12-01 09:00 UTC." in said
+    assert "jira/PAY is known whole as of 2026-12-01 09:00 UTC." in said
+    assert "issue | author Ada Example | dated 2026-11-25 | status Done" in said
+    assert "author Ada Example | editor Grace Example | dated 2026-11-24" in said
+
+
+@pytest.mark.parametrize(
+    ("said", "named"),
+    [
+        (("wiki", "--since", "2026-11"), ["wiki:3"]),
+        (("wiki:2", "--who", "Grace Example"), ["wiki:3", "wiki:4"]),
+        (("--who", "Grace Example", "--as", "author"), []),
+        (("--having", "status=done"), ["jira:PAY-7"]),
+        (
+            ("--having", "kind=page", "--since", "2026-10", "--until", "2026-10"),
+            ["wiki:1", "wiki:2"],
+        ),
+    ],
+)
+def test_a_list_is_narrowed_as_a_question_is(
+    busy: Office, said: tuple[str, ...], named: list[str]
+) -> None:
+    """The action list: to a place, somebody, in one role, a time and what is known of it."""
+    assert browsed(busy, *said) == named
+
+
+def test_a_list_of_some_time_says_what_it_leaves_out(busy: Office) -> None:
+    """The state: a document has one date, so what it was before its last change is not known."""
+    said = busy.run("browse", "wiki", "--until", "2026-09").out
+
+    assert "[wiki:4] Rota of June" in said
+    assert "3 left out: they changed after that time, and may be older." in said
+
+
+def test_a_list_goes_on_where_it_stopped(busy: Office) -> None:
+    """The action list: what does not fit in one answer is all in the next ones."""
+    for number in range(100, 300):
+        busy.site.write(str(number), f"Meeting {number}", "<p>Notes.</p>")
+    busy.run("refresh", "--yes")
+
+    named, skip = [], "0"
+    while skip:
+        said = busy.run("browse", "--skip", skip).out
+        assert "What the earlier answers gave has changed" not in said
+        named += re.findall(r"\. \[(\S+)\]", said)
+        more = re.search(r"Ask again with skip (\S+)\.", said)
+        skip = more and more[1]
+
+    assert len(named) == len(set(named)) == 205
 
 
 def test_the_status_says_how_old_and_why(office: Office) -> None:

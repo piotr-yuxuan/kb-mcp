@@ -281,6 +281,15 @@ class Search:
         )
         return [words for (words,) in rows]
 
+    def texts(self, narrowing: Narrowing) -> set[str]:
+        """Give the texts that hold a part that fits."""
+        fits, values = narrowing.fitting()
+        rows = self._kept.execute(
+            f"SELECT DISTINCT ref FROM search_passage WHERE id IN ({fits})",  # noqa: S608
+            values,
+        )
+        return {ref for (ref,) in rows}
+
     def stock(self) -> tuple[str, ...]:
         """Say how the passages that there are were cut, and how many there are.
 

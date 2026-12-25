@@ -48,6 +48,21 @@ kb-mcp browse wiki/ENG
 
 lists what stands at the top of a scope; with a ref, what stands right below that document.
 
+## See what has changed
+
+```bash
+kb-mcp browse --since 2026-12-21
+```
+
+lists every document that has changed since that day, the newest first, with who has to do with
+it, its date and its status. `--who`, `--as`, `--until` and `--having` narrow it as they do a
+question, and a source, a scope or a ref says where to look: all that stands there is listed, at
+any depth.
+
+The date of a document is when it last changed or, for a day of a work log, that day. So
+`--until` leaves out what has changed again since, and says how many these are. A page that was
+deleted has not changed: `kb-mcp status` counts those that are gone.
+
 ## In a script
 
 A command that changes something of yours asks first, and without a terminal refuses: give it

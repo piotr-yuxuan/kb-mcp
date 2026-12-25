@@ -223,15 +223,16 @@ class Held:
 
 
 @dataclass(frozen=True, slots=True)
-class Listed:
-    """A document as a list names it, with how many others stand right below it."""
+class Listing:
+    """The refs of some documents, the newest first, each with how many stand right below it.
 
-    ref: str
-    title: str
-    kind: str
-    as_of: datetime
-    gone: datetime | None
-    below: int
+    A list of some time leaves out the `undated`, of which nothing says when they last changed, and
+    those that changed `later`: what they were at that time, the copy no longer knows.
+    """
+
+    below: Mapping[str, int]
+    undated: int = 0
+    later: int = 0
 
 
 @dataclass(frozen=True, slots=True)

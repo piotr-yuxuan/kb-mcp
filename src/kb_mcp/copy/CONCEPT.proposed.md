@@ -34,8 +34,10 @@ there, and is not gone. Nothing takes a document out of the copy but my asking f
 - read whole (scope, documents): the scope showed these documents and no other.
 - break off (scope, documents, reason): the reading of the scope brought these documents, then failed for this reason.
 - open (ref): the document is shown as the copy has it, with as of when it stood so and, once it is gone, since when.
-- list (scope): its documents are named, with as of when the scope is known whole and, when its last reading broke
-  off, why.
+- list (place, which): the documents that stand at the top of a scope, or right below a document, are named, the
+  newest first by their dates, with as of when their scope is known whole and, when its last reading broke off, why.
+  When only some are asked for, such as those that have changed since a day, all that fit are named, at any depth and,
+  where no place is given, in every scope.
 - unfollow (scope): the scope is read no more; its documents stay, and grow old.
 - forget (scope): the scope is followed no more, and all its documents are removed.
 - forget (document): this one is removed; a scope that still shows it brings it back.

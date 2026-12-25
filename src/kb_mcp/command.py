@@ -103,8 +103,9 @@ def read(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
 
 
 def browse(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
-    """Name the documents at the top of a scope, or right below a document."""
-    terminal.print(asking.browse(run, given.place, given.skip))
+    """List documents, the newest first: what fits or, of a place alone, what is right there."""
+    narrowed = asking.Narrowed((), given.who, given.role, given.since, given.until, given.having)
+    terminal.print(asking.browse(run, given.place, narrowed, given.skip))
 
 
 def status(_: argparse.Namespace, run: Run, terminal: Terminal) -> None:
@@ -269,6 +270,23 @@ SKIP = _option(
     "--skip", type=behind, default=START, help="what an answer said, such as 16-ab12cd34"
 )
 
+# What narrows a question, or a list of documents.
+NARROWS = (
+    _option(
+        "--who", default="", metavar="WHO", help="what this person wrote, said or took part in"
+    ),
+    _option("--as", dest="role", default="", choices=ROLES, help="what WHO is to the text"),
+    _option("--since", default="", metavar="WHEN", help=f"from the beginning of {asking.WHEN}"),
+    _option("--until", default="", metavar="WHEN", help="to the end of such a day, month or year"),
+    _option(
+        "--having",
+        action="append",
+        default=[],
+        metavar="FACT",
+        help=asking.FACT,
+    ),
+)
+
 # Each command with its options; its first line says what it does.
 COMMANDS = {
     follow: (
@@ -290,21 +308,7 @@ COMMANDS = {
             default=[],
             help="look in this source or scope alone",
         ),
-        _option(
-            "--who", default="", metavar="WHO", help="what this person wrote, said or took part in"
-        ),
-        _option("--as", dest="role", default="", choices=ROLES, help="what WHO is to the text"),
-        _option("--since", default="", metavar="WHEN", help=f"from the beginning of {asking.WHEN}"),
-        _option(
-            "--until", default="", metavar="WHEN", help="to the end of such a day, month or year"
-        ),
-        _option(
-            "--having",
-            action="append",
-            default=[],
-            metavar="FACT",
-            help=asking.FACT,
-        ),
+        *NARROWS,
         SKIP,
         SENDS,
     ),
@@ -314,7 +318,11 @@ COMMANDS = {
             "--start", type=behind, default=START, help="what an answer said, such as 9000-ab12cd34"
         ),
     ),
-    browse: (_option("place", help=asking.PLACE), SKIP),
+    browse: (
+        _option("place", nargs="?", default="", help=f"{asking.WHERE}; all, unless you say"),
+        *NARROWS,
+        SKIP,
+    ),
     status: (),
     unfollow: (_option("scope", help="such as wiki/ENG"), YES),
     forget: (_option("place", help=asking.PLACE), YES),

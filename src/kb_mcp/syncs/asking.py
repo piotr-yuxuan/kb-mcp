@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass, replace
+from itertools import islice
 from typing import TYPE_CHECKING
 
 from kb_mcp.answer import START, Answer, Behind, Item, marked
-from kb_mcp.copy import Scope
 from kb_mcp.search import Meaning, Narrowing, see_askable
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 # What may be said to ask, for whoever types it and for an agent alike.
 REF = "the ref of a document, its address, or its number or key, such as ENG-12"
 PLACE = "a scope, such as wiki/ENG, or the ref of a document"
+WHERE = "a source or a scope, such as wiki or wiki/ENG, or the ref of a document"
 FACT = "a fact that a document has, such as status=Done or label=api"
 WHEN = "a day, a month or a year in UTC, taken whole: 2026-10-19, 2026-10 or 2026"
 
@@ -150,22 +151,39 @@ def read(run: Run, ref: str, behind: Behind = START) -> str:
     )
 
 
-def browse(run: Run, place: str, behind: Behind = START) -> str:
-    """Name what stands at the top of a scope, or right below a document."""
+def browse(run: Run, place: str, narrowed: Narrowed, behind: Behind = START) -> str:
+    """Name documents, the newest first: what stands right at a place, or all there that fits."""
     with begun(run):
-        above = run.copy.place(place)
-        scope = above if isinstance(above, Scope) else run.copy.open(above).scope
-        listed = run.copy.list(above)
-        (age,) = run.copy.ages((str(scope),))
-        answer = _about(run, (str(scope),), behind.much)
-    answer.places = (place,)
-    for one in listed[behind.much :]:
-        kind = f"{one.kind}, {one.below} below" if one.below else one.kind
-        answer.quote(Item(one.ref, one.title, "", one.as_of, one.gone, (kind,)))
-    refs = [one.ref for one in listed]
-    notes = [] if answer.missed else [f"{age.place} is {age.whole}."]
-    if age.broken and not answer.missed:
-        notes.append(f"Its last reading did not end.\n{marked(age.broken)}")
+        above = run.copy.ref(place) if ":" in place else ""
+        within = [str(run.copy.open(above).scope) if above else place] if place else []
+        ages = run.copy.ages(within)
+        answer = _about(run, within, behind.much)
+        narrowing, notes = _narrow(run, narrowed)
+        among = None
+        if not place or any(astuple(narrowed)):
+            among = run.search.texts(replace(narrowing, since=None, until=None))
+        listing = run.copy.list(
+            above or [age.scope for age in ages], among, narrowing.since, narrowing.until
+        )
+        for ref, below in islice(listing.below.items(), behind.much, None):
+            held = run.copy.open(ref)
+            item, kind = _item(held, ""), held.document.kind
+            kind = f"{kind}, {below} below" if below else kind
+            answer.quote(replace(item, about=(kind, *item.about)))
+            if answer.over:
+                break
+    if place:
+        answer.places = (place,)
+    for age in ages:
+        if age.place not in answer.missed:
+            notes.append(f"{age.place} is {age.whole}.")
+            if age.broken:
+                notes.append(f"Its last reading did not end.\n{marked(age.broken)}")
+    if listing.undated:
+        notes.append(f"{listing.undated} left out: nothing says when they last changed.")
+    if listing.later:
+        notes.append(f"{listing.later} left out: they changed after that time, and may be older.")
+    refs = list(listing.below)
     return answer.give(
         notes + behind.notes(refs[: behind.much]),
         more=f"Ask again with skip {Behind.of(refs[: behind.much + len(answer.quoted)])}.",
