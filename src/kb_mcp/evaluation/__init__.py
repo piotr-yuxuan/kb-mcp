@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS evaluation_expected (
     words TEXT NOT NULL, PRIMARY KEY (question, document, words)
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS evaluation_trial (
-    number INTEGER PRIMARY KEY, way TEXT NOT NULL, at TEXT NOT NULL
+    number INTEGER PRIMARY KEY, way TEXT NOT NULL, tuned TEXT NOT NULL, at TEXT NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS evaluation_asked (
     trial INTEGER NOT NULL REFERENCES evaluation_trial,
@@ -94,10 +94,14 @@ class Question:
 
 @dataclass(frozen=True, slots=True)
 class Trial:
-    """What one way of searching gave: of each question, the share of the words that I expected."""
+    """What one way of searching gave: of each question, the share of the words that I expected.
+
+    `way` is what I chose to try, and `tuned` all else that decides what comes.
+    """
 
     number: int
     way: str
+    tuned: str
     at: datetime
     given: Mapping[int, float]
     first: Mapping[int, int]
@@ -152,6 +156,11 @@ class Comparison:
             f"Between {names}: trial {winner.number} gave {abs(apart.mean()):.3f} more, {told}"
             f" (p = {chance:.3f}). Of {apart.size} questions, trial {self.other.number} gave more"
             f" to {more}, less to {less}, and as much to {apart.size - more - less}."
+            + "".join(
+                f" Trial {trial.number} had {trial.tuned}."
+                for trial in (self.one, self.other)
+                if self.one.tuned != self.other.tuned
+            )
         )
 
 
@@ -199,14 +208,19 @@ class Evaluation:
         ]
 
     def tried(
-        self, way: str, at: datetime, came: Mapping[int, Sequence[tuple[Sequence[str], str]]]
+        self,
+        way: str,
+        tuned: str,
+        at: datetime,
+        came: Mapping[int, Sequence[tuple[Sequence[str], str]]],
     ) -> Trial:
         """Keep what came to each question that was asked in this way, the best first.
 
         Each time it is some words, with the documents that hold them.
         """
         trial = self._kept.execute(
-            "INSERT INTO evaluation_trial (way, at) VALUES (?, ?)", (way, moments.written(at))
+            "INSERT INTO evaluation_trial (way, tuned, at) VALUES (?, ?, ?)",
+            (way, tuned, moments.written(at)),
         ).lastrowid
         for question, quoted in came.items():
             self._kept.execute("INSERT INTO evaluation_asked VALUES (?, ?)", (trial, question))
@@ -230,7 +244,7 @@ class Evaluation:
     def trial(self, number: int) -> Trial:
         """Measure a trial by what I said last of each of its questions that is golden still."""
         row = self._kept.execute(
-            "SELECT way, at FROM evaluation_trial WHERE number = ?", (number,)
+            "SELECT way, tuned, at FROM evaluation_trial WHERE number = ?", (number,)
         ).fetchone()
         if row is None:
             rows = self._kept.execute("SELECT number, way, at FROM evaluation_trial")
@@ -266,7 +280,7 @@ class Evaluation:
                 ]
                 given[question.number] = sum(map(bool, places)) / len(places)
                 first[question.number] = min(filter(None, places), default=0)
-        return Trial(number, row[0], moments.read(row[1]), given, first)
+        return Trial(number, row[0], row[1], moments.read(row[2]), given, first)
 
     def take_out(self, document: str) -> None:
         """Keep no word of this document: neither what came of it, nor what I judged by it."""

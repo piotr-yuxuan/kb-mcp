@@ -68,7 +68,9 @@ alone would part them as far, were they equally good: up to 0.05, the line says 
 chance`; above, `which can be chance`. With fewer than a hundred questions, only a large gain
 can be told from chance. That is no proof that there is none.
 
-A trial is kept. Compare a later one with it, such as after a new version, by its number:
+A trial is kept. Compare a later one with it, such as after a new version, by its
+number. Where the new version searches otherwise, such as by shorter passages, the comparison says
+what differed:
 
 ```bash
 kb-mcp evaluate --way both --against 2

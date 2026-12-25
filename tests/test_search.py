@@ -60,8 +60,8 @@ def test_every_passage_fits_whole(search: Search) -> None:
         ],
     )
 
-    ada_on_monday = Narrowing({"who": frozenset({"ada"})}, until=FRIDAY)
-    ada_on_friday = Narrowing({"who": frozenset({"ada"})}, since=FRIDAY)
+    ada_on_monday = Narrowing([("who", frozenset({"ada"}))], until=FRIDAY)
+    ada_on_friday = Narrowing([("who", frozenset({"ada"}))], since=FRIDAY)
 
     assert len(words(search, "payout", narrowing=ada_on_monday)) == 1
     assert words(search, "payout", narrowing=ada_on_friday) == []
@@ -73,7 +73,7 @@ def test_a_value_is_found_however_it_is_typed(search: Search) -> None:
     search.put("b", "B", [Piece("zebra", {"status": ("Done",), "who": ("x:ab",)})])
 
     def found(key: str, values: frozenset[str]) -> list[str]:
-        fits = Narrowing({key: values})
+        fits = Narrowing([(key, values)])
         return [one.text for one in search.ask("zebra", narrowing=fits).passages]
 
     assert found("status", search.tagged("status", "à FAIRE")) == ["a"]
@@ -123,7 +123,7 @@ def test_a_search_says_how_deep_it_went(search: Search) -> None:
         search.put(str(number), "Invoices", [Piece(f"Invoice number {number}.")])
 
     assert search.ask("invoice").cut
-    assert not search.ask("number 7", narrowing=Narrowing({"none": frozenset({"x"})})).cut
+    assert not search.ask("number 7", narrowing=Narrowing([("none", frozenset({"x"}))])).cut
 
 
 def test_a_passage_stands_where_it_is_said_to(search: Search) -> None:
@@ -188,19 +188,28 @@ def test_every_word_of_a_question_is_looked_for(search: Search) -> None:
         search.ask("long " * 500)
 
 
+def test_two_values_of_one_tag_are_both_asked_for(search: Search) -> None:
+    """EveryPassageFits: neither of two labels takes the place of the other."""
+    search.put("a", "A", [Piece("zebra", {"label": ("api", "late")})])
+    search.put("b", "B", [Piece("zebra", {"label": ("late",)})])
+    both = Narrowing([("label", frozenset({"api"})), ("label", frozenset({"late"}))])
+
+    assert [one.text for one in search.ask("zebra", narrowing=both).passages] == ["a"]
+
+
 def test_copies_of_one_text_take_one_place(search: Search) -> None:
-    """The purpose, a few passages: what others say in the same words is named, not repeated."""
+    """TheSameWordsAreGivenOnce: what others say in the same words is named, and not repeated."""
     said = "The parrot protocol says that nobody feeds the bird after noon. " * 5
     search.put("wiki:7", "Parrot", [Piece(said)])
     search.put("wiki:8", "Copy of Parrot", [Piece(said)])
     search.put("chat:1", "Monday", [Piece("Parrot, yes.")])
     search.put("chat:2", "Tuesday", [Piece("Parrot, yes.")])
 
-    found = {one.text: one.also for one in search.ask("parrot").passages}
+    found = {one.text: [same.text for same in one.also] for one in search.ask("parrot").passages}
 
     assert found in (
-        {"wiki:7": ("wiki:8",), "chat:1": (), "chat:2": ()},
-        {"wiki:8": ("wiki:7",), "chat:1": (), "chat:2": ()},
+        {"wiki:7": ["wiki:8"], "chat:1": [], "chat:2": []},
+        {"wiki:8": ["wiki:7"], "chat:1": [], "chat:2": []},
     )
 
 

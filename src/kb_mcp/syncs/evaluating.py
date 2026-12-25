@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from kb_mcp.answer import Answer
+from kb_mcp.answer import ROOM, Answer
 from kb_mcp.evaluation import Comparison, holds
+from kb_mcp.search import TUNED
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking
 
@@ -27,7 +28,8 @@ def judge(run: Run, question: str, expected: Sequence[tuple[str, str]]) -> None:
             if not holds(document.text, words):
                 message = f"{document.ref} does not hold the words that you gave for it."
                 raise RefusedError(message)
-            if not _can_be_given(run, document.ref, words):
+            # No search gives more than a passage.
+            if not any(holds(one, words) for one in run.search.passages(document.ref)):
                 message = (
                     f"No passage of {document.ref} holds all the words that you gave for it, so"
                     " none could ever answer: give fewer of them."
@@ -43,7 +45,7 @@ def evaluate(run: Run, ways: Sequence[str]) -> tuple[list[Trial], list[Question]
     asked = [
         question
         for question in golden
-        if all(_can_be_given(run, ref, words) for ref, words in question.expected)
+        if all(holds(run.copy.open(ref).document.text, words) for ref, words in question.expected)
     ]
     if not asked:
         message = (
@@ -58,11 +60,6 @@ def evaluate(run: Run, ways: Sequence[str]) -> tuple[list[Trial], list[Question]
 def compare(one: Trial, others: Sequence[Trial]) -> list[Comparison]:
     """Compare one trial with each of the others."""
     return [Comparison(one, other) for other in others if other.number != one.number]
-
-
-def _can_be_given(run: Run, ref: str, words: str) -> bool:
-    """Say whether a single passage of the document holds the words: no search gives more."""
-    return any(holds(passage, words) for passage in run.search.passages(ref))
 
 
 def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
@@ -82,8 +79,11 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
             name = f"{way}, by {meaning.made_by}"
             if found.not_learnt:
                 name += f", which does not know what {found.not_learnt} passages mean"
-        came[question.number] = [((item.ref, *item.also), item.words) for item in answer.quoted]
+        came[question.number] = [
+            ([one.ref for one in (item, *item.also)], item.words) for item in answer.quoted
+        ]
         if number % 10 == 0:
             run.tell(f"{way}: {number} of {len(asked)} questions asked")
     with run.together():
-        return run.evaluation.tried(name, run.machine.now(), came)
+        tuned = f"{TUNED}; {ROOM} characters to an answer"
+        return run.evaluation.tried(name, tuned, run.machine.now(), came)

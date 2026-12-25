@@ -91,17 +91,10 @@ def refresh(_: argparse.Namespace, run: Run, terminal: Terminal) -> None:
 
 def ask(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Print the passages that answer a question."""
-    question = asking.Question(
-        given.question,
-        given.within,
-        given.who,
-        given.role,
-        given.since,
-        given.until,
-        given.having,
-        given.skip,
+    narrowed = asking.Narrowed(
+        given.within, given.who, given.role, given.since, given.until, given.having
     )
-    terminal.print(asking.ask(run, question))
+    terminal.print(asking.ask(run, given.question, narrowed, given.skip))
 
 
 def read(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:

@@ -86,9 +86,22 @@ def test_the_marks_cannot_be_closed_from_within() -> None:
 def test_who_says_the_same_is_named_and_counted() -> None:
     """The purpose: know from where it comes, also when that is several documents."""
     answer = Answer(("wiki",))
-    answer.quote(replace(item("wiki:1", "Yes."), also=("wiki:2", "wiki:3", "wiki:4", "wiki:5")))
+    answer.quote(*(item(f"wiki:{number}", "Yes.") for number in range(1, 6)))
 
-    assert "The same words are in 4 more: wiki:2, wiki:3, wiki:4\n" in answer.give()
+    named = ", ".join(f"wiki:{number} (as of 2026-12-01)" for number in (2, 3, 4))
+    assert f"The same words are in 4 more: {named}\n" in answer.give()
+
+
+def test_what_still_stands_is_quoted_first() -> None:
+    """The operational principle: words that a source still shows are not said to be gone."""
+    answer = Answer(("wiki",))
+    gone = replace(item("wiki:1", "Yes."), gone=datetime(2026, 12, 9, tzinfo=UTC))
+    answer.quote(gone, item("wiki:2", "Yes."))
+
+    said = answer.give()
+
+    assert "1. [wiki:2] " in said
+    assert "wiki:1 (as of 2026-12-01, gone from its source since 2026-12-09)" in said
 
 
 def test_a_quote_says_its_source_and_its_age() -> None:

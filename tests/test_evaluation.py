@@ -5,13 +5,17 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
 
 from kb_mcp.evaluation import Comparison, Evaluation, Trial, holds
+from kb_mcp.search import Piece
 from kb_mcp.shared.refused import RefusedError
+from kb_mcp.syncs import opened
+from kb_mcp.world.settings import load
 
 if TYPE_CHECKING:
     from tests.office import Office
@@ -19,6 +23,7 @@ if TYPE_CHECKING:
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 KEPT = "How long are bills retained?"
 TEN_YEARS = "each invoice for ten years"
+TUNED = "passages of 3 words"
 
 
 @pytest.fixture
@@ -48,7 +53,7 @@ def test_a_trial_is_measured_by_what_i_said_last(evaluation: Evaluation) -> None
     number = evaluation.keep("Who pays?")
     evaluation.judge(number, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
     came = [(["wiki:9"], "Ada pays, it says here."), (["wiki:1"], "In the end **Ada** pays.")]
-    trial = evaluation.tried("words", NOW, {number: came})
+    trial = evaluation.tried("words", TUNED, NOW, {number: came})
     assert (trial.given, trial.first) == ({number: 0.5}, {number: 2})
 
     evaluation.judge(number, [("wiki:9", "it says here")])
@@ -65,7 +70,7 @@ def test_what_is_taken_out_is_kept_nowhere(evaluation: Evaluation) -> None:
     evaluation.judge(first, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
     evaluation.judge(second, [("wiki:2", "Bo pays")])
     came = [(["wiki:1"], "Ada pays"), (["wiki:2"], "Bo pays")]
-    trial = evaluation.tried("words", NOW, {first: came, second: came})
+    trial = evaluation.tried("words", TUNED, NOW, {first: came, second: came})
 
     evaluation.take_out("wiki:1")
 
@@ -97,7 +102,9 @@ def test_words_are_found_however_they_are_set(text: str, words: str, *, held: bo
 def trials(one: list[float], other: list[float]) -> Comparison:
     """Compare two trials that gave these shares to the same questions."""
     made = [
-        Trial(number, "words", NOW, dict(enumerate(given)), dict.fromkeys(range(len(given)), 1))
+        Trial(
+            number, "words", TUNED, NOW, dict(enumerate(given)), dict.fromkeys(range(len(given)), 1)
+        )
         for number, given in enumerate((one, other), 1)
     ]
     return Comparison(*made)
@@ -116,6 +123,16 @@ def test_chance_is_told_from_a_gain() -> None:
     assert "neither gave more, over 3 questions" in str(trials([1, 0, 1], [1, 0, 1]))
 
 
+def test_i_am_told_what_else_differed() -> None:
+    """The state, the way that was tried: a new version of the program may search otherwise."""
+    comparison = trials([1, 1], [0, 1])
+    other = replace(comparison.other, tuned="passages of 4 words")
+
+    assert "passages of" not in str(comparison)
+    told = str(replace(comparison, other=other))
+    assert told.endswith("Trial 1 had passages of 3 words. Trial 2 had passages of 4 words.")
+
+
 def test_only_what_both_asked_is_compared() -> None:
     """The action compare: a question that one trial left out says nothing of either."""
     comparison = trials([1, 1, 0], [1, 1])
@@ -125,7 +142,7 @@ def test_only_what_both_asked_is_compared() -> None:
 
 def test_a_trial_that_is_not_there_is_refused(evaluation: Evaluation) -> None:
     """The refusal names those that there are."""
-    evaluation.tried("words", NOW, {})
+    evaluation.tried("words", TUNED, NOW, {})
 
     with pytest.raises(RefusedError, match="no trial 7; there is 1, words, on 2026-12-01"):
         evaluation.trial(7)
@@ -174,6 +191,20 @@ def test_a_page_that_changed_leaves_its_question_out(office: Office) -> None:
 
     assert "over 1 questions" in said
     assert "Left out, as their documents no longer hold your words: 1." in said
+
+
+def test_a_cut_that_parts_an_answer_is_counted_against_it(office: Office) -> None:
+    """The action try: a document that holds the words still is asked for, however it is cut."""
+    office.run("refresh", "--yes")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    machine = office.machine()
+    with opened(machine, load(machine)) as run:
+        run.search.put("wiki:1", "Invoices", [Piece("We keep bills " * 80), Piece(TEN_YEARS[5:])])
+
+    said = office.run("evaluate", "--way", "words", "--yes").out
+
+    assert "0.000 of the words that you expected came, over 1 questions" in said
+    assert "Left out" not in said
 
 
 def test_words_that_no_document_holds_are_refused(office: Office) -> None:

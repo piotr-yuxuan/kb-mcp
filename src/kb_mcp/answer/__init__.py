@@ -21,7 +21,10 @@ NAMED = 3
 
 @dataclass(frozen=True, slots=True)
 class Item:
-    """The words of a document as they stand there, with what a reader needs to rely on them."""
+    """The words of a document as they stand there, with what a reader needs to rely on them.
+
+    `also` are other documents that hold the same words.
+    """
 
     ref: str
     title: str
@@ -29,13 +32,19 @@ class Item:
     as_of: datetime
     gone: datetime | None = None
     facts: tuple[str, ...] = ()
-    also: tuple[str, ...] = ()
+    also: tuple[Item, ...] = ()
+
+    @property
+    def age(self) -> str:
+        """Say as of when it is known, and since when its source shows it no more."""
+        gone = "" if self.gone is None else f", gone from its source since {self.gone:%Y-%m-%d}"
+        return f"as of {self.as_of:%Y-%m-%d}{gone}"
 
     def written(self, number: int) -> str:
         """Give the item as an answer shows it, under its number."""
-        gone = "" if self.gone is None else f", gone from its source since {self.gone:%Y-%m-%d}"
-        head = f"{number}. [{self.ref}] {self.title} (as of {self.as_of:%Y-%m-%d}{gone})"
-        also = f"The same words are in {len(self.also)} more: {', '.join(self.also[:NAMED])}"
+        head = f"{number}. [{self.ref}] {self.title} ({self.age})"
+        named = ", ".join(f"{one.ref} ({one.age})" for one in self.also[:NAMED])
+        also = f"The same words are in {len(self.also)} more: {named}"
         return "\n".join(
             filter(None, (head, " | ".join(self.facts), self.also and also, self.words))
         )
@@ -67,12 +76,16 @@ class Answer:
     over: int = 0
     missed: dict[str, str] = field(default_factory=dict)
 
-    def quote(self, item: Item) -> int:
+    def quote(self, item: Item, *same: Item) -> int:
         """Quote the item as far as there is room, and give how many of its characters fitted.
 
-        Only the first item of an answer is cut, so that each answer quotes something; any
-        other is quoted whole or left over, and so is all that comes after it.
+        Of several that hold the `same` words, one that its source still shows goes first, and
+        the others are named with it. Only the first item of an answer is cut, so that each answer
+        quotes something; any other is quoted whole or left over, and so is all that comes after it.
         """
+        if same:
+            item, *others = sorted((item, *same), key=lambda one: one.gone is not None)
+            item = replace(item, also=tuple(others))
         number = self.already + len(self.quoted) + 1
         left = self.room - sum(len(one.written(number)) + 2 for one in self.quoted)
         beside = len(replace(item, words="").written(number)) + 1

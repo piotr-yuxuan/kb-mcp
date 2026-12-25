@@ -8,21 +8,21 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 import numpy as np
 
-from kb_mcp.search.passages import WAY, Piece, cut
+from kb_mcp.search.passages import CUT_BY, SAID_AGAIN, SIZE, Piece, cut
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Sequence
     from datetime import datetime
 
-__all__ = ["Found", "Meaning", "Narrowing", "Passage", "Piece", "Search"]
+__all__ = ["TUNED", "Found", "Meaning", "Narrowing", "Passage", "Piece", "Search"]
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS search_passage (
@@ -66,6 +66,11 @@ WEIGHTS = "4.0, 2.0, 1.0"
 DEEP = 200
 # With 20, the first place of one way wins against the twenty-fifth of both; with 60 it loses.
 FLAT = 20
+# All that decides here which passages come first, for whoever compares two ways of searching.
+TUNED = (
+    f"passages of {SIZE} characters, {SAID_AGAIN} of them said again; title, heading and words"
+    f" weigh {WEIGHTS}; words and meaning joined at {FLAT}"
+)
 # How many values are told to somebody who asked for one that no text has.
 SOME = 20
 # No question needs more characters; a text put in the place of one does.
@@ -107,9 +112,12 @@ class Meaning:
 
 @dataclass(frozen=True, slots=True)
 class Narrowing:
-    """What one part of a passage must fit, whole: a value of each tag, and a span of time."""
+    """What one part of a passage must fit, whole: each of these tags, and a span of time.
 
-    tags: Mapping[str, frozenset[str]] = field(default_factory=dict)
+    A tag may be asked for twice, such as two labels. Each comes with the values that will do.
+    """
+
+    tags: Sequence[tuple[str, frozenset[str]]] = ()
     since: datetime | None = None
     until: datetime | None = None
 
@@ -117,7 +125,7 @@ class Narrowing:
         """Write the query of the passages that hold a part that fits, with its values."""
         conditions = []
         values: list[str] = []
-        for key, wanted in self.tags.items():
+        for key, wanted in self.tags:
             marks = ", ".join("?" * len(wanted))
             conditions.append(
                 f"id IN (SELECT piece FROM search_tag WHERE key = ? AND value IN ({marks}))"  # noqa: S608
@@ -136,7 +144,7 @@ class Narrowing:
 class Passage:
     """A piece of one text, word for word, where it stands there, and how it was found.
 
-    `also` are the other texts that say the same, in the same words.
+    `also` are those of other texts that say the same, in the same words.
     """
 
     text: str
@@ -146,7 +154,7 @@ class Passage:
     start: int
     by_words: int | None
     by_meaning: int | None
-    also: tuple[str, ...] = ()
+    also: tuple[Passage, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -182,7 +190,7 @@ class Search:
             row = self._kept.execute(
                 "INSERT INTO search_passage (text, title, heading, words, start, digest, cut_by)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (text, title, passage.heading, passage.words, passage.start, digest, WAY),
+                (text, title, passage.heading, passage.words, passage.start, digest, CUT_BY),
             ).lastrowid
             for number in passage.pieces:
                 piece = self._kept.execute(
@@ -199,9 +207,9 @@ class Search:
                 )
 
     def cut_otherwise(self) -> list[str]:
-        """Give the texts whose passages were cut in a way that is no longer this one."""
+        """Give the texts whose passages were cut otherwise than now."""
         rows = self._kept.execute(
-            "SELECT DISTINCT text FROM search_passage WHERE cut_by != ?", (WAY,)
+            "SELECT DISTINCT text FROM search_passage WHERE cut_by != ?", (CUT_BY,)
         )
         return [text for (text,) in rows]
 
@@ -328,8 +336,8 @@ class Search:
             at = places.setdefault(one.words, len(passages))
             if at == len(passages) or len(one.words) < ALIKE:
                 passages.append(one)
-            elif one.text not in (passages[at].text, *passages[at].also):
-                passages[at] = replace(passages[at], also=(*passages[at].also, one.text))
+            elif one.text not in {same.text for same in (passages[at], *passages[at].also)}:
+                passages[at] = replace(passages[at], also=(*passages[at].also, one))
         return Found(
             tuple(passages),
             not_learnt,

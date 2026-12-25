@@ -14,7 +14,7 @@ from pydantic import Field
 from kb_mcp.copy import ROLES
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking
-from kb_mcp.syncs.asking import Question
+from kb_mcp.syncs.asking import Narrowed
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -91,8 +91,8 @@ def made(run: Run) -> MCPServer:
         skip: Skip = 0,
     ) -> Answering:
         """Find the passages that answer a question, by its words and by its meaning."""
-        whole = Question(question, within, who, role, since, until, having, skip)
-        return lambda run: asking.ask(run, whole)
+        narrowed = Narrowed(within, who, role, since, until, having)
+        return lambda run: asking.ask(run, question, narrowed, skip)
 
     @tool("read", "Read a document")
     def read(ref: Ref, start: Start = 0) -> Answering:

@@ -110,7 +110,7 @@ def test_what_is_asked_at_once_is_answered_apart(office: Office) -> None:
 @pytest.mark.parametrize(
     "asked",
     [
-        lambda run: asking.ask(run, asking.Question("invoice")),
+        lambda run: asking.ask(run, "invoice", asking.Narrowed()),
         lambda run: asking.read(run, "wiki:1"),
         lambda run: asking.browse(run, "wiki/ENG"),
     ],

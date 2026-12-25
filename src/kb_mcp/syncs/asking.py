@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kb_mcp.answer import Answer, Item, marked
@@ -21,31 +21,29 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, slots=True)
-class Question:
-    """A question, and what I narrow it to: places, somebody, in one role, a time, a fact."""
+class Narrowed:
+    """What I narrow a question to, as I say it: places, somebody, in one role, a time, facts."""
 
-    words: str
     within: Sequence[str] = ()
     who: str = ""
     role: str = ""
     since: str = ""
     until: str = ""
     having: Sequence[str] = ()
-    skip: int = 0
 
 
-def ask(run: Run, question: Question) -> str:
+def ask(run: Run, question: str, narrowed: Narrowed, skip: int = 0) -> str:
     """Quote the passages that answer a question, the best first, but for the first few."""
     known, notes = None, []
     try:
-        known = meaning(run, question.words)
+        known = meaning(run, question)
     except RefusedError as error:
         notes.append(f"Only passages that share words with the question were looked for: {error}")
     with run.still():
-        answer = _begin(run, question.within, question.skip)
-        narrowing, open_names = _narrow(run, question, answer.places)
-        found = quote(run, answer, question.words, known, narrowing)
-    run.evaluation.keep(question.words)
+        answer = _begin(run, narrowed.within, skip)
+        narrowing, open_names = _narrow(run, narrowed, answer.places)
+        found = quote(run, answer, question, known, narrowing)
+    run.evaluation.keep(question)
     notes += open_names
     if found.not_learnt:
         notes.append(
@@ -54,7 +52,7 @@ def ask(run: Run, question: Question) -> str:
         )
     return answer.give(
         notes,
-        more=f"Ask again with skip {question.skip + len(answer.quoted)}.",
+        more=f"Ask again with skip {skip + len(answer.quoted)}.",
         beyond="A search goes no deeper than this: ask something narrower." if found.cut else "",
     )
 
@@ -75,8 +73,12 @@ def quote(
     """Search, and quote what is found, the best first, until the answer is full."""
     found = run.search.ask(question, known, narrowing)
     for passage in found.passages[answer.already :]:
-        item = _item(run.copy.open(passage.text), passage.words, passage.heading, passage.start)
-        answer.quote(replace(item, also=passage.also))
+        answer.quote(
+            *(
+                _item(run.copy.open(one.text), one.words, one.heading, one.start)
+                for one in (passage, *passage.also)
+            )
+        )
         if answer.over:
             break
     return found
@@ -122,28 +124,28 @@ def status(run: Run) -> str:
     return "\n".join(lines) or "The copy is empty: follow a source, then refresh."
 
 
-def _narrow(run: Run, question: Question, places: Sequence[str]) -> tuple[Narrowing, list[str]]:
+def _narrow(run: Run, narrowed: Narrowed, places: Sequence[str]) -> tuple[Narrowing, list[str]]:
     """Say what every passage must fit, and note whose words that cannot tell."""
-    tags = {}
+    tags = []
     notes = []
-    if question.within:
-        tags["scope"] = frozenset(places)
-    for said in question.having:
+    if narrowed.within:
+        tags.append(("scope", frozenset(places)))
+    for said in narrowed.having:
         name, _, value = said.partition("=")
-        tags[name] = run.search.tagged(name, value)
-    if question.role and not question.who:
-        message = f"Say who is the {question.role}: a role alone narrows nothing."
+        tags.append((name, run.search.tagged(name, value)))
+    if narrowed.role and not narrowed.who:
+        message = f"Say who is the {narrowed.role}: a role alone narrows nothing."
         raise RefusedError(message)
-    if question.who:
-        somebody = run.persons.one(question.who)
-        tags["who"] = frozenset(tag_who(mark, question.role) for mark in somebody.marks)
+    if narrowed.who:
+        somebody = run.persons.one(narrowed.who)
+        tags.append(("who", frozenset(tag_who(mark, narrowed.role) for mark in somebody.marks)))
         if somebody.open:
             notes.append(
                 f"Left out: what is said under {len(somebody.open)} names that may be"
-                f" {question.who} or somebody else; `kb-mcp person` gives them."
+                f" {narrowed.who} or somebody else; `kb-mcp person` gives them."
             )
-    since = moments.span(question.since)[0] if question.since else None
-    until = moments.span(question.until)[1] if question.until else None
+    since = moments.span(narrowed.since)[0] if narrowed.since else None
+    until = moments.span(narrowed.until)[1] if narrowed.until else None
     return Narrowing(tags, since, until), notes
 
 
