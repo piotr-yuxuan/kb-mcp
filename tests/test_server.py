@@ -158,7 +158,7 @@ async def damaged_while_served(office: Office) -> None:
             said = await client.call_tool("status", {})
 
     assert said.is_error
-    assert "cannot be used: it is" in said.content[0].text
+    assert f"{office.folder} cannot be used: a file" in said.content[0].text
 
 
 def test_a_role_without_a_person_is_refused(office: Office) -> None:

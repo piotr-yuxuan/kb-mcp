@@ -101,6 +101,24 @@ def test_a_moment_before_all_others_ends_no_run(jira: Office) -> None:
     assert "jira:OPS-1: what came for jira:OPS-1 has not the shape that I know" in said.aside
 
 
+def test_an_issue_that_moves_to_another_project_has_another_name(jira: Office) -> None:
+    """GoneFromTheFirstReadingWithoutIt: known by its ref, it is said once, by the one that is."""
+    jira.run("follow", "jira", SITE, "ENG", "--yes")
+    long = "".join(f"<p>The zebra takes step {number} of a long way.</p>" for number in range(9))
+    jira.site.raise_issue("OPS-3", "Zebra", long)
+    jira.site.projects["ENG"] = {}
+    jira.run("refresh", "--yes")
+    del jira.site.projects["OPS"]["OPS-3"]
+    jira.site.raise_issue("ENG-7", "Zebra", long)
+
+    jira.run("refresh", "--yes")
+    said = jira.run("ask", "zebra").out
+
+    assert "[jira:ENG-7]" in said
+    assert "[jira:OPS-3]" not in said
+    assert "jira:OPS-3 (as of 2026-12-01, gone from its source since 2026-12-01)" in said
+
+
 def test_what_is_no_project_is_named(jira: Office) -> None:
     """BrokenReadingAgesNothing: a project that is not shown is not an empty one."""
     jira.run("follow", "jira", SITE, "NONE", "--yes")

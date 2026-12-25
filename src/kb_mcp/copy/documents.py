@@ -160,13 +160,15 @@ MOST_FAILURES = 20
 class Reading:
     """One reading of a scope, from its list to its end: what is wanted of it, and what failed.
 
-    `at` is the moment as of which the scope shows what it does.
+    `as_of` is the moment up to which the scope shows what it does, and `moved` are the documents
+    that stood in another scope until now.
     """
 
     scope: Scope
-    at: datetime
+    as_of: datetime
     shown: Collection[str]
     wanted: list[str]
+    moved: list[str]
     _failed: list[str] = field(default_factory=list)
     _in_a_row: int = 0
 

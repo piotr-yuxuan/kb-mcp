@@ -52,8 +52,7 @@ def refresh(run: Run) -> list[Scope]:
         for ref in run.search.cut_otherwise():
             # One that I have just forgotten needs no new cut.
             with contextlib.suppress(RefusedError), run.together():
-                held = run.copy.open(ref)
-                _put(run, held.scope, held.document)
+                _put_again(run, ref)
         followed = [age.scope for age in run.copy.ages() if age.followed]
         broken = [scope for scope in followed if not _read(run, scope, site)]
     _learn(run)
@@ -71,6 +70,8 @@ def _read(run: Run, scope: Scope, site: Callable[[str], Site]) -> bool:
         shown = reader.list(scope.key, run.copy.refs(scope))
         with run.together():
             reading = run.copy.show(scope, shown, reader.made_by, now)
+            for ref in reading.moved:
+                _put_again(run, ref)
         new = f"{len(reading.wanted)} of them new or changed"
         run.tell(f"{scope}: {len(shown.revisions)} documents, {new}")
         _bring(run, reader, reading)
@@ -122,6 +123,11 @@ def _fetched(reader: Reader, refs: list[str]) -> Iterator[tuple[str, Future[Docu
     finally:
         # Nothing is under way but after Ctrl-C, and a busy site may be waited for during minutes.
         pool.shutdown(wait=False)
+
+
+def _put_again(run: Run, ref: str) -> None:
+    held = run.copy.open(ref)
+    _put(run, held.scope, held.document)
 
 
 def _put(run: Run, scope: Scope, document: Document) -> None:

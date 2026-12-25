@@ -88,10 +88,11 @@ def _about(run: Run, within: Sequence[str], already: int) -> Answer:
     known = [age.as_of for age in ages if age.as_of]
     answer = Answer(tuple(str(age.scope) for age in ages), min(known, default=None), already)
     for age in ages:
-        if age.broken:
+        if age.broken and age.followed:
             answer.miss(str(age.scope), age.whole, age.broken)
         elif age.as_of is None:
-            answer.miss(str(age.scope), f"{age.whole}: `kb-mcp refresh` reads it")
+            then = "refresh` reads it" if age.followed else f"forget {age.scope}` removes it"
+            answer.miss(str(age.scope), f"{age.whole}: `kb-mcp {then}")
     return answer
 
 

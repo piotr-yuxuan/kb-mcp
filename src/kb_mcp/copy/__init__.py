@@ -179,7 +179,7 @@ class Copy:
     def bring(self, reading: Reading, sent: Document) -> Document:
         """Take a document that a reading showed, and give it back as it is kept."""
         self._as_of(reading.scope)
-        document = self._keep(reading.scope, sent, reading.at)
+        document = self._keep(reading.scope, sent, reading.as_of)
         reading.came()
         return document
 
@@ -237,11 +237,16 @@ class Copy:
             )
             raise RefusedError(message)
         rows = self._kept.execute(
-            "SELECT ref, revision FROM copy_document WHERE source = ? AND made_by = ?",
-            (scope.source, made_by),
+            "SELECT ref, revision, made_by, scope FROM copy_document WHERE source = ?",
+            (scope.source,),
         )
-        held = dict(rows.fetchall())
-        same = {ref for ref, revision in shown.revisions.items() if held.get(ref) == revision}
+        held = {ref: known for ref, *known in rows if ref in shown.revisions}
+        same = {
+            ref
+            for ref, (revision, by, _) in held.items()
+            if (revision, by) == (shown.revisions[ref], made_by)
+        }
+        moved = [ref for ref, (*_, stood) in held.items() if stood != scope.key]
         self._kept.executemany(
             "UPDATE copy_document SET scope = ?, gone = NULL WHERE ref = ?",
             [(scope.key, ref) for ref in shown.revisions],
@@ -255,12 +260,12 @@ class Copy:
             shown.revisions.keys() - same,
             key=lambda ref: hashlib.sha256(f"{at} {ref}".encode()).digest(),
         )
-        return Reading(scope, at, shown.revisions.keys(), wanted)
+        return Reading(scope, at, shown.revisions.keys(), wanted, moved)
 
     def read_whole(self, reading: Reading) -> None:
         """End a reading that showed these documents and no other, if all that is new has come."""
         reading.see_whole()
-        scope, at = reading.scope, reading.at
+        scope, at = reading.scope, reading.as_of
         absent = [
             (moments.written(at), ref) for ref in self.refs(scope) if ref not in reading.shown
         ]

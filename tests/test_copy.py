@@ -304,6 +304,19 @@ def test_moved_is_not_gone(office: Office) -> None:
     assert "wiki:1" not in office.run("ask", "invoice", "--in", "wiki/ENG").out
 
 
+def test_moved_is_looked_for_where_it_stands_though_it_does_not_come(office: Office) -> None:
+    """The operational principle: another scope shows it, so that is where it stands now."""
+    office.run("follow", "confluence", SITE, "HR", "--name", "wiki", "--yes")
+    office.run("refresh", "--yes")
+    office.site.write("1", "Invoices", "<p>We keep each invoice for ten years.</p>", space="HR")
+    office.site.fail = lambda path: httpx.Response(500) if path.endswith("/pages/1") else None
+
+    office.run("refresh", "--yes")
+
+    assert "[wiki:1]" in office.run("ask", "invoice", "--in", "wiki/HR").out
+    assert "[wiki:1]" not in office.run("ask", "invoice", "--in", "wiki/ENG").out
+
+
 def test_a_list_in_several_pages_is_read_to_its_end(office: Office) -> None:
     """GoneFromTheFirstReadingWithoutIt: a list cut short would make the rest look deleted."""
     office.site.page_size = 1
@@ -382,6 +395,55 @@ def test_what_is_forgotten_while_it_is_read_stays_so(office: Office, path: str) 
     assert "wiki/ENG" not in office.run("status").out
     assert "ten years" not in office.run("ask", "invoice").out
     assert "Ask for leave" in office.run("read", "wiki:7").out
+
+
+def test_what_is_forgotten_while_it_is_learnt_stays_so(office: Office) -> None:
+    """ForgottenLeavesTheCopy: a meaning that comes after is that of no text any more."""
+    means = office.model.meaning
+
+    def forgets(text: str) -> list[float]:
+        office.run("forget", "wiki:1", "--yes")
+        return means(text)
+
+    office.model.meaning = forgets
+    office.run("refresh", "--yes")
+
+    machine = office.machine()
+    with opened(machine, load(machine)) as run, run.still():
+        known = run.search.to_learn(run.model.made_by())
+        left = run.search.ask("rollback", asking.meaning(run, "rollback")).passages
+    assert (known, [one.ref for one in left if one.by_meaning]) == ([], ["wiki:2"])
+    with sqlite3.connect(office.folder / "kb.sqlite") as kept:
+        assert kept.execute("SELECT count(*) FROM search_meaning").fetchone() == (1,)
+
+
+def test_what_is_followed_no_more_is_not_promised(office: Office) -> None:
+    """The action unfollow: no refresh reads it, so no answer says that one will."""
+    office.run("follow", "confluence", SITE, "HR", "--name", "wiki", "--yes")
+    office.run("refresh", "--yes")
+    office.run("follow", "confluence", SITE, "OLD", "--name", "wiki", "--yes")
+    office.site.fail = lambda path: httpx.Response(500) if "/102/" in path else None
+    office.run("refresh", "--yes")
+    office.run("unfollow", "wiki/OLD", "--yes")
+    office.run("unfollow", "wiki/HR", "--yes")
+
+    said = office.run("ask", "invoice").out
+
+    assert "Could not look at all of wiki/OLD, never read whole: `kb-mcp forget wiki/OLD`" in said
+    assert "wiki/HR" not in said
+    assert "`kb-mcp refresh` reads it" not in said
+
+
+def test_a_busy_copy_is_said_to_be_busy(office: Office) -> None:
+    """A refresh has two files open: the one that failed is not taken for the other."""
+    office.run("refresh", "--yes")
+    with contextlib.closing(sqlite3.connect(office.folder / "kb.sqlite")) as other:
+        other.execute("BEGIN IMMEDIATE")
+        said = office.run("refresh", "--yes")
+
+    assert said.status == 1
+    assert f"{office.folder} cannot be used: another kb-mcp is writing there" in said.aside
+    assert "sign-in" not in said.aside
 
 
 def test_a_scope_forgotten_before_its_turn_is_passed_over(office: Office) -> None:

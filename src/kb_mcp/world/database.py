@@ -26,13 +26,13 @@ FORMAT = 1
 WAIT_S = 30
 # What stops a file from being used, by SQLite's codes; any other error is a fault of the program.
 TROUBLES = {
-    sqlite3.SQLITE_BUSY: "another kb-mcp is writing to it; ask again once it has ended",
+    sqlite3.SQLITE_BUSY: "another kb-mcp is writing there; ask again once it has ended",
     sqlite3.SQLITE_FULL: "the disk is full; make room, then do the same again",
-    sqlite3.SQLITE_READONLY: "it cannot be written to; see who may write in its folder",
+    sqlite3.SQLITE_READONLY: "nothing can be written there; see who may",
     sqlite3.SQLITE_IOERR: "the disk does not answer; see that it is connected",
-    sqlite3.SQLITE_CANTOPEN: "it cannot be opened; see who may write in its folder",
-    sqlite3.SQLITE_CORRUPT: "it is damaged; name another folder, and read your sources again",
-    sqlite3.SQLITE_NOTADB: "it is no file of kb-mcp's; name another folder",
+    sqlite3.SQLITE_CANTOPEN: "a file of it cannot be opened; see who may write there",
+    sqlite3.SQLITE_CORRUPT: "a file of it is damaged; name another, and read your sources again",
+    sqlite3.SQLITE_NOTADB: "a file in it is not kb-mcp's; name another folder",
 }
 # What the program before this one kept in its data directory.
 OLD = ("raw", "docs", "index.sqlite", "vectors.sqlite", "runs", "conversions.sqlite")
@@ -104,7 +104,8 @@ def opened(folder: Path, name: str) -> Iterator[sqlite3.Connection]:
         trouble = TROUBLES.get(getattr(error, "sqlite_errorcode", 0) & 0xFF)
         if trouble is None:
             raise
-        message = f"{path} cannot be used: {trouble}."
+        # Whoever has both files open may hear of the other one here: they stand in one folder.
+        message = f"{folder} cannot be used: {trouble}."
         raise RefusedError(message) from error
     finally:
         kept.close()
