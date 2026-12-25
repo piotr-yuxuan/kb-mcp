@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from itertools import batched
 from typing import TYPE_CHECKING
 
@@ -116,9 +116,15 @@ def _bring(run: Run, reader: Reader, scope: Scope, refs: Collection[str], at: da
 
 def _fetched(reader: Reader, refs: list[str]) -> Iterator[tuple[str, Future[Document]]]:
     """Fetch a few documents at once, and give each, come or not, in their order."""
-    with ThreadPoolExecutor(AT_ONCE) as pool:
+    pool = ThreadPoolExecutor(AT_ONCE)
+    try:
         for some in batched(refs, AT_ONCE, strict=False):
-            yield from [(ref, pool.submit(reader.fetch, ref)) for ref in some]
+            coming = {ref: pool.submit(reader.fetch, ref) for ref in some}
+            wait(coming.values())
+            yield from coming.items()
+    finally:
+        # Nothing is under way but after Ctrl-C, and a busy site may be waited for during minutes.
+        pool.shutdown(wait=False)
 
 
 def _put(run: Run, scope: Scope, document: Document) -> None:

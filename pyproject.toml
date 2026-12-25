@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-kb-mcp = "kb_mcp.command:main"
+kb-mcp = "kb_mcp.command:started"
 
 [dependency-groups]
 dev = [

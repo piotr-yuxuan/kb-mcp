@@ -65,11 +65,15 @@ def followed_by_git(folder: Path) -> Path | None:
 @contextmanager
 def opened(folder: Path, name: str) -> Iterator[sqlite3.Connection]:
     """Open one of the two files, making it where there is none."""
-    refuse_another_s(folder)
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = folder / name
-    path.touch(mode=0o600)
-    path.chmod(0o600)
+    try:
+        refuse_another_s(folder)
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path.touch(mode=0o600)
+        path.chmod(0o600)
+    except OSError as error:
+        message = f"{folder} cannot be used ({error.strerror}): name another with --data-dir."
+        raise RefusedError(message) from None
     kept = sqlite3.connect(
         path,
         timeout=WAIT_S,

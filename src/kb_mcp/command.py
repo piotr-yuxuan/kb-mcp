@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 from importlib.metadata import metadata, version
 from itertools import batched
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import argcomplete
 
@@ -26,6 +26,9 @@ if TYPE_CHECKING:
     from typing import TextIO
 
     from kb_mcp.syncs import Run
+
+# What a program that Ctrl-C ended gives to a shell.
+STOPPED = 130
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,6 +229,14 @@ def completion(_: argparse.Namespace, __: Run | None, terminal: Terminal) -> Non
     terminal.print(argcomplete.shellcode(["kb-mcp"]))
 
 
+def number(said: str) -> int:
+    """Read how many there are: none is the least."""
+    if not said.isascii() or not said.isdecimal():
+        message = f"{said} is no number from 0 on"
+        raise argparse.ArgumentTypeError(message)
+    return int(said)
+
+
 def _option(*names: str, **how: object) -> tuple[tuple[str, ...], dict[str, Any]]:
     return names, how
 
@@ -242,7 +253,7 @@ SENDS = _option(
     help="let text go to this model's server, which is elsewhere, during this run alone",
 )
 SITE = _option("site", help="its address, such as example.atlassian.net")
-SKIP = _option("--skip", type=int, default=0, help="how many of them you were given before")
+SKIP = _option("--skip", type=number, default=0, help="how many of them you were given before")
 
 # Each command with its options; its first line says what it does.
 COMMANDS = {
@@ -283,7 +294,7 @@ COMMANDS = {
     ),
     read: (
         _option("ref", help="the ref of a document, its address, or its name, such as ENG-12"),
-        _option("--start", type=int, default=0, help="the character to go on from"),
+        _option("--start", type=number, default=0, help="the character to go on from"),
     ),
     browse: (_option("place", help="a scope, such as wiki/ENG, or the ref of a document"), SKIP),
     status: (),
@@ -352,7 +363,7 @@ def _parser() -> argparse.ArgumentParser:
         )
         # A command that writes nothing has nothing to ask me; one that sends no text, no server.
         command.set_defaults(do=do, yes=True, send_text_to=[])
-        for names, how in (DATA_DIR, *options):
+        for names, how in options if do is completion else (DATA_DIR, *options):
             command.add_argument(*names, **how)
     return parser
 
@@ -389,5 +400,14 @@ def main(
         return 0
     except KeyboardInterrupt:
         terminal.tell("kb-mcp: stopped. What came before that is kept.")
-        return 130
+        return STOPPED
     return 0
+
+
+def started(machine: Machine | None = None) -> NoReturn:
+    """Do what was typed, and leave with the status of it."""
+    status = main(machine=machine)
+    if status == STOPPED:
+        # A busy site may have asked its readers to wait for minutes, which nobody wants now.
+        os._exit(status)
+    sys.exit(status)

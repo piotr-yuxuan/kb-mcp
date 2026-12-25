@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import os
+import signal
 import subprocess
 import sys
 from typing import TYPE_CHECKING
+
+import pytest
 
 if TYPE_CHECKING:
     from tests.office import Office
@@ -62,3 +65,71 @@ def test_a_command_starts_without_what_it_does_not_need(office: Office) -> None:
     )
 
     assert said.stderr.strip() == ""
+
+
+# A run whose site asks each reader to wait for minutes, on a clock that really runs.
+BUSY = """
+import sys, time
+from dataclasses import replace
+from pathlib import Path
+import httpx
+from kb_mcp.command import started
+from tests.office import Office
+
+office = Office(Path(sys.argv.pop()))
+office.lend()
+office.site.write("1", "Rota", "<p>Ada is on call.</p>")
+office.run("follow", "confluence", "office.example.invalid", "ENG", "--name", "wiki", "--yes")
+busy = httpx.Response(429, headers={"Retry-After": "100"})
+office.site.fail = lambda path: busy if "/pages/" in path else None
+started(replace(office.machine(), wait=time.sleep))
+"""
+
+
+def test_ctrl_c_waits_for_no_busy_site(office: Office) -> None:
+    """Whoever stops a refresh has their shell back at once, and is told what is kept."""
+    with subprocess.Popen(
+        [sys.executable, "-c", BUSY, "refresh", "--yes", str(office.home / "other")],
+        stderr=subprocess.PIPE,
+        text=True,
+        env={"PATH": os.environ["PATH"], "HOME": str(office.home), "PYTHONPATH": "."},
+    ) as running:
+        try:
+            while "asking again in 100 s" not in running.stderr.readline():
+                assert running.poll() is None
+            running.send_signal(signal.SIGINT)
+            _, said = running.communicate(timeout=20)
+        finally:
+            running.kill()
+
+    assert running.returncode == 130
+    assert "kb-mcp: stopped. What came before that is kept." in said
+
+
+@pytest.mark.parametrize("said", [("ask", "a", "--skip", "-1"), ("read", "wiki:1", "--start", "x")])
+def test_a_number_is_from_nothing_up(
+    office: Office, said: tuple[str, ...], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """What is mistyped is said by its option, and not counted from the end."""
+    with pytest.raises(SystemExit):
+        office.run(*said)
+
+    assert f"argument {said[2]}: {said[3]} is no number from 0 on" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("said", ["http://127.0.0.1:abc", "http://[", "http://a:99999"])
+def test_an_address_that_is_none_is_named(office: Office, said: str) -> None:
+    """A setting that is mistyped is told by its name."""
+    office.environ["KB_MCP_MODEL_URL"] = said
+
+    assert "KB_MCP_MODEL_URL is not an address" in office.run("status").aside
+
+
+def test_a_folder_that_cannot_be_made_is_refused(office: Office) -> None:
+    """The system's own reason is given, with what to do."""
+    office.home.joinpath("file").write_text("")
+
+    said = office.run("status", "--data-dir", str(office.home / "file" / "copy"))
+
+    assert said.status == 1
+    assert "cannot be used (Not a directory): name another with --data-dir." in said.aside

@@ -107,13 +107,17 @@ def _own_folder(machine: Machine) -> Path:
 
 def _server(said: str) -> str:
     """Give the address of the model's server; localhost becomes the number that it stands for."""
-    split = urlsplit(said)
-    if split.scheme not in {"http", "https"} or not split.hostname or "@" in split.netloc:
+    try:
+        split = urlsplit(said)
+        port = f":{split.port}" if split.port else ""
+        known = split.scheme in {"http", "https"} and split.hostname and "@" not in split.netloc
+    except ValueError:
+        known = False
+    if not known:
         message = (
             f"KB_MCP_MODEL_URL is not an address such as {MODEL_URL}, without a name or a key."
         )
         raise RefusedError(message)
-    port = f":{split.port}" if split.port else ""
     host = "127.0.0.1" if split.hostname == "localhost" else split.netloc.removesuffix(port)
     return f"{split.scheme}://{host}{port}{split.path.rstrip('/').removesuffix('/v1')}"
 
