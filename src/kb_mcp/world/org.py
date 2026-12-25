@@ -51,13 +51,13 @@ class Heading:
 
 @dataclass(slots=True)
 class Text:
-    """A file of org: its settings, the lines before any heading, and the headings at its top.
+    """A file of org: its keywords, the lines before any heading, and the headings at its top.
 
     `states` are the words, such as TODO, that say where a heading stands.
     """
 
     states: frozenset[str]
-    settings: dict[str, str]
+    keywords: dict[str, str]
     lines: list[str]
     top: list[Heading]
 
@@ -85,7 +85,7 @@ def parse(said: str, states: frozenset[str] = frozenset()) -> Text:
             (above[-1].lines if above else text.lines).append(line)
     for line in text.lines:
         if found := SETTING.fullmatch(line):
-            text.settings.setdefault(found[1].upper(), found[2].strip())
+            text.keywords.setdefault(found[1].upper(), found[2].strip())
     for heading in (one for top in text.top for one in top.whole()):
         _take_drawer(heading)
     return text

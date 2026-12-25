@@ -37,14 +37,14 @@ def ask(run: Run, question: str, narrowed: Narrowed, behind: Behind = START) -> 
     """Quote the passages that answer a question, the best first, after those already given."""
     see_askable(question)
     run.evaluation.keep(question)
-    known, notes = None, []
+    means, notes = None, []
     try:
-        known = meaning(run, question)
+        means = meaning(run, question)
     except RefusedError as error:
         notes.append(f"Only passages that share words with the question were looked for: {error}")
     with begun(run, narrowed.within, behind.much) as answer:
         narrowing, open_names = _narrow(run, narrowed, answer.places)
-        found = quote(run, answer, question, known, narrowing)
+        found = quote(run, answer, question, means, narrowing)
     notes += open_names + behind.moved(_given(found.passages[: behind.much]))
     if found.undated:
         notes.append(
@@ -105,11 +105,11 @@ def quote(
     run: Run,
     answer: Answer,
     question: str,
-    known: Meaning | None,
+    means: Meaning | None,
     narrowing: Narrowing | None = None,
 ) -> Found:
     """Search, and quote what is found, the best first, until the answer is full."""
-    found = run.search.ask(question, known, narrowing)
+    found = run.search.ask(question, means, narrowing)
     for passage in found.passages[answer.already :]:
         answer.quote(
             *(

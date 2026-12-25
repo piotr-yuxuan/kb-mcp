@@ -21,9 +21,10 @@ if TYPE_CHECKING:
 ROOM = 14_000
 # How many of the documents that say the same are named; of more, how many there are is said.
 NAMED = 20
-# How long a mark is, and what stands around an item: a mark at each end, with three brackets.
-MARK = 8
-AROUND = 2 * (MARK + 3) + 3
+# How much of a digest is shown, as a mark or to go on from, and what stands around an item: a mark
+# at each end, with three brackets.
+DIGEST = 8
+AROUND = 2 * (DIGEST + 3) + 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +76,7 @@ def marked(*said: str) -> str:
 
 
 def _digest(said: Sequence[str]) -> str:
-    return hashlib.sha256("\n".join(said).encode()).hexdigest()[:MARK]
+    return hashlib.sha256("\n".join(said).encode()).hexdigest()[:DIGEST]
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,7 +89,7 @@ class Behind:
     @classmethod
     def read(cls, said: str) -> Behind:
         """Read what an answer said to ask again with, such as 16-ab12cd34, or a number alone."""
-        found = re.fullmatch(rf"([0-9]{{1,9}})(?:-([0-9a-f]{{{MARK}}}))?", said.strip())
+        found = re.fullmatch(rf"([0-9]{{1,9}})(?:-([0-9a-f]{{{DIGEST}}}))?", said.strip())
         if found is None:
             message = f"{said} is not what an answer said to go on with, such as 16-ab12cd34."
             raise RefusedError(message)

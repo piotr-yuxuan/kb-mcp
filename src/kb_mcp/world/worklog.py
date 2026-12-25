@@ -331,8 +331,8 @@ def _transcript(sent: dict[str, Any]) -> dict[str, Any]:
         lines += ["", marks.heading(heading.level + 1, heading.written), *heading.lines]
     parts = tuple(_turns(lines))
     first = text.top[0].title if text.top else ""
-    title = text.settings.get("TITLE") or first or f"Transcript {sent['file']}"
-    labels = filter(None, text.settings.get("FILETAGS", "").split(":"))
+    title = text.keywords.get("TITLE") or first or f"Transcript {sent['file']}"
+    labels = filter(None, text.keywords.get("FILETAGS", "").split(":"))
     return {
         "title": title if not sent["day"] or sent["day"] in title else f"{title}, {sent['day']}",
         "parts": parts,
