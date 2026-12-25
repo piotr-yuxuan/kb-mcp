@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import socket
 import stat
 from typing import TYPE_CHECKING
 
@@ -10,6 +11,7 @@ import httpx
 import pytest
 
 from kb_mcp.shared.refused import RefusedError
+from kb_mcp.world import http
 from kb_mcp.world.site import AsMe, Site
 from tests.office import COOKIE, MODEL_SERVER, SECRETS, SITE, FakeSite
 
@@ -134,6 +136,21 @@ def test_a_server_that_cannot_say_counts_as_elsewhere(office: Office) -> None:
 
     assert office.model.texts == []
     assert "does not say whether it hands text on" in refreshed
+
+
+def test_what_goes_to_this_machine_goes_by_no_proxy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """NothingLeavesUnasked: a proxy that the machine names for the web would carry it away."""
+    with socket.create_server(("127.0.0.1", 0)) as proxy, socket.socket() as closed:
+        proxy.settimeout(0)
+        closed.bind(("127.0.0.1", 0))
+        for name in ("http_proxy", "HTTP_PROXY", "ALL_PROXY"):
+            monkeypatch.setenv(name, "http://{}:{}".format(*proxy.getsockname()))
+
+        with http.opened(here=True) as client, pytest.raises(httpx.ConnectError):
+            client.post("http://{}:{}".format(*closed.getsockname()), content="Invoices", timeout=1)
+
+        with pytest.raises(BlockingIOError):
+            proxy.accept()
 
 
 def test_no_credential_is_said_or_left_for_others(office: Office) -> None:
