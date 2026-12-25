@@ -47,7 +47,7 @@ def compare(one: Trial, others: Sequence[Trial]) -> list[Comparison]:
 def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
     """Ask in one way, and keep of each question what the first answer to it quotes."""
     by_words, by_meaning = WAYS[way]
-    chosen = way
+    chosen, not_learnt = way, 0
     came = {}
     for number, question in enumerate(asked, 1):
         meaning = asking.meaning(run, question.words) if by_meaning else None
@@ -58,14 +58,17 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
             if not any(one.by_meaning for one in found.passages):
                 message = f"{meaning.made_by} has learnt nothing yet: run `kb-mcp refresh` first."
                 raise RefusedError(message)
-            chosen = f"{way}, by {meaning.made_by}"
-            if found.not_learnt:
-                chosen += f", which does not know what {found.not_learnt} passages mean"
+            chosen, not_learnt = f"{way}, by {meaning.made_by}", found.not_learnt
         came[question.number] = [
             ([one.ref for one in (item, *item.also)], item.words) for item in answer.quoted
         ]
         if number % 10 == 0:
             run.tell(f"{way}: {number} of {len(asked)} questions asked")
     with run.together():
-        tuned = (*TUNED, f"{ROOM} characters to an answer", run.search.texts())
+        tuned = (
+            *TUNED,
+            f"{ROOM} characters to an answer",
+            run.search.texts(),
+            f"{not_learnt} passages of which the model had not said the meaning",
+        )
         return run.evaluation.tried(chosen, tuned, run.machine.now(), came, run.copy.has)
