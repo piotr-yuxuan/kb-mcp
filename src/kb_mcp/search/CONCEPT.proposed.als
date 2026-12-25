@@ -100,7 +100,8 @@ assert WordsAloneStillFind {
 }
 check WordsAloneStillFind for 4
 
--- "A long one that several texts hold in the same words is given once"
+-- "One of several sentences that more than one text holds in
+-- the same words is given once"
 assert TheSameWordsAreGivenOnce {
   all a, b: State, q: Question, r: Reply, disj x, y: Passage |
     ask[a, b, q, r] and x + y in r.given & Long implies x.says != y.says

@@ -9,10 +9,11 @@ in other words than theirs.
 
 After texts are put in, whoever asks a question is given passages of them, the best first: those that share its words,
 and those that share its meaning. A passage is given word for word, with the text that it comes from, where it stands
-there, and who says it and when, where that is known. A long one that several texts hold in the same words is given
-once, with the names of them all. When the question is narrowed, to a person, to some months, to one scope, or to
-several of these, every passage that is given holds a part that fits it whole. Where the meaning of the question is
-not known, or that of some passages, only words can find them, and the search says so.
+there, and who says it and when, where that is known. One of several sentences that more than one text holds in the
+same words is given once, with the names of them all; a short one, such as a word of thanks, may be alike by chance,
+and is given for each. When the question is narrowed, to a person, to some months, to one scope, or to several of
+these, every passage that is given holds a part that fits it whole. Where the meaning of the question is not known, or
+that of some passages, only words can find them, and the search says so.
 
 ## State
 
