@@ -81,10 +81,9 @@ def serve(_: argparse.Namespace, run: Run, __: Terminal) -> None:
 
 def refresh(_: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Read every scope that is followed, and say which could not be read whole."""
-    refreshing.refresh(run)
-    broken = [str(age.scope) for age in run.copy.ages() if age.followed and age.broken]
-    if broken:
-        message = f"{', '.join(broken)}: not read whole. The same refresh takes them up again."
+    if broken := refreshing.refresh(run):
+        names = ", ".join(map(str, broken))
+        message = f"{names}: not read whole. The same refresh takes them up again."
         raise RefusedError(message)
     terminal.print("The copy is up to date.")
 

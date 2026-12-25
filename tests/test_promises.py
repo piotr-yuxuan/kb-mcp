@@ -11,7 +11,7 @@ import pytest
 
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.world.site import AsMe, Site
-from tests.office import COOKIE, MODEL_SERVER, SECRETS, SITE
+from tests.office import COOKIE, MODEL_SERVER, SECRETS, SITE, FakeSite
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -114,14 +114,15 @@ def test_no_credential_is_said_or_left_for_others(office: Office) -> None:
 
 def test_a_refused_sign_in_is_not_said() -> None:
     """Somebody may sign in anew while a request is under way: the refusal still tells nothing."""
-    as_me = AsMe(headers=lambda: {"Cookie": COOKIE}, renew=lambda _: None, expire=lambda: None)
+    as_me = AsMe(headers=lambda: {"Cookie": COOKIE}, renew=lambda _: None, expire=lambda _: None)
     stranger = httpx.MockTransport(lambda _: httpx.Response(401, text=COOKIE))
     site = Site(f"https://{SITE}", httpx.Client(transport=stranger), as_me)
 
     with pytest.raises(RefusedError) as refused:
         site.get("/wiki/api/v2/spaces")
 
-    assert str(refused.value) == f"https://{SITE} does not take my sign-in"
+    assert "stopped taking my sign-in" in str(refused.value)
+    assert "first-cookie" not in str(refused.value)
 
 
 def test_no_cookie_is_said_or_left_for_others(office: Office) -> None:
@@ -148,6 +149,22 @@ def test_the_credential_goes_to_its_site_alone(office: Office) -> None:
     assert {one.url.host for one in office.requests} == {SITE, "127.0.0.1"}
     shown = {one.url.host for one in office.requests if "authorization" in one.headers}
     assert shown == {SITE}
+
+
+def test_a_cookie_goes_to_its_site_alone(office: Office) -> None:
+    """ShownToItsSiteAlone: also one that a site gives for all that is under a common name."""
+    other = "other.example.invalid"
+    office.others[other] = FakeSite()
+    office.run("follow", "confluence", other, "HR", "--name", "other", "--yes")
+    office.run("sign-in", other, "--yes")
+    given = "tenant.session.token=renewed; Domain=example.invalid; Path=/"
+    office.others[other].adds = lambda _: {"Set-Cookie": given}
+
+    office.run("refresh", "--yes")
+
+    shown = [(one.url.host, one.headers.get("cookie")) for one in office.requests]
+    assert (other, "tenant.session.token=renewed; seen=1") in shown
+    assert {cookie for host, cookie in shown if host == SITE} == {None}
 
 
 def test_a_list_does_not_lead_elsewhere(office: Office) -> None:

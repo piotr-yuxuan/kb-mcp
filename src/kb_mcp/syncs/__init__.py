@@ -36,13 +36,14 @@ def tag_who(known_by: str, role: str = "") -> str:
 class Run:
     """One start of the program, and the concepts that it works on, all kept in one file.
 
-    `together` has what is written within it be whole, or not be; `still` has what is read within
-    it be as at one moment.
+    `together` has what is written within it be whole, or not be; `for_good` has what is removed
+    leave the disk too; `still` has what is read within it be as at one moment.
     """
 
     machine: Machine
     settings: Settings
     together: Callable[[], AbstractContextManager[None]]
+    for_good: Callable[[], AbstractContextManager[None]]
     still: Callable[[], AbstractContextManager[None]]
     copy: Copy
     search: Search
@@ -65,6 +66,7 @@ def _kept(folder: Path) -> Iterator[dict[str, Any]]:
     with database.opened(folder, database.KNOWLEDGE) as kept:
         yield {
             "together": partial(database.together, kept),
+            "for_good": partial(database.for_good, kept),
             "still": partial(database.still, kept),
             "copy": Copy(kept),
             "search": Search(kept),

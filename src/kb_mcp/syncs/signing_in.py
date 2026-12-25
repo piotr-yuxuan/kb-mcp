@@ -21,4 +21,6 @@ def sign_in(run: Run, site: str) -> None:
 def sign_out(run: Run, site: str) -> bool:
     """Remove what proves to a site that it is me, and say whether there was anything."""
     with database.opened(run.settings.folder, database.SIGN_INS) as kept:
-        return SignIns(kept, {}).sign_out(site)
+        sign_ins = SignIns(kept, {})
+        with database.for_good(kept):
+            return sign_ins.sign_out(site)

@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 def forget(run: Run, place: str) -> int:
     """Remove a scope with all its documents, or one document, and say how many went."""
-    with run.together():
+    with run.for_good():
         removed = run.copy.place(place)
         if isinstance(removed, Scope):
             refs = run.copy.forget_scope(removed)

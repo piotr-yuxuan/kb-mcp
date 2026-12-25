@@ -96,6 +96,8 @@ def opened(folder: Path, name: str) -> Iterator[sqlite3.Connection]:
             kept.execute(f"PRAGMA user_version = {FORMAT}")
         kept.execute("PRAGMA synchronous = NORMAL")
         kept.execute("PRAGMA foreign_keys = ON")
+        # What is removed is written over, and not only passed over by whoever reads.
+        kept.execute("PRAGMA secure_delete = ON")
         yield kept
     except sqlite3.DatabaseError as error:
         # The code says what happened in its last eight bits, and where in those before.
@@ -120,6 +122,15 @@ def together(kept: sqlite3.Connection, begin: str = "BEGIN IMMEDIATE") -> Iterat
             kept.execute("ROLLBACK")
         raise
     kept.execute("COMMIT")
+
+
+@contextmanager
+def for_good(kept: sqlite3.Connection) -> Iterator[None]:
+    """Have what is removed in here leave the files as well, once whoever reads them has done."""
+    with together(kept):
+        yield
+    # Beside the file stands another, of what was written last: it would hold the words still.
+    kept.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
 
 def still(kept: sqlite3.Connection) -> AbstractContextManager[None]:

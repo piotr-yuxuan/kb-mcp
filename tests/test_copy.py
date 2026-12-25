@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 import httpx
 import pytest
 
+from kb_mcp.syncs import asking, opened
+from kb_mcp.world.settings import load
 from tests.office import SITE
 
 if TYPE_CHECKING:
@@ -331,6 +333,78 @@ def test_a_forgotten_document_comes_back_with_its_scope(office: Office) -> None:
     assert office.run("read", "wiki:1").status == 0
 
 
+@pytest.mark.parametrize("path", ["/wiki/api/v2/spaces", "/wiki/api/v2/pages/1"])
+def test_what_is_forgotten_while_it_is_read_stays_so(office: Office, path: str) -> None:
+    """The action forget: a reading under way brings nothing of the scope back."""
+    office.run("follow", "confluence", SITE, "HR", "--name", "wiki", "--yes")
+    office.site.write("7", "Leave", "<p>Ask for leave a week before.</p>", space="HR")
+
+    def forget(asked: str) -> None:
+        if asked == path:
+            office.site.fail = lambda _: None
+            office.run("forget", "wiki/ENG", "--yes")
+
+    office.site.fail = forget
+
+    said = office.run("refresh", "--yes")
+
+    assert said.status == 0
+    assert "wiki/ENG was forgotten meanwhile, and nothing of it is kept." in said.aside
+    assert "wiki/ENG" not in office.run("status").out
+    assert "ten years" not in office.run("ask", "invoice").out
+    assert "Ask for leave" in office.run("read", "wiki:7").out
+
+
+def test_a_scope_forgotten_before_its_turn_is_passed_over(office: Office) -> None:
+    """The action forget: the scopes that follow are read all the same."""
+    office.run("follow", "confluence", SITE, "HR", "--name", "zebra", "--yes")
+
+    def forget(_: str) -> None:
+        office.site.fail = lambda _: None
+        office.run("forget", "zebra/HR", "--yes")
+
+    office.site.fail = forget
+
+    said = office.run("refresh", "--yes")
+
+    assert said.status == 0
+    assert "zebra/HR was forgotten meanwhile" in said.aside
+    assert "ten years" in office.run("read", "wiki:1").out
+
+
+def test_what_is_forgotten_leaves_the_disk(office: Office) -> None:
+    """The action forget: no byte of it stays, though an agent's server has the copy open."""
+    office.site.write("9", "Zyzzyva", "<p>The zyzzyva sleeps.</p>", labels=["zyzzyva"])
+    office.run("refresh", "--yes")
+    machine = office.machine()
+    with opened(machine, load(machine)) as server:
+        asking.status(server)
+        assert office.on_disk("zyzzyva")
+
+        office.run("forget", "wiki:9", "--yes")
+
+        assert not office.on_disk("zyzzyva")
+    assert not office.on_disk("yzzyva")
+
+
+def test_two_readings_at_once_agree(office: Office) -> None:
+    """OtherwiseNeverGone: what a later reading brought is not gone for one that began before."""
+    office.run("refresh", "--yes")
+    office.site.write("2", "Payout rollback", "<p>Undo it.</p>")
+
+    def read_meanwhile(path: str) -> None:
+        if path.endswith("/pages/2"):
+            office.site.fail = lambda _: None
+            office.site.write("8", "Written meanwhile", "<p>A platypus.</p>")
+            office.pass_days(1)
+            office.run("refresh", "--yes")
+
+    office.site.fail = read_meanwhile
+    office.run("refresh", "--yes")
+
+    assert "gone" not in office.run("read", "wiki:8").out
+
+
 def test_a_scope_is_browsed_from_its_top(office: Office) -> None:
     """The action list: what stands at the top, how much is below, and that only."""
     office.site.write("3", "Night rota", "<p>Call.</p>", parentId="2", parentType="page")
@@ -357,4 +431,4 @@ def test_the_status_says_how_old_and_why(office: Office) -> None:
     said = office.run("status").out
 
     assert "wiki/ENG: 2 documents, known whole as of 2026-12-01 09:00. Its last reading" in said
-    assert "broke off: HTTP 500 for /wiki/api/v2/spaces/101/pages" in said
+    assert "did not end: HTTP 500 for /wiki/api/v2/spaces/101/pages" in said

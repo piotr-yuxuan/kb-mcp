@@ -8,9 +8,10 @@ from typing import TYPE_CHECKING
 
 from kb_mcp.copy.seen import line, words
 from kb_mcp.shared import moments
+from kb_mcp.shared.refused import RefusedError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Collection, Mapping
     from datetime import datetime
 
 # Between two parts of a text.
@@ -149,6 +150,45 @@ class Shown:
 
     revisions: Mapping[str, str]
     as_of: datetime | None = None
+
+
+# So many documents that cannot be read, one after the other, are the fault of their source.
+MOST_FAILURES = 20
+
+
+@dataclass(slots=True)
+class Reading:
+    """One reading of a scope, from its list to its end: what is wanted of it, and what failed.
+
+    `at` is the moment as of which the scope shows what it does.
+    """
+
+    scope: Scope
+    at: datetime
+    shown: Collection[str]
+    wanted: list[str]
+    _failed: list[str] = field(default_factory=list)
+    _in_a_row: int = 0
+
+    def came(self) -> None:
+        """Take note that a document came."""
+        self._in_a_row = 0
+
+    def fail(self, ref: str, reason: str) -> None:
+        """Take note that a document did not come, and go on, until too many in a row have not."""
+        self._failed.append(f"{ref}: {reason}")
+        self._in_a_row += 1
+        if self._in_a_row == MOST_FAILURES:
+            self.see_whole()
+
+    def see_whole(self) -> None:
+        """Refuse to call the scope read whole when some of its documents did not come."""
+        if self._failed:
+            message = (
+                f"{len(self._failed)} of its documents could not be read,"
+                f" such as {min(self._failed)}"
+            )
+            raise RefusedError(message)
 
 
 @dataclass(frozen=True, slots=True)

@@ -6,7 +6,7 @@ import re
 import time
 from contextlib import contextmanager
 from threading import Lock
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NoReturn
 from urllib.parse import urlsplit
 
 import httpx
@@ -51,15 +51,15 @@ def identity(account: str) -> str:
 class AsMe(httpx.Auth):
     """Has each request show my credential: its headers, or a refusal that says to sign in.
 
-    `renew` hears of the headers that the site gives in their place, and `expire` that it takes
-    them no more.
+    `renew` hears of the headers that the site gives in their place, and `expire` of those that it
+    takes no more.
     """
 
     def __init__(
         self,
         headers: Callable[[], Mapping[str, str]],
         renew: Callable[[Mapping[str, str]], None],
-        expire: Callable[[], None],
+        expire: Callable[[Mapping[str, str]], None],
     ) -> None:
         """Take who gives the headers, and who hears of what becomes of them."""
         self.headers = headers
@@ -69,7 +69,9 @@ class AsMe(httpx.Auth):
 
     def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response]:
         """Show a request with the headers, and keep the cookies that come, whatever comes else."""
-        request.headers.update(self.headers())
+        # Whoever asked may have to say later what was shown: by then there may be a new sign-in.
+        request.extensions["shown"] = shown = self.headers()
+        request.headers.update(shown)
         reply = yield request
         given = {one.name: one.value or "" for one in reply.cookies.jar}
         if reply.status_code in NOT_ME or not given:
@@ -102,6 +104,12 @@ class Site:
 
     def get(self, path: str, **asked: str | int) -> dict[str, Any]:
         """Ask the site for one thing, and give the object that it answers with."""
+        return self._ask(path, asked)[0]
+
+    def _ask(
+        self, path: str, asked: Mapping[str, str | int]
+    ) -> tuple[dict[str, Any], Mapping[str, str]]:
+        """Give what the site answers, and the headers that proved to it that it was me."""
         url = self.address + path
         if urlsplit(url).netloc != urlsplit(self.address).netloc:
             message = f"{self.address} sent me elsewhere for a part of its answer, and I did not go"
@@ -111,15 +119,16 @@ class Site:
         )
         reply = patiently(self._client, request, self._wait, as_me=self._as_me)
         where = urlsplit(url).path
+        shown = request.extensions["shown"]
         if reply.status in NOT_ME:
-            self.refuse()
+            self._refuse(shown)
         if reply.status in {403, 404}:
             message = f"the site does not show me {where} (HTTP {reply.status})"
             raise NotShownError(message)
         if reply.status != 200:  # noqa: PLR2004
             message = f"HTTP {reply.status} for {where}"
             raise RefusedError(message)
-        return reply.read(where)
+        return reply.read(where), shown
 
     @contextmanager
     def knowing_me(self, product: str) -> Iterator[None]:
@@ -132,18 +141,21 @@ class Site:
         self._be_known(product)
 
     def _be_known(self, product: str) -> None:
-        if not self.get(WHO_I_AM[product]).get("accountId"):
-            self.refuse()
+        found, shown = self._ask(WHO_I_AM[product], {})
+        if not found.get("accountId"):
+            self._refuse(shown)
 
     def whole(self, address: str) -> str:
         """Give an address whole: one that begins with a slash leads to this site."""
         return self.address + address if address.startswith("/") else address
 
-    def refuse(self) -> None:
-        """Take note that the site does not know me any more, and say what I must do."""
-        self._as_me.expire()
+    def _refuse(self, shown: Mapping[str, str]) -> NoReturn:
+        """Take note that the site does not know me by these any more, and say what I must do."""
+        self._as_me.expire(shown)
         self._as_me.headers()
-        message = f"{self.address} does not take my sign-in"
+        message = (
+            f"{self.address} stopped taking my sign-in, and has a new one since: refresh again"
+        )
         raise RefusedError(message)
 
     def pages(self, path: str, **asked: str | int) -> Iterator[dict[str, Any]]:

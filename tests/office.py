@@ -241,6 +241,7 @@ class Office:
 
     home: Path
     site: FakeSite = field(default_factory=FakeSite)
+    others: dict[str, FakeSite] = field(default_factory=dict)
     model: FakeModel = field(default_factory=FakeModel)
     environ: dict[str, str] = field(default_factory=dict)
     today: datetime = datetime(2026, 12, 1, 9, tzinfo=UTC)
@@ -260,6 +261,10 @@ class Office:
             "KB_MCP_SITE_EMAIL": EMAIL,
             "KB_MCP_SITE_TOKEN": TOKEN,
         }
+
+    def on_disk(self, words: str) -> list[str]:
+        """Name the files of the copy in whose bytes these words stand, whether read or not."""
+        return [one.name for one in self.folder.iterdir() if words.encode() in one.read_bytes()]
 
     def pass_days(self, days: int) -> None:
         """Let some days pass."""
@@ -299,9 +304,9 @@ class Office:
             httpx.Request(request.method, request.url, headers=dict(request.headers))
         )
         host = request.url.netloc.decode()
-        if host == SITE:
-            answer = self.site.answer(request)
-            answer.headers.update(self.site.adds(request.url.path))
+        if site := {SITE: self.site, **self.others}.get(host):
+            answer = site.answer(request)
+            answer.headers.update(site.adds(request.url.path))
             return answer
         if host == MODEL_SERVER:
             return self.model.answer(request)

@@ -51,7 +51,7 @@ def test_one_site_stops_alone(kept: sqlite3.Connection) -> None:
     sign_ins.sign_in(WIKI, MINE)
     sign_ins.sign_in(OTHER, {"Cookie": "other"})
 
-    sign_ins.expire(sign_ins.credential(WIKI))
+    sign_ins.expire(WIKI, sign_ins.credential(WIKI).headers)
 
     with pytest.raises(SignInNeededError, match="no longer takes my sign-in"):
         SignIns(kept, {}).credential(WIKI)
@@ -70,7 +70,7 @@ def test_renewed_lent_is_lent(kept: sqlite3.Connection) -> None:
     """RenewedLentIsLent: what the site gives in place of a lent credential is not kept."""
     sign_ins = SignIns(kept, {WIKI: LENT})
 
-    sign_ins.renew(sign_ins.credential(WIKI), {"Authorization": "renewed"})
+    sign_ins.renew(WIKI, {"Authorization": "renewed"})
 
     assert sign_ins.credential(WIKI).headers == {"Authorization": "renewed"}
     with pytest.raises(SignInNeededError):
@@ -82,7 +82,7 @@ def test_a_refused_loan_does_not_harm_my_sign_in(kept: sqlite3.Connection) -> No
     SignIns(kept, {}).sign_in(WIKI, MINE)
     sign_ins = SignIns(kept, {WIKI: LENT})
 
-    sign_ins.expire(sign_ins.credential(WIKI))
+    sign_ins.expire(WIKI, sign_ins.credential(WIKI).headers)
 
     with pytest.raises(SignInNeededError, match="refused the token that was lent"):
         sign_ins.credential(WIKI)
@@ -101,6 +101,38 @@ def test_signing_out_removes_what_is_kept(kept: sqlite3.Connection) -> None:
     with pytest.raises(SignInNeededError):
         sign_ins.credential(WIKI)
     assert not sign_ins.sign_out(WIKI)
+
+
+def test_an_old_refusal_does_not_harm_a_new_sign_in(office: Office) -> None:
+    """The action expire: the site no longer takes the first one, and takes the second."""
+    office.environ.clear()
+    office.run("sign-in", SITE, "--yes")
+
+    def end(path: str) -> httpx.Response | None:
+        if not path.endswith("/pages"):
+            return None
+        office.site.fail = lambda _: None
+        office.browser = lambda _: {"Cookie": "tenant.session.token=second"}
+        office.run("sign-in", SITE, "--yes")
+        return httpx.Response(401)
+
+    office.site.fail = end
+    said = office.run("refresh", "--yes")
+    assert "has a new one since: refresh again" in said.aside
+
+    assert office.run("refresh", "--yes").status == 0
+
+
+def test_what_is_signed_out_leaves_the_disk(office: Office) -> None:
+    """The action sign out: the credential is removed, and not only passed over."""
+    office.environ.clear()
+    office.run("sign-in", SITE, "--yes")
+    office.run("refresh", "--yes")
+    assert office.on_disk("first-cookie-of-the-tests")
+
+    office.run("sign-out", SITE, "--yes")
+
+    assert not office.on_disk("first-cookie-of-the-tests")
 
 
 def test_a_credential_does_not_show_itself(kept: sqlite3.Connection) -> None:

@@ -196,6 +196,18 @@ def test_a_page_that_changed_leaves_its_question_out(office: Office) -> None:
     assert "Left out, as their documents no longer hold your words: 1." in said
 
 
+def test_what_i_forget_leaves_my_questions(office: Office) -> None:
+    """TakenOutIsKeptNowhere: neither what I judged by a page nor what came of it stays."""
+    office.run("refresh", "--yes")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    office.run("evaluate", "--way", "words", "--yes")
+
+    office.run("forget", "wiki:1", "--yes")
+
+    assert "not judged" in office.run("questions").out
+    assert not office.on_disk("ten years")
+
+
 def test_i_am_told_that_the_texts_changed(office: Office) -> None:
     """The action compare: what one trial found may be there for the other alone."""
     office.run("refresh", "--yes")

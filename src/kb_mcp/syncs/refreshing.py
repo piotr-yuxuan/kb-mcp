@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import contextlib
-import hashlib
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, wait
+from functools import partial
 from itertools import batched
 from typing import TYPE_CHECKING
 
 from kb_mcp import person
-from kb_mcp.copy import BETWEEN
+from kb_mcp.copy import BETWEEN, ForgottenError
 from kb_mcp.search import Meaning, Piece
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.sign_in import SignInNeededError, SignIns
@@ -19,26 +19,23 @@ from kb_mcp.world import database, http, sources
 from kb_mcp.world.site import AsMe, Site
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterator
+    from collections.abc import Callable, Iterator
     from concurrent.futures import Future
-    from datetime import datetime
 
-    from kb_mcp.copy import Document, Scope
+    from kb_mcp.copy import Document, Reading, Scope
     from kb_mcp.syncs import Run
     from kb_mcp.world.sources import Reader
 
 # A site bears four readers at once; more would make it ask us to wait.
 READERS = 4
-# So many documents that cannot be read, one after the other, are the fault of their source.
-MOST_FAILURES = 20
 # How many texts the model is given at once.
 TEXTS_AT_ONCE = 32
 # After how many documents, or batches of passages, a long run says where it stands.
 SAID_EVERY = 100
 
 
-def refresh(run: Run) -> None:
-    """Read every scope that is followed, one after the other; each fails alone."""
+def refresh(run: Run) -> list[Scope]:
+    """Read every scope that is followed, one after the other, and give those that broke off."""
     with (
         database.opened(run.settings.folder, database.SIGN_INS) as kept,
         http.opened(transport=run.machine.transport) as client,
@@ -48,38 +45,45 @@ def refresh(run: Run) -> None:
         def site(address: str) -> Site:
             as_me = AsMe(
                 headers=lambda: sign_ins.credential(address).headers,
-                renew=lambda headers: sign_ins.renew(sign_ins.credential(address), headers),
-                expire=lambda: sign_ins.expire(sign_ins.credential(address)),
+                renew=partial(sign_ins.renew, address),
+                expire=partial(sign_ins.expire, address),
             )
             return Site(address, client, as_me, run.machine.wait)
 
         for ref in run.search.cut_otherwise():
-            with run.together():
+            # One that I have just forgotten needs no new cut.
+            with contextlib.suppress(RefusedError), run.together():
                 held = run.copy.open(ref)
                 _put(run, held.scope, held.document)
-        for age in run.copy.ages():
-            if age.followed:
-                _read(run, sources.reader(run.copy.source(age.scope.source), site), age.scope)
+        followed = [age.scope for age in run.copy.ages() if age.followed]
+        broken = [scope for scope in followed if not _read(run, scope, site)]
     _learn(run)
+    return broken
 
 
-def _read(run: Run, reader: Reader, scope: Scope) -> None:
-    """Read one scope: list it whole, then read what changed."""
+def _read(run: Run, scope: Scope, site: Callable[[str], Site]) -> bool:
+    """Read one scope: list it whole, then read what changed; it fails alone."""
     now = run.machine.now()
-    run.copy.begin(scope)
     try:
+        with run.together():
+            source = run.copy.begin(scope)
+        reader = sources.reader(source, site)
         _make_again(run, reader, scope.source)
         shown = reader.list(scope.key, run.copy.refs(scope))
         with run.together():
-            wanted, at = run.copy.show(scope, shown, reader.made_by, now)
-        run.tell(f"{scope}: {len(shown.revisions)} documents, {len(wanted)} of them new or changed")
-        _bring(run, reader, scope, wanted, at)
+            reading = run.copy.show(scope, shown, reader.made_by, now)
+        new = f"{len(reading.wanted)} of them new or changed"
+        run.tell(f"{scope}: {len(shown.revisions)} documents, {new}")
+        _bring(run, reader, reading)
+        with run.together():
+            run.copy.read_whole(reading)
+    except ForgottenError as error:
+        run.tell(f"{error}.")
     except RefusedError as error:
         run.copy.break_off(scope, str(error))
         run.tell(f"{scope}: broken off: {error}")
-    else:
-        with run.together():
-            run.copy.read_whole(scope, shown.revisions, at)
+        return False
+    return True
 
 
 def _make_again(run: Run, reader: Reader, source: str) -> None:
@@ -92,32 +96,20 @@ def _make_again(run: Run, reader: Reader, source: str) -> None:
                 _put(run, stood, run.copy.make_again(made))
 
 
-def _bring(run: Run, reader: Reader, scope: Scope, refs: Collection[str], at: datetime) -> None:
-    """Copy these documents; those that fail are named at the end, once the others have come."""
-    failed: list[str] = []
-    in_a_row = 0
-    # In another order each time: else those that never come would hide the same ones behind them.
-    order = sorted(refs, key=lambda ref: hashlib.sha256(f"{at} {ref}".encode()).digest())
-    for number, (ref, coming) in enumerate(_fetched(reader, order), 1):
+def _bring(run: Run, reader: Reader, reading: Reading) -> None:
+    """Copy the documents that a reading wants; one that fails is noted, and the others come."""
+    for number, (ref, coming) in enumerate(_fetched(reader, reading.wanted), 1):
         try:
             sent = coming.result()
             with run.together():
-                _put(run, scope, run.copy.bring(scope, sent, at))
-        except SignInNeededError, http.UnreachableError:
-            # This concerns the whole site, and no single document: nothing more is asked.
+                _put(run, reading.scope, run.copy.bring(reading, sent))
+        except ForgottenError, SignInNeededError, http.UnreachableError:
+            # This concerns the whole scope, and no single document: nothing more is asked.
             raise
         except RefusedError as error:
-            failed.append(f"{ref}: {error}")
-            in_a_row += 1
-            if in_a_row == MOST_FAILURES:
-                break
-        else:
-            in_a_row = 0
+            reading.fail(ref, str(error))
         if number % SAID_EVERY == 0:
-            run.tell(f"{scope}: {number} of {len(refs)} read")
-    if failed:
-        message = f"{len(failed)} of its documents could not be read, such as {min(failed)}"
-        raise RefusedError(message)
+            run.tell(f"{reading.scope}: {number} of {len(reading.wanted)} read")
 
 
 def _fetched(reader: Reader, refs: list[str]) -> Iterator[tuple[str, Future[Document]]]:

@@ -118,7 +118,7 @@ def status(run: Run) -> str:
     lines = [
         f"{age.scope}: {age.documents} documents, {age.whole}"
         + ("" if age.followed else ", no longer followed")
-        + (f". Its last reading broke off: {age.broken}" if age.broken else "")
+        + (f". Its last reading did not end: {age.broken}" if age.broken else "")
         for age in run.copy.ages()
     ]
     return "\n".join(lines) or "The copy is empty: follow a source, then refresh."

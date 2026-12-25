@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import TYPE_CHECKING
@@ -18,6 +19,7 @@ from kb_mcp.copy.documents import (
     Listed,
     Named,
     Part,
+    Reading,
     Scope,
     Shown,
     Source,
@@ -36,10 +38,12 @@ __all__ = [
     "Age",
     "Copy",
     "Document",
+    "ForgottenError",
     "Held",
     "Listed",
     "Named",
     "Part",
+    "Reading",
     "Scope",
     "Shown",
     "Source",
@@ -66,6 +70,10 @@ CREATE TABLE IF NOT EXISTS copy_document (
 CREATE INDEX IF NOT EXISTS copy_document_scope ON copy_document (source, scope);
 CREATE INDEX IF NOT EXISTS copy_document_above ON copy_document (above);
 """
+
+
+class ForgottenError(RefusedError):
+    """A scope that I had forgotten while it was read: nothing of it comes back."""
 
 
 class Copy:
@@ -155,12 +163,23 @@ class Copy:
             age for age in ages if not within or {str(age.scope), age.scope.source} & set(within)
         ]
 
-    def begin(self, scope: Scope) -> None:
-        """Count a reading of the scope as broken off until it is known to have ended."""
-        self.break_off(scope, "the reading was stopped before its end")
+    def begin(self, scope: Scope) -> Source:
+        """Give the source of a scope that is about to be read.
 
-    def bring(self, scope: Scope, sent: Document, at: datetime) -> Document:
-        """Take a document that a reading of the scope showed at this moment, and give it back."""
+        The reading counts as broken off until it is known to have ended.
+        """
+        self._as_of(scope)
+        self.break_off(scope, "a reading has begun, and has not ended")
+        return self.source(scope.source)
+
+    def bring(self, reading: Reading, sent: Document) -> Document:
+        """Take a document that a reading showed, and give it back as it is kept."""
+        self._as_of(reading.scope)
+        document = self._keep(reading.scope, sent, reading.at)
+        reading.came()
+        return document
+
+    def _keep(self, scope: Scope, sent: Document, at: datetime) -> Document:
         try:
             document = sent.as_seen()
         except TypeError:
@@ -198,16 +217,14 @@ class Copy:
         )
         return document
 
-    def show(
-        self, scope: Scope, shown: Shown, made_by: str, now: datetime
-    ) -> tuple[set[str], datetime]:
-        """Take note of what a scope shows, and say which documents are to be read, and as of when.
+    def show(self, scope: Scope, shown: Shown, made_by: str, now: datetime) -> Reading:
+        """Take note of what a scope shows, and say which documents are to be read.
 
         These are new, or changed, or were made by another version of the reader. None that is
         shown is gone, but only those that are the same are known as of now.
         """
         at = shown.as_of or now
-        known = next(age.as_of for age in self.ages() if age.scope == scope)
+        known = self._as_of(scope)
         if known is not None and at < known:
             message = (
                 f"its source shows it as of {moments.told(at)}, and the copy already had it as of"
@@ -229,11 +246,20 @@ class Copy:
             "UPDATE copy_document SET as_of = ? WHERE ref = ?",
             [(moments.written(at), ref) for ref in same],
         )
-        return shown.revisions.keys() - same, at
+        # In another order each time: else those that never come would hide the same ones behind.
+        wanted = sorted(
+            shown.revisions.keys() - same,
+            key=lambda ref: hashlib.sha256(f"{at} {ref}".encode()).digest(),
+        )
+        return Reading(scope, at, shown.revisions.keys(), wanted)
 
-    def read_whole(self, scope: Scope, shown: Collection[str], at: datetime) -> None:
-        """End a reading that showed these documents and no other."""
-        absent = [(moments.written(at), ref) for ref in self.refs(scope) if ref not in shown]
+    def read_whole(self, reading: Reading) -> None:
+        """End a reading that showed these documents and no other, if all that is new has come."""
+        reading.see_whole()
+        scope, at = reading.scope, reading.at
+        absent = [
+            (moments.written(at), ref) for ref in self.refs(scope) if ref not in reading.shown
+        ]
         # Another refresh may meanwhile have brought what this one could not know of.
         self._kept.executemany(
             "UPDATE copy_document SET gone = ?1 WHERE ref = ?2 AND as_of <= ?1", absent
@@ -263,7 +289,7 @@ class Copy:
     def make_again(self, sent: Document) -> Document:
         """Take the same document as its reader now makes it; it is no younger for that."""
         held = self.open(sent.ref)
-        document = self.bring(held.scope, sent, held.as_of)
+        document = self._keep(held.scope, sent, held.as_of)
         self._kept.execute(
             "UPDATE copy_document SET gone = ? WHERE ref = ?",
             (moments.written(held.gone), document.ref),
@@ -361,6 +387,16 @@ class Copy:
         source, _, key = said.partition("/")
         self._known(Scope(source, key))
         return Scope(source, key)
+
+    def _as_of(self, scope: Scope) -> datetime | None:
+        """Give as of when a scope is known whole, or refuse one that is not there any more."""
+        row = self._kept.execute(
+            "SELECT as_of FROM copy_scope WHERE source = ? AND key = ?", (scope.source, scope.key)
+        ).fetchone()
+        if row is None:
+            message = f"{scope} was forgotten meanwhile, and nothing of it is kept"
+            raise ForgottenError(message)
+        return moments.read(row[0])
 
     def _known(self, scope: Scope) -> None:
         _see_known([str(scope)], {str(age.scope) for age in self.ages()})

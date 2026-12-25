@@ -178,6 +178,13 @@ class Search:
         """Take the database, which the caller opens."""
         self._kept = kept
         kept.executescript(TABLES)
+        if not kept.execute(
+            "SELECT 1 FROM search_words_config WHERE k = 'secure-delete'"
+        ).fetchone():
+            # Its index would else hold the words of a passage long after it was taken out.
+            kept.execute(
+                "INSERT INTO search_words (search_words, rank) VALUES ('secure-delete', 1)"
+            )
 
     def put(self, ref: str, title: str, pieces: Sequence[Piece], between: str = "") -> None:
         """Cut a text into passages, which take the place of those that it had.

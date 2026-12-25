@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from http.cookiejar import CookieJar, DefaultCookiePolicy
 from typing import TYPE_CHECKING, Any
 
 import httpx
@@ -50,9 +51,17 @@ class Reply:
 
 
 def opened(*, here: bool = False, transport: httpx.BaseTransport | None = None) -> httpx.Client:
-    """Open a client that trusts whom this machine trusts; one of this machine goes by no proxy."""
-    trusted = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    return httpx.Client(timeout=TIMEOUT, verify=trusted, trust_env=not here, transport=transport)
+    """Open a client that trusts whom this machine trusts; one of this machine goes by no proxy.
+
+    It keeps no cookie: it asks several sites, and would show one what another had set.
+    """
+    return httpx.Client(
+        cookies=CookieJar(DefaultCookiePolicy(allowed_domains=())),
+        timeout=TIMEOUT,
+        verify=truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT),
+        trust_env=not here,
+        transport=transport,
+    )
 
 
 def patiently(

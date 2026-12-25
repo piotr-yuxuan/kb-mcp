@@ -32,7 +32,6 @@ class Credential:
 
     site: str
     headers: Mapping[str, str] = field(repr=False)
-    lent: bool = False
 
 
 class SignIns:
@@ -49,13 +48,13 @@ class SignIns:
         """Keep the credential that a site gave me in my browser."""
         self._kept.execute(
             "INSERT OR REPLACE INTO sign_in_credential VALUES (?, ?, 0)",
-            (site, json.dumps(dict(headers))),
+            (site, _written(headers)),
         )
 
     def credential(self, site: str) -> Credential:
         """Give what a request to this site shows: what I lent, else what is kept."""
         if site in self._lent and site not in self._lent_refused:
-            return Credential(site, self._lent[site], lent=True)
+            return Credential(site, self._lent[site])
         if site in self._lent:
             message = (
                 f"{site} refused the token that was lent for this run: check it, and its email."
@@ -75,23 +74,31 @@ class SignIns:
             raise SignInNeededError(message)
         return Credential(site, json.loads(row[0]))
 
-    def renew(self, credential: Credential, headers: Mapping[str, str]) -> None:
+    def renew(self, site: str, headers: Mapping[str, str]) -> None:
         """Take the new credential that a site gave, in the place of the last."""
-        if credential.lent:
-            self._lent[credential.site] = headers
+        if site in self._lent:
+            self._lent[site] = headers
         else:
-            self.sign_in(credential.site, headers)
+            self.sign_in(site, headers)
 
-    def expire(self, credential: Credential) -> None:
-        """Take note that the site no longer takes the credential."""
-        if credential.lent:
-            self._lent_refused.add(credential.site)
+    def expire(self, site: str, headers: Mapping[str, str]) -> None:
+        """Take note that a site no longer takes the credential that a request showed it.
+
+        One that has come in its place meanwhile, such as from a new sign-in, is not refused.
+        """
+        if self._lent.get(site) == headers:
+            self._lent_refused.add(site)
         else:
             self._kept.execute(
-                "UPDATE sign_in_credential SET refused = 1 WHERE site = ?", (credential.site,)
+                "UPDATE sign_in_credential SET refused = 1 WHERE site = ? AND headers = ?",
+                (site, _written(headers)),
             )
 
     def sign_out(self, site: str) -> bool:
         """Remove the credential that is kept, and say whether there was one; my browser stays."""
         gone = self._kept.execute("DELETE FROM sign_in_credential WHERE site = ?", (site,))
         return gone.rowcount > 0
+
+
+def _written(headers: Mapping[str, str]) -> str:
+    return json.dumps(dict(headers))
