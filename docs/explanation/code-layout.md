@@ -91,6 +91,7 @@ files to keep in step with them.
   reaches the network, the disk or another program.
 - Ruff, by the names that `ruff.toml` bans: `world/` alone opens a database or reads the clock.
   No tool sees a concept that opens a file through a path that it was given: a review must.
-- The tests name the claim that each one holds. They call a concept by its interface, or the
-  whole program from outside, with an invented office in `tests/office.py` in the place of the
-  sites, the model and the machine.
+- Each claim of an entry is named by the test that holds it, and a test of its own refuses a claim
+  without one, or a test that names a claim which is no more. The tests call a concept by its
+  interface, or the whole program from outside, with an invented office in `tests/office.py` in the
+  place of the sites, the model and the machine.
