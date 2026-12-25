@@ -492,7 +492,7 @@ def test_what_is_forgotten_while_it_is_learnt_stays_so(office: Office) -> None:
     office.run("refresh", "--yes")
 
     with office.opened() as run, run.still():
-        known = run.search.to_learn(run.model.made_by())
+        known = run.search.to_learn(run.allowed_model().made_by())
         left = run.search.ask("rollback", asking.meaning(run, "rollback")).passages
     assert (known, [one.ref for one in left if one.by_meaning]) == ([], ["wiki:2"])
     with sqlite3.connect(office.folder / "kb.sqlite") as kept:

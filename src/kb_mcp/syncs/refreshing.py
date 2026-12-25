@@ -157,14 +157,14 @@ def _learn(run: Run) -> None:
     """Have the model say what each new passage means, as far as I let text go to its server."""
     run.search.drop_unused()
     try:
-        run.consent.before_sending(run.model.server, run.model.hands_on_to)
-        made_by = run.model.made_by()
+        model = run.allowed_model()
+        made_by = model.made_by()
         waiting = run.search.to_learn(made_by)
         if waiting:
             run.tell(f"{len(waiting)} passages to learn the meaning of")
         refused = 0
         for number, some in enumerate(batched(waiting, TEXTS_AT_ONCE, strict=False), 1):
-            meanings = run.model.meanings([text for _, text in some])
+            meanings = model.meanings([text for _, text in some])
             refused += meanings.count(None)
             with run.together():
                 for (digest, _), direction in zip(some, meanings, strict=True):

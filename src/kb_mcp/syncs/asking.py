@@ -105,8 +105,8 @@ def _about(run: Run, within: Sequence[str], already: int) -> Answer:
 
 def meaning(run: Run, question: str) -> Meaning:
     """Have the model say what a question means, as far as I let its words go to the server."""
-    run.consent.before_sending(run.model.server, run.model.hands_on_to)
-    return Meaning(run.model.made_by(), run.model.meaning_of_question(question))
+    model = run.allowed_model()
+    return Meaning(model.made_by(), model.meaning_of_question(question))
 
 
 def quote(

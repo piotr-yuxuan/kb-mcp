@@ -93,8 +93,8 @@ def _low(path: Path) -> str:
     return f"{path}/".casefold()
 
 
-def keep(folder: Path, home: Path, followed_by_git: Path | None) -> None:
-    """Refuse a folder that something else may send away: it never gets text, whatever I say."""
+def before_keeping(folder: Path, home: Path, followed_by_git: Path | None) -> None:
+    """Refuse to keep text in a folder that something else may send away, whatever I say."""
     names = [
         part
         for part in folder.parts

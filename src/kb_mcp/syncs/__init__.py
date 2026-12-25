@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from kb_mcp.consent import Consent, is_here, keep
+from kb_mcp.consent import Consent, before_keeping, is_here
 from kb_mcp.copy import Copy
 from kb_mcp.evaluation import Evaluation
 from kb_mcp.person import Persons
@@ -49,9 +49,14 @@ class Run:
     search: Search
     persons: Persons
     evaluation: Evaluation
-    model: Model
-    consent: Consent
     tell: Callable[[str], None]
+    _model: Model
+    _consent: Consent
+
+    def allowed_model(self) -> Model:
+        """Give the model, once it is sure that I let text go to its server."""
+        self._consent.before_sending(self._model.server, self._model.hands_on_to)
+        return self._model
 
     @contextmanager
     def apart(self) -> Iterator[Run]:
@@ -84,7 +89,7 @@ def opened(
 ) -> Iterator[Run]:
     """Open what a run works on; `yes` names the servers to which I let text go during it."""
     folder = settings.folder.resolve()
-    keep(folder, machine.home.resolve(), database.followed_by_git(folder))
+    before_keeping(folder, machine.home.resolve(), database.followed_by_git(folder))
     here = is_here(settings.model_url)
     with (
         _kept(folder) as kept,
@@ -94,9 +99,9 @@ def opened(
             machine=machine,
             settings=settings,
             **kept,
-            model=Model(
+            tell=tell,
+            _model=Model(
                 settings.model_url, settings.model, client, settings.model_key, machine.wait
             ),
-            consent=Consent(yes),
-            tell=tell,
+            _consent=Consent(yes),
         )
