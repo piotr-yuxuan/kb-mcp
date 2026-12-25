@@ -70,8 +70,8 @@ installed, say so, and go by the contracts of import-linter.
   over, [the concepts page](docs/reference/concepts.md) says what the word meant in the
   old code: it is material for the entries, and binds neither how many concepts there are
   nor where one ends. A definition leaves that page in the step that accepts its entry.
-- No concept is defined by an origin's own words, such as Confluence's space tree: every
-  origin is an equal.
+- No concept is defined by a source's own words, such as Confluence's space tree: every
+  source is an equal.
 - Definitions are timeless: an entry says what a word means, and not what changed.
 - Tests take their expectations from the entries, the trade-offs and the reference written
   by hand, never from the implementation nor from a page generated from it, such as the
@@ -79,19 +79,9 @@ installed, say so, and go by the contracts of import-linter.
 
 ## Layout
 
-The top-level folders; [the map](docs/README.md) lists the pages. In the package, each
-concept has a folder of its own, what ties concepts together is in `syncs/`, and names and
-values without meaning are in `shared/`. Three more places have no entry, since they mean
-nothing by themselves:
-
-- `world/` holds whatever touches the world: the disk, the sites, the model's server, the
-  settings. It decides nothing that a concept decides. Its readers of a source know the
-  types of Copy, which they hand documents over to, and no other concept.
-- `command.py` and `server.py` are the two ways in: what I type, and what an agent asks.
-
-A concept is given what it needs, such as an open database, and opens nothing itself. The
-contracts of import-linter in `pyproject.toml` hold the folders, and the names that
-`ruff.toml` bans hold the rest.
+The top-level folders; [the map](docs/README.md) lists the pages. What each folder of the
+package is for, what may import what, and which tool holds that, is in [the shape of the
+code](docs/explanation/code-layout.md).
 
 ```
 src/kb_mcp/  the package

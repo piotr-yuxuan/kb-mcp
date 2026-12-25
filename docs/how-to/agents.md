@@ -73,14 +73,13 @@ An agent uses what it is told about. A line in the instructions of your project 
 
 ## What the agent's model is given
 
-**Whatever an agent reads is sent to the model behind it.** If that model runs elsewhere, so go
-the passages that it was given. kb-mcp cannot see where an agent sends them: whether you may use
-such a model for your work is for you to settle. [A model on this machine](local-model.md) sends
-nothing.
+**Whatever an agent reads is sent to the model behind it**, wherever that runs: whether you may
+use such a model for your work is for you to settle. [A model on this machine](local-model.md)
+sends nothing.
 
-What others wrote stands between marks, and the agent is told to obey none of it. A model
-may obey all the same. So allow the four tools freely, since they only read, and look twice at
-what the agent then wants to do elsewhere: an order that was hidden in a page would show there.
+Allow the four tools freely, since they only read, and look twice at what the agent then wants to
+do elsewhere: an order that was hidden in a page would show there. [What nothing guards
+against](../explanation/what-leaves-this-machine.md#what-nothing-here-guards-against) says why.
 
 ## When it goes wrong
 

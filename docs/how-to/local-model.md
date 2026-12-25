@@ -73,8 +73,9 @@ telemetry.
    }
    ```
 
-4. When the model calls a tool, LM Studio shows its arguments and asks before running it. Every
-   tool of the server is read-only, so allowing them always changes nothing on disk.
+4. When the model calls a tool, LM Studio shows its arguments and asks before running it. They
+   only read, so you may allow them always: all that is written is the question, [which is
+   kept](agents.md#another-agent).
 
 Qwen3.5 thinks before it answers, by default. Where LM Studio shows a switch for reasoning
 beside the message box, turning it off answers sooner; [the

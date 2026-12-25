@@ -74,9 +74,10 @@ files to keep in step with them.
 - **Another cut of the texts, or another order of the passages**: `search/` alone.
 - **Another fact of a document**, such as a priority: the reader gives it, and a question can be
   narrowed by it at once. No other code knows its name.
-- **How long an answer is**: `ROOM`, in `answer/`. Four pages reckon with it, and are changed with
+- **How long an answer is**: `ROOM`, in `answer/`. Five pages reckon with it, and are changed with
   it: [the first copy](../tutorials/first-copy.md), [ask from a shell](../how-to/shell.md), [a
-  model on this machine](../how-to/local-model.md) and [the trade-offs](trade-offs.md).
+  model on this machine](../how-to/local-model.md), [why that model](local-models.md) and [the
+  trade-offs](trade-offs.md).
 - **What a word means**: the entry first, which only the owner of the project accepts, then the
   code of its folder.
 
