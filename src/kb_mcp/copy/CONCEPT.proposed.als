@@ -99,7 +99,29 @@ assert ReadAsItStood {
 }
 check ReadAsItStood for 4
 
--- "leaves the scope as old as it was"
+-- "A scope that cannot be read to its end fails alone"
+assert OthersGoOn {
+  all pre, post: State, disj s, o: Scope, r: Reading |
+    sound[pre] and break_off[pre, post, s, r] and no r.shown.Text & pre.holds[o] implies
+      post.holds[o] = pre.holds[o] and post.as_of[o] = pre.as_of[o] and (o in post.broken iff o in pre.broken)
+}
+check OthersGoOn for 4
+
+-- "A refresh that stopped is finished by another refresh"
+assert AnotherRefreshFinishes {
+  all a, b, c: State, s: Scope, r, q: Reading |
+    break_off[a, b, s, r] and read_whole[b, c, s, q] implies
+      s not in c.broken and c.as_of[s] = q.at and q.shown.Text in c.holds[s]
+}
+check AnotherRefreshFinishes for 4
+
+-- "which reads every scope that is followed"
+assert AStoppedScopeIsStillFollowed {
+  all pre, post: State, s: Scope, r: Reading | break_off[pre, post, s, r] implies s in post.followed
+}
+check AStoppedScopeIsStillFollowed for 4
+
+-- "it keeps the documents that came, and stays as old as it was"
 assert BrokenReadingAgesNothing {
   all pre, post: State, s: Scope, r: Reading |
     sound[pre] and break_off[pre, post, s, r] implies

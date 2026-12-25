@@ -1,0 +1,21 @@
+about = "Evaluation"
+from = "the brief's fifth case, and `eval`, which the old program had"
+asked = 2026-12-25
+case = """
+You try another model for finding passages by meaning. You have a hundred questions of your own whose right answers you have marked, and you want to know whether more of them are now answered well. Either way you type one command and read the same figures. You choose whether judging the search is one of the main ideas of this program, or the work of a separate tool that is kept beside it.
+
+I suggest that the program judges itself (1), because this is how you decide which model and which settings to live with, so what counts as a good answer should be yours to accept. The best argument against: nobody who only asks questions needs it, so it is one more idea to explain in a program that you want small."""
+
+[[ending]]
+happens = "The program judges itself. A short text that you accept says what counts as a good answer, and when a difference is more than chance. But you have one more idea to explain to others, and the program is larger."
+
+[[ending]]
+happens = "A separate tool asks the program your questions from outside, as an agent would. The program is smaller, with one idea fewer. But no text that you have accepted says what counts as a good answer, and the tool is changed each time that the program changes."
+
+[recommendation]
+ending = 1
+because = "This is how you decide which model and which settings to live with, so what counts as a good answer should be yours to accept."
+
+[answer]
+on = 2026-12-25
+choice = "1"

@@ -8,9 +8,11 @@ that nobody who relies on it has to go to each source again, or to guess whether
 ## Operational principle
 
 After I follow a scope of a source, and the scope has been read whole, each document that the scope showed can be
-read here as it stood then, even when the source cannot be reached, and the copy says as of when that is. A reading
-that breaks off keeps the documents that it brought, and leaves the scope as old as it was. A document that a whole
-reading no longer shows stays in the copy, and is said to be gone from that reading on, until its scope shows it again.
+read here as it stood then, even when the source cannot be reached, and the copy says as of when that is. A scope
+that cannot be read to its end fails alone: it keeps the documents that came, and stays as old as it was, while the
+others go on. A refresh that stopped is finished by another refresh, which reads every scope that is followed. A
+document that a whole reading no longer shows stays in the copy, and is said to be gone from that reading on, until
+its scope shows it again.
 
 ## State
 
@@ -36,7 +38,7 @@ reading no longer shows stays in the copy, and is said to be gone from that read
 - ref: the short name by which people and agents cite a document and open it again
 - as of: the last moment at which a scope is known whole; of a source that is itself a copy, the moment that it states
 - gone: said of a document that its scope no longer shows, whether it was deleted or closed to me
-- refresh
+- refresh: one reading, that I ask for, of every scope that is followed
 
 ## Words to avoid
 
