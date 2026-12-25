@@ -116,9 +116,11 @@ def test_what_is_asked_at_once_is_answered_apart(office: Office) -> None:
     ],
 )
 def test_what_is_forgotten_meanwhile_stops_no_answer(
-    office: Office, asked: Callable[[Run], str]
+    office: Office, monkeypatch: pytest.MonkeyPatch, asked: Callable[[Run], str]
 ) -> None:
     """ReadAsItStood: an answer is of one moment, though I forget all of it before it is given."""
+    # What is forgotten waits so long for whoever reads, who is there until the end.
+    monkeypatch.setattr(database, "WAIT_S", 1)
     office.run("refresh", "--yes")
     begun = count()
 

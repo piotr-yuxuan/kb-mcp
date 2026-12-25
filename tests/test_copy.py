@@ -12,6 +12,7 @@ import pytest
 from kb_mcp.copy import OvertakenError, Shown, Source
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking
+from kb_mcp.world import database
 from tests.office import SITE
 
 if TYPE_CHECKING:
@@ -517,9 +518,10 @@ def test_what_is_followed_no_more_is_not_promised(office: Office) -> None:
     assert "`kb-mcp refresh` reads it" not in said
 
 
-def test_a_busy_copy_is_said_to_be_busy(office: Office) -> None:
+def test_a_busy_copy_is_said_to_be_busy(office: Office, monkeypatch: pytest.MonkeyPatch) -> None:
     """A refresh has two files open: the one that failed is not taken for the other."""
     office.run("refresh", "--yes")
+    monkeypatch.setattr(database, "WAIT_S", 1)
     with contextlib.closing(sqlite3.connect(office.folder / "kb.sqlite")) as other:
         other.execute("BEGIN IMMEDIATE")
         said = office.run("refresh", "--yes")
