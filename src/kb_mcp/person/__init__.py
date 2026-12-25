@@ -13,7 +13,7 @@ from itertools import combinations
 from typing import TYPE_CHECKING
 
 from kb_mcp.shared.refused import RefusedError
-from kb_mcp.shared.whole_name import parted
+from kb_mcp.shared.whole_name import parted, whole_name
 
 if TYPE_CHECKING:
     import sqlite3
@@ -45,8 +45,8 @@ def bare(name: str) -> str:
 
 
 def known_by(name: str, identity: str | None) -> str:
-    """Give the one thing by which a mention is found again: an identity, or else the name."""
-    return identity or f"name:{bare(name)}"
+    """Give the one thing by which a mention is found again: an identity, or a name by nobody."""
+    return identity or whole_name("", bare(name))
 
 
 @dataclass(frozen=True, slots=True)

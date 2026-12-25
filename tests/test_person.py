@@ -64,8 +64,8 @@ def test_what_i_said_of_a_name_counts(persons: Persons) -> None:
     (wiki,) = persons.ask(ADA_WIKI)
     (chat,) = persons.ask(ADA_CHAT)
 
-    assert "name:ada example" in wiki.known_by
-    assert "name:ada example" not in chat.known_by
+    assert ":ada example" in wiki.known_by
+    assert ":ada example" not in chat.known_by
     assert chat.perhaps == ()
 
 
@@ -74,6 +74,15 @@ def test_nobody_is_chosen(persons: Persons) -> None:
     persons.meet("other page", [("Ada Example", ADA_TOO)])
 
     assert len(persons.ask("ADA EXAMPLE")) == 3
+
+
+def test_no_issuer_can_take_a_bare_name(persons: Persons) -> None:
+    """AnOpenMentionIsTold: an identity that is written as a name is still no such name."""
+    persons.meet("page 2", [("Bo Sample", "name:ada example"), ("Ada Example", None)])
+
+    (bo,) = persons.ask("name:ada example")
+
+    assert ":ada example" not in bo.known_by
 
 
 def test_an_open_mention_is_told(persons: Persons) -> None:
@@ -93,13 +102,13 @@ def test_a_bare_name_waits_for_its_identity(persons: Persons) -> None:
     assert (alone.names, alone.identities, alone.known_by) == (
         ("Cy Sample",),
         (),
-        frozenset({"name:cy sample"}),
+        frozenset({":cy sample"}),
     )
 
     persons.meet("page", [("Cy Sample", "wiki:cy")])
 
     (known,) = persons.ask("Cy Sample")
-    assert known.known_by == {"wiki:cy", "name:cy sample"}
+    assert known.known_by == {"wiki:cy", ":cy sample"}
 
 
 def test_taken_back_is_as_before(persons: Persons) -> None:
@@ -124,7 +133,7 @@ def test_a_name_may_mean_a_name(persons: Persons) -> None:
     persons.mean("Sam", "Samuel Sample")
 
     (found,) = persons.ask("sam")
-    assert found.known_by == {"name:sam", "name:samuel sample"}
+    assert found.known_by == {":sam", ":samuel sample"}
 
     persons.mean("Samuel Sample", "Sam")
     assert len(persons.ask("sam")) == 1
