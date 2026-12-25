@@ -60,71 +60,35 @@ checks. What the brief says of features, reviews and size rules here.
 
 ## The concepts
 
-[The concepts](docs/reference/concepts.md) define the program's words, each once; new
-code takes them, and the names of each entry's "In the code" paragraph.
+Each concept has one entry, `CONCEPT.md`, in its folder; once the owner has accepted it,
+it alone says what the concept means, and [the words of this
+project](#the-words-of-this-project), below, say how it is read and changed.
 
-- Each plan has a section *Concepts*, which the review of its draft checks against the
-  concepts and against the other plans under `docs/work/plans/` and `docs/work/held/`:
-
-  ```markdown
-  ## Concepts
-
-  Adds: <concepts or context words>
-  Changes: <and how>
-  Retires: <and what replaces them>
-  Relies on: <concepts used unchanged>
-  Reuses: <operations and types at the base that its steps call or extend>
-  ```
-
-  *Reuses* comes last, and the review of the draft checks it against the code.
-
-- A definition changes only in a plan whose *Concepts* declares the change, and never
-  to make a check pass; the pre-merge summary shows the page's diff. An "In the code"
-  paragraph follows the code in the commit that changes it.
-- Definitions are timeless. Where the code differs from one goes in
+- The concepts are being settled anew. Until the owner accepts the entry that takes a
+  word over, [the concepts page](docs/reference/concepts.md) says what the word meant in
+  the old code: it is material for the entries, and binds neither how many concepts there
+  are nor where one ends. A definition leaves that page in the step that accepts its entry.
+- No concept is defined by an origin's own words, such as Confluence's space tree: every
+  origin is an equal.
+- Definitions are timeless. Where the old code differs from the page goes in
   [the differences](docs/reference/differences.md), classed as that page says.
-- A plan that changes a core concept rewrites its line below, and the opening paragraph
-  of the concepts, in the same commit.
-- Tests take their expectations from the concepts, the trade-offs and the reference
+- Tests take their expectations from the entries, the trade-offs and the reference
   written by hand, never from the implementation nor from a page generated from it,
   such as the commands and the settings.
 - The diagrams, such as [the entity-relationship views](docs/reference/concepts-er.html),
   are derived from the concepts and the trade-offs, drawn with the skill
-  `diagram-design:diagram-design` under the profile that `.diagram-design` names; a plan
-  that changes what one shows redraws it.
-
-### The core concepts
-
-Each line summarises its entry in [the concepts](docs/reference/concepts.md#core-concepts),
-which rules.
-
-```
-connector  the code that reads one kind of origin, which it never writes
-source     one configured instance of a connector: a name, a location, a sign-in
-scope      a part of one source that the user selects, read and tracked as a unit
-document   a unit of content that an origin holds and a scope lists: (source, id)
-section    one part of a document's body, from one heading to the next
-person     what the program takes for one human: the mentions joined as one
-ranking    the ordered answer to a query: sections, one per text, and how each was found
-tool       an operation that the server offers an agent
-stage      one of the four steps of the pipeline: fetch, prepare, index, embed
-run        what the program does for one command, known by its run id
-store      durable data that the program owns and keeps between runs
-service    a server, other than an origin, that a run sends text to, under a rule
-```
-
-Words to avoid: an origin's own words to define a concept in general, such as
-Confluence's node or space tree; identity, for a document's id, since it is kept for
-persons; people, for a count of persons. Connector and scope never mean an MCP client's
-connector or `--scope`, nor an API token's scopes.
+  `diagram-design:diagram-design` under the profile that `.diagram-design` names; a
+  change to what one shows redraws it.
 
 ## Layout
 
-The top-level folders; [the code's layout](docs/explanation/code-layout.md) says where
-code goes, and [the map](docs/README.md) lists the pages.
+The top-level folders; [the map](docs/README.md) lists the pages. In the package, each
+concept has a folder of its own, what ties concepts together is in `syncs/`, and names and
+values without meaning are in `shared/`; the folders that hold no entry are the old
+program's.
 
 ```
-src/kb_mcp/  the package, one folder per bounded context
+src/kb_mcp/  the package
 tests/       the tests and their fixtures
 sandbox/     the fictional company seeded into the sandbox site, and its tests
 spikes/      the proof test of reading Atlassian Cloud through a browser session
