@@ -20,7 +20,7 @@ BETWEEN = "\n\n"
 # that ends in a moment can pass for these: any other is as likely to be a line of code.
 # Spaces before it change nothing of what it looks like.
 SPEAKER = re.compile(r"^([^\S\n]*)(?=\[.*\]\s*$)", re.MULTILINE)
-DATED = re.compile(rf"^([^\S\n]*)(?=\[.*{moments.TOLD}\]\s*$)", re.MULTILINE)
+SPEAKER_AT = re.compile(rf"^([^\S\n]*)(?=\[.*{moments.TOLD}\]\s*$)", re.MULTILINE)
 SET_OFF = r"\1\\"
 
 
@@ -127,7 +127,7 @@ class Document:
         changes it raises `made_by` in every reader, and so with `concerned`.
         """
         if self.alone:
-            return (DATED.sub(SET_OFF, self.alone.text),)
+            return (SPEAKER_AT.sub(SET_OFF, self.alone.text),)
         return tuple(f"{part.whose}\n{SPEAKER.sub(SET_OFF, part.text)}" for part in self.parts)
 
     @property
