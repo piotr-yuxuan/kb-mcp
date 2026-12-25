@@ -119,6 +119,9 @@ def test_what_left_during_a_trial_does_not_count_as_asked(evaluation: Evaluation
         (r"Use a \* here", "a * here", True),
         ("Anything", "**", False),
     ],
+        ("Ask in the ~~old~~ way", "the old way", True),
+        ("| kept ten<br>years |", "ten years", True),
+        ("Until the 25^th of May", "25th of May", True),
 )
 def test_words_are_found_however_they_are_set(text: str, words: str, *, held: bool) -> None:
     """The purpose: what is judged is the words, whole, and neither their stars nor their case."""

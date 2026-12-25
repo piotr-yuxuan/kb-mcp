@@ -52,7 +52,8 @@ CREATE INDEX IF NOT EXISTS evaluation_came_digest ON evaluation_came (digest);
 
 ESCAPED = re.compile(r"\\([!-/:-@\[-`{-~])")
 LINK = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
-MARKS = re.compile(r"[*_`|]")
+# How a text sets words out: whoever copies them from a page has none of these.
+MARKS = re.compile(r"~~|[*_`|^]")
 
 # How often the signs of the differences are drawn again, from the same beginning each time.
 DRAWN = 10_000
@@ -85,7 +86,7 @@ def see_held(ref: str, words: str, text: str, passages: Iterable[str]) -> None:
 
 
 def _plain(said: str) -> str:
-    bare = MARKS.sub("", LINK.sub(r"\1", ESCAPED.sub(r"\1", said)))
+    bare = MARKS.sub("", LINK.sub(r"\1", ESCAPED.sub(r"\1", said.replace("<br>", " "))))
     return " ".join(bare.casefold().split())
 
 
