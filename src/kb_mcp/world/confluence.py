@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from kb_mcp.world.site import Site
 
 KEY = re.compile(r"~?[A-Za-z0-9_-]+")
-PAGE = re.compile(r"/wiki/spaces/[^/]+/(?:pages|blog/\d+/\d+/\d+)/(\d+)")
+PAGE = re.compile(r"/wiki/spaces/[^/]+/(?:pages|folder|blog/\d+/\d+/\d+)/(\d+)")
 PLURALS = {"page": "pages", "blogpost": "blogposts", "folder": "folders"}
 PER_PAGE = 250
 
@@ -50,24 +50,23 @@ class Confluence:
     def list(self, key: str, held: Collection[str]) -> Shown:
         """List a space whole: the revision of each document that it shows, by its ref."""
         with understood(f"the list of {key}"), self._site.knowing_me(self.kind):
-            listed = self._list(key)
-            self._add_folders(key, held)
+            spaces = list(self._site.pages("/wiki/api/v2/spaces", keys=key))
+            if not spaces:
+                message = f"the site shows me no space {key}"
+                raise NotShownError(message)
+            self._list(key, spaces[0]["id"])
+            self._add_folders(key, spaces[0]["id"], held)
         return Shown(
-            {ref: _revision(entry) for ref, entry in listed.items() if entry["key"] == key}
+            {ref: _revision(entry) for ref, entry in self._listed.items() if entry["key"] == key}
         )
 
-    def _list(self, key: str) -> dict[str, dict[str, Any]]:
-        spaces = list(self._site.pages("/wiki/api/v2/spaces", keys=key))
-        if not spaces:
-            message = f"the site shows me no space {key}"
-            raise NotShownError(message)
-        space = f"/wiki/api/v2/spaces/{spaces[0]['id']}"
+    def _list(self, key: str, number: str) -> None:
+        space = f"/wiki/api/v2/spaces/{number}"
         # An archived page is still there; a list that does not ask for these leaves them out.
         for kind, status in (("page", "current,archived"), ("blogpost", "current")):
             entries = self._site.pages(f"{space}/{PLURALS[kind]}", limit=PER_PAGE, status=status)
             for entry in entries:
                 self._listed[self._ref(entry["id"])] = {**entry, "kind": kind, "key": key}
-        return self._listed
 
     def _ref(self, number: str) -> str:
         """Give the ref of a document from its number, or fail where it is none."""
@@ -96,7 +95,7 @@ class Confluence:
             return self._make(ref, json.loads(received))
 
     def _make(self, ref: str, page: dict[str, Any]) -> Document:
-        kind, number, version = page["kind"], page["id"], page.get("version", {})
+        version = page.get("version", {})
         changed = version.get("createdAt") or page.get("createdAt")
         at = moments.read(changed)
         named = tuple(
@@ -115,11 +114,11 @@ class Confluence:
         return Document(
             ref=ref,
             title=page["title"],
-            kind=kind,
+            kind=page["kind"],
             revision=page["revision"],
             parts=(Part(text, alone, at if alone else None),),
             above=self._ref(above) if above else None,
-            address=f"{self._site.address}/wiki/spaces/{page['key']}/{PLURALS[kind]}/{number}",
+            address=self._site.address + _place(page),
             changed=at,
             facts=(
                 *(
@@ -134,7 +133,7 @@ class Confluence:
             made_by=self.made_by,
         )
 
-    def _add_folders(self, key: str, held: Collection[str]) -> None:
+    def _add_folders(self, key: str, space: str, held: Collection[str]) -> None:
         """List the folders above what was listed, and those held that nothing stands in now.
 
         A space names its folders nowhere itself.
@@ -153,7 +152,8 @@ class Confluence:
                 folder = self._site.get(f"/wiki/api/v2/folders/{ref.partition(':')[2]}")
             except NotShownError:
                 continue
-            if folder.get("status", "current") != "current":
+            here = folder.get("spaceId", space) == space
+            if folder.get("status", "current") != "current" or not here:
                 continue
             self._listed[ref] = {**folder, "kind": "folder", "key": key}
             if folder.get("parentType") == "folder":
@@ -176,6 +176,14 @@ class Confluence:
         if number or old.isdecimal():
             return self._ref(number[1] if number else old)
         return address.partition("?")[0]
+
+
+def _place(page: dict[str, Any]) -> str:
+    """Give where on its site somebody opens a document; that of a folder, the site never says."""
+    # What follows the number is the title, which changes.
+    said = PAGE.match("/wiki" + page.get("_links", {}).get("webui", ""))
+    where = "folder" if page["kind"] == "folder" else "pages"
+    return said[0] if said else f"/wiki/spaces/{page['key']}/{where}/{int(page['id'])}"
 
 
 def _revision(entry: dict[str, Any]) -> str:

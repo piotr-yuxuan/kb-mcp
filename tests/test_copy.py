@@ -164,6 +164,35 @@ def test_a_page_by_several_is_said_to_be_by_none_alone(office: Office) -> None:
     assert "author Ada Example | editor Bo Example | changed" in ours
 
 
+def test_a_document_is_opened_by_its_address(office: Office) -> None:
+    """The action open: at the address that a browser shows, be it a page, a post or a folder."""
+    at = f"https://{SITE}/wiki/spaces/ENG"
+    office.site.write("9", "Runbooks", "", kind="folders")
+    office.site.write("8", "News", "<p>We moved.</p>", kind="blogposts")
+    links = f'<a href="{at}/blog/2026/10/20/8/News">a</a> <a href="{at}/folder/9">b</a>'
+    office.site.write("3", "Night", links, parentId="9", parentType="folder")
+    office.run("refresh", "--yes")
+
+    assert "[wiki:3] Night" in office.run("read", f"{at}/pages/3/Night?x=1").out
+    assert "[wiki:8] News" in office.run("read", f"{at}/blog/2026/10/20/8/News").out
+    assert "[wiki:9] Runbooks" in office.run("read", f"{at}/folder/9").out
+    assert "[a](wiki:8) [b](wiki:9)" in office.run("read", "wiki:3").out
+
+
+def test_a_folder_that_moves_to_another_space_is_gone(office: Office) -> None:
+    """GoneFromTheFirstReadingWithoutIt: it is still there, but not in the scope that I follow."""
+    office.site.write("9", "Runbooks", "", kind="folders")
+    office.site.write("3", "Night", "<p>Call.</p>", parentId="9", parentType="folder")
+    office.run("refresh", "--yes")
+    for number in ("3", "9"):
+        office.site.pages[number]["space"] = "HR"
+
+    office.run("refresh", "--yes")
+
+    assert "gone" in office.run("read", "wiki:3").out
+    assert "gone" in office.run("read", "wiki:9").out
+
+
 def test_a_folder_that_is_empty_now_is_not_gone(office: Office) -> None:
     """GoneFromTheFirstReadingWithoutIt: a site lists no folder itself, so it is asked for."""
     office.site.write("9", "Runbooks", "", kind="folders")

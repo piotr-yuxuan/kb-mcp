@@ -191,7 +191,11 @@ class FakeSite:
             return _gone()
         labels = [{"name": name} for name in page["labels"]]
         body = {"view": {"value": page["body"]}}
-        return _object({**page, "body": body, "labels": {"results": labels}})
+        said = {**page, "body": body, "labels": {"results": labels}}
+        # The site says where a page or a post is read, and not where a folder is.
+        where = {"pages": "pages", "blogposts": "blog/2026/10/20"}.get(kind)
+        shown = where and {"webui": f"/spaces/{page['space']}/{where}/{number}/Some+title"}
+        return _object({**said, "spaceId": self.spaces[page["space"]], "_links": shown or {}})
 
 
 @dataclass
