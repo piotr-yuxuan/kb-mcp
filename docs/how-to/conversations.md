@@ -46,7 +46,7 @@ kb-mcp ask "retry limit" --in chat/loader-room --since 2026-10
 
 A document is one file of the archive, such as a week of one conversation. Each message stands
 under its author and its time, with whom it answers and whether it was edited. `--having
-conversation=one_on_one_chat` keeps to one type of conversation, as the archive names it.
+type=one_on_one_chat` keeps to one type of conversation, as the archive names it.
 
 ## When a conversation is refused
 

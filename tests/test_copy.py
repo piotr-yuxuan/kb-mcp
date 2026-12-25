@@ -158,7 +158,7 @@ def test_a_page_by_several_is_said_to_be_by_none_alone(office: Office) -> None:
 
     office.run("refresh", "--yes")
 
-    assert "by Ada Example | changed" in mine
+    assert "author Ada Example | editor Ada Example | changed" in mine
     ours = office.run("read", "wiki:1").out
     assert "author Ada Example | editor Bo Example | changed" in ours
 

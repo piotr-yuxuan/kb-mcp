@@ -145,7 +145,7 @@ class Chat:
                 parts=parts,
                 address=about.get("url"),
                 changed=changed,
-                facts=(("conversation", about["type"]),),
+                facts=(("type", about["type"]),),
                 received=received,
                 made_by=self.made_by,
             )

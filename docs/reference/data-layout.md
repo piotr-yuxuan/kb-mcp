@@ -93,5 +93,5 @@ The facts that sources give, each of which narrows a question by `--having`:
 |---|---|
 | `confluence` | `label`; `status` where the page is not current, such as `archived` |
 | `jira` | `type`, `status`, `priority`, `resolution`, `label`, `component`, `version`; `link`, such as `blocks tickets:PAY-9` |
-| `chat` | `conversation`, the type that the archive gives |
+| `chat` | `type`, that of the conversation |
 | `worklog` | `label`, a tag; `status`, such as `TODO`; `transcript`, the ref of the one that a meeting names |

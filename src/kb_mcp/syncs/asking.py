@@ -220,11 +220,9 @@ def _item(
     if facts is None:
         facts = [one for one in document.facts if one[0] == "status"]
     roles: dict[str, list[str]] = {}
-    if len(document.parts) == 1 and (author := document.parts[0].by):
-        roles["by"] = [author.name]
-    for one in document.mentions:
-        if one.name not in roles.get("by", ()):
-            roles.setdefault(one.role, []).append(one.name)
+    alone = document.parts[0].by if len(document.parts) == 1 else None
+    for one in dict.fromkeys((*filter(None, [alone]), *document.mentions)):
+        roles.setdefault(one.role, []).append(one.name)
     told: dict[str, list[str]] = {}
     for name, value in facts:
         told.setdefault(name, []).append(value)
