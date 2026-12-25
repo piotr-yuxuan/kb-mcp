@@ -1,0 +1,130 @@
+"""What Search claims, by its interface."""
+
+from __future__ import annotations
+
+import sqlite3
+from datetime import UTC, datetime
+
+import pytest
+
+from kb_mcp.search import Narrowing, Piece, Search
+
+MONDAY = datetime(2026, 10, 19, tzinfo=UTC)
+FRIDAY = datetime(2026, 10, 23, tzinfo=UTC)
+
+
+@pytest.fixture
+def search() -> Search:
+    """Give a search in which no text was put."""
+    return Search(sqlite3.connect(":memory:"), "a model")
+
+
+def words(search: Search, question: str, **how: object) -> list[str]:
+    """Give the words of the passages that a question finds, the best first."""
+    return [passage.words for passage in search.ask(question, **how).passages]
+
+
+def test_nothing_old_is_given(search: Search) -> None:
+    """NothingOldIsGiven: new passages take the place of the old."""
+    search.put("a", "Invoices", [Piece("We keep each invoice for ten years.")])
+    search.put("a", "Invoices", [Piece("We keep each invoice for six years.")])
+
+    assert words(search, "invoice") == ["We keep each invoice for six years."]
+
+
+def test_taken_out_is_not_found(search: Search) -> None:
+    """TakenOutIsNotFound: neither by its words nor by its meaning."""
+    search.put("a", "Invoices", [Piece("We keep each invoice.")])
+    ((digest, _),) = search.to_learn()
+    search.learn(digest, [1, 0])
+
+    search.take_out("a")
+
+    assert words(search, "invoice", meaning=[1, 0]) == []
+
+
+def test_every_passage_fits_whole(search: Search) -> None:
+    """EveryPassageFits: one part must fit whole, not one part by its author, one by its day."""
+    search.put(
+        "talk",
+        "A talk",
+        [
+            Piece("The payout is late.", {"who": ("ada",)}, MONDAY),
+            Piece("The payout came.", {"who": ("bo",)}, FRIDAY),
+        ],
+    )
+
+    ada_on_monday = Narrowing({"who": frozenset({"ada"})}, until=FRIDAY)
+    ada_on_friday = Narrowing({"who": frozenset({"ada"})}, since=FRIDAY)
+
+    assert len(words(search, "payout", narrowing=ada_on_monday)) == 1
+    assert words(search, "payout", narrowing=ada_on_friday) == []
+
+
+def test_words_alone_still_find(search: Search) -> None:
+    """WordsAloneStillFind: a passage of unknown meaning is found, and counted as unknown."""
+    search.put("a", "Invoices", [Piece("We keep each invoice.")])
+    search.put("b", "Leave", [Piece("Ask for leave a week before.")])
+
+    found = search.ask("invoice", meaning=[1, 0])
+
+    assert [(one.words, one.by_words, one.by_meaning) for one in found.passages] == [
+        ("We keep each invoice.", 1, None)
+    ]
+    assert found.not_learnt == 2
+
+
+def test_what_shares_only_the_meaning_is_found(search: Search) -> None:
+    """The operational principle: a question asked in other words than the passage's."""
+    search.put("a", "Invoices", [Piece("We keep each invoice.")])
+    search.put("b", "Leave", [Piece("Ask for leave a week before.")])
+    for digest, text in search.to_learn():
+        search.learn(digest, [1, 0] if "invoice" in text else [0, 1])
+
+    assert words(search, "bills", meaning=[1, 0.1])[0] == "We keep each invoice."
+
+
+def test_a_passage_stands_where_it_is_said_to(search: Search) -> None:
+    """PassagesAreOfTheirText: word for word, at its place, under its heading, and none missing."""
+    paragraphs = [f"Step {number}. " + "Pause the queue and look. " * 12 for number in range(20)]
+    text = "# Rollback\n\nBefore.\n\n## Steps\n\n" + "\n\n".join(paragraphs)
+    search.put("a", "Runbook", [Piece(text)])
+
+    found = search.ask("queue look rollback").passages
+
+    assert len(found) > 3
+    assert all(text[one.start : one.start + len(one.words)] == one.words for one in found)
+    assert {one.heading for one in found} == {"Rollback", "Rollback > Steps"}
+    assert all(any(f"Step {number}. " in one.words for one in found) for number in range(20))
+
+
+def test_a_long_block_is_cut_and_a_fence_is_not_a_heading(search: Search) -> None:
+    """PassagesAreOfTheirText: a paragraph without an end is cut, and a comment is no heading."""
+    search.put("a", "Notes", [Piece("```sh\n# not a heading\n\nls\n```\n\n" + "word " * 2000)])
+
+    found = search.ask("word heading").passages
+
+    assert all(len(one.words) <= 1_200 for one in found)
+    assert {one.heading for one in found} == {""}
+
+
+@pytest.mark.parametrize("question", ['"', "a AND (", "NEAR(", "*", "the of", "-", "col:umn", ""])
+def test_a_question_is_words_and_no_query(search: Search, question: str) -> None:
+    """Whatever is typed is looked for as it stands, and breaks nothing."""
+    search.put("a", "Invoices", [Piece("We keep each invoice.")])
+
+    assert words(search, question) == []
+
+
+def test_accents_and_case_part_no_words(search: Search) -> None:
+    """The words of a question are found however they are written."""
+    search.put("a", "Congés", [Piece("Les congés sont à demander en août.")])
+
+    assert words(search, "AOUT conges") == ["Les congés sont à demander en août."]
+
+
+@pytest.mark.parametrize("meaning", [[0.0, 0.0], [float("nan"), 1.0]])
+def test_a_meaning_without_direction_is_refused(search: Search, meaning: list[float]) -> None:
+    """What a model sends is not trusted: such a meaning would be near to nothing, or to all."""
+    with pytest.raises(ValueError, match="without a direction"):
+        search.learn("digest", meaning)

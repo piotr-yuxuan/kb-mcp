@@ -1,0 +1,120 @@
+"""How a text is cut into passages: which cut is best is measured, and may change here alone."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping, Sequence
+    from datetime import datetime
+
+# About 300 tokens, of which a fifth is said again by the next passage.
+SIZE = 1_200
+SAID_AGAIN = 240
+
+HEADING = re.compile(r"(#{1,6})\s+(.+?)\s*#*$")
+FENCE = re.compile(r"\s*(```+|~~~+)")
+SENTENCE_END = re.compile(r"[.!?\n]\s+|\s")
+
+
+@dataclass(frozen=True, slots=True)
+class Piece:
+    """A part of a text, with the tags that a question may be narrowed by."""
+
+    words: str
+    tags: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Cut:
+    """A passage as it is cut: its words, where they begin, their heading and their pieces."""
+
+    words: str
+    start: int
+    heading: str
+    pieces: tuple[int, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _Block:
+    """A paragraph, a table, a list or a block of code, which is cut only when it is too long."""
+
+    start: int
+    end: int
+    heading: str
+    piece: int
+
+
+def cut(pieces: Sequence[Piece], between: str = "\n\n") -> list[Cut]:
+    """Cut a text, whose pieces stand with this between them, into passages in their order."""
+    text = between.join(piece.words for piece in pieces)
+    blocks = []
+    start = 0
+    for number, piece in enumerate(pieces):
+        blocks.extend(_blocks(piece.words, start, number))
+        start += len(piece.words) + len(between)
+    cuts = []
+    first = 0
+    while first < len(blocks):
+        last = first
+        while last + 1 < len(blocks) and blocks[last + 1].end - blocks[first].start <= SIZE:
+            last += 1
+        taken = blocks[first : last + 1]
+        cuts.append(
+            Cut(
+                words=text[taken[0].start : taken[-1].end],
+                start=taken[0].start,
+                heading=taken[0].heading,
+                pieces=tuple(dict.fromkeys(block.piece for block in taken)),
+            )
+        )
+        if last + 1 == len(blocks):
+            break
+        again = last + 1
+        while again - 1 > first and taken[-1].end - blocks[again - 1].start <= SAID_AGAIN:
+            again -= 1
+        first = again
+    return cuts
+
+
+def _blocks(words: str, offset: int, piece: int) -> Iterator[_Block]:
+    path: list[tuple[int, str]] = []
+    for start, end in _paragraphs(words):
+        heading = HEADING.match(words[start:end].partition("\n")[0])
+        if heading is not None:
+            level = len(heading[1])
+            path = [*(above for above in path if above[0] < level), (level, heading[2])]
+        said = " > ".join(title for _, title in path)
+        rest = start
+        while end - rest > SIZE:
+            ends = [found.end() for found in SENTENCE_END.finditer(words, rest, rest + SIZE)]
+            sentence = max((at for at in ends if at > rest + SIZE // 2), default=rest + SIZE)
+            yield _Block(offset + rest, offset + sentence, said, piece)
+            rest = sentence
+        yield _Block(offset + rest, offset + end, said, piece)
+
+
+def _paragraphs(words: str) -> Iterator[tuple[int, int]]:
+    """Give where each run of lines without a blank one begins and ends; a fence is one run."""
+    start = None
+    end = 0
+    at = 0
+    fence = None
+    for line in words.splitlines(keepends=True):
+        mark = FENCE.match(line)
+        if fence is None and mark is not None:
+            fence = mark[1]
+        elif fence is not None and mark is not None and line.strip() == fence:
+            fence = None
+        if line.strip() or fence is not None:
+            start = at if start is None else start
+            end = at + len(line.rstrip())
+        elif start is not None:
+            yield start, end
+            start = None
+        at += len(line)
+    if start is not None:
+        yield start, end
