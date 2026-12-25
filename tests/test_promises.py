@@ -219,16 +219,38 @@ def test_what_a_source_hides_or_forges_is_taken_out(office: Office) -> None:
     assert "\n2. [wiki:9]" not in said
 
 
-def test_what_joins_two_signs_is_seen(office: Office) -> None:
-    """ReadAsItStood: an emoji and a Persian word stay whole, and a row of joiners hides nothing."""
-    coder, word = "\U0001f469\u200d\U0001f4bb", "\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"
-    office.site.write(
-        "1", "Invoices", f"<p>{coder} {word} ten\u200dth \U0001f4bb\u200d\u200c\u200d!</p>"
-    )
+def test_what_changes_a_sign_is_seen(office: Office) -> None:
+    """The operational principle, no trace on a screen: an emoji and a Persian word stay whole."""
+    emoji = "\U0001f469\u200d\U0001f4bb \u2764\ufe0f\u200d\U0001f525"
+    seen = f"{emoji} \u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645"
+    office.site.write("1", "Invoices", f"<p>{seen}, ten\u200dth.</p>")
 
     office.run("refresh", "--yes")
 
-    assert f"{coder} {word} tenth \U0001f4bb!" in office.run("read", "wiki:1").out
+    assert f"{seen}, tenth." in office.run("read", "wiki:1").out
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        "\u200d\u200c\u200d",
+        "\ufe0f\ufe0e\ufe0f",
+        "\U000e0101\U000e0123",
+        "\U000e0041",
+        "\u3164\u115f",
+        "\ufe01",
+    ],
+)
+def test_a_row_that_nobody_sees_is_left_out(row: str, office: Office) -> None:
+    """The operational principle: an order could be spelt out in such a row, after an emoji too."""
+    office.site.write("1", "Invoices", f"<p>Good \U0001f600{row}!</p>")
+
+    office.run("refresh", "--yes")
+
+    said = office.run("read", "wiki:1").out
+    assert "Good \U0001f600" in said
+    assert len(set(row) & set(said)) <= 1
+    assert sum(said.count(one) for one in set(row)) <= 1
 
 
 @pytest.mark.parametrize("sent", [{}, {"results": [{}]}, {"results": 3}])

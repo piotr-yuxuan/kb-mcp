@@ -9,16 +9,16 @@ nobody who relies on it has to go to each source again, or to guess whether it w
 
 After I follow a scope of a source and refresh my copy, each document that the scope showed can be read here as it
 stood at the last reading that showed it, even when the source cannot be reached, and the copy says as of when that
-is. What a source sends but shows to nobody, such as letters that no eye sees, is left out, since an order to an agent
-could hide there. A scope that cannot be read to its end fails alone: the documents that came are kept, the scope
-stays as old as it was, and the others go on. A refresh that stopped is finished by another refresh, which reads every
-scope that is followed. A document that a whole reading no longer shows stays in the copy, and is said to be gone from
-that reading on, until its scope shows it again. One that another scope shows has moved there, and is not gone.
-Nothing takes a document out of the copy but my asking for it to be forgotten.
+is. Characters that leave no trace on a screen, not even the gap of a space, are left out of all that is kept, since
+an order to an agent could hide in them. A scope that cannot be read to its end fails alone: the documents that came
+are kept, the scope stays as old as it was, and the others go on. A refresh that stopped is finished by another
+refresh, which reads every scope that is followed. A document that a whole reading no longer shows stays in the copy,
+and is said to be gone from that reading on, until its scope shows it again. One that another scope shows has moved
+there, and is not gone. Nothing takes a document out of the copy but my asking for it to be forgotten.
 
 ## State
 
-- For each source: the name that I gave it, and its scopes.
+- For each source: the name that I gave it, where it is, and its scopes.
 - For each scope: whether I follow it, its documents, as of when it is known whole and, when its last reading broke
   off, why.
 - For each document: its ref, its title, its text, as of when it stood so, the document above it, its facts, who wrote
@@ -27,9 +27,10 @@ Nothing takes a document out of the copy but my asking for it to be forgotten.
 
 ## Actions
 
-- follow (source, scope): from now on, this scope is one of those that a refresh reads.
+- follow (source, scope): from now on, this scope is one of those that a refresh reads. With the first scope of a
+  source, I say where the source is, and give it its name.
 - refresh: every scope that is followed is read, one after the other. Where I stop it, or my machine does, the scope
-  that was being read is broken off, and those that were not reached stay as they were.
+  that was being read is broken off, and those that were not reached stay as old as they were.
 - read whole (scope, documents): the scope showed these documents and no other.
 - break off (scope, documents, reason): the reading of the scope brought these documents, then failed for this reason.
 - open (ref): the document is shown as the copy has it, with as of when it stood so and, once it is gone, since when.
