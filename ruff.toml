@@ -1,9 +1,8 @@
 line-length = 100
 target-version = "py314"
-# The spikes and the sandbox seeding are standalone scripts that declare Python 3.12
-# inline; they stay as they were written. The release script runs on the runner's own
-# Python 3.12.
-per-file-target-version = { "spikes/**" = "py312", "sandbox/**" = "py312", "scripts/**" = "py312" }
+# The sandbox seeding is a standalone script that declares Python 3.12 inline; it stays as it was
+# written. The release script runs on the runner's own Python 3.12.
+per-file-target-version = { "sandbox/**" = "py312", "scripts/**" = "py312" }
 
 [lint]
 select = ["ALL"]
@@ -17,17 +16,5 @@ ignore = ["COM812", "COM819", "D203", "D206", "D213", "D300", "E111", "E114", "E
 max-complexity = 10
 
 [lint.per-file-ignores]
-# pytest checks with assert.
-"**/test_*.py" = ["S101"]
-
-[lint.flake8-type-checking]
-# Pydantic reads a record's annotations when its class is made: the types they name are
-# imported at run time. Ruff follows a subclass of a subclass within one module alone, so
-# a record subclassed in another module is named too: the tests' Counting is a Pandoc,
-# a source's row an Outcome.
-runtime-evaluated-base-classes = [
-  "kb_mcp.kernel.records.Record",
-  "kb_mcp.mirror.conversions.Pandoc",
-  "kb_mcp.mirror.files.PrepareCounts",
-  "kb_mcp.kernel.records.Outcome",
-]
+# pytest checks with assert, and a number that a test expects needs no name.
+"**/test_*.py" = ["S101", "PLR2004"]

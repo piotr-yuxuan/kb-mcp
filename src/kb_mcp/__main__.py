@@ -1,5 +1,7 @@
-"""Run the command as ``python -m kb_mcp``."""
+"""Run the program as `python -m kb_mcp`."""
 
-from kb_mcp.cli.main import main
+import sys
 
-raise SystemExit(main())
+from kb_mcp.command import main
+
+sys.exit(main())

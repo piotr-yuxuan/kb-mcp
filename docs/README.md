@@ -143,5 +143,3 @@ the command and those who change its code, unless it is marked for contributors.
   checks, the rules that keep the concepts, the layout and the sandbox's credentials.
 - [The sandbox corpus](../sandbox/README.md), for contributors: the fictional company
   seeded into the sandbox site to evaluate search, and the facts its pages share.
-- [The proof test](../spikes/README.md), for contributors: plan 001's probe of reading
-  Atlassian Cloud through a browser session.

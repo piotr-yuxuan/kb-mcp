@@ -1,1 +1,1 @@
-"""An offline mirror of Confluence, Jira Cloud and a work log, served to coding agents over MCP."""
+"""What I can read at work, copied to my own machine, searched there and quoted to my agents."""

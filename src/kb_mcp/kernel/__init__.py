@@ -1,1 +1,0 @@
-"""What every context shares."""
