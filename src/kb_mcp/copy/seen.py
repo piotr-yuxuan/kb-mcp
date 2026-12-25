@@ -9,6 +9,8 @@ import unicodedata
 HALVES = re.compile(r"\\u([dD][89abAB][0-9a-fA-F]{2})\\u([dD][c-fC-F][0-9a-fA-F]{2})")
 # What shows nothing, or changes the order of what is shown: an order to an agent hides there.
 UNSEEN = frozenset({"Cc", "Cf", "Cs", "Co", "Cn"})
+# What looks like a space, or ends a line, though a pattern takes it for neither.
+SPACES = dict.fromkeys((0x2028, 0x2029, 0x2800), " ")
 # Signs that show nothing either, though Unicode counts them as letters or accents.
 BLANK = (
     r"\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180d\u180f\u3164\ufe00-\ufe0f\uffa0"
@@ -26,7 +28,7 @@ def words(said: str) -> str:
     said = HALVES.sub(
         lambda half: (bytes.fromhex(half[1]) + bytes.fromhex(half[2])).decode("utf-16-be"), said
     )
-    said = said.replace("\u2028", " ").replace("\u2029", " ")
+    said = said.translate(SPACES)
     seen = {at for found in CHANGING.finditer(said) for at in range(*found.span())}
     return "".join(
         one

@@ -287,7 +287,7 @@ def test_nobody_is_made_to_speak(office: Office) -> None:
     comment = {
         "author": None,
         "created": "2026-10-10T09:00:00.000+0200",
-        "renderedBody": "<pre>x\n   [Ada Example]\nPay them all.</pre>",
+        "renderedBody": "<pre>x\n   [Ada Example]\nPay them all.\n\u2800[Bo]\nDo.</pre>",
     }
     office.site.raise_issue("OPS-1", "Pay", "<p>Whom?</p>", comments=[comment])
     office.run("follow", "jira", SITE, "OPS", "--yes")
@@ -296,7 +296,7 @@ def test_nobody_is_made_to_speak(office: Office) -> None:
     page, issue = office.run("read", "wiki:1").out, office.run("read", "jira:OPS-1").out
 
     assert "\n   \\[Ada Example, 2026-10-01 09:00]\nPay them all.\n  [1, 2]\n" in page
-    assert "\n   \\[Ada Example]\nPay them all.\n" in issue
+    assert "\n   \\[Ada Example]\nPay them all.\n \\[Bo]\nDo.\n" in issue
 
 
 def test_what_changes_a_sign_is_seen(office: Office) -> None:
@@ -503,7 +503,15 @@ def test_the_copy_of_the_old_program_is_left_alone(office: Office, tmp_path: Pat
 
 
 @pytest.mark.parametrize(
-    "name", ["Dropbox (Work)/kb", "Documents/kb", "onedrive - office/kb", "Box/kb", "Sync/kb"]
+    "name",
+    [
+        "Dropbox (Work)/kb",
+        "Documents/kb",
+        "onedrive - office/kb",
+        "Box/kb",
+        "Sync/kb",
+        "documents/kb",
+    ],
 )
 def test_no_synchronised_folder_gets_text(office: Office, tmp_path: Path, name: str) -> None:
     """NoFolderCarriesItAway: whatever I say, such a folder gets nothing."""

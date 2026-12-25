@@ -88,6 +88,11 @@ def is_here(server: str) -> bool:
         return False
 
 
+def _low(path: Path) -> str:
+    """Write a folder in one case, since a Mac opens the same one by either."""
+    return f"{path}/".casefold()
+
+
 def keep(folder: Path, home: Path, followed_by_git: Path | None) -> None:
     """Refuse a folder that something else may send away: it never gets text, whatever I say."""
     names = [
@@ -100,7 +105,7 @@ def keep(folder: Path, home: Path, followed_by_git: Path | None) -> None:
         why = f"git follows {followed_by_git}, and could push what it holds"
     elif names:
         why = f"{names[0]} is synchronised"
-    elif any(folder.is_relative_to(home / name) for name in MAYBE_SENT_AWAY):
+    elif any(_low(folder).startswith(_low(home / name)) for name in MAYBE_SENT_AWAY):
         why = "a Mac may synchronise it with iCloud"
     if why:
         message = (
