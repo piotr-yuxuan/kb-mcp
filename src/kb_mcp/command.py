@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 from dataclasses import dataclass
@@ -150,6 +151,9 @@ def main(
     machine = machine or Machine(os.environ, Path.home())
     terminal = terminal or Terminal(sys.stdin, sys.stdout, sys.stderr)
     given = _parser().parse_args(said)
+    # Libraries log the addresses that they ask; this program says less, and never a credential.
+    logging.basicConfig(format="%(message)s", level=logging.WARNING)
+    logging.getLogger("kb_mcp").setLevel(logging.INFO)
     try:
         settings = load(machine, given.data_dir)
         if not given.yes:

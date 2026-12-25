@@ -75,7 +75,7 @@ EMPTY = frozenset(
     these they this to up us was we were what when where which who whom whose why will with would
     you your au aux avec ce ces cette comment dans de des du elle en est et il ils je la le les leur
     mais mon ne nos notre nous on ou par pas pour quand que quel quelle quelles quels qui sa se ses
-    son sont sur un une vos votre vous y""".split()  # noqa: SIM905
+    son sont sur un une vos votre vous y c d j l m n qu s t""".split()  # noqa: SIM905
 )
 
 
@@ -218,7 +218,8 @@ class Search:
         fits, values = narrowing.fitting()
         asked = " OR ".join(f'"{word}"' for word in dict.fromkeys(words[:MOST_WORDS]))
         rows = self._kept.execute(
-            f"SELECT rowid FROM search_words WHERE search_words MATCH ? AND rowid IN ({fits})"  # noqa: S608
+            # The plus has the words looked for once, and not anew for each passage that fits.
+            f"SELECT rowid FROM search_words WHERE search_words MATCH ? AND +rowid IN ({fits})"  # noqa: S608
             f" ORDER BY bm25(search_words, {WEIGHTS}), rowid LIMIT {DEEP}",
             (asked, *values),
         )

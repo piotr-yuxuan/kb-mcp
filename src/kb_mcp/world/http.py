@@ -79,13 +79,16 @@ def understood(what: str) -> Iterator[None]:
 
 
 def patiently(
-    asking: httpx.Client, request: httpx.Request, wait: Callable[[float], None] = time.sleep
+    asking: httpx.Client,
+    request: httpx.Request,
+    wait: Callable[[float], None] = time.sleep,
+    tries: int = TRIES,
 ) -> Reply:
     """Ask again while a server is busy or out of reach: as long as it says, or longer each time.
 
     A redirect is never followed: whoever asked says where it may go.
     """
-    for turn in range(1, TRIES + 1):
+    for turn in range(1, tries + 1):
         asked = None
         try:
             reply = _ask(asking, request)
@@ -100,11 +103,11 @@ def patiently(
                 return reply
             why = f"HTTP {reply.status}"
             asked = _asked_to_wait(reply.headers.get("retry-after"))
-        if turn < TRIES:
+        if turn < tries:
             pause = min(2.0**turn if asked is None else asked, LONGEST_WAIT_S)
             LOG.info("%s: asking again in %.0f s", why, pause)
             wait(pause)
-    message = f"no answer after {TRIES} tries ({why})"
+    message = f"no answer from {request.url.host} ({why}, asked {tries} times)"
     raise UnreachableError(message)
 
 

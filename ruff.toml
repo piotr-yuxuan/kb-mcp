@@ -17,4 +17,4 @@ max-complexity = 10
 
 [lint.per-file-ignores]
 # pytest checks with assert, and a number that a test expects needs no name.
-"**/test_*.py" = ["S101", "PLR2004"]
+"**/test_*.py" = ["S101", "S603", "PLR2004"]

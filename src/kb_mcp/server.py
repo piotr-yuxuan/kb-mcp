@@ -2,16 +2,21 @@
 
 from __future__ import annotations
 
+from functools import wraps
 from importlib.metadata import version
 from typing import TYPE_CHECKING, Annotated
 
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.server import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from kb_mcp.syncs import Run
 
 INSTRUCTIONS = """\
@@ -33,14 +38,30 @@ def made(run: Run) -> MCPServer:
     server = MCPServer(
         "kb-mcp", "Knowledge at work", instructions=INSTRUCTIONS, version=version("kb-mcp")
     )
-    reads = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 
-    @server.tool("ask", "Ask a question", annotations=reads)
+    def tool(name: str, title: str) -> Callable:
+        """Offer a tool that reads the copy, and whose refusals reach the agent in full."""
+
+        def offered(answer: Callable[..., str]) -> Callable[..., str]:
+            @wraps(answer)
+            def told(*given: object, **named: object) -> str:
+                try:
+                    return answer(*given, **named)
+                except RefusedError as error:
+                    raise ToolError(str(error)) from None
+
+            reads = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+            # An answer given as data too would cost an agent its length twice.
+            return server.tool(name, title, annotations=reads, structured_output=False)(told)
+
+        return offered
+
+    @tool("ask", "Ask a question")
     def ask(question: str, within: Within = [], skip: Skip = 0) -> str:  # noqa: B006
         """Find the passages that answer a question, by its words and by its meaning."""
         return asking.ask(run, question, within, skip)
 
-    @server.tool("read", "Read a document", annotations=reads)
+    @tool("read", "Read a document")
     def read(ref: str, start: Start = 0) -> str:
         """Read one document whole, by its ref; a long one comes in several answers."""
         return asking.read(run, ref, start)

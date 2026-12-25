@@ -159,8 +159,10 @@ def test_an_answer_never_takes_silence_for_proof(office: Office) -> None:
 
     office.run("refresh", "--yes")
     office.model.up = False
+    office.waited.clear()
     said = office.run("ask", "zebra").out
     assert "Only passages that share words with the question were looked for" in said
+    assert office.waited == []
 
 
 def test_the_copy_of_the_old_program_is_left_alone(office: Office, tmp_path: Path) -> None:

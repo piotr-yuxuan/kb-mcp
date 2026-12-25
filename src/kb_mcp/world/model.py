@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from kb_mcp.world.http import Reply, UnansweredError, patiently, understood
+from kb_mcp.world.http import TRIES, Reply, UnansweredError, patiently, understood
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -30,7 +30,8 @@ class Model:
 
     def hands_on_to(self) -> str | None:
         """Ask Ollama whether it runs the model elsewhere; nothing where the server cannot say."""
-        reply = self._send("GET", "/api/tags", None)
+        # A server that is not started is found out at once: a question does not wait for it.
+        reply = self._send("GET", "/api/tags", None, tries=1)
         if reply.status != 200:  # noqa: PLR2004
             return None
         with understood("the server's list of models"):
@@ -63,7 +64,9 @@ class Model:
         told = TASK if self.name.startswith(TOLD) else ""
         return self.meanings([told + question])[0]
 
-    def _send(self, method: str, path: str, asked: dict[str, Any] | None) -> Reply:
+    def _send(
+        self, method: str, path: str, asked: dict[str, Any] | None, tries: int = TRIES
+    ) -> Reply:
         headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
         request = self.client.build_request(method, self.server + path, json=asked, headers=headers)
-        return patiently(self.client, request, self.wait)
+        return patiently(self.client, request, self.wait, tries)
