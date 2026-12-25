@@ -13,6 +13,8 @@ if TYPE_CHECKING:
 # About 300 tokens, of which a fifth is said again by the next passage.
 SIZE = 1_200
 SAID_AGAIN = 240
+# How this file cuts, as kept with each passage: texts that were cut otherwise are cut again.
+WAY = f"paragraphs under their headings, {SIZE}, {SAID_AGAIN}"
 
 HEADING = re.compile(r"(#{1,6})\s+(.+?)\s*#*$")
 FENCE = re.compile(r"\s*(```+|~~~+)")
@@ -87,20 +89,42 @@ def cut(pieces: Sequence[Piece], between: str = "\n\n") -> list[Cut]:
 
 
 def _blocks(words: str, offset: int, piece: int) -> Iterator[_Block]:
-    path: list[tuple[int, str]] = []
-    for start, end in _paragraphs(words):
-        heading = HEADING.match(words[start:end].partition("\n")[0])
-        if heading is not None:
-            level = len(heading[1])
-            path = [*(above for above in path if above[0] < level), (level, heading[2])]
-        said = " > ".join(title for _, title in path)
+    for start, end, heading in _headed(words):
         rest = start
         while end - rest > SIZE:
             ends = [found.end() for found in SENTENCE_END.finditer(words, rest, rest + SIZE)]
             sentence = max((at for at in ends if at > rest + SIZE // 2), default=rest + SIZE)
-            yield _Block(offset + rest, offset + sentence, said, piece)
+            yield _Block(offset + rest, offset + sentence, heading, piece)
             rest = sentence
-        yield _Block(offset + rest, offset + end, said, piece)
+        yield _Block(offset + rest, offset + end, heading, piece)
+
+
+def _headed(words: str) -> Iterator[tuple[int, int, str]]:
+    """Give each paragraph with the headings right above it, which tell nothing alone.
+
+    With it goes the path of its heading. A heading that has nothing below it stands for itself.
+    """
+    path: list[tuple[int, str]] = []
+    waiting = None
+    said = ""
+    for start, end in _paragraphs(words):
+        first, _, rest = words[start:end].partition("\n")
+        heading = HEADING.match(first)
+        if heading is not None:
+            level = len(heading[1])
+            if waiting is not None and level <= path[-1][0]:
+                yield *waiting, said
+                waiting = None
+            path = [*(above for above in path if above[0] < level), (level, heading[2])]
+            said = " > ".join(title for _, title in path)
+        begins = start if waiting is None else waiting[0]
+        if heading is not None and not rest:
+            waiting = begins, end
+        else:
+            yield begins, end, said
+            waiting = None
+    if waiting is not None:
+        yield *waiting, said
 
 
 def _paragraphs(words: str) -> Iterator[tuple[int, int]]:

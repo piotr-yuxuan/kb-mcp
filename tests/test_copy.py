@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import sqlite3
 from typing import TYPE_CHECKING
 
 import httpx
@@ -222,6 +224,26 @@ def test_a_question_does_not_wait_for_a_refresh(office: Office) -> None:
         office.run("refresh", "--yes")
 
     assert [one.status for one in said] == [0, 0, 0, 0]
+
+
+def test_what_an_older_version_made_is_made_anew(office: Office) -> None:
+    """The actions: a reader or a cut that was mended serves what was read before, unasked."""
+    office.site.write("3", "Zoo", f"<p>{'Rain. ' * 190}</p><p>{'A parrot sleeps. ' * 30}</p>")
+    office.run("refresh", "--yes")
+    before = [office.run("ask", asked).out for asked in ("invoice", "parrot")]
+    with contextlib.closing(sqlite3.connect(office.folder / "kb.sqlite")) as kept, kept:
+        kept.execute(
+            "UPDATE copy_document SET made_by = 'confluence 0', title = 'Wrong'"
+            " WHERE ref = 'wiki:1'"
+        )
+        kept.execute("DELETE FROM search_passage WHERE start > 0")
+        kept.execute("UPDATE search_passage SET cut_by = 'by lines'")
+    office.requests.clear()
+
+    office.run("refresh", "--yes")
+
+    assert not [one for one in office.requests if "/pages/" in one.url.path]
+    assert [office.run("ask", asked).out for asked in ("invoice", "parrot")] == before
 
 
 def test_moved_is_not_gone(office: Office) -> None:

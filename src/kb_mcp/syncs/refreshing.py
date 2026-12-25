@@ -51,6 +51,10 @@ def refresh(run: Run) -> None:
             )
             return Site(address, asking, proof, run.machine.wait)
 
+        for ref in run.search.cut_otherwise():
+            with run.together():
+                held = run.copy.open(ref)
+                _put(run, held.scope, held.document)
         for age in run.copy.ages():
             if age.followed:
                 _read(run, sources.reader(run.copy.source(age.scope.source), at), age.scope)

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from kb_mcp.search.passages import Piece, cut
+from kb_mcp.search.passages import WAY, Piece, cut
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 
@@ -27,7 +27,7 @@ __all__ = ["Found", "Meaning", "Narrowing", "Passage", "Piece", "Search"]
 TABLES = """
 CREATE TABLE IF NOT EXISTS search_passage (
     id INTEGER PRIMARY KEY, text TEXT NOT NULL, title TEXT NOT NULL, heading TEXT NOT NULL,
-    words TEXT NOT NULL, start INTEGER NOT NULL, digest TEXT NOT NULL
+    words TEXT NOT NULL, start INTEGER NOT NULL, digest TEXT NOT NULL, cut_by TEXT NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS search_passage_text ON search_passage (text);
 CREATE INDEX IF NOT EXISTS search_passage_digest ON search_passage (digest);
@@ -177,9 +177,9 @@ class Search:
             read = f"{title}\n{passage.heading}\n{passage.words}"
             digest = hashlib.sha256(read.encode()).hexdigest()
             row = self._kept.execute(
-                "INSERT INTO search_passage (text, title, heading, words, start, digest)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (text, title, passage.heading, passage.words, passage.start, digest),
+                "INSERT INTO search_passage (text, title, heading, words, start, digest, cut_by)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (text, title, passage.heading, passage.words, passage.start, digest, WAY),
             ).lastrowid
             for number in passage.pieces:
                 piece = self._kept.execute(
@@ -194,6 +194,13 @@ class Search:
                         for value in values
                     ],
                 )
+
+    def cut_otherwise(self) -> list[str]:
+        """Give the texts whose passages were cut in a way that is no longer this one."""
+        rows = self._kept.execute(
+            "SELECT DISTINCT text FROM search_passage WHERE cut_by != ?", (WAY,)
+        )
+        return [text for (text,) in rows]
 
     def take_out(self, text: str) -> None:
         """Find none of the passages of this text any more."""

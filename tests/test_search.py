@@ -140,6 +140,19 @@ def test_a_passage_stands_where_it_is_said_to(search: Search) -> None:
     assert all(any(f"Step {number}. " in one.words for one in found) for number in range(20))
 
 
+def test_no_passage_is_a_heading_alone(search: Search) -> None:
+    """The purpose, passages that answer: a heading goes with what stands below it."""
+    long = "The queue was full. " * 58
+    search.put("a", "A", [Piece(f"# Talk\n\nShort words.\n\n## Details\n\n### Morning\n\n{long}")])
+    search.put("b", "B", [Piece("## To do\n\n### Water it\n\n### Sell it\n\n")])
+
+    assert [one[:25] for one in search.passages("a")] == [
+        "# Talk\n\nShort words.",
+        "## Details\n\n### Morning\n\n",
+    ]
+    assert search.passages("b") == ["## To do\n\n### Water it\n\n### Sell it"]
+
+
 def test_a_long_block_is_cut_and_a_fence_is_not_a_heading(search: Search) -> None:
     """PassagesAreOfTheirText: a paragraph without an end is cut, and a comment is no heading."""
     search.put("a", "Notes", [Piece("```sh\n# not a heading\n\nls\n```\n\n" + "word " * 2000)])
