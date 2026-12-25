@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS search_piece (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS search_piece_passage ON search_piece (passage);
 CREATE TABLE IF NOT EXISTS search_tag (
-    key TEXT NOT NULL, value TEXT NOT NULL COLLATE NOCASE,
+    key TEXT NOT NULL, value TEXT NOT NULL,
     piece INTEGER NOT NULL REFERENCES search_piece ON DELETE CASCADE,
     PRIMARY KEY (key, value, piece)
 ) STRICT, WITHOUT ROWID;
@@ -222,16 +222,23 @@ class Search:
             "DELETE FROM search_meaning WHERE digest NOT IN (SELECT digest FROM search_passage)"
         )
 
+    def passages(self, text: str) -> list[str]:
+        """Give the words of each passage of a text, in their order."""
+        rows = self._kept.execute(
+            "SELECT words FROM search_passage WHERE text = ? ORDER BY start", (text,)
+        )
+        return [words for (words,) in rows]
+
     def tagged(self, key: str, value: str) -> frozenset[str]:
-        """Give the value of a tag to narrow a question by, or refuse one that no text has."""
+        """Give each way in which texts write the value of a tag, or refuse one that none has."""
         rows = self._kept.execute(
             "SELECT value FROM search_tag WHERE key = ?"
             " GROUP BY value ORDER BY count(*) DESC, value",
             (key,),
         )
         values = [value for (value,) in rows]
-        if value.casefold() in {one.casefold() for one in values}:
-            return frozenset({value})
+        if written := frozenset(one for one in values if one.casefold() == value.casefold()):
+            return written
         if values:
             message = f"No text has the {key} {value}, but one of {len(values)} others."
             raise RefusedError(message, among=values[:SOME])

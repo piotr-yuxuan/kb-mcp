@@ -67,6 +67,19 @@ def test_every_passage_fits_whole(search: Search) -> None:
     assert words(search, "payout", narrowing=ada_on_friday) == []
 
 
+def test_a_value_is_found_however_it_is_typed(search: Search) -> None:
+    """EveryPassageFits: a value is that of the texts in any case; an identity is as it stands."""
+    search.put("a", "A", [Piece("zebra", {"status": ("À faire",), "who": ("x:AB",)})])
+    search.put("b", "B", [Piece("zebra", {"status": ("Done",), "who": ("x:ab",)})])
+
+    def found(key: str, values: frozenset[str]) -> list[str]:
+        fits = Narrowing({key: values})
+        return [one.text for one in search.ask("zebra", narrowing=fits).passages]
+
+    assert found("status", search.tagged("status", "à FAIRE")) == ["a"]
+    assert found("who", frozenset({"x:ab"})) == ["b"]
+
+
 def test_words_alone_still_find(search: Search) -> None:
     """WordsAloneStillFind: a passage of unknown meaning is found, and counted as unknown."""
     search.put("a", "Invoices", [Piece("We keep each invoice.")])
