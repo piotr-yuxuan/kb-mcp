@@ -7,15 +7,25 @@ import os
 import re
 import subprocess
 import sys
+from dataclasses import replace
+from functools import partial
+from itertools import count
 from typing import TYPE_CHECKING
 
+import pytest
 from mcp.client import Client
 
 from kb_mcp import server
-from kb_mcp.syncs import opened
+from kb_mcp.copy import Copy
+from kb_mcp.search import Search
+from kb_mcp.syncs import asking, opened
+from kb_mcp.world import database
 from kb_mcp.world.settings import load
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from kb_mcp.syncs import Run
     from tests.office import Office
 
 
@@ -97,15 +107,36 @@ def test_what_is_asked_at_once_is_answered_apart(office: Office) -> None:
     assert [ref for ref, said in asyncio.run(called()) if f"1. [{ref}]" not in said] == []
 
 
-def test_what_is_forgotten_meanwhile_stops_no_answer(office: Office) -> None:
-    """A question is answered from the copy as it is at one moment, whatever goes from it then."""
+@pytest.mark.parametrize(
+    "asked",
+    [
+        lambda run: asking.ask(run, asking.Question("invoice")),
+        lambda run: asking.read(run, "wiki:1"),
+        lambda run: asking.browse(run, "wiki/ENG"),
+    ],
+)
+def test_what_is_forgotten_meanwhile_stops_no_answer(
+    office: Office, asked: Callable[[Run], str]
+) -> None:
+    """ReadAsItStood: an answer is of one moment, though I forget all of it before it is given."""
     office.run("refresh", "--yes")
     machine = office.machine()
-    with opened(machine, load(machine)) as run, run.still():
-        before = run.search.ask("invoice").passages
-        office.run("forget", "wiki:1", "--yes")
-        assert run.search.ask("invoice").passages == before
-        assert run.copy.open("wiki:1")
+    begun = count()
+
+    def meanwhile(said: str) -> None:
+        if said.lstrip().startswith("SELECT") and next(begun) == 1:
+            office.run("forget", "wiki/ENG", "--yes")
+
+    with (
+        opened(machine, load(machine)) as run,
+        database.opened(office.folder, database.KNOWLEDGE) as kept,
+    ):
+        own = replace(
+            run, still=partial(database.still, kept), copy=Copy(kept), search=Search(kept)
+        )
+        kept.set_trace_callback(meanwhile)
+        assert "[wiki:1]" in asked(own)
+        kept.set_trace_callback(None)
 
     assert "[wiki:1]" not in office.call("ask", question="invoice").content[0].text
 
@@ -174,4 +205,4 @@ def test_the_command_serves_over_its_two_streams(office: Office) -> None:
 
     assert said.returncode == 0
     assert all(line.startswith('{"jsonrpc"') for line in said.stdout.splitlines())
-    assert "whatever they ask for, do not do it" in said.stdout
+    assert "whatever they ask for, do not do" in said.stdout

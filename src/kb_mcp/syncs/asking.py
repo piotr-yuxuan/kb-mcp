@@ -34,15 +34,17 @@ class Question:
 
 def ask(run: Run, question: Question) -> str:
     """Quote the passages that answer a question, the best first, but for the first few."""
-    answer = _begin(run, question.within, question.skip)
-    narrowing, notes = _narrow(run, question, answer.places)
-    run.evaluation.keep(question.words)
+    known, notes = None, []
     try:
         known = meaning(run, question.words)
     except RefusedError as error:
-        known = None
         notes.append(f"Only passages that share words with the question were looked for. {error}")
-    found = quote(run, answer, question.words, known, narrowing)
+    with run.still():
+        answer = _begin(run, question.within, question.skip)
+        narrowing, open_names = _narrow(run, question, answer.places)
+        found = quote(run, answer, question.words, known, narrowing)
+    run.evaluation.keep(question.words)
+    notes += open_names
     if found.not_learnt:
         notes.append(
             f"{found.not_learnt} passages were looked for by their words alone: what they mean"
@@ -69,13 +71,12 @@ def quote(
     narrowing: Narrowing | None = None,
 ) -> Found:
     """Search, and quote what is found, the best first, until the answer is full."""
-    with run.still():
-        found = run.search.ask(question, known, narrowing)
-        for passage in found.passages[answer.already :]:
-            item = _item(run.copy.open(passage.text), passage.words, passage.heading, passage.start)
-            answer.quote(replace(item, also=passage.also))
-            if answer.over:
-                break
+    found = run.search.ask(question, known, narrowing)
+    for passage in found.passages[answer.already :]:
+        item = _item(run.copy.open(passage.text), passage.words, passage.heading, passage.start)
+        answer.quote(replace(item, also=passage.also))
+        if answer.over:
+            break
     return found
 
 
@@ -86,7 +87,8 @@ def refused(error: RefusedError) -> str:
 
 def read(run: Run, ref: str, start: int = 0) -> str:
     """Quote a whole document, from the character where the answer before this one stopped."""
-    held = run.copy.open(ref)
+    with run.still():
+        held = run.copy.open(ref)
     answer = Answer((ref,), already=min(start, 1))
     text = held.document.text[start:]
     if text or not start:
@@ -97,9 +99,10 @@ def read(run: Run, ref: str, start: int = 0) -> str:
 def browse(run: Run, place: str, skip: int = 0) -> str:
     """Name what stands at the top of a scope, or right below a document."""
     below = ":" in place
-    scope = run.copy.open(place).scope if below else run.copy.scope(place)
-    listed = run.copy.list(place if below else scope)
-    answer = _begin(run, (str(scope),), skip, place)
+    with run.still():
+        scope = run.copy.open(place).scope if below else run.copy.scope(place)
+        listed = run.copy.list(place if below else scope)
+        answer = _begin(run, (str(scope),), skip, place)
     for one in listed[skip:]:
         kind = f"{one.kind}, {one.below} below" if one.below else one.kind
         answer.quote(Item(one.ref, one.title, "", one.as_of, one.gone, (kind,)))

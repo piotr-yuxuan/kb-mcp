@@ -21,27 +21,30 @@ WAYS = {"words": (True, False), "meaning": (False, True), "both": (True, True)}
 
 def judge(run: Run, question: str, expected: Sequence[tuple[str, str]]) -> None:
     """Keep what answers a question, once each document was seen to hold the words."""
-    found = []
-    for said, words in expected:
-        document = run.copy.open(said).document
-        if not holds(document.text, words):
-            message = f"{document.ref} does not hold the words that you gave for it."
-            raise RefusedError(message)
-        if not any(holds(passage, words) for passage in run.search.passages(document.ref)):
-            message = (
-                f"No passage of {document.ref} holds all the words that you gave for it, so none"
-                " could ever answer: give fewer of them."
-            )
-            raise RefusedError(message)
-        found.append((document.ref, words))
     with run.together():
-        run.evaluation.judge(run.evaluation.keep(question), found)
+        found = [(run.copy.open(said).document, words) for said, words in expected]
+        for document, words in found:
+            if not holds(document.text, words):
+                message = f"{document.ref} does not hold the words that you gave for it."
+                raise RefusedError(message)
+            if not _can_be_given(run, document.ref, words):
+                message = (
+                    f"No passage of {document.ref} holds all the words that you gave for it, so"
+                    " none could ever answer: give fewer of them."
+                )
+                raise RefusedError(message)
+        number = run.evaluation.keep(question)
+        run.evaluation.judge(number, [(document.ref, words) for document, words in found])
 
 
 def evaluate(run: Run, ways: Sequence[str]) -> tuple[list[Trial], list[Question]]:
     """Ask every golden question in each way, and give the trials and what was left out."""
     golden = [question for question in run.evaluation.questions() if question.golden]
-    asked = [question for question in golden if _stands(run, question)]
+    asked = [
+        question
+        for question in golden
+        if all(_can_be_given(run, ref, words) for ref, words in question.expected)
+    ]
     if not asked:
         message = (
             "There is no question of which you said what answers it, in words that its document"
@@ -57,13 +60,9 @@ def compare(one: Trial, others: Sequence[Trial]) -> list[Comparison]:
     return [Comparison(one, other) for other in others if other.number != one.number]
 
 
-def _stands(run: Run, question: Question) -> bool:
-    try:
-        return all(
-            holds(run.copy.open(ref).document.text, words) for ref, words in question.expected
-        )
-    except RefusedError:
-        return False
+def _can_be_given(run: Run, ref: str, words: str) -> bool:
+    """Say whether a single passage of the document holds the words: no search gives more."""
+    return any(holds(passage, words) for passage in run.search.passages(ref))
 
 
 def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
@@ -74,7 +73,8 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
     for number, question in enumerate(asked, 1):
         meaning = asking.meaning(run, question.words) if by_meaning else None
         answer = Answer(())
-        found = asking.quote(run, answer, question.words if by_words else "", meaning)
+        with run.still():
+            found = asking.quote(run, answer, question.words if by_words else "", meaning)
         if meaning:
             if not any(one.by_meaning for one in found.passages):
                 message = f"{meaning.made_by} has learnt nothing yet: run `kb-mcp refresh` first."
