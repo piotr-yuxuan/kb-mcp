@@ -18,10 +18,10 @@ from kb_mcp.shared.refused import RefusedError
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from datetime import datetime
 
-__all__ = ["Comparison", "Evaluation", "Question", "Trial", "holds"]
+__all__ = ["Comparison", "Evaluation", "Question", "Trial", "holds", "see_held"]
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS evaluation_question (
@@ -69,6 +69,19 @@ def holds(text: str, words: str) -> bool:
     return bool(looked_for) and (
         re.search(rf"(?<!\w){re.escape(looked_for)}(?!\w)", _plain(text)) is not None
     )
+
+
+def see_held(ref: str, words: str, text: str, passages: Iterable[str]) -> None:
+    """Refuse words that their document does not hold, or that no passage of it could give."""
+    if not holds(text, words):
+        message = f"{ref} does not hold the words that you gave for it."
+        raise RefusedError(message)
+    if not any(holds(one, words) for one in passages):
+        message = (
+            f"No passage of {ref} holds all the words that you gave for it, so none could ever"
+            " answer: give fewer of them."
+        )
+        raise RefusedError(message)
 
 
 def _plain(said: str) -> str:
@@ -212,6 +225,25 @@ class Evaluation:
             for number, words, judged in rows
         ]
 
+    def to_ask(self, text: Callable[[str], str]) -> tuple[list[Question], list[Question]]:
+        """Give the golden questions whose documents all hold their words still, and the others.
+
+        `text` gives what a document says now, by its ref.
+        """
+        golden = [question for question in self.questions() if question.golden]
+        asked = [
+            question
+            for question in golden
+            if all(holds(text(ref), words) for ref, words in question.expected)
+        ]
+        if not asked:
+            message = (
+                "There is no question of which you said what answers it, in words that its"
+                " document still holds: see `kb-mcp questions`, then `kb-mcp judge`."
+            )
+            raise RefusedError(message)
+        return asked, [question for question in golden if question not in asked]
+
     def tried(
         self,
         chosen: str,
@@ -288,11 +320,13 @@ class Evaluation:
     def take_out(self, ref: str) -> None:
         """Keep no word of this document: neither what came of it, nor what I judged by it.
 
-        A trial forgets each question that it came to: what is left would say that less was found.
+        Each trial forgets the questions that it answered or came to: what is left of them would
+        say that less was found.
         """
         self._kept.execute(
-            "DELETE FROM evaluation_asked WHERE (trial, question) IN (SELECT trial, question"
-            " FROM evaluation_came JOIN evaluation_words USING (digest) WHERE ref = ?)",
+            "DELETE FROM evaluation_asked WHERE question IN"
+            " (SELECT question FROM evaluation_expected WHERE ref = ?1 UNION SELECT question"
+            " FROM evaluation_came JOIN evaluation_words USING (digest) WHERE ref = ?1)",
             (ref,),
         )
         self._kept.execute("DELETE FROM evaluation_words WHERE ref = ?", (ref,))

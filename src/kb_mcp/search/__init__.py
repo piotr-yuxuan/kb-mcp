@@ -143,7 +143,7 @@ class Narrowing:
 
 @dataclass(frozen=True, slots=True)
 class Passage:
-    """A piece of one text, word for word, where it stands there, and how it was found.
+    """Some words of one text, as they stand there, where they stand, and how they were found.
 
     `also` are those of other texts that say the same, in the same words.
     """

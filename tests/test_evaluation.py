@@ -65,7 +65,7 @@ def test_a_trial_is_measured_by_what_i_said_last(evaluation: Evaluation) -> None
 
 
 def test_what_is_taken_out_is_kept_nowhere(evaluation: Evaluation) -> None:
-    """TakenOutIsKeptNowhere, and NoTrialCountsWhatItLost: it found that, and cannot say so."""
+    """TakenOutIsKeptNowhere, and EachTrialForgetsAlike: whether it had found it or not."""
     first, second = evaluation.keep("Who pays?"), evaluation.keep("Who else?")
     evaluation.judge(first, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
     evaluation.judge(second, [("wiki:2", "Bo pays")])
@@ -74,12 +74,14 @@ def test_what_is_taken_out_is_kept_nowhere(evaluation: Evaluation) -> None:
         "words", TUNED, NOW, {first: [(["wiki:1"], "Ada pays"), bo], second: [bo]}
     )
 
+    missed = evaluation.tried("both", TUNED, NOW, {first: [bo], second: [bo]})
+
     evaluation.take_out("wiki:1")
 
     assert [one.expected for one in evaluation.questions()] == [None, (("wiki:2", "Bo pays"),)]
-    assert evaluation.trial(trial.number).shares == {second: 1.0}
     evaluation.judge(first, [("wiki:1", "Ada pays")])
-    assert evaluation.trial(trial.number).shares == {second: 1.0}
+    for one in (trial, missed):
+        assert evaluation.trial(one.number).shares == {second: 1.0}
     evaluation.take_out("wiki:2")
     assert "none of its questions can be measured now" in str(evaluation.trial(trial.number))
 

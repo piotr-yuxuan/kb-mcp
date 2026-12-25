@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 KEY = re.compile(r"~?[A-Za-z0-9_-]+")
 PAGE = re.compile(r"/wiki/spaces/[^/]+/(?:pages|blog/\d+/\d+/\d+)/(\d+)")
 PLURALS = {"page": "pages", "blogpost": "blogposts", "folder": "folders"}
-AT_ONCE = 250
+PER_PAGE = 250
 
 
 class Confluence:
@@ -64,7 +64,7 @@ class Confluence:
         space = f"/wiki/api/v2/spaces/{spaces[0]['id']}"
         # An archived page is still there; a list that does not ask for these leaves them out.
         for kind, status in (("page", "current,archived"), ("blogpost", "current")):
-            entries = self._site.pages(f"{space}/{PLURALS[kind]}", limit=AT_ONCE, status=status)
+            entries = self._site.pages(f"{space}/{PLURALS[kind]}", limit=PER_PAGE, status=status)
             for entry in entries:
                 self._listed[self._ref(entry["id"])] = {**entry, "kind": kind, "key": key}
         return self._listed

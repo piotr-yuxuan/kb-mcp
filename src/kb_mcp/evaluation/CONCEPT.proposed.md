@@ -18,8 +18,8 @@ evaluation changes no setting: I do.
 - The questions that were asked, in the words of whoever asked them, which are kept for good.
 - For each question that I have judged: the words that answer it, a sentence or several, each with the document that
   holds it, or that nothing does.
-- For each trial: the way of searching that was tried and, for each question that it asked, what came: what the first
-  answer to it quoted, before anybody asked for more.
+- For each trial: the way of searching that was tried, with what I chose of it, and for each question that it asked,
+  what came: what the first answer to it quoted, before anybody asked for more.
 
 ## Actions
 
@@ -30,18 +30,19 @@ evaluation changes no setting: I do.
 - compare (trial, trial): what came to the questions that both asked, and that are golden still, is measured by what I
   said last of each. A question counts by the share of its sentences that came, each whole or not at all, and one
   question counts as much as another. I am told which one gave more, whether that can be chance, and what else
-  differed between the two ways than what I chose to try.
-- take out (document): I want this document kept nowhere. What came of it leaves every trial, which then counts as
-  never having asked that question. A question that it answered is judged no more, until I judge it again.
+  differed between the two ways than what I chose.
+- take out (document): I want this document kept nowhere. What came of it leaves every trial, and no trial counts as
+  having asked a question that it answered or came to. A question that it answered is judged no more, until I judge it
+  again.
 
 ## Words to use
 
 - evaluation
 - golden question: a question of which I have said what answers it; one that nothing answers is not golden
 - trial: golden questions asked once, in one way
-- way of searching: all that decides what the first answer to a question quotes: whether words find it, or meaning, or
-  both, which model says what a text means, how texts are cut, how much an answer holds, and which texts there are to
-  search
+- way of searching: all that decides what the first answer to a question quotes. I choose whether words find it, or
+  meaning, or both, and which model says what a text means; how texts are cut, how much an answer holds, and which
+  texts there are to search, are as they stand on that day
 
 ## Words to avoid
 

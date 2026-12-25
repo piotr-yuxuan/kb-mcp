@@ -28,11 +28,11 @@ if TYPE_CHECKING:
     from kb_mcp.world.sources import Reader
 
 # A site bears four readers at once; more would make it ask us to wait.
-AT_ONCE = 4
+READERS = 4
 # So many documents that cannot be read, one after the other, are the fault of their source.
 MOST_FAILURES = 20
 # How many texts the model is given at once.
-TOGETHER = 32
+TEXTS_AT_ONCE = 32
 # After how many documents, or batches of passages, a long run says where it stands.
 SAID_EVERY = 100
 
@@ -122,9 +122,9 @@ def _bring(run: Run, reader: Reader, scope: Scope, refs: Collection[str], at: da
 
 def _fetched(reader: Reader, refs: list[str]) -> Iterator[tuple[str, Future[Document]]]:
     """Fetch a few documents at once, and give each, come or not, in their order."""
-    pool = ThreadPoolExecutor(AT_ONCE)
+    pool = ThreadPoolExecutor(READERS)
     try:
-        for some in batched(refs, AT_ONCE, strict=False):
+        for some in batched(refs, READERS, strict=False):
             coming = {ref: pool.submit(reader.fetch, ref) for ref in some}
             wait(coming.values())
             yield from coming.items()
@@ -161,7 +161,7 @@ def _learn(run: Run) -> None:
         if waiting:
             run.tell(f"{len(waiting)} passages to learn the meaning of")
         refused = 0
-        for number, some in enumerate(batched(waiting, TOGETHER, strict=False), 1):
+        for number, some in enumerate(batched(waiting, TEXTS_AT_ONCE, strict=False), 1):
             meanings = run.model.meanings([text for _, text in some])
             refused += meanings.count(None)
             with run.together():
@@ -169,7 +169,7 @@ def _learn(run: Run) -> None:
                     if direction is not None:
                         run.search.learn(digest, Meaning(made_by, direction))
             if number % SAID_EVERY == 0:
-                run.tell(f"{number * TOGETHER} of {len(waiting)} learnt")
+                run.tell(f"{number * TEXTS_AT_ONCE} of {len(waiting)} learnt")
         if refused:
             run.tell(f"{refused} passages are found by their words alone: {made_by} refuses them")
     except RefusedError as error:

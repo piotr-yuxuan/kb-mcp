@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from kb_mcp.answer import ROOM, Answer
-from kb_mcp.evaluation import Comparison, holds
+from kb_mcp.evaluation import Comparison, see_held
 from kb_mcp.search import TUNED
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking
@@ -25,35 +25,14 @@ def judge(run: Run, question: str, expected: Sequence[tuple[str, str]]) -> None:
     with run.together():
         found = [(run.copy.open(said).document, words) for said, words in expected]
         for document, words in found:
-            if not holds(document.text, words):
-                message = f"{document.ref} does not hold the words that you gave for it."
-                raise RefusedError(message)
-            # No search gives more than a passage.
-            if not any(holds(one, words) for one in run.search.passages(document.ref)):
-                message = (
-                    f"No passage of {document.ref} holds all the words that you gave for it, so"
-                    " none could ever answer: give fewer of them."
-                )
-                raise RefusedError(message)
+            see_held(document.ref, words, document.text, run.search.passages(document.ref))
         number = run.evaluation.keep(question)
         run.evaluation.judge(number, [(document.ref, words) for document, words in found])
 
 
 def evaluate(run: Run, ways: Sequence[str]) -> tuple[list[Trial], list[Question]]:
-    """Ask every golden question in each way, and give the trials and what was left out."""
-    golden = [question for question in run.evaluation.questions() if question.golden]
-    asked = [
-        question
-        for question in golden
-        if all(holds(run.copy.open(ref).document.text, words) for ref, words in question.expected)
-    ]
-    if not asked:
-        message = (
-            "There is no question of which you said what answers it, in words that its document"
-            " still holds: see `kb-mcp questions`, then `kb-mcp judge`."
-        )
-        raise RefusedError(message)
-    left_out = [question for question in golden if question not in asked]
+    """Ask each golden question in each way, and give the trials and what was left out."""
+    asked, left_out = run.evaluation.to_ask(lambda ref: run.copy.open(ref).document.text)
     return [_try(run, way, asked) for way in ways], left_out
 
 

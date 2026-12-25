@@ -56,8 +56,8 @@ files to keep in step with them.
 `syncs/asking.py`:
 
 1. Copy says how old each scope is: Answer begins with what could not be looked at.
-2. What the question is narrowed to is made into tags: Person turns a name into the marks of one
-   person, Search checks that a status or a label exists.
+2. What the question is narrowed to is made into tags: Person turns a name into what one
+   person is known by, Search checks that a status or a label exists.
 3. If Consent agrees, the model says what the question means; if not, the answer says that only
    words were looked for.
 4. Search finds passages by their words and by their meaning, and joins the two orders.

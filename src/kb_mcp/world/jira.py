@@ -22,7 +22,7 @@ KEY = re.compile(r"[A-Z][A-Z0-9_]+")
 ISSUE_KEY = re.compile(r"[A-Z][A-Z0-9_]+-\d+")
 BROWSED = "/browse/"
 # The site gives fewer where it pleases; what it gives is counted, not what was asked for.
-AT_ONCE = 1_000
+PER_PAGE = 1_000
 # The fields that hold one thing with a name, and those that hold several.
 ONE = {"type": "issuetype", "status": "status", "priority": "priority", "resolution": "resolution"}
 SEVERAL = {"component": "components", "version": "fixVersions"}
@@ -116,7 +116,7 @@ class Jira:
         asked = {
             "jql": f'project = "{key}" ORDER BY key',
             "fields": "updated",
-            "maxResults": AT_ONCE,
+            "maxResults": PER_PAGE,
         }
         for _ in range(MOST_PAGES):
             page = self._site.get("/rest/api/3/search/jql", **asked)
