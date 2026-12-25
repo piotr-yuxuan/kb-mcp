@@ -300,6 +300,11 @@ class Copy:
         )
         return document
 
+    def holds(self, ref: str) -> bool:
+        """Say whether the copy has a document by this ref, gone from its source or not."""
+        row = self._kept.execute("SELECT 1 FROM copy_document WHERE ref = ?", (ref,)).fetchone()
+        return row is not None
+
     def ref(self, called: str) -> str:
         """Give the ref of a document called by its ref, its address or its name in its source."""
         known = self._kept.execute("SELECT ref FROM copy_document WHERE ref = ?", (called,))

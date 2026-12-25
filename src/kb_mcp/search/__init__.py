@@ -256,9 +256,10 @@ class Search:
         return [(digest, "\n".join(filter(None, said))) for digest, *said in rows]
 
     def learn(self, digest: str, meaning: Meaning) -> None:
-        """Keep what a model says that a passage means."""
+        """Keep what a model says that a passage means, if a text says these words still."""
         self._kept.execute(
-            "INSERT OR REPLACE INTO search_meaning VALUES (?, ?, ?)",
+            "INSERT OR REPLACE INTO search_meaning SELECT ?1, ?2, ?3"
+            " WHERE EXISTS (SELECT 1 FROM search_passage WHERE digest = ?1)",
             (digest, meaning.made_by, meaning.written().tobytes()),
         )
 

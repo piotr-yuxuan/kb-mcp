@@ -66,4 +66,4 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
             run.tell(f"{way}: {number} of {len(asked)} questions asked")
     with run.together():
         tuned = (*TUNED, f"{ROOM} characters to an answer", run.search.texts())
-        return run.evaluation.tried(chosen, tuned, run.machine.now(), came)
+        return run.evaluation.tried(chosen, tuned, run.machine.now(), came, run.copy.holds)

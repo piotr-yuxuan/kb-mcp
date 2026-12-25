@@ -53,7 +53,7 @@ def test_a_trial_is_measured_by_what_i_said_last(evaluation: Evaluation) -> None
     number = evaluation.keep("Who pays?")
     evaluation.judge(number, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
     came = [(["wiki:9"], "Ada pays, it says here."), (["wiki:1"], "In the end **Ada** pays.")]
-    trial = evaluation.tried("words", TUNED, NOW, {number: came})
+    trial = evaluation.tried("words", TUNED, NOW, {number: came}, lambda _: True)
     assert (trial.shares, trial.first) == ({number: 0.5}, {number: 2})
 
     evaluation.judge(number, [("wiki:9", "it says here")])
@@ -71,10 +71,14 @@ def test_what_is_taken_out_is_kept_nowhere(evaluation: Evaluation) -> None:
     evaluation.judge(second, [("wiki:2", "Bo pays")])
     bo = (["wiki:2"], "Bo pays")
     trial = evaluation.tried(
-        "words", TUNED, NOW, {first: [(["wiki:1"], "Ada pays"), bo], second: [bo]}
+        "words",
+        TUNED,
+        NOW,
+        {first: [(["wiki:1"], "Ada pays"), bo], second: [bo]},
+        lambda _: True,
     )
 
-    missed = evaluation.tried("both", TUNED, NOW, {first: [bo], second: [bo]})
+    missed = evaluation.tried("both", TUNED, NOW, {first: [bo], second: [bo]}, lambda _: True)
 
     evaluation.take_out("wiki:1")
 
@@ -147,7 +151,7 @@ def test_only_what_both_asked_is_compared() -> None:
 
 def test_a_trial_that_is_not_there_is_refused(evaluation: Evaluation) -> None:
     """The refusal names those that there are."""
-    evaluation.tried("words", TUNED, NOW, {})
+    evaluation.tried("words", TUNED, NOW, {}, lambda _: True)
 
     with pytest.raises(RefusedError, match="no trial 7; there is 1, words, on 2026-12-01"):
         evaluation.trial(7)
@@ -225,6 +229,26 @@ def test_what_i_forget_leaves_my_questions(office: Office) -> None:
     office.run("forget", "wiki:1", "--yes")
 
     assert "not judged" in office.run("questions").out
+    assert not office.on_disk("ten years")
+
+
+def test_what_i_forget_during_a_trial_stays_forgotten(office: Office) -> None:
+    """TakenOutIsKeptNowhere: also what was quoted before, and would be written down after."""
+    office.site.write("3", "Leave", "<p>Whoever wants a holiday asks Kim.</p>")
+    office.run("refresh", "--yes")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    office.run("judge", "Who grants a holiday?", "wiki:3", "asks Kim", "--yes")
+    means = office.model.meaning
+
+    def forgets(text: str) -> list[float]:
+        if "holiday" in text:
+            office.run("forget", "wiki:1", "--yes")
+        return means(text)
+
+    office.model.meaning = forgets
+    said = office.run("evaluate", "--way", "both", "--yes").out
+
+    assert "came, over 1 questions" in said
     assert not office.on_disk("ten years")
 
 

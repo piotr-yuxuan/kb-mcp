@@ -251,16 +251,24 @@ class Evaluation:
         tuned: Sequence[str],
         at: datetime,
         came: Mapping[int, Sequence[tuple[Sequence[str], str]]],
+        still_kept: Callable[[str], bool],
     ) -> Trial:
         """Keep what came to each question that was asked in this way, the best first.
 
-        Each time it is some words, with the refs of the documents that hold them.
+        Each time it is some words, with the refs of the documents that hold them. `still_kept`
+        says of a document whether it was taken out since: a question that it answered, or came
+        to, does not count as asked.
         """
+        golden = {question.number for question in self.questions() if question.golden}
         trial = self._kept.execute(
             "INSERT INTO evaluation_trial (chosen, tuned, at) VALUES (?, ?, ?)",
             (chosen, json.dumps(tuned), moments.written(at)),
         ).lastrowid
         for question, quoted in came.items():
+            if question not in golden or not all(
+                still_kept(ref) for refs, _ in quoted for ref in refs
+            ):
+                continue
             self._kept.execute("INSERT INTO evaluation_asked VALUES (?, ?)", (trial, question))
             held = (
                 (rank, ref, words) for rank, (refs, words) in enumerate(quoted, 1) for ref in refs
