@@ -1,0 +1,19 @@
+about = "Person"
+from = "reader of meaning: src/kb_mcp/world/chat.py reads that the archive calls an author a person or a program, keeps neither, and src/kb_mcp/person/ then takes both for persons"
+asked = 2026-12-25
+case = """
+In a conversation of your team, Dara writes at half past eight: "The release is ready." A minute later Release Helper writes: "Release 4.2 has failed." Release Helper is no colleague: it is a program that posts there by itself. The next day your agent asks your copy: "What was said of release 4.2, and by whom?" You choose how the words of a program that posts by itself come to you, and whether you can ask about it as you ask about a colleague. Today it stands there as a colleague does.
+
+I suggest that its words are marked as those of a program (2), because an agent should weigh what a colleague decided otherwise than what a program posted. The best argument against: you lose the one way to gather all that such a program reported, such as every release that failed."""
+
+[[ending]]
+happens = "Release Helper stands there as Dara does: its name, the time, and its words. You can ask for all that Release Helper said, by its name, as you can for Dara, and it is listed among the persons that your copy knows. But nothing tells you or your agent that no human wrote those words, unless the name gives it away."
+says = "person: what the program takes for one human, or for one program that writes by itself"
+
+[[ending]]
+happens = 'Its words come with its name, the time, and "a program" beside the name, so that you and your agent know that no human wrote them. It is not listed among the persons. But you cannot ask for all that Release Helper said, by its name: its words are found only by what they say.'
+says = "person: what the program takes for one human; a program that writes by itself is none, and its words are marked as a program's"
+
+[recommendation]
+ending = 2
+because = "An agent should weigh what a colleague decided otherwise than what a program posted."
