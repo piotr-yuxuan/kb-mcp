@@ -210,6 +210,20 @@ def test_whoever_changed_a_page_has_their_name(office: Office, old: Path) -> Non
     assert "editor Kim Example" in office.run("read", "wiki:6").out
 
 
+def test_an_account_without_a_name_hides_no_other(office: Office, old: Path) -> None:
+    """The site names some accounts by their number alone, among those that it names."""
+    office.site.people["acc-2"] = "Grace Example"
+    changed = {"number": 1, "createdAt": "2026-10-21T09:00:00.000Z", "authorId": "acc-2"}
+    office.site.write("5", "Rota", "<p>Call.</p>", version=changed)
+    keep_page(old, office, "pages", "5", revision="000001")
+    named = [office.site.account(one) for one in ("acc-1", "acc-2")]
+    keep(old / "raw/confluence", users=[{"type": "unknown", "accountId": "gone-1"}, *named])
+
+    _, said = bring(office, old)
+    assert "not brought" not in said
+    assert "editor Grace Example" in office.run("read", "wiki:5").out
+
+
 def test_what_nobody_follows_is_named(office: Office, old: Path) -> None:
     """A space and a project may have one key, and a project may have nothing in the old copy."""
     for key in ("ENG", "NEW"):

@@ -33,7 +33,7 @@ from kb_mcp.world.settings import Machine, load
 from kb_mcp.world.site import AsMe, NotShownError, Site
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Sequence
     from datetime import datetime
 
     from kb_mcp.copy import Age
@@ -77,8 +77,7 @@ class OldFiles:
                     self.folders[issue["key"]] = folder
                     # The old program kept the names of those who wrote a page first, and of nobody
                     # who changed it since: some of them have to do with an issue.
-                    said = (issue["fields"].get(role) for role in ("reporter", "assignee"))
-                    self._people |= {one["accountId"]: one for one in said if one}
+                    self._name(issue["fields"].get(role) for role in ("reporter", "assignee"))
         shown = {page["spaceId"] for kind in PAGES for page in self._listed[kind].values()}
         self._spaces: list[dict[str, Any]] = []
         for path in raw.glob("*/spaces/*/space.json"):
@@ -89,7 +88,7 @@ class OldFiles:
         for path in raw.glob("*/users.json"):
             with self._noting(path):
                 people = json.loads(path.read_bytes())
-                self._people |= {one["accountId"]: one for one in people if one["displayName"]}
+                self._name(people)
 
     @contextmanager
     def _noting(self, path: Path) -> Iterator[None]:
@@ -98,6 +97,12 @@ class OldFiles:
             yield
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             self.damaged.append(path)
+
+    def _name(self, people: Iterable[dict[str, Any] | None]) -> None:
+        """Take the name of each person who has one: the site gives none of some accounts."""
+        for one in people:
+            if one and one.get("accountId") and one.get("displayName"):
+                self._people[one["accountId"]] = one
 
     def _came_from(self, address: str, said: str) -> bool:
         there = f"https://{urlsplit(said).netloc}"
