@@ -224,7 +224,13 @@ class Evaluation:
 
     def words_of(self, said: str) -> str:
         """Give the words of the question that I call by its number, or else what I said."""
-        return next((one.words for one in self.questions() if str(one.number) == said), said)
+        if not said.isdecimal():
+            return said
+        for one in self.questions():
+            if one.number == int(said):
+                return one.words
+        message = f"There is no question {said}: `kb-mcp questions` gives each with its number."
+        raise RefusedError(message)
 
     def to_ask(self, text_of: Callable[[str], str]) -> tuple[list[Question], list[Question]]:
         """Give the golden questions whose documents all hold their words still, and the others.

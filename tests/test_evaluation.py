@@ -289,6 +289,8 @@ def test_words_that_no_document_holds_are_refused(office: Office) -> None:
     said = office.run("judge", KEPT, "wiki:1", "for ever", "--yes")
 
     assert "wiki:1 does not hold the words that you gave" in said.aside
+    assert "There is no question 12" in office.run("judge", "12", "--nothing", "--yes").aside
+    assert office.run("questions").out == ""
     assert "or --nothing" in office.run("judge", KEPT, "--yes").aside
     assert "or --nothing" in office.run("judge", KEPT, "wiki:1", "--yes").aside
     assert "no question of which you said" in office.run("evaluate", "--yes").aside
