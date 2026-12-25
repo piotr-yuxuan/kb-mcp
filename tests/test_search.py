@@ -144,6 +144,19 @@ def test_what_is_beyond_the_limits_comes_last(search: Search) -> None:
     assert found.limited(Limits(1, 1)).within == 2
 
 
+def test_no_limit_leaves_nothing_out(search: Search) -> None:
+    """The word limit: with 0 and 0, what points away from the question comes in its turn too."""
+    search.put("a", "A", [Part("An invoice.")])
+    search.put("b", "B", [Part("Rota.")])
+    for (digest, _), direction in zip(search.to_learn("a model"), [(1, 0), (-1, 0.1)], strict=True):
+        search.learn(digest, meaning(*direction))
+
+    found = search.ask("invoice", meaning=meaning(1, 0))
+
+    assert found.limited(Limits(0, 0)) == found
+    assert found.within == 2
+
+
 def test_what_points_elsewhere_is_as_good_as_the_nearest(search: Search) -> None:
     """The operational principle: where nothing is near, no limit tells one from another."""
     search.put("a", "A", [Part("Leave.")])

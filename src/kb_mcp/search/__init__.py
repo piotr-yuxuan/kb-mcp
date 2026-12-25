@@ -422,8 +422,10 @@ class Search:
         nearest = np.argsort(-nearness, kind="stable")[:DEEP]
         # Where even the nearest points elsewhere, nothing tells the others from it.
         best = max(nearness[nearest[0]], 0) if learnt else 0
-        shares = {learnt[at][0]: float(nearness[at] / best) if best else 1.0 for at in nearest}
-        return shares, len(rows) - len(learnt)
+        # One that points away from the question is as far below as can be, and no further.
+        shares = np.maximum(nearness[nearest], 0) / best if best else np.ones(len(nearest))
+        found = {learnt[at][0]: float(share) for at, share in zip(nearest, shares, strict=True)}
+        return found, len(rows) - len(learnt)
 
     def ask(
         self, question: str, meaning: Meaning | None = None, narrowing: Narrowing | None = None
