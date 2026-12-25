@@ -1,6 +1,7 @@
 """The one place that knows a site's HTML: what each of its shapes says, in Markdown.
 
 What a reader sees is kept; what only draws it is not. A text is written as its author typed it.
+Whoever changes what this gives raises `made_by` in the readers of Confluence and of Jira.
 """
 
 from __future__ import annotations

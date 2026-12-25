@@ -114,7 +114,7 @@ class Chat:
             answered = {
                 one: {name: said[one].get(name) for name in ("attributedTo", "published")}
                 for message in messages
-                if (one := message.get("inReplyTo") or message.get("thread")) in said
+                if (one := _answers(message)) in said
             }
             sent = {"about": lasting, "messages": messages, "answered": answered}
             found[self._ref(key, period)] = json.dumps(sent).encode()
@@ -212,6 +212,11 @@ def _published(message: dict[str, Any]) -> datetime:
     return moments.read(message["published"])
 
 
+def _answers(message: dict[str, Any]) -> str | None:
+    """Give the id of the message that this one answers, or of the one that began its thread."""
+    return message.get("inReplyTo") or message.get("thread")
+
+
 def _part(message: dict[str, Any], answered: dict[str, Any]) -> Part:
     who = message.get("attributedTo")
     identity = who and who.get("identity")
@@ -219,7 +224,7 @@ def _part(message: dict[str, Any], answered: dict[str, Any]) -> Part:
         who["name"], identity and whole_name(identity["issuer"], identity["value"])
     )
     said = []
-    if first := answered.get(message.get("inReplyTo") or message.get("thread")):
+    if first := answered.get(_answers(message)):
         whom = (first["attributedTo"] or {}).get("name", "somebody")
         said.append(f"(To {whom}, {moments.told(_published(first))})")
     said.append(message["content"] if message["type"] == "Note" else "(This message was deleted.)")

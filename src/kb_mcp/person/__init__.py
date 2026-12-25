@@ -38,7 +38,10 @@ CREATE TABLE IF NOT EXISTS person_meant (
 
 
 def bare(name: str) -> str:
-    """Give what two spellings of one name share: neither case, nor accents, nor spaces."""
+    """Give what two spellings of one name share: neither case, nor accents, nor spaces.
+
+    Mentions are kept under it: whoever changes it raises `made_by` in every reader.
+    """
     parted = unicodedata.normalize("NFKD", name.casefold())
     # Of other scripts, a mark tells letters apart, and is no accent.
     return " ".join(ACCENTS.sub("", parted).casefold().split())

@@ -1,4 +1,7 @@
-"""What somebody sees who reads a text at its source, and nothing else that it holds."""
+"""What somebody sees who reads a text at its source, and nothing else that it holds.
+
+The copy keeps what this gives: whoever changes it raises `made_by` in every reader.
+"""
 
 from __future__ import annotations
 

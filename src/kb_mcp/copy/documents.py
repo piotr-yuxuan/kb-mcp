@@ -123,7 +123,8 @@ class Document:
         """The words of each part; where there are several, a line before each says whose they are.
 
         A line of the source that looks like one of these is set off, so that nobody can write
-        words and have them pass for somebody else's.
+        words and have them pass for somebody else's. The search keeps what this gives: whoever
+        changes it raises `made_by` in every reader, and so with `concerned`.
         """
         if self.alone:
             return (DATED.sub(SET_OFF, self.alone.text),)
