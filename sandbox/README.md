@@ -735,6 +735,17 @@ state and dates; and that every document the golden set names is on the site. It
 pages with their versions, and tickets and ideas with their `updated` dates, so that
 two listings can be compared.
 
+To follow this site in a copy of its own, name its space and a project of it once, then
+refresh as [the instructions for agents](../AGENTS.md#sandbox-credentials) say:
+
+```bash
+sops exec-env "$C" 'uv run kb-mcp follow confluence "$ATLASSIAN_SITE" MFS --yes --data-dir /var/tmp/sandbox-copy'
+```
+
+```bash
+sops exec-env "$C" 'uv run kb-mcp follow jira "$ATLASSIAN_SITE" PRB --yes --data-dir /var/tmp/sandbox-copy'
+```
+
 A page is left alone when the hash of the storage format that pandoc writes for it is
 the one recorded on the page, so the pandoc version matters: another version may write
 other HTML for the same Markdown. Pages written from now on record the pandoc version

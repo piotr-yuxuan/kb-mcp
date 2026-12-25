@@ -15,24 +15,27 @@ worktree `.worktree/concepts`; make no other worktree for it. Its plan is the ow
 brief, `docs/work/concepts-brief.md` in the primary checkout, approved as it stands: read
 it before you change anything. It is the plan that the skill `workflow:plans` asks for,
 and that skill's invariants hold; write no other plan, critic, estimate or script of
-checks. What the brief says of features, reviews and size rules here.
+checks. What the brief says of features, reviews and size rules here. Where you cannot read
+it, as in a fresh clone, change nothing before you have asked the owner.
 
 - `docs/work/` stands in the primary checkout alone. It is git-ignored and never
-  committed, and no text of it is copied into a tracked file. Its records are history,
-  never a contract. Once this work has merged, plans are again
+  committed, and no text of it is copied into a tracked file. But for the brief, its records
+  are history, never a contract. Once this work has merged, plans are again
   `docs/work/plans/NNN-slug.md`, each beside its `NNN-checks.sh`; parked ones are under
   `docs/work/held/`, done ones under `docs/work/changelog/`.
-- Checks, run in full before each review and each merge:
+- Checks, `four-loops check` before each commit, and these in full before each review and
+  each merge:
   - `uv run ruff check` and `uv run ruff format --check`;
   - `uv run lint-imports`;
   - `uv run pytest -n 4`, on four workers by pytest-xdist, to keep a laptop cool, where CI
-    and the tutorial spread over every core;
+    spreads over every core;
   - `uv run --with-requirements sandbox/seed_corpus.py --with pytest pytest sandbox`,
     which needs pandoc on `PATH`.
 - The old program is at the tag `before-rewrite`, and is no model for the new one. Write
-  new code from the entry of its concept, the hand-written pages of `docs/reference/` and
-  [the trade-offs](docs/explanation/trade-offs.md), never from an old module. [The shape
-  of the code](docs/explanation/code-layout.md) shows the new one in a page.
+  new code from the entry of its concept, which is `CONCEPT.proposed.md` until the owner has
+  accepted it, the hand-written pages of `docs/reference/` and [the
+  trade-offs](docs/explanation/trade-offs.md), never from an old module. [The shape of the
+  code](docs/explanation/code-layout.md) shows the new one in a page.
 - Why each decision was taken, and what it costs, is in [the
   trade-offs](docs/explanation/trade-offs.md); the formats of what is stored, in [the data
   layout](docs/reference/data-layout.md). Only the reader of a source reads its JSON, and
@@ -58,7 +61,10 @@ checks. What the brief says of features, reviews and size rules here.
 
 Each concept has one entry, `CONCEPT.md`, in its folder; once the owner has accepted it,
 it alone says what the concept means, and [the words of this
-project](#the-words-of-this-project), below, say how it is read and changed.
+project](#the-words-of-this-project), below, say how it is read and changed. That section is
+written by `four-loops`, a program of the owner's that is not published yet: it reads the
+entries, tries their claims, and watches what one concept imports of another. Where it is not
+installed, say so, and go by the contracts of import-linter.
 
 - The concepts are being settled anew. Until the owner accepts the entry that takes a word
   over, [the concepts page](docs/reference/concepts.md) says what the word meant in the
@@ -84,7 +90,8 @@ nothing by themselves:
 - `command.py` and `server.py` are the two ways in: what I type, and what an agent asks.
 
 A concept is given what it needs, such as an open database, and opens nothing itself. The
-contracts of import-linter in `pyproject.toml` hold all of this.
+contracts of import-linter in `pyproject.toml` hold the folders, and the names that
+`ruff.toml` bans hold the rest.
 
 ```
 src/kb_mcp/  the package
