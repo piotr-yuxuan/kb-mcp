@@ -148,7 +148,9 @@ class Chat:
         said = an_object(files.read(self._root, self._root / "source.json"), "source.json")
         # True and "1" are no number, though Python would call the first of them one.
         if type(said.get("format")) is not int or said["format"] != FORMAT:
-            message = f"source.json: the format is not {FORMAT}, the only one that I can read"
+            message = (
+                f"source.json: the format is not {FORMAT}, the only one that this version reads"
+            )
             raise RefusedError(message)
 
     def _object(self, path: Path, rules: dict[str, tuple[bool, str]]) -> dict[str, Any]:

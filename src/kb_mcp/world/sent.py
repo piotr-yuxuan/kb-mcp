@@ -26,12 +26,13 @@ def an_object(said: str | bytes, what: str) -> dict[str, Any]:
 
 @contextmanager
 def understood(what: str) -> Iterator[None]:
-    """Refuse what has not the shape that I know, by the name of a field and no value."""
+    """Refuse what has not the shape that is known, by the name of a field and no value."""
     try:
         yield
     except KeyError as error:
         message = f"what came for {what} has no field {error}"
         raise RefusedError(message) from None
     except (TypeError, ValueError, IndexError, AttributeError) as error:
-        message = f"what came for {what} has not the shape that I know ({type(error).__name__})"
+        why = type(error).__name__
+        message = f"what came for {what} has not the shape that this version knows ({why})"
         raise RefusedError(message) from None

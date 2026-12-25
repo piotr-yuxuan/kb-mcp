@@ -67,7 +67,7 @@ def test_a_space_that_does_not_exist_is_named(office: Office) -> None:
 
     said = office.run("refresh", "--yes")
 
-    assert "wiki/NONE: broken off: the site shows me no space NONE" in said.aside
+    assert "wiki/NONE: broken off: the site shows you no space NONE" in said.aside
 
 
 def test_no_address_of_mail_is_kept(office: Office) -> None:

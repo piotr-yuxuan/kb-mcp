@@ -53,7 +53,7 @@ def test_one_site_stops_alone(kept: sqlite3.Connection) -> None:
 
     sign_ins.expire(WIKI, sign_ins.credential(WIKI).headers)
 
-    with pytest.raises(SignInNeededError, match="no longer takes my sign-in"):
+    with pytest.raises(SignInNeededError, match="no longer takes your sign-in"):
         SignIns(kept, {}).credential(WIKI)
     assert sign_ins.credential(OTHER).headers == {"Cookie": "other"}
 
@@ -157,7 +157,7 @@ def test_i_sign_in_once_and_am_read_as_me(office: Office) -> None:
 
     office.site.signed_in = False
     said = office.run("refresh", "--yes")
-    assert f"no longer takes my sign-in: run `kb-mcp sign-in https://{SITE}`" in said.aside
+    assert f"no longer takes your sign-in: run `kb-mcp sign-in https://{SITE}`" in said.aside
 
 
 def test_a_renewed_cookie_serves_the_next_run(office: Office) -> None:
@@ -187,7 +187,7 @@ def test_signed_out_is_nobody(office: Office) -> None:
 
     assert "Signed out of" in office.run("sign-out", SITE, "--yes").aside
 
-    assert "I am not signed in to" in office.run("refresh", "--yes").aside
+    assert "You are not signed in to" in office.run("refresh", "--yes").aside
     assert office.run("read", "wiki:1").status == 0
     assert "No sign-in was kept" in office.run("sign-out", SITE, "--yes").aside
 

@@ -99,7 +99,10 @@ def test_a_moment_before_all_others_ends_no_run(jira: Office) -> None:
 
     said = jira.run("refresh", "--yes")
 
-    assert "jira:OPS-1: what came for jira:OPS-1 has not the shape that I know" in said.aside
+    assert (
+        "jira:OPS-1: what came for jira:OPS-1 has not the shape that this version knows"
+        in said.aside
+    )
 
 
 def test_an_issue_that_moves_to_another_project_has_another_name(jira: Office) -> None:
@@ -126,7 +129,9 @@ def test_what_is_no_project_is_named(jira: Office) -> None:
 
     said = jira.run("refresh", "--yes")
 
-    assert "jira/NONE: broken off: the site does not show me /rest/api/3/project/NONE" in said.aside
+    assert (
+        "jira/NONE: broken off: the site does not show you /rest/api/3/project/NONE" in said.aside
+    )
 
 
 def test_what_somebody_is_to_an_issue_is_asked(jira: Office) -> None:

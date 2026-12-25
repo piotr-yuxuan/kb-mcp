@@ -163,7 +163,7 @@ def test_a_refused_sign_in_is_not_said() -> None:
     with pytest.raises(RefusedError) as refused:
         site.get("/wiki/api/v2/spaces")
 
-    assert "stopped taking my sign-in" in str(refused.value)
+    assert "stopped taking your sign-in" in str(refused.value)
     assert "first-cookie" not in str(refused.value)
 
 

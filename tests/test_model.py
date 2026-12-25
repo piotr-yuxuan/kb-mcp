@@ -53,7 +53,7 @@ def test_a_list_that_fails_is_not_a_missing_one(office: Office) -> None:
     ("answer", "told"),
     [
         (httpx.Response(200, json={"data": [{"index": 7, "embedding": [1]}]}), "has no field 0"),
-        (httpx.Response(200, json={"data": "text"}), "has not the shape that I know"),
+        (httpx.Response(200, json={"data": "text"}), "has not the shape that this version knows"),
         (httpx.Response(200, content=b"[" * 200_000), "is not a JSON object"),
         (httpx.Response(307, headers={"Location": "https://x.example.invalid"}), "HTTP 307"),
         (httpx.Response(401), "refuses the key: check KB_MCP_MODEL_KEY"),

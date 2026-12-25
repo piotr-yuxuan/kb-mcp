@@ -113,7 +113,9 @@ class Site:
         """Give what the site answers, and the headers that proved to it that it was me."""
         url = self.address + path
         if urlsplit(url).netloc != urlsplit(self.address).netloc:
-            message = f"{self.address} sent me elsewhere for a part of its answer, and I did not go"
+            message = (
+                f"{self.address} pointed elsewhere for a part of its answer, which is not followed"
+            )
             raise RefusedError(message)
         request = self._client.build_request(
             "GET", url, params=asked or None, headers={"Accept": "application/json"}
@@ -124,7 +126,7 @@ class Site:
         if reply.status in NOT_ME:
             self._refuse(shown)
         if reply.status in {403, 404}:
-            message = f"the site does not show me {where} (HTTP {reply.status})"
+            message = f"the site does not show you {where} (HTTP {reply.status})"
             raise NotShownError(message)
         if reply.status != 200:  # noqa: PLR2004
             message = f"HTTP {reply.status} for {where}"
@@ -155,7 +157,7 @@ class Site:
         self._as_me.expire(shown)
         self._as_me.headers()
         message = (
-            f"{self.address} stopped taking my sign-in, and has a new one since: refresh again"
+            f"{self.address} stopped taking your sign-in, and has a new one since: refresh again"
         )
         raise RefusedError(message)
 

@@ -46,9 +46,9 @@ class HeldBackError(RefusedError):
     def __init__(self, server: str, why: str) -> None:
         """Say what was held back, and how I would say yes."""
         super().__init__(
-            f"no text was sent to {server}: {why}. Only I can say yes to it, for one run, by"
-            f" refresh, ask or evaluate with --send-text-to {server}; or set a model that runs on"
-            " this machine."
+            f"no text was sent to {server}: {why}. Only the person whose copy this is"
+            f" can say yes to it, for one run, by --send-text-to {server}; or set a model that"
+            " runs on this machine."
         )
 
 
@@ -101,7 +101,7 @@ def keep(folder: Path, home: Path, followed_by_git: Path | None) -> None:
     elif names:
         why = f"{names[0]} is synchronised"
     elif any(folder.is_relative_to(home / name) for name in MAYBE_SENT_AWAY):
-        why = "macOS may synchronise it with iCloud"
+        why = "a Mac may synchronise it with iCloud"
     if why:
         message = (
             f"{folder} never gets a copy of what you can read: {why}. Name another folder with"

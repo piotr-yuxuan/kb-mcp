@@ -53,7 +53,7 @@ class Confluence:
         with understood(f"the list of {key}"), self._site.knowing_me(self.kind):
             spaces = list(self._site.pages("/wiki/api/v2/spaces", keys=key))
             if not spaces:
-                message = f"the site shows me no space {key}"
+                message = f"the site shows you no space {key}"
                 raise NotShownError(message)
             self._list(key, spaces[0]["id"])
             self._add_folders(key, spaces[0]["id"], held)
