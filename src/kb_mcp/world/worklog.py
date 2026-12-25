@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 from kb_mcp.copy import Document, Mention, Part, Shown
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
+from kb_mcp.shared.whole_name import whole_name
 from kb_mcp.world import files, marks, org
 from kb_mcp.world.org import Heading
 from kb_mcp.world.sent import understood
@@ -95,7 +96,7 @@ class WorkLog:
         if key == "transcripts":
             return Shown({ref: self._touched(path) for ref, path in self._transcripts.items()})
         self._found = {
-            f"{self._name}:{number}": json.dumps(sent).encode()
+            whole_name(self._name, number): json.dumps(sent).encode()
             for number, sent in self._notes(journal)
         }
         return Shown({ref: files.digest(sent) for ref, sent in self._found.items()})
@@ -124,7 +125,7 @@ class WorkLog:
                 ref=ref,
                 kind=sent["kind"],
                 revision=sent.get("revision") or files.digest(received),
-                above=sent.get("above") and f"{self._name}:{sent['above']}",
+                above=sent.get("above") and whole_name(self._name, sent["above"]),
                 changed=moments.read(changed),
                 received=received,
                 made_by=self.made_by,
@@ -145,9 +146,9 @@ class WorkLog:
         paths = files.under(self._root, FOLDERS, ".org")
         for path in sorted(paths, key=lambda path: (path.parent.name, path.name, path)):
             within = path.relative_to(self._root)
-            ref = f"{self._name}:{_number(within)}"
+            ref = whole_name(self._name, _number(within))
             if ref in found:
-                ref = f"{self._name}:t-{files.digest(str(within).encode())}"
+                ref = whole_name(self._name, f"t-{files.digest(str(within).encode())}")
             found[ref] = path
         return found
 
@@ -182,7 +183,7 @@ class WorkLog:
         link = FILE_LINK.search(meeting.properties.get("MEETING", ""))
         if link is None:
             return None
-        ref = f"{self._name}:{_number(Path(link[1]))}"
+        ref = whole_name(self._name, _number(Path(link[1])))
         return ref if ref in self._transcripts else None
 
 

@@ -13,6 +13,7 @@ from itertools import combinations
 from typing import TYPE_CHECKING
 
 from kb_mcp.shared.refused import RefusedError
+from kb_mcp.shared.whole_name import parted
 
 if TYPE_CHECKING:
     import sqlite3
@@ -128,7 +129,7 @@ class Persons:
         for _, identities in sorted(told.bearers.items()):
             for pair in combinations(sorted(identities), 2):
                 one, other = map(told.one, pair)
-                if one != other and len({identity.partition(":")[0] for identity in pair}) > 1:
+                if one != other and len({parted(identity)[0] for identity in pair}) > 1:
                     found.setdefault((one, other), (told.person(one), told.person(other), pair))
         return list(found.values())
 

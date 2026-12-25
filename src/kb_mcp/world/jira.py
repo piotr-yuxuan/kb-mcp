@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from kb_mcp.copy import Document, Mention, Part, Shown
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
+from kb_mcp.shared.whole_name import parted, whole_name
 from kb_mcp.world.html import markdown
 from kb_mcp.world.sent import understood
 from kb_mcp.world.site import MOST_PAGES, identity
@@ -60,11 +61,11 @@ class Jira:
         """Give the ref of an issue from its key, or fail where it is none."""
         if not ISSUE_KEY.fullmatch(key):
             raise ValueError
-        return f"{self._name}:{key}"
+        return whole_name(self._name, key)
 
     def fetch(self, ref: str) -> Document:
         """Read an issue that the last list named, with all its comments."""
-        path = f"/rest/api/3/issue/{ref.partition(':')[2]}"
+        path = f"/rest/api/3/issue/{parted(ref)[1]}"
         issue = self._site.get(path, expand="renderedFields")
         with understood(ref):
             comments = list(self._comments(f"{path}/comment"))

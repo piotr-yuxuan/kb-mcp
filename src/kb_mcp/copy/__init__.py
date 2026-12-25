@@ -26,6 +26,7 @@ from kb_mcp.copy.documents import (
 )
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
+from kb_mcp.shared.whole_name import whole_name
 
 if TYPE_CHECKING:
     import sqlite3
@@ -315,10 +316,11 @@ class Copy:
         known = self._kept.execute("SELECT ref FROM copy_document WHERE ref = ?", (called,))
         # An address may go on, after what stands for the document, with its title or a comment.
         address = re.split(r"[?#]", called)[0].rstrip("/") + "/"
+        mine = [whole_name(one.name, called) for one in self.sources()]
         found = known.fetchall() or self._kept.execute(
-            "SELECT ref FROM copy_document WHERE substr(ref, instr(ref, ':') + 1) = ?"
+            "SELECT ref FROM copy_document WHERE ref IN (SELECT value FROM json_each(?))"
             " OR instr(?, rtrim(address, '/') || '/') = 1 ORDER BY ref",
-            (called, address),
+            (json.dumps(mine), address),
         )
         refs = [ref for (ref,) in found]
         if len(refs) == 1:

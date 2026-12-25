@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 from kb_mcp.copy import Document, Mention, Part, Shown
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
+from kb_mcp.shared.whole_name import whole_name
 from kb_mcp.world.html import markdown
 from kb_mcp.world.sent import understood
 from kb_mcp.world.site import NotShownError, identity
@@ -70,7 +71,7 @@ class Confluence:
 
     def _ref(self, number: str) -> str:
         """Give the ref of a document from its number, or fail where it is none."""
-        return f"{self._name}:{int(number)}"
+        return whole_name(self._name, str(int(number)))
 
     def fetch(self, ref: str) -> Document:
         """Read a document that the last list named."""

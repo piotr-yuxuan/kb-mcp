@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any
 from kb_mcp.copy import Document, Mention, Part, Shown
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
+from kb_mcp.shared.whole_name import whole_name
 from kb_mcp.world import files
 from kb_mcp.world.sent import an_object, understood
 
@@ -91,7 +92,7 @@ class Chat:
             (path.stem, self._messages(path))
             for path in files.under(self._root / key, ("messages",), ".jsonl")
         ]
-        if gone := sorted(set(held).difference(f"{self._name}:{key}-{one}" for one, _ in periods)):
+        if gone := sorted(set(held).difference(self._ref(key, one) for one, _ in periods)):
             message = (
                 f"{key}/messages no longer has the file of {', '.join(gone)}: put it back or, to do"
                 f" without it, `kb-mcp forget {gone[0]}`"
@@ -110,10 +111,13 @@ class Chat:
                 if (one := message.get("inReplyTo") or message.get("thread")) in said
             }
             sent = {"about": lasting, "messages": messages, "answered": answered}
-            found[f"{self._name}:{key}-{period}"] = json.dumps(sent).encode()
+            found[self._ref(key, period)] = json.dumps(sent).encode()
         self._found |= found
         revisions = {ref: files.digest(sent) for ref, sent in found.items()}
         return Shown(revisions, as_of=moments.read(about["as_of"]))
+
+    def _ref(self, key: str, period: str) -> str:
+        return whole_name(self._name, f"{key}-{period}")
 
     def fetch(self, ref: str) -> Document:
         """Read a document that the last list named."""
@@ -202,7 +206,9 @@ def _published(message: dict[str, Any]) -> datetime:
 def _part(message: dict[str, Any], answered: dict[str, Any]) -> Part:
     who = message.get("attributedTo")
     identity = who and who.get("identity")
-    by = who and Mention(who["name"], identity and f"{identity['issuer']}:{identity['value']}")
+    by = who and Mention(
+        who["name"], identity and whole_name(identity["issuer"], identity["value"])
+    )
     said = []
     if first := answered.get(message.get("inReplyTo") or message.get("thread")):
         whom = (first["attributedTo"] or {}).get("name", "somebody")

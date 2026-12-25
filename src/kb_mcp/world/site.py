@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from kb_mcp.shared.refused import RefusedError
+from kb_mcp.shared.whole_name import whole_name
 from kb_mcp.world.http import patiently
 from kb_mcp.world.sent import understood
 
@@ -45,7 +46,7 @@ def address(said: str) -> str:
 
 def identity(account: str) -> str:
     """Give the identity that an account is: one person has the same in both products."""
-    return f"atlassian:{account}"
+    return whole_name("atlassian", account)
 
 
 class AsMe(httpx.Auth):
