@@ -101,18 +101,19 @@ def _bring(run: Run, reader: Reader, scope: Scope, refs: Collection[str], at: da
 
 
 def _fetched(reader: Reader, refs: list[str]) -> Iterator[tuple[str, Document | RefusedError]]:
-    """Fetch some documents at once, and give each, or why it did not come, in their order."""
-    pool = ThreadPoolExecutor(AT_ONCE)
-    try:
-        for ref, coming in [(ref, pool.submit(reader.fetch, ref)) for ref in refs]:
-            try:
-                yield ref, coming.result()
-            except SignInNeededError, http.UnreachableError:
-                raise
-            except RefusedError as error:
-                yield ref, error
-    finally:
-        pool.shutdown(cancel_futures=True)
+    """Fetch a few documents at once, and give each, or why it did not come, in their order.
+
+    What concerns the whole site, and no single document, ends it: nothing more is asked.
+    """
+    with ThreadPoolExecutor(AT_ONCE) as pool:
+        for some in batched(refs, AT_ONCE, strict=False):
+            for ref, coming in [(ref, pool.submit(reader.fetch, ref)) for ref in some]:
+                try:
+                    yield ref, coming.result()
+                except SignInNeededError, http.UnreachableError:
+                    raise
+                except RefusedError as error:
+                    yield ref, error
 
 
 def _put(run: Run, scope: Scope, document: Document) -> None:

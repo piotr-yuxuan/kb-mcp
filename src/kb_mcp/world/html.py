@@ -245,7 +245,10 @@ class _Writer:
                 continue
             cell = next(waiting, None)
             if cell is None:
-                return line
+                if not down or max(down) < len(line):
+                    return line
+                line.append("")
+                continue
             blocks = self.blocks(cell)
             said = "<br>".join(blocks).replace("\n", "<br>").replace("|", "\\|")
             for _ in range(_span(cell, "colspan")):
