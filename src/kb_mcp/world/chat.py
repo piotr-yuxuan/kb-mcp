@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection
 
 FORMAT = 1
-ID = r"[a-z0-9]+(?:-[a-z0-9]+)*"
+ID = r"(?=.{1,40}\Z)[a-z0-9]+(?:-[a-z0-9]+)*"
 MOMENT = r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z"
 LINE = r"[^\x00-\x1f\x7f\x85\u2028\u2029]*\S[^\x00-\x1f\x7f\x85\u2028\u2029]*"
 MESSAGE_ID = r"[A-Za-z0-9]{1,64}"
@@ -75,7 +75,13 @@ class Chat:
     def keys(folder: str) -> list[str]:
         """Give the keys of all the conversations that an archive holds."""
         found = files.under(Path(folder), (".",), "conversation.json")
-        return sorted(path.parent.name for path in found if path.parent.parent == Path(folder))
+        if keys := sorted(one.parent.name for one in found if one.parent.parent == Path(folder)):
+            return keys
+        message = (
+            f"{folder} holds no conversation: give the folder in which source.json stands, once"
+            " there is one beside it."
+        )
+        raise RefusedError(message)
 
     def list(self, key: str, held: Collection[str] = ()) -> Shown:
         """List a conversation whole: what changes with each file of its messages, by its ref.

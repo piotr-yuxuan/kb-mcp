@@ -38,6 +38,16 @@ def test_the_archive_is_never_written_to(office: Office, archive: Path) -> None:
     assert {path: path.stat().st_mtime_ns for path in (archive, *archive.rglob("*"))} == before
 
 
+def test_a_folder_around_the_archive_is_no_archive(office: Office) -> None:
+    """Following nothing would look like an archive in which there is nothing."""
+    shutil.copytree(FIXTURE, office.home / "archives" / "teams")
+
+    said = office.run("follow", "chat", str(office.home / "archives"), "--yes")
+
+    assert said.status == 1
+    assert "holds no conversation: give the folder in which source.json stands" in said.aside
+
+
 @pytest.mark.usefixtures("archive")
 def test_a_message_is_read_under_who_wrote_it(office: Office) -> None:
     """ReadAsItStood: each message, who wrote it and when, what it answers, and that it changed."""
@@ -166,6 +176,7 @@ def change(folder: Path, name: str, how: Callable[[dict], None]) -> None:
         ),
         ("messages/2024-W50.jsonl", lambda one: one["attributedTo"].pop("name"), "name is missing"),
         ("conversation.json", lambda one: one.update(id="other"), "the id of another"),
+        ("conversation.json", lambda one: one.update(id="a" * 41), "id is off its rule"),
         ("conversation.json", lambda one: one.update(as_of="2024-12-01T00:00:00Z"), "put back to"),
         ("conversation.json", lambda one: one.update(url="http://x"), "url is off its rule"),
     ],
