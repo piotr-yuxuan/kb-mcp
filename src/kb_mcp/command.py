@@ -83,9 +83,9 @@ def serve(_: argparse.Namespace, run: Run, __: Terminal) -> None:
 def refresh(_: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Read every scope that is followed, and say which could not be read whole."""
     if broken := refreshing.refresh(run):
-        names = ", ".join(map(str, broken))
+        names = ", ".join(str(age.scope) for age in broken)
         message = f"{names}: not read whole. The same refresh takes them up again."
-        raise RefusedError(message)
+        raise RefusedError(message, among=[f"Why, for {age.scope}: {age.broken}" for age in broken])
     terminal.print("Every scope that is followed was read whole: kb-mcp status says as of when.")
 
 

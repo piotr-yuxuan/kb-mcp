@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from concurrent.futures import Future
 
-    from kb_mcp.copy import Document, Reading, Scope
+    from kb_mcp.copy import Age, Document, Reading, Scope
     from kb_mcp.syncs import Run
     from kb_mcp.world.sources import Reader
 
@@ -34,7 +34,7 @@ READ_BETWEEN_WORDS = 100
 LEARNT_BETWEEN_WORDS = 10
 
 
-def refresh(run: Run) -> list[Scope]:
+def refresh(run: Run) -> list[Age]:
     """Read every scope that is followed, one after the other, and give those that broke off."""
     with (
         database.opened(run.settings.folder, database.SIGN_INS) as kept,
@@ -63,7 +63,7 @@ def refresh(run: Run) -> list[Scope]:
             except OvertakenError as error:
                 run.tell(f"{error}.")
     _learn(run)
-    return broken
+    return [age for age in run.copy.ages() if age.broken and age.scope in broken]
 
 
 def _read(run: Run, scope: Scope, site: Callable[[str], Site]) -> bool:
@@ -86,7 +86,7 @@ def _read(run: Run, scope: Scope, site: Callable[[str], Site]) -> bool:
     except RefusedError as error:
         with run.together():
             run.copy.break_off(reading, str(error))
-        run.tell(f"{scope}: broken off: {error}")
+        run.tell(f"{scope}: broken off")
         return False
     return True
 

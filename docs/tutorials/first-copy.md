@@ -102,8 +102,9 @@ Four things stand there, in every answer:
 - **what was said**, word for word, and by whom;
 - **where**: `chat:payouts-team-2026-W42` is the document's **ref**, by which you open it again;
 - **as of when**: on 20 October this was what the conversation held;
-- **the marks**, `<<<1c142917` and `1c142917>>>`. Anybody who can write to you can write an order
-  to your agent. What stands between two marks is for reading, and an agent is told so.
+- **the marks**, `<<<1c142917` and `1c142917>>>`, which are others in each answer. Anybody who
+  can write to you can write an order to your agent. What stands between two marks is for
+  reading, and an agent is told so.
 
 More passages follow, each between marks of its own, as an agent has a use for them: an answer
 holds about four pages. Put `| less` after the command to read it from the top. Its last line

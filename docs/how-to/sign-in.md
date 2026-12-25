@@ -37,7 +37,7 @@ One sign-in serves Confluence and Jira where they are the same site.
 says so, and the copy stays as it was:
 
 ```text
-wiki/ENG: broken off: https://example.atlassian.net no longer takes your sign-in: run `kb-mcp sign-in https://example.atlassian.net`.
+Why, for wiki/ENG: https://example.atlassian.net no longer takes your sign-in: run `kb-mcp sign-in https://example.atlassian.net`.
 ```
 
 Sign in again, then type the same refresh.

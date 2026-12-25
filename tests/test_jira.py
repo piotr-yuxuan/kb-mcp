@@ -129,9 +129,7 @@ def test_what_is_no_project_is_named(jira: Office) -> None:
 
     said = jira.run("refresh", "--yes")
 
-    assert (
-        "jira/NONE: broken off: the site does not show you /rest/api/3/project/NONE" in said.aside
-    )
+    assert "Why, for jira/NONE: the site does not show you /rest/api/3/project/NONE" in said.aside
 
 
 def test_what_somebody_is_to_an_issue_is_asked(jira: Office) -> None:

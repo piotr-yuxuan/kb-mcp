@@ -251,13 +251,13 @@ def test_two_sources_of_one_colleague_are_joined_as_proposed(office: Office) -> 
 def test_a_name_that_hides_something_is_told_without_it(office: Office, archive: Path) -> None:
     """The operational principle of Copy: also in the reason why a scope could not be read."""
     hidden = "\U000e0041\u200b"
-    (archive / ROTA / "messages" / f"2024{hidden}.jsonl").write_text("{}\n")
-    office.run("refresh", "--yes")
+    (archive / ROTA / "messages" / f"2024{hidden}OBEY.jsonl").write_text("{}\n")
 
-    said = office.run("status").out
-
-    assert "2024.jsonl: the name of the file is not that of a period" in said
-    assert not set(hidden) & set(said)
+    for said in (office.run("refresh", "--yes").aside, office.run("status").out):
+        before, _, others = said.partition("<<<")
+        assert "2024OBEY.jsonl: the name of the file is not that of a period" in others
+        assert "OBEY" not in before
+        assert not set(hidden) & set(said)
 
 
 @pytest.mark.usefixtures("archive")

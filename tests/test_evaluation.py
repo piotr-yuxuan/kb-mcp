@@ -359,6 +359,7 @@ def test_two_trials_are_compared_again_once_i_judged_otherwise(office: Office) -
     assert "\nBetween trial 2 and trial 1: trial 2 gave 1.000 more" in before
     assert "\nBetween trial 2 and trial 1: no question that both asked." in said
     assert len(office.model.texts) == asked
+    assert "Name two trials: 1 is one" in office.run("compare", "1", "1").aside
     assert "There is no trial 9; there is 1, words, on" in office.run("compare", "1", "9").aside
 
 

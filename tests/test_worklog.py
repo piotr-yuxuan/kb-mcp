@@ -145,7 +145,7 @@ def test_a_disk_that_is_not_there_empties_nothing(office: Office, log: Path) -> 
 
     said = office.run("refresh", "--yes")
 
-    assert "log/transcripts: broken off: todo.org cannot be read" in said.aside
+    assert "Why, for log/transcripts: todo.org cannot be read" in said.aside
     assert "gone from its source" not in read(office, "t-20261020-1")
 
 

@@ -30,7 +30,8 @@ command again.
 
 First have the other program bring its archive up to date, then refresh. A conversation is as
 old as the archive says, and not as your last refresh: `kb-mcp status` and every answer give
-that day. Where the archive lacks the beginning of one, they say from when on it has it.
+that day. Where the archive lacks the beginning of one, `kb-mcp status` says from when on it has
+it, and so does an answer that found nothing there.
 
 ## Say who is who
 
