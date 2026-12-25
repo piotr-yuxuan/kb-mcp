@@ -79,15 +79,18 @@ place: each list gives a passage 1 / (20 + its place).
   it wins.
 - **Cost.** A model, whose own server must be running. Without one, words alone are looked for,
   and the answer says so. `deploy` does not find `deployment` by words: a stemmer knows one
-  language, and the texts are in several.
+  language, and the texts are in several. Small words, such as "the", are not looked for beside
+  others. Each way brings its first 200 passages, and where there may be more, the last answer
+  says that a search goes no deeper.
 - **Rejected.** A model that reads the question again with each passage, a reranker. Measured on
   the sandbox with the program before this one, it ranked worse (MRR@10 of 0.542 to 0.557,
   against 0.639 without it) and took about half a minute for each question on a laptop.
 
 ### One cut, that can be changed
 
-Passages are about 1,200 characters, cut between paragraphs, each with its heading and the end
-of the one before it. A heading is never parted from what stands below it.
+Passages are about 1,200 characters, cut between paragraphs, each with its heading and the last
+paragraphs of the one before it, where these fit in 240 characters. A heading is never parted
+from what stands below it.
 
 - **Why.** Of the four cuts that the program before this one compared, windows with an overlap
   ranked best. A single one leaves nothing to set.
@@ -108,7 +111,7 @@ person who bears it, or of nobody where there are several.
 - **Rejected.** Likeness of names, initials, or a first name joined to whoever was at the
   meeting: each joins two persons now and then, without a word.
 
-### Judging the search is part of the program
+### Evaluating the search is part of the program
 
 Questions are kept as agents ask them; I say which words answer them; `evaluate` asks them again.
 
@@ -161,7 +164,9 @@ the content itself, and an agent is told to obey none of it.
 
 - **Why.** Anybody who can write a page can write an order to my agent in it, or words that look
   like the next item of the answer, with a source that never said them.
-- **Cost.** A mark is advice: a model may still obey what it reads.
+- **Cost.** A mark is advice: a model may still obey what it reads. In a text by several, a line
+  that looks like the ones that say who speaks, such as `[Ada Example, 2026-10-19 08:30]`, is
+  given a backslash, also where it is a line of code.
 - **Rejected.** Rewriting what looks like an order, after which a page no longer reads as it was
   written.
 

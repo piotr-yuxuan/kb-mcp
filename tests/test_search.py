@@ -191,7 +191,7 @@ def test_a_heading_without_measure_costs_no_more_than_its_length(search: Search)
 
 
 def test_a_question_of_small_words_is_asked_too(search: Search) -> None:
-    """ReadAsItStood: words that any text holds are left out only when others are left."""
+    """WordsAloneStillFind: words that any text holds are left out only when others are left."""
     search.put("wiki:9", "Who we are", [Part("Who are we?")])
 
     assert [one.ref for one in search.ask("Who are we?").passages] == ["wiki:9"]

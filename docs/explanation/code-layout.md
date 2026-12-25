@@ -14,7 +14,7 @@ command.py  server.py      the two ways in: what I type, and what an agent asks
         │
      copy/  search/  answer/  consent/  sign_in/  person/  evaluation/
         │                  the concepts: each decides one thing, and imports no other
-     shared/               a moment as text, and a refusal: values without a meaning
+     shared/               a moment as text, a whole name, a refusal: values without a meaning
 ```
 
 What stands higher may use what stands lower, never the reverse. A concept imports `shared/` and

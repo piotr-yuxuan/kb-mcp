@@ -43,7 +43,7 @@ program writes this page of itself: after a change to a tool, run
 
 Every tool only reads the copy. An answer is text, of about {ROOM:,} characters at most; what did
 not fit is said at its end, with the call that goes on. A question that is asked is kept on this
-machine, so that the search can be judged by it later.
+machine, so that the search can be evaluated by it later.
 """
 
 

@@ -21,7 +21,7 @@ reference gives the facts; an explanation says why.
 - [Follow a work log](how-to/work-log.md) kept in org files.
 - [Follow conversations](how-to/conversations.md) that another program archives.
 - [Say who is who](how-to/who-is-who.md), where a colleague has several names.
-- [Judge the search](how-to/judge-the-search.md) on your own questions.
+- [Evaluate the search](how-to/judge-the-search.md) on your own questions.
 - [Leave the old program](how-to/leave-the-old-program.md), of which this one keeps nothing.
 - [Add a kind of source](how-to/add-a-source.md), for contributors.
 

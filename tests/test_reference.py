@@ -36,6 +36,8 @@ def test_every_setting_is_told() -> None:
 
     known = {f"KB_MCP_{name.upper()}" for name in (*settings.IN_FILE, "model_key", *settings.LENT)}
     assert set(re.findall(r"KB_MCP_[A-Z_]+", said)) == known
+    assert f"| `KB_MCP_MODEL` | `{settings.MODEL}` |" in said
+    assert f"| `KB_MCP_MODEL_URL` | `{settings.MODEL_URL}` |" in said
 
 
 def test_each_claim_has_a_test_and_each_test_its_claim() -> None:

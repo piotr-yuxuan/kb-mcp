@@ -1,4 +1,4 @@
-# Judge the search
+# Evaluate the search
 
 How to know whether another model, or a new version of the program, finds more of what you look
 for. You say which words answer some of your questions; the program asks them in several ways,

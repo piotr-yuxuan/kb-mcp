@@ -1,4 +1,4 @@
-"""What `scripts/evaluate.py` does on the machine where I judge the search."""
+"""What `scripts/evaluate.py` does on the machine where I evaluate the search."""
 
 from __future__ import annotations
 

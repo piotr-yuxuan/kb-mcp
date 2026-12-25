@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Judge the search of kb-mcp on my own questions, and pack the figures to hand them on.
+"""Evaluate the search of kb-mcp on my own questions, and pack the figures to hand them on.
 
 It has the model of the settings learnt, asks each question that I judged by words, by meaning
 and by both, then does the same with each model that `--compare` names, against the first. What

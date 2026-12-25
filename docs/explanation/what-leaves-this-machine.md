@@ -33,7 +33,8 @@ browser.
 No message holds one of them. An error of a server is told by its kind and its number, and never
 by its words, which may repeat what was sent.
 
-What you and your agents ask is kept in the copy, in clear, until you delete its folder.
+What you and your agents ask is kept in the folder of the copy, in clear, until you delete that
+folder.
 
 An agent's server never opens `sign-in.sqlite`, and none of its tools can reach a site.
 

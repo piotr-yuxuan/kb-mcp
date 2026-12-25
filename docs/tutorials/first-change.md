@@ -76,7 +76,7 @@ Three places could hold the change:
   value, whichever they are.
 - **The reader of work logs**, `src/kb_mcp/world/worklog.py`, which alone knows what `[#A]` is.
 
-So the reader says it, and nothing else changes. In `worklog.py`, below `NUMBER = …`, add:
+So the reader says it, and nothing else changes. In `worklog.py`, below `OWN_NAME = …`, add:
 
 ```python
 PRIORITY = re.compile(r"\[#([A-Z])\]")

@@ -59,10 +59,11 @@ Any that takes a server over stdio will do: the command is `kb-mcp`, with the on
 `serve`.
 
 An agent that has a shell and no MCP can type [the commands](shell.md) instead: they give the
-same answers.
+same answers. It can type all of them, also those that write, or send text to a model's server.
 
-What an agent asks is kept on this machine, as what you ask is, so that you can [judge the
-search](judge-the-search.md) by it: `kb-mcp questions` lists them. None can be removed by itself.
+What an agent asks is kept on this machine, as what you ask is, so that you can [evaluate the
+search](judge-the-search.md) by it: `kb-mcp questions` lists them. None can be removed by
+itself.
 
 ## Have it look there
 

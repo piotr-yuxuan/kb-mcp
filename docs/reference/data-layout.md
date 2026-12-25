@@ -45,8 +45,8 @@ old key is said to be gone.
 
 No answer knows of these, and none says so:
 
-- of Confluence, the comments on a page, and what its attached files and its images hold: only
-  their names stand in the text;
+- of Confluence, the whiteboards and the databases; the comments on a page; and what its attached
+  files and its images hold: only the names of these stand in the text;
 - of Jira, attached files, and the fields that a site adds of its own;
 - of a work log, what stands in `todo.org` before its first heading, and the drawers of
   properties.

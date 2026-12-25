@@ -36,7 +36,7 @@ Some models were taught to read certain words before a question or a passage. Th
 them for `qwen3-embedding`, `embeddinggemma`, `nomic-embed-text` and `snowflake-arctic-embed2`;
 to any other it gives the plain text.
 
-Which one is better for you? [Judge the search](judge-the-search.md) on your own questions.
+Which one is better for you? [Evaluate the search](judge-the-search.md) on your own questions.
 
 ## With another server on this machine
 
@@ -62,7 +62,8 @@ do not.
 
 The same option holds for a server that is not on this machine, whose address must begin with
 `https://`. **It is then sent the words of every passage that is new, and of every question.**
-No setting can say this yes for you, and no agent can either.
+No setting can say this yes for you, and no agent that asks the server can. One that has a shell
+can type the option, as it can type anything else.
 
 A key goes in the variable `KB_MCP_MODEL_KEY`, and never in the file.
 

@@ -47,7 +47,8 @@ Your notes may say "Ada" where you mean Ada Example:
 kb-mcp mean "Ada" "Ada Example"
 ```
 
-This holds wherever a source gives the name without an identity. Case and accents do not count: `ada` is the same name.
+This holds wherever a source gives the name without an identity. Case, accents
+and spaces do not count: `ada` is the same name.
 
 ## Take it back
 
@@ -65,7 +66,7 @@ them.
 ## Ask about them
 
 ```bash
-kb-mcp ask "retry limit" --who "Ada Example" --as speaker
+kb-mcp ask "retry limit" --who "Ada Example" --as author
 ```
 
 `--as` says what they are to the text: `author`, `editor`, `assignee`, `commenter`, `participant` or

@@ -116,6 +116,8 @@ What the program expects of it is `Reader`, in
   whenever `make` changes.
 - `key` and `keys` turn what is typed after `kb-mcp follow` into scopes. A site, which has too
   many to follow them all, has no `keys`, but `SUCH_AS`, the example that a message gives.
+- `facts` are pairs of a name and a value, by which `--having` narrows a question. Three names are
+  the program's own, and no fact may bear them: `kind`, `scope` and `who`.
 
 Read as an untrusting stranger: what stands in a field may be anything. `understood` turns a
 field that is missing or of another shape into a refusal that names the field, and none of what
@@ -123,7 +125,9 @@ it holds.
 
 A place that is reached over the network is read by [`Site`](../../src/kb_mcp/world/site.py),
 which waits for a server that is busy, sends the sign-in to its own site alone, and only ever
-asks. [Confluence's reader](../../src/kb_mcp/world/confluence.py) is the example to follow.
+asks. [Confluence's reader](../../src/kb_mcp/world/confluence.py) is the example to follow. Its
+`WHO_I_AM` is the path at which the site says who asks. Its `list` stands within `knowing_me`,
+which asks there before and after: many a site answers a stranger too, and lists less.
 
 ## 3. Add it to the table
 

@@ -51,8 +51,8 @@ lists what stands at the top of a scope; with a ref, what stands right below tha
 ## In a script
 
 A command that changes something of yours asks first, and without a terminal refuses: give it
-`--yes`. `ask` alone writes without asking: it keeps the question, by which you can [judge the
-search](judge-the-search.md).
+`--yes`. `ask` alone writes without asking: it keeps the question, by which you can [evaluate
+the search](judge-the-search.md).
 
 ```bash
 kb-mcp refresh --yes 2> ~/kb-refresh.log || echo "See ~/kb-refresh.log"
