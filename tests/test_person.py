@@ -132,13 +132,19 @@ def test_a_name_may_mean_a_name(persons: Persons) -> None:
 
 def test_proposed_are_the_same_names_of_two_issuers(persons: Persons) -> None:
     """The action propose: until I have joined them."""
-    assert [[one.identities for one in some] for some in persons.propose()] == [
-        [(ADA_CHAT,), (ADA_WIKI,)]
-    ]
+    persons.mean("Ada Example", ADA_WIKI)
+    assert [by for _, _, by in persons.propose()] == [(ADA_CHAT, ADA_WIKI)]
 
     persons.join(ADA_WIKI, ADA_CHAT)
 
     assert persons.propose() == []
+
+
+def test_two_of_one_issuer_are_not_proposed(persons: Persons) -> None:
+    """The action propose: whoever issues identities tells its own persons apart by them."""
+    persons.meet("page", [("Ada Example", ADA_WIKI), ("Ada Example", ADA_TOO)])
+
+    assert [by for _, _, by in persons.propose()] == [(ADA_CHAT, ADA_WIKI), (ADA_CHAT, ADA_TOO)]
 
 
 def test_nobody_is_nobody(persons: Persons) -> None:

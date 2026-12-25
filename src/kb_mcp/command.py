@@ -139,10 +139,8 @@ def person(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
         terminal.print(f"{one} and {other} are one person")
     for name, whom in meant:
         terminal.print(f"{name} means {whom}")
-    for first, *others in run.persons.propose():
-        for one in others:
-            both = f"{first.identities[0]} {one.identities[0]}"
-            terminal.print(f"Perhaps one person: {first} and {one}. If so: kb-mcp join {both}")
+    for one, other, by in run.persons.propose():
+        terminal.print(f"Perhaps one person: {one} and {other}. If so: kb-mcp join {' '.join(by)}")
 
 
 def join(given: argparse.Namespace, run: Run, _: Terminal) -> None:

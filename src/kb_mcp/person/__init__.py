@@ -9,6 +9,7 @@ import re
 import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field
+from itertools import combinations
 from typing import TYPE_CHECKING
 
 from kb_mcp.shared.refused import RefusedError
@@ -116,14 +117,19 @@ class Persons:
         meant = self._kept.execute("SELECT name, whom FROM person_meant ORDER BY name").fetchall()
         return joined, meant
 
-    def propose(self) -> list[tuple[Person, ...]]:
-        """Give the persons who bear one name and are known by two issuers: perhaps one human."""
+    def propose(self) -> list[tuple[Person, Person, tuple[str, str]]]:
+        """Give each two persons who may be one, with the identities of theirs that bear one name.
+
+        Two issuers may each know somebody by a number of its own; one issuer would not know them
+        by two.
+        """
         told = self._told()
         found = {}
-        for name, identities in sorted(told.bearers.items()):
-            holders = told.holders(name)
-            if len(holders) > 1 and len({one.partition(":")[0] for one in identities}) > 1:
-                found[holders] = tuple(told.person(holder) for holder in _ordered(holders))
+        for _, identities in sorted(told.bearers.items()):
+            for pair in combinations(sorted(identities), 2):
+                one, other = map(told.one, pair)
+                if one != other and len({identity.partition(":")[0] for identity in pair}) > 1:
+                    found.setdefault((one, other), (told.person(one), told.person(other), pair))
         return list(found.values())
 
     def ask(self, said: str) -> tuple[Person, ...]:
