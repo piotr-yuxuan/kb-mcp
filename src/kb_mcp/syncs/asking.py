@@ -11,7 +11,7 @@ from kb_mcp.copy import Scope
 from kb_mcp.search import Meaning, Narrowing, see_askable
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
-from kb_mcp.syncs import tag_who
+from kb_mcp.syncs import SCOPE, WHO, tag_who
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -181,16 +181,16 @@ def _narrow(run: Run, narrowed: Narrowed, places: Sequence[str]) -> tuple[Narrow
     tags = []
     notes = []
     if narrowed.within:
-        tags.append(("scope", frozenset(places)))
+        tags.append((SCOPE, frozenset(places)))
     for said in narrowed.having:
         name, _, value = said.partition("=")
-        tags.append((name, run.search.tagged(name, value)))
+        tags.append((name, run.search.tagged(name, value, apart=(SCOPE, WHO))))
     if narrowed.role and not narrowed.who:
         message = f"Say who is the {narrowed.role}: a role alone narrows nothing."
         raise RefusedError(message)
     if narrowed.who:
         person = run.persons.one(narrowed.who)
-        tags.append(("who", frozenset(tag_who(one, narrowed.role) for one in person.known_by)))
+        tags.append((WHO, frozenset(tag_who(one, narrowed.role) for one in person.known_by)))
         if person.perhaps:
             notes.append(
                 f"Left out: what is said under {len(person.perhaps)} names that may be"

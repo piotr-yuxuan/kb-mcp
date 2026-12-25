@@ -13,7 +13,7 @@ from kb_mcp import person, search
 from kb_mcp.copy import BETWEEN, ForgottenError
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.sign_in import SignInNeededError, SignIns
-from kb_mcp.syncs import tag_who
+from kb_mcp.syncs import SCOPE, WHO, tag_who
 from kb_mcp.world import database, http, sources
 from kb_mcp.world.site import AsMe, Site
 
@@ -132,17 +132,17 @@ def _put_again(run: Run, ref: str) -> None:
 
 def _put(run: Run, scope: Scope, document: Document) -> None:
     """Make a document searchable, each part under who wrote or said it, when, and what it is."""
-    tags: dict[str, tuple[str, ...]] = defaultdict(tuple)
-    tags |= {"source": (scope.source,), "scope": (str(scope),), "kind": (document.kind,)}
+    facts: dict[str, tuple[str, ...]] = defaultdict(tuple)
     for name, value in document.facts:
-        tags[name] = (*tags[name], value)
+        facts[name] = (*facts[name], value)
+    tags = facts | {"kind": (document.kind,), SCOPE: (str(scope),)}
     parts = []
     for part, said in zip(document.parts, document.said, strict=True):
         who = set()
         for one in document.concerned(part):
             known_by = person.known_by(one.name, one.identity)
             who |= {tag_who(known_by), tag_who(known_by, one.role)}
-        parts.append(search.Part(said, tags | {"who": tuple(who)}, part.at or document.changed))
+        parts.append(search.Part(said, tags | {WHO: tuple(who)}, part.at or document.changed))
     run.search.put(document.ref, document.title, parts, BETWEEN)
     everybody = (*document.mentions, *(part.by for part in document.parts if part.by))
     run.persons.meet(document.ref, [(one.name, one.identity) for one in everybody])

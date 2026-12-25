@@ -19,7 +19,7 @@ from kb_mcp.shared.refused import RefusedError
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Iterable, Iterator, Sequence
+    from collections.abc import Collection, Iterable, Iterator, Sequence
     from datetime import datetime
 
 __all__ = ["TUNED", "Found", "Meaning", "Narrowing", "Part", "Passage", "Search", "see_askable"]
@@ -283,21 +283,25 @@ class Search:
         of_all = hashlib.sha256("".join(sorted(digests)).encode()).hexdigest()[:8]
         return f"{len(digests)} passages to search ({of_all})"
 
-    def tagged(self, name: str, value: str) -> frozenset[str]:
-        """Give each way in which texts write the value of a tag, or refuse one that none has."""
+    def tagged(self, name: str, value: str, apart: Collection[str] = ()) -> frozenset[str]:
+        """Give each way in which texts write the value of a tag, or refuse one that none has.
+
+        `apart` names the tags that are asked for in another way, and not here.
+        """
         rows = self._kept.execute(
             "SELECT value FROM search_tag WHERE name = ?"
             " GROUP BY value ORDER BY count(*) DESC, value",
             (name,),
         )
-        values = [value for (value,) in rows]
+        values = [] if name in apart else [value for (value,) in rows]
         if written := frozenset(one for one in values if one.casefold() == value.casefold()):
             return written
         if values:
             message = f"No text has the {name} {value}, but one of {len(values)} others."
             raise RefusedError(message, among=values[:SOME])
         rows = self._kept.execute("SELECT DISTINCT name FROM search_tag ORDER BY name")
-        message = f"No text has a {name}: ask by {', '.join(one for (one,) in rows)}."
+        others = ", ".join(one for (one,) in rows if one not in apart)
+        message = f"No text has a {name}: ask by {others}."
         raise RefusedError(message)
 
     def by_words(self, question: str, narrowing: Narrowing) -> list[int]:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 import pytest
@@ -176,3 +177,14 @@ def test_a_question_is_narrowed_by_a_fact(jira: Office) -> None:
         "No text has a colour: ask by component, kind, label"
         in jira.run("ask", "q", "--having", "colour=red").aside
     )
+
+
+@pytest.mark.parametrize("said", ["scope=jira/OPS", "who=atlassian:acc-1"])
+def test_what_is_no_fact_is_none(jira: Office, said: str) -> None:
+    """Copy's word fact: where it stands, and who wrote it, are asked for by --in and --who."""
+    jira.run("refresh", "--yes")
+
+    refused = jira.run("ask", "queue", "--having", said).aside
+
+    assert re.search(r"No text has a (scope|who): ask by component, kind, label, link, ", refused)
+    assert not re.search(r"by .*(scope|source|who)", refused)
