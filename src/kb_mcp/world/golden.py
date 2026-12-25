@@ -30,14 +30,14 @@ def read(path: Path) -> list[object]:
     return said
 
 
-def understood(said: object) -> tuple[str, list[tuple[str, str]]]:
+def question(said: object) -> tuple[str, list[tuple[str, str]]]:
     """Give a question of the file, and the words that answer it, each with its document."""
     fields = said if isinstance(said, dict) else {}
-    question = fields.get("question")
+    asked = fields.get("question")
     expected = fields.get("expected")
     words = fields.get("evidence") or {}
     right = {
-        "question, a text": isinstance(question, str) and question.strip(),
+        "question, a text": isinstance(asked, str) and asked.strip(),
         "expected, a list of refs, empty where nothing answers": isinstance(expected, list),
         "evidence, words for each of these refs": isinstance(words, dict)
         and all(isinstance(one, str) for one in words.values())
@@ -47,4 +47,4 @@ def understood(said: object) -> tuple[str, list[tuple[str, str]]]:
     if wrong := [name for name, is_right in right.items() if not is_right]:
         message = f"it needs {'; '.join(wrong)}."
         raise RefusedError(message)
-    return question, list(words.items())
+    return asked, list(words.items())

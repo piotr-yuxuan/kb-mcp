@@ -11,7 +11,7 @@ from urllib.parse import unquote, urlsplit
 
 from lxml import html
 
-from kb_mcp.copy import shown
+from kb_mcp.copy import seen
 from kb_mcp.world import marks
 
 if TYPE_CHECKING:
@@ -61,7 +61,7 @@ LANGUAGE_REFUSED = re.compile(r"formatter for language: ([^\s.]+)")
 
 def markdown(said: str, link: Callable[[str], str]) -> str:
     """Write a page's HTML as Markdown; `link` says what an address is written as."""
-    said = shown.words(said)
+    said = seen.words(said)
     if not said.strip():
         return ""
     parser = html.HTMLParser(huge_tree=True)
@@ -70,7 +70,7 @@ def markdown(said: str, link: Callable[[str], str]) -> str:
         message = "the text is nested too deep to be read whole"
         raise ValueError(message)
     try:
-        return shown.words("\n\n".join(_Writer(link).blocks(whole)))
+        return seen.words("\n\n".join(_Writer(link).blocks(whole)))
     except RecursionError:
         message = "the text is nested too deep to be read whole"
         raise ValueError(message) from None

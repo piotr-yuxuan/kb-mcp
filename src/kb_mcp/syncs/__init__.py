@@ -86,14 +86,14 @@ def opened(
     here = is_here(settings.model_url)
     with (
         _kept(folder) as kept,
-        http.client(here=here, transport=machine.transport) as asking,
+        http.opened(here=here, transport=machine.transport) as client,
     ):
         yield Run(
             machine=machine,
             settings=settings,
             **kept,
             model=Model(
-                settings.model_url, settings.model, asking, settings.model_key, machine.wait
+                settings.model_url, settings.model, client, settings.model_key, machine.wait
             ),
             consent=Consent(yes),
             tell=tell,

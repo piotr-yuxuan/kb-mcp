@@ -61,7 +61,7 @@ def signed_in(address: str) -> dict[str, str]:
         finally:
             with suppress(Error):
                 window.close()
-    return {"Cookie": proof(cookies, address)}
+    return {"Cookie": cookies_for(cookies, address)}
 
 
 def known(window: BrowserContext, address: str) -> list[Any]:
@@ -87,7 +87,7 @@ def known(window: BrowserContext, address: str) -> list[Any]:
     raise RefusedError(message)
 
 
-def proof(cookies: Iterable[Mapping[str, Any]], address: str) -> str:
+def cookies_for(cookies: Iterable[Mapping[str, Any]], address: str) -> str:
     """Give the cookies that a browser would show to this site: others may sign in to far more."""
     host = urlsplit(address).netloc
     # One that begins with a dot is meant for all that stands below it, any other for itself alone.

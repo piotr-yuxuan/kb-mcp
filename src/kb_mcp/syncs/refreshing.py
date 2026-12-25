@@ -16,7 +16,7 @@ from kb_mcp.shared.refused import RefusedError
 from kb_mcp.sign_in import SignInNeededError, SignIns
 from kb_mcp.syncs import tag_who
 from kb_mcp.world import database, http, sources
-from kb_mcp.world.site import Proof, Site
+from kb_mcp.world.site import AsMe, Site
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
@@ -40,18 +40,18 @@ SAID_EVERY = 100
 def refresh(run: Run) -> None:
     """Read every scope that is followed, one after the other; each fails alone."""
     with (
-        database.opened(run.settings.folder, database.SIGN_INS) as proofs,
-        http.client(transport=run.machine.transport) as asking,
+        database.opened(run.settings.folder, database.SIGN_INS) as kept,
+        http.opened(transport=run.machine.transport) as client,
     ):
-        sign_ins = SignIns(proofs, run.settings.lent)
+        sign_ins = SignIns(kept, run.settings.lent)
 
-        def at(address: str) -> Site:
-            proof = Proof(
+        def site(address: str) -> Site:
+            as_me = AsMe(
                 headers=lambda: sign_ins.credential(address).headers,
                 renew=lambda headers: sign_ins.renew(sign_ins.credential(address), headers),
                 expire=lambda: sign_ins.expire(sign_ins.credential(address)),
             )
-            return Site(address, asking, proof, run.machine.wait)
+            return Site(address, client, as_me, run.machine.wait)
 
         for ref in run.search.cut_otherwise():
             with run.together():
@@ -59,7 +59,7 @@ def refresh(run: Run) -> None:
                 _put(run, held.scope, held.document)
         for age in run.copy.ages():
             if age.followed:
-                _read(run, sources.reader(run.copy.source(age.scope.source), at), age.scope)
+                _read(run, sources.reader(run.copy.source(age.scope.source), site), age.scope)
     _learn(run)
 
 

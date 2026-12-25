@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from kb_mcp.copy.shown import line, words
+from kb_mcp.copy.seen import line, words
 from kb_mcp.shared import moments
 
 if TYPE_CHECKING:
@@ -81,7 +81,7 @@ class Document:
     received: bytes | None = field(default=None, repr=False)
     made_by: str = ""
 
-    def as_shown(self) -> Document:
+    def as_seen(self) -> Document:
         """Give it as somebody sees it at its source: with nothing hidden in it, or forged by it."""
 
         def named(one: Named) -> Named:

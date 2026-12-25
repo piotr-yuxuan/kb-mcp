@@ -49,28 +49,28 @@ class Reply:
         return an_object(self.body, f"what came for {what}")
 
 
-def client(*, here: bool = False, transport: httpx.BaseTransport | None = None) -> httpx.Client:
+def opened(*, here: bool = False, transport: httpx.BaseTransport | None = None) -> httpx.Client:
     """Open a client that trusts whom this machine trusts; one of this machine goes by no proxy."""
     trusted = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     return httpx.Client(timeout=TIMEOUT, verify=trusted, trust_env=not here, transport=transport)
 
 
 def patiently(
-    asking: httpx.Client,
+    client: httpx.Client,
     request: httpx.Request,
     wait: Callable[[float], None] = time.sleep,
     tries: int = TRIES,
-    proof: httpx.Auth | None = None,
+    as_me: httpx.Auth | None = None,
 ) -> Reply:
     """Ask again while a server is busy or out of reach: as long as it says, or longer each time.
 
-    A redirect is never followed: whoever asked says where it may go. `proof` is shown anew with
+    A redirect is never followed: whoever asked says where it may go. `as_me` is shown anew with
     each request.
     """
     for turn in range(1, tries + 1):
         asked = None
         try:
-            reply = _ask(asking, request, proof)
+            reply = _ask(client, request, as_me)
         except httpx.DecodingError:
             message = "what came cannot be unpacked"
             raise RefusedError(message) from None
@@ -91,9 +91,9 @@ def patiently(
     raise UnreachableError(message)
 
 
-def _ask(asking: httpx.Client, request: httpx.Request, proof: httpx.Auth | None) -> Reply:
+def _ask(client: httpx.Client, request: httpx.Request, as_me: httpx.Auth | None) -> Reply:
     began = time.monotonic()
-    answer = asking.send(request, stream=True, auth=proof, follow_redirects=False)
+    answer = client.send(request, stream=True, auth=as_me, follow_redirects=False)
     try:
         body = bytearray()
         for some in answer.iter_bytes():

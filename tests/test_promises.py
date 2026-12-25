@@ -10,7 +10,7 @@ import httpx
 import pytest
 
 from kb_mcp.shared.refused import RefusedError
-from kb_mcp.world.site import Proof, Site
+from kb_mcp.world.site import AsMe, Site
 from tests.office import COOKIE, MODEL_SERVER, SECRETS, SITE
 
 if TYPE_CHECKING:
@@ -114,9 +114,9 @@ def test_no_credential_is_said_or_left_for_others(office: Office) -> None:
 
 def test_a_refused_sign_in_is_not_said() -> None:
     """Somebody may sign in anew while a request is under way: the refusal still tells nothing."""
-    proof = Proof(headers=lambda: {"Cookie": COOKIE}, renew=lambda _: None, expire=lambda: None)
+    as_me = AsMe(headers=lambda: {"Cookie": COOKIE}, renew=lambda _: None, expire=lambda: None)
     stranger = httpx.MockTransport(lambda _: httpx.Response(401, text=COOKIE))
-    site = Site(f"https://{SITE}", httpx.Client(transport=stranger), proof)
+    site = Site(f"https://{SITE}", httpx.Client(transport=stranger), as_me)
 
     with pytest.raises(RefusedError) as refused:
         site.get("/wiki/api/v2/spaces")

@@ -124,5 +124,5 @@ def _lent(said: Mapping[str, str]) -> dict[str, dict[str, str]]:
         message = f"To lend a token for this run, set {missing} too."
         raise RefusedError(message)
     pair = f"{said['site_email']}:{said['site_token']}".encode()
-    proof = {"Authorization": f"Basic {base64.b64encode(pair).decode()}"}
-    return {site.address(said["site"]): proof}
+    headers = {"Authorization": f"Basic {base64.b64encode(pair).decode()}"}
+    return {site.address(said["site"]): headers}

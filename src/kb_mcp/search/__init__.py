@@ -49,9 +49,9 @@ CREATE TABLE IF NOT EXISTS search_piece (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS search_piece_passage ON search_piece (passage);
 CREATE TABLE IF NOT EXISTS search_tag (
-    key TEXT NOT NULL, value TEXT NOT NULL,
+    name TEXT NOT NULL, value TEXT NOT NULL,
     piece INTEGER NOT NULL REFERENCES search_piece ON DELETE CASCADE,
-    PRIMARY KEY (key, value, piece)
+    PRIMARY KEY (name, value, piece)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS search_tag_piece ON search_tag (piece);
 CREATE TABLE IF NOT EXISTS search_meaning (
@@ -126,12 +126,12 @@ class Narrowing:
         """Write the query of the passages that hold a part that fits, with its values."""
         conditions = []
         values: list[str] = []
-        for key, wanted in self.tags:
+        for name, wanted in self.tags:
             fitting = ", ".join("?" * len(wanted))
             conditions.append(
-                f"id IN (SELECT piece FROM search_tag WHERE key = ? AND value IN ({fitting}))"  # noqa: S608
+                f"id IN (SELECT piece FROM search_tag WHERE name = ? AND value IN ({fitting}))"  # noqa: S608
             )
-            values.extend((key, *sorted(wanted)))
+            values.extend((name, *sorted(wanted)))
         for sign, moment in ((">=", self.since), ("<", self.until)):
             if moment is not None:
                 conditions.append(f"at {sign} ?")
@@ -201,8 +201,8 @@ class Search:
                 self._kept.executemany(
                     "INSERT OR IGNORE INTO search_tag VALUES (?, ?, ?)",
                     [
-                        (key, value, piece)
-                        for key, values in pieces[number].tags.items()
+                        (name, value, piece)
+                        for name, values in pieces[number].tags.items()
                         for value in values
                     ],
                 )
@@ -249,26 +249,26 @@ class Search:
         return [words for (words,) in rows]
 
     def texts(self) -> str:
-        """Say how many passages there are, with a mark that changes when one of them does."""
+        """Say how many passages there are, with a digest that changes when one of them does."""
         digests = [one for (one,) in self._kept.execute("SELECT digest FROM search_passage")]
-        mark = hashlib.sha256("".join(sorted(digests)).encode()).hexdigest()[:8]
-        return f"{len(digests)} passages to search ({mark})"
+        of_all = hashlib.sha256("".join(sorted(digests)).encode()).hexdigest()[:8]
+        return f"{len(digests)} passages to search ({of_all})"
 
-    def tagged(self, key: str, value: str) -> frozenset[str]:
+    def tagged(self, name: str, value: str) -> frozenset[str]:
         """Give each way in which texts write the value of a tag, or refuse one that none has."""
         rows = self._kept.execute(
-            "SELECT value FROM search_tag WHERE key = ?"
+            "SELECT value FROM search_tag WHERE name = ?"
             " GROUP BY value ORDER BY count(*) DESC, value",
-            (key,),
+            (name,),
         )
         values = [value for (value,) in rows]
         if written := frozenset(one for one in values if one.casefold() == value.casefold()):
             return written
         if values:
-            message = f"No text has the {key} {value}, but one of {len(values)} others."
+            message = f"No text has the {name} {value}, but one of {len(values)} others."
             raise RefusedError(message, among=values[:SOME])
-        rows = self._kept.execute("SELECT DISTINCT key FROM search_tag ORDER BY key")
-        message = f"No text has a {key}: ask by {', '.join(key for (key,) in rows)}."
+        rows = self._kept.execute("SELECT DISTINCT name FROM search_tag ORDER BY name")
+        message = f"No text has a {name}: ask by {', '.join(one for (one,) in rows)}."
         raise RefusedError(message)
 
     def by_words(self, question: str, narrowing: Narrowing) -> list[int]:

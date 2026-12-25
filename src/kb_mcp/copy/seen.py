@@ -1,4 +1,4 @@
-"""What a source shows to somebody who reads there, and nothing else that it sends."""
+"""What somebody sees who reads a text at its source, and nothing else that it holds."""
 
 from __future__ import annotations
 

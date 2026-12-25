@@ -14,11 +14,11 @@ if TYPE_CHECKING:
 def sign_in(run: Run, site: str) -> None:
     """Let me sign in to a site, in a window that the program opens there."""
     headers = run.machine.browser(site)
-    with database.opened(run.settings.folder, database.SIGN_INS) as proofs:
-        SignIns(proofs, {}).sign_in(site, headers)
+    with database.opened(run.settings.folder, database.SIGN_INS) as kept:
+        SignIns(kept, {}).sign_in(site, headers)
 
 
 def sign_out(run: Run, site: str) -> bool:
     """Remove what proves to a site that it is me, and say whether there was anything."""
-    with database.opened(run.settings.folder, database.SIGN_INS) as proofs:
-        return SignIns(proofs, {}).sign_out(site)
+    with database.opened(run.settings.folder, database.SIGN_INS) as kept:
+        return SignIns(kept, {}).sign_out(site)

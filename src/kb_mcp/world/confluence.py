@@ -119,7 +119,7 @@ class Confluence:
             revision=page["revision"],
             parts=(Part(text, alone, at if alone else None),),
             above=self._ref(above) if above else None,
-            address=f"{self._site.at}/wiki/spaces/{page['key']}/{PLURALS[kind]}/{number}",
+            address=f"{self._site.address}/wiki/spaces/{page['key']}/{PLURALS[kind]}/{number}",
             changed=at,
             facts=(
                 *(
@@ -168,7 +168,7 @@ class Confluence:
     def _link(self, address: str) -> str:
         """Write a link to a document of this source as its ref, and any other whole."""
         address = self._site.whole(address)
-        if not address.startswith(self._site.at + "/"):
+        if not address.startswith(self._site.address + "/"):
             return address
         split = urlsplit(address)
         number = PAGE.match(split.path)

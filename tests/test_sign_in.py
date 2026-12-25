@@ -12,7 +12,7 @@ import pytest
 from playwright.sync_api import Error
 
 from kb_mcp.sign_in import SignInNeededError, SignIns
-from kb_mcp.world.browser import known, proof
+from kb_mcp.world.browser import cookies_for, known
 from tests.office import COOKIE, SITE
 
 if TYPE_CHECKING:
@@ -237,4 +237,4 @@ def test_the_cookies_of_others_are_not_taken() -> None:
         {"name": "g", "value": "7", "domain": "example.invalid"},
     ]
 
-    assert proof(cookies, WIKI) == "a=1; b=2"
+    assert cookies_for(cookies, WIKI) == "a=1; b=2"

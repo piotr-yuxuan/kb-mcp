@@ -162,7 +162,7 @@ class Copy:
     def bring(self, scope: Scope, sent: Document, at: datetime) -> Document:
         """Take a document that a reading of the scope showed at this moment, and give it back."""
         try:
-            document = sent.as_shown()
+            document = sent.as_seen()
         except TypeError:
             message = f"what came for {sent.ref} holds something else than text where text must be"
             raise RefusedError(message) from None

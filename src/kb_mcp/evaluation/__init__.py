@@ -201,15 +201,13 @@ class Evaluation:
             "SELECT number FROM evaluation_question WHERE words = ?", (question,)
         ).fetchone()[0]
 
-    def judge(self, question: int, expected: Sequence[tuple[str, str]]) -> None:
+    def judge(self, number: int, expected: Sequence[tuple[str, str]]) -> None:
         """Keep which words of which documents answer a question; none, where nothing does."""
-        self._kept.execute(
-            "UPDATE evaluation_question SET judged = 1 WHERE number = ?", (question,)
-        )
-        self._kept.execute("DELETE FROM evaluation_expected WHERE question = ?", (question,))
+        self._kept.execute("UPDATE evaluation_question SET judged = 1 WHERE number = ?", (number,))
+        self._kept.execute("DELETE FROM evaluation_expected WHERE question = ?", (number,))
         self._kept.executemany(
             "INSERT OR IGNORE INTO evaluation_expected VALUES (?, ?, ?)",
-            [(question, ref, words) for ref, words in expected],
+            [(number, ref, words) for ref, words in expected],
         )
 
     def questions(self) -> list[Question]:
@@ -225,16 +223,16 @@ class Evaluation:
             for number, words, judged in rows
         ]
 
-    def to_ask(self, text: Callable[[str], str]) -> tuple[list[Question], list[Question]]:
+    def to_ask(self, text_of: Callable[[str], str]) -> tuple[list[Question], list[Question]]:
         """Give the golden questions whose documents all hold their words still, and the others.
 
-        `text` gives what a document says now, by its ref.
+        `text_of` gives what a document says now, by its ref.
         """
         golden = [question for question in self.questions() if question.golden]
         asked = [
             question
             for question in golden
-            if all(holds(text(ref), words) for ref, words in question.expected)
+            if all(holds(text_of(ref), words) for ref, words in question.expected)
         ]
         if not asked:
             message = (

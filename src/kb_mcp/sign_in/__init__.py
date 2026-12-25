@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS sign_in_credential (
-    site TEXT PRIMARY KEY, proof TEXT NOT NULL, refused INTEGER NOT NULL
+    site TEXT PRIMARY KEY, headers TEXT NOT NULL, refused INTEGER NOT NULL
 ) STRICT;
 """
 
@@ -62,7 +62,7 @@ class SignIns:
             )
             raise SignInNeededError(message)
         row = self._kept.execute(
-            "SELECT proof, refused FROM sign_in_credential WHERE site = ?", (site,)
+            "SELECT headers, refused FROM sign_in_credential WHERE site = ?", (site,)
         ).fetchone()
         if row is None:
             message = (

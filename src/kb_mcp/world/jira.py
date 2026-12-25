@@ -103,7 +103,7 @@ class Jira:
             revision=_revision(issue),
             parts=(description, *parts),
             above=self._ref(parent["key"]) if parent else None,
-            address=f"{self._site.at}{BROWSED}{issue['key']}",
+            address=f"{self._site.address}{BROWSED}{issue['key']}",
             changed=moments.read(fields["updated"]),
             facts=tuple(self._facts(fields)),
             named=tuple(filter(None, (author, assignee))),
@@ -144,7 +144,7 @@ class Jira:
     def _link(self, address: str) -> str:
         """Write a link to an issue of this source as its ref, and any other whole."""
         address = self._site.whole(address)
-        path = address.removeprefix(self._site.at + BROWSED).partition("?")[0]
+        path = address.removeprefix(self._site.address + BROWSED).partition("?")[0]
         return self._ref(path) if ISSUE_KEY.fullmatch(path) else address
 
     def _facts(self, fields: dict[str, Any]) -> Iterator[tuple[str, str]]:

@@ -149,7 +149,7 @@ class Persons:
             raise RefusedError(message, among=map(str, found))
         words = set(bare(said).split())
         names = self._kept.execute("SELECT DISTINCT name, bare FROM person_mention ORDER BY name")
-        near = [name for name, key in names if words.intersection(key.split())][:NEAR]
+        near = [name for name, bared in names if words.intersection(bared.split())][:NEAR]
         message = f"No source has mentioned {said}."
         raise RefusedError(message, among=near)
 
@@ -163,14 +163,14 @@ class Persons:
         told = _Told(
             meant=dict(self._kept.execute("SELECT bare, whom FROM person_meant").fetchall())
         )
-        for name, key, identity in self._kept.execute(
+        for name, bared, identity in self._kept.execute(
             "SELECT DISTINCT name, bare, identity FROM person_mention ORDER BY name"
         ):
             told.spelt[known_by(name, identity)][name] = None
             if identity:
-                told.bearers[key].add(identity)
+                told.bearers[bared].add(identity)
             else:
-                told.loose.add(key)
+                told.loose.add(bared)
         for one, other in self._kept.execute("SELECT one, other FROM person_joined"):
             told.joined[one].add(other)
             told.joined[other].add(one)

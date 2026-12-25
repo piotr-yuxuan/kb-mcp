@@ -173,7 +173,7 @@ def judge(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
         left_out = 0
         for number, one in enumerate(written, 1):
             try:
-                evaluating.judge(run, *golden.understood(one))
+                evaluating.judge(run, *golden.question(one))
             except RefusedError as error:
                 left_out += 1
                 terminal.tell(f"Left out: question {number}: {error}")

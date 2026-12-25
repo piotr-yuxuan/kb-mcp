@@ -48,8 +48,8 @@ def identity(account: str) -> str:
     return f"atlassian:{account}"
 
 
-class Proof(httpx.Auth):
-    """What proves to a site that it is me: its headers, or a refusal that says to sign in.
+class AsMe(httpx.Auth):
+    """Has each request show my credential: its headers, or a refusal that says to sign in.
 
     `renew` hears of the headers that the site gives in their place, and `expire` that it takes
     them no more.
@@ -89,27 +89,27 @@ class Site:
 
     def __init__(
         self,
-        at: str,
+        address: str,
         client: httpx.Client,
-        proof: Proof,
+        as_me: AsMe,
         wait: Callable[[float], None] = time.sleep,
     ) -> None:
         """Take its address, a client to ask it with, and what proves to it that it is me."""
-        self.at = at
+        self.address = address
         self._client = client
-        self._proof = proof
+        self._as_me = as_me
         self._wait = wait
 
     def get(self, path: str, **asked: str | int) -> dict[str, Any]:
         """Ask the site for one thing, and give the object that it answers with."""
-        url = self.at + path
-        if urlsplit(url).netloc != urlsplit(self.at).netloc:
-            message = f"{self.at} sent me elsewhere for a part of its answer, and I did not go"
+        url = self.address + path
+        if urlsplit(url).netloc != urlsplit(self.address).netloc:
+            message = f"{self.address} sent me elsewhere for a part of its answer, and I did not go"
             raise RefusedError(message)
         request = self._client.build_request(
             "GET", url, params=asked or None, headers={"Accept": "application/json"}
         )
-        reply = patiently(self._client, request, self._wait, proof=self._proof)
+        reply = patiently(self._client, request, self._wait, as_me=self._as_me)
         where = urlsplit(url).path
         if reply.status in NOT_ME:
             self.refuse()
@@ -137,13 +137,13 @@ class Site:
 
     def whole(self, address: str) -> str:
         """Give an address whole: one that begins with a slash leads to this site."""
-        return self.at + address if address.startswith("/") else address
+        return self.address + address if address.startswith("/") else address
 
     def refuse(self) -> None:
         """Take note that the site does not know me any more, and say what I must do."""
-        self._proof.expire()
-        self._proof.headers()
-        message = f"{self.at} does not take my sign-in"
+        self._as_me.expire()
+        self._as_me.headers()
+        message = f"{self.address} does not take my sign-in"
         raise RefusedError(message)
 
     def pages(self, path: str, **asked: str | int) -> Iterator[dict[str, Any]]:

@@ -153,7 +153,7 @@ class WorkLog:
             texts.append(org.parse(said, journal.states))
         days: dict[str, _Day] = defaultdict(_Day)
         entries = [entry for text in texts for entry in _sort(text.top, days)]
-        known = [(f"e-{files.digest(_known_by(entry).encode())}", entry) for entry in entries]
+        known = [(f"e-{files.digest(_lasting(entry).encode())}", entry) for entry in entries]
         for number, entry in _apart(known):
             yield number, {**_sent("entry", [entry], []), "changed": _latest(entry, saved)}
         for day, held in sorted(days.items()):
@@ -392,7 +392,7 @@ def _day_of(path: Path) -> str | None:
     return None
 
 
-def _known_by(entry: Heading) -> str:
+def _lasting(entry: Heading) -> str:
     """Give what an entry stays known by when it is closed, tagged, moved or archived."""
     created = entry.properties.get("CREATED")
     return entry.properties.get("ID") or "\n".join(filter(None, (entry.title, created)))

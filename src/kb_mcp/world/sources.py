@@ -64,8 +64,8 @@ def keys(kind: str, location: str, said: Collection[str]) -> list[str]:
     return FOLDERS[kind].keys(location)
 
 
-def reader(source: Source, at: Callable[[str], Site]) -> Reader:
-    """Give what reads this source; `at` opens a site by its address."""
+def reader(source: Source, open_site: Callable[[str], Site]) -> Reader:
+    """Give what reads this source; `open_site` opens a site by its address."""
     if source.kind in SITES:
-        return SITES[source.kind](source.name, at(source.location))
+        return SITES[source.kind](source.name, open_site(source.location))
     return FOLDERS[source.kind](source.name, source.location)
