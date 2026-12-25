@@ -58,6 +58,8 @@ DRAWN = 10_000
 SEED = 11
 # Below this share of such draws, a difference is too large for chance to make it often.
 RARE = 0.05
+# Shares such as a third do not add up to nothing exactly.
+NOTHING = 1e-9
 
 
 def holds(text: str, words: str) -> bool:
@@ -102,6 +104,8 @@ class Trial:
 
     def __str__(self) -> str:
         """Say how much came, and how early."""
+        if not self.given:
+            return f"Trial {self.number}, {self.way}: none of its questions is judged any more."
         early = sum(1 for place in self.first.values() if place == 1)
         return (
             f"Trial {self.number}, {self.way}: {np.mean(list(self.given.values())):.3f} of the"
@@ -139,8 +143,8 @@ class Comparison:
         if not apart.size:
             return f"Between {names}: no question that both asked."
         more, less = int((apart > 0).sum()), int((apart < 0).sum())
-        if not more and not less:
-            return f"Between {names}: no difference, over {apart.size} questions."
+        if abs(apart.sum()) < NOTHING:
+            return f"Between {names}: neither gave more, over {apart.size} questions."
         winner = self.other if apart.sum() > 0 else self.one
         chance = self.chance()
         told = "too much to be chance" if chance <= RARE else "which can be chance"
@@ -265,5 +269,15 @@ class Evaluation:
         return Trial(number, row[0], moments.read(row[1]), given, first)
 
     def take_out(self, document: str) -> None:
-        """Keep nothing of what came of this document in any trial."""
+        """Keep no word of this document: neither what came of it, nor what I judged by it."""
         self._kept.execute("DELETE FROM evaluation_words WHERE document = ?", (document,))
+        self._kept.execute(
+            "UPDATE evaluation_question SET judged = 0 WHERE number IN"
+            " (SELECT question FROM evaluation_expected WHERE document = ?)",
+            (document,),
+        )
+        self._kept.execute(
+            "DELETE FROM evaluation_expected WHERE question IN"
+            " (SELECT question FROM evaluation_expected WHERE document = ?)",
+            (document,),
+        )

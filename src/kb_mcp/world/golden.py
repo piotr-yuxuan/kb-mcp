@@ -15,11 +15,12 @@ if TYPE_CHECKING:
 def read(path: Path) -> list[object]:
     """Read the questions of a file, or say where it goes wrong, and never what stands there."""
     try:
-        said = yaml.safe_load(path.read_bytes())
+        # This loader makes texts, lists and tables, and never a date or a number of a text.
+        said = yaml.load(path.read_bytes(), Loader=yaml.BaseLoader)  # noqa: S506
     except OSError as error:
         message = f"{path} cannot be read: {error.strerror}."
         raise RefusedError(message) from None
-    except (yaml.YAMLError, UnicodeDecodeError) as error:
+    except (yaml.YAMLError, RecursionError) as error:
         mark = getattr(error, "problem_mark", None)
         message = f"{path} is not in YAML{f', from line {mark.line + 1} on' if mark else ''}."
         raise RefusedError(message) from None
@@ -38,11 +39,12 @@ def understood(said: object) -> tuple[str, list[tuple[str, str]]]:
     right = {
         "question, a text": isinstance(question, str) and question.strip(),
         "expected, a list of refs, empty where nothing answers": isinstance(expected, list),
-        "evidence, words by ref": isinstance(words, dict)
+        "evidence, words for each of these refs": isinstance(words, dict)
         and all(isinstance(one, str) for one in words.values())
-        and bool(words) == bool(expected),
+        and isinstance(expected, list)
+        and sorted(words) == sorted(map(str, expected)),
     }
     if wrong := [name for name, is_right in right.items() if not is_right]:
         message = f"it needs {'; '.join(wrong)}."
         raise RefusedError(message)
-    return question, [(str(ref), one) for ref, one in words.items()]
+    return question, list(words.items())

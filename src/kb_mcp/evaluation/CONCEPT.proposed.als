@@ -35,9 +35,11 @@ pred try[pre, post: State, t: Trial] {
   post.came = pre.came + t -> (pre.expected.Words <: t.gave)
 }
 pred takeOut[pre, post: State, d: Document] {
-  post.kept = pre.kept
-  post.expected = pre.expected
-  post.judged = pre.judged
+  let answered = pre.expected.(of.d) {
+    post.kept = pre.kept
+    post.expected = pre.expected - answered -> Words
+    post.judged = pre.judged - answered
+  }
   post.done = pre.done
   post.came = pre.came - Trial -> Question -> of.d
 }
@@ -53,7 +55,7 @@ pred step[pre, post: State] {
 pred sound[s: State] {
   s.judged in s.kept
   s.expected.Words in s.judged
-  Trial.(s.done) in s.judged
+  Trial.(s.done) in s.kept
 }
 
 -- "For each question that I have judged: the words that answer it"
@@ -82,12 +84,19 @@ assert TwoTrialsInARowAskTheSame {
 }
 check TwoTrialsInARowAskTheSame for 4
 
--- "what came of it leaves every trial"
-assert TakenOutLeavesEveryTrial {
-  all pre, post: State, d: Document |
-    takeOut[pre, post, d] implies no (Trial -> Question -> of.d) & post.came
+-- "I want this document kept nowhere"
+assert TakenOutIsKeptNowhere {
+  all pre, post: State, d: Document | takeOut[pre, post, d] implies
+    no (Trial -> Question -> of.d) & post.came and no (Question -> of.d) & post.expected
 }
-check TakenOutLeavesEveryTrial for 4
+check TakenOutIsKeptNowhere for 4
+
+-- "a question that it answered is judged no more"
+assert WhatItAnsweredIsNotTriedAgain {
+  all a, b, c: State, d: Document, q: Question, t: Trial |
+    takeOut[a, b, d] and some a.expected[q] & of.d and try[b, c, t] implies q not in c.done[t]
+}
+check WhatItAnsweredIsNotTriedAgain for 4
 
 -- "is measured by what I said last of each"
 assert JudgingAgainChangesNoTrial {

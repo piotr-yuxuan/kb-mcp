@@ -59,17 +59,23 @@ def test_a_trial_is_measured_by_what_i_said_last(evaluation: Evaluation) -> None
     assert evaluation.trial(trial.number).given == {}
 
 
-def test_what_is_taken_out_leaves_every_trial(evaluation: Evaluation) -> None:
-    """TakenOutLeavesEveryTrial: the words of one document go, and the others stay."""
-    number = evaluation.keep("Who pays?")
-    evaluation.judge(number, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
-    trial = evaluation.tried(
-        "words", NOW, {number: [(["wiki:1"], "Ada pays"), (["wiki:2"], "Bo pays")]}
-    )
+def test_what_is_taken_out_is_kept_nowhere(evaluation: Evaluation) -> None:
+    """TakenOutIsKeptNowhere: the words of one document go, and those of the others stay."""
+    first, second = evaluation.keep("Who pays?"), evaluation.keep("Who else?")
+    evaluation.judge(first, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
+    evaluation.judge(second, [("wiki:2", "Bo pays")])
+    came = [(["wiki:1"], "Ada pays"), (["wiki:2"], "Bo pays")]
+    trial = evaluation.tried("words", NOW, {first: came, second: came})
 
     evaluation.take_out("wiki:1")
 
-    assert evaluation.trial(trial.number).given == {number: 0.5}
+    assert [one.expected for one in evaluation.questions()] == [None, (("wiki:2", "Bo pays"),)]
+    assert evaluation.trial(trial.number).given == {second: 1.0}
+    evaluation.judge(first, [("wiki:1", "Ada pays")])
+    assert evaluation.trial(trial.number).given == {first: 0.0, second: 1.0}
+    evaluation.take_out("wiki:1")
+    evaluation.take_out("wiki:2")
+    assert "none of its questions is judged any more" in str(evaluation.trial(trial.number))
 
 
 @pytest.mark.parametrize(
@@ -107,14 +113,14 @@ def test_chance_is_told_from_a_gain() -> None:
     assert "trial 2 gave 1.000 more, too much to be chance" in str(six)
     assert "which can be chance" in str(five)
     assert "trial 1 gave" in str(trials([1] * 6, [0] * 6))
-    assert "no difference, over 3 questions" in str(trials([1, 0, 1], [1, 0, 1]))
+    assert "neither gave more, over 3 questions" in str(trials([1, 0, 1], [1, 0, 1]))
 
 
 def test_only_what_both_asked_is_compared() -> None:
     """The action compare: a question that one trial left out says nothing of either."""
     comparison = trials([1, 1, 0], [1, 1])
 
-    assert "no difference, over 2 questions" in str(comparison)
+    assert "neither gave more, over 2 questions" in str(comparison)
 
 
 def test_a_trial_that_is_not_there_is_refused(evaluation: Evaluation) -> None:
@@ -182,6 +188,22 @@ def test_words_that_no_document_holds_are_refused(office: Office) -> None:
     assert "no question of which you said" in office.run("evaluate", "--yes").aside
 
 
+def test_words_that_no_passage_could_give_are_refused(office: Office) -> None:
+    """The purpose: a question that no way of searching could answer tells nothing of any."""
+    office.site.write("3", "Rota", "".join(f"<p>Day {day} is for Kim.</p>" for day in range(200)))
+    office.run("refresh", "--yes")
+    long = " ".join(f"Day {day} is for Kim." for day in range(150))
+
+    said = office.run("judge", "Who is next?", "wiki:3", long, "--yes")
+
+    assert "No passage of wiki:3 holds all the words" in said.aside
+
+
+def test_a_difference_that_adds_up_to_nothing_has_no_winner() -> None:
+    """The operational principle: a third, three times, is no more than a whole."""
+    assert "neither gave more" in str(trials([1 / 3, 1 / 3, 1 / 3], [0, 0, 1.0]))
+
+
 def test_a_model_that_has_learnt_nothing_is_not_judged(office: Office) -> None:
     """A model that was pulled again has learnt nothing yet: to try it now would slander it."""
     office.run("refresh", "--yes")
@@ -223,7 +245,14 @@ def test_a_file_of_questions_is_taken_in(office: Office) -> None:
         ("- question: s3cr3t\n  - x: [", "is not in YAML, from line 2 on"),
         ("question: s3cr3t", "is not a list of questions"),
         ("- s3cr3t", "question 1: it needs question, a text; expected, a list"),
-        ("- {question: s3cr3t, expected: ['1']}", "question 1: it needs evidence, words by ref"),
+        ("- {question: s3cr3t, expected: ['1']}", "question 1: it needs evidence, words for"),
+        (
+            "- {question: a, expected: ['1', '2'], evidence: {'1': b}}",
+            "words for each of these refs",
+        ),
+        ("- {question: a, expected: ['1'], evidence: {'9': b}}", "words for each of these refs"),
+        ("- !!int s3cr3t", "question 1: it needs question, a text"),
+        ("- " + "[" * 5000, "is not in YAML"),
         ("- {question: s3cr3t, expected: [], evidence: {'1': x}}", "it needs evidence"),
         ("- {question: a, expected: ['1'], evidence: s3cr3t}", "it needs evidence"),
     ],
