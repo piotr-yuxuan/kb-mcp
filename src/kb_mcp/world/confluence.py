@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 from kb_mcp.copy import Document, Mention, Part, Shown
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
-from kb_mcp.shared.whole_name import whole_name
+from kb_mcp.shared.whole_name import parted, whole_name
 from kb_mcp.world.html import markdown
 from kb_mcp.world.received import understood
 from kb_mcp.world.site import NotShownError, identity
@@ -31,6 +31,7 @@ class Confluence:
 
     kind = "confluence"
     SUCH_AS = "the space ENG"
+    WHO_I_AM = "/wiki/rest/api/user/current"
     made_by = "confluence 1"
 
     def __init__(self, name: str, site: Site) -> None:
@@ -50,7 +51,7 @@ class Confluence:
 
     def list(self, key: str, held: Collection[str]) -> Shown:
         """List a space whole: the revision of each document that it shows, by its ref."""
-        with understood(f"the list of {key}"), self._site.knowing_me(self.kind):
+        with understood(f"the list of {key}"), self._site.knowing_me(self.WHO_I_AM):
             spaces = list(self._site.pages("/wiki/api/v2/spaces", keys=key))
             if not spaces:
                 message = f"the site shows you no space {key}"
@@ -150,7 +151,7 @@ class Confluence:
             if ref in self._listed:
                 continue
             try:
-                folder = self._site.get(f"/wiki/api/v2/folders/{ref.partition(':')[2]}")
+                folder = self._site.get(f"/wiki/api/v2/folders/{parted(ref)[1]}")
             except NotShownError:
                 continue
             here = folder.get("spaceId", space) == space

@@ -23,9 +23,7 @@ if TYPE_CHECKING:
 MOST_PAGES = 10_000
 # What a site answers to somebody whom it does not know: a refusal, or the way to its door.
 NOT_ME = frozenset({301, 302, 303, 307, 308, 401})
-# Where each product says who I am: an account may have one of the two alone. A stranger is refused,
-# or is given an answer without an account.
-WHO_I_AM = {"confluence": "/wiki/rest/api/user/current", "jira": "/rest/api/3/myself"}
+# What a site names me by, where it says who I am: a stranger is refused, or is told of no account.
 ACCOUNT = "accountId"
 ADDRESS = re.compile(r"https://[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?")
 
@@ -135,17 +133,18 @@ class Site:
         return reply.read(where), shown
 
     @contextmanager
-    def knowing_me(self, product: str) -> Iterator[None]:
+    def knowing_me(self, who_i_am: str) -> Iterator[None]:
         """List something only if the site knows me both before it and after it.
 
+        `who_i_am` is the path at which it says so.
         It lists less to a stranger, and with no error: also to me, once a sign-in has ended.
         """
-        self._be_known(product)
+        self._be_known(who_i_am)
         yield
-        self._be_known(product)
+        self._be_known(who_i_am)
 
-    def _be_known(self, product: str) -> None:
-        found, shown = self._ask(WHO_I_AM[product], {})
+    def _be_known(self, who_i_am: str) -> None:
+        found, shown = self._ask(who_i_am, {})
         if not found.get(ACCOUNT):
             self._refuse(shown)
 

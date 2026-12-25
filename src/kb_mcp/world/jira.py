@@ -34,6 +34,7 @@ class Jira:
 
     kind = "jira"
     SUCH_AS = "the project OPS"
+    WHO_I_AM = "/rest/api/3/myself"
     made_by = "jira 1"
 
     def __init__(self, name: str, site: Site) -> None:
@@ -51,7 +52,7 @@ class Jira:
 
     def list(self, key: str, _: Collection[str] = ()) -> Shown:
         """List a project whole: when each issue was last changed, by its ref."""
-        with understood(f"the list of {key}"), self._site.knowing_me(self.kind):
+        with understood(f"the list of {key}"), self._site.knowing_me(self.WHO_I_AM):
             # A search answers an unknown project with no word of which: this says what is wrong.
             self._site.get(f"/rest/api/3/project/{key}")
             shown = {self._ref(issue["key"]): _revision(issue) for issue in self._search(key)}

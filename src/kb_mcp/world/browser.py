@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
 from kb_mcp.shared.refused import RefusedError
-from kb_mcp.world.site import ACCOUNT, WHO_I_AM
+from kb_mcp.world.site import ACCOUNT
+from kb_mcp.world.sources import SITES
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -74,7 +75,8 @@ def known(window: BrowserContext, address: str) -> list[Any]:
     with suppress(TooLateError):
         page.goto(f"{address}/wiki/home", wait_until="commit")
     host = urlsplit(address).netloc
-    asked = [list(WHO_I_AM.values()), ACCOUNT]
+    # An account may have one of the products of a site alone.
+    asked = [[reader.WHO_I_AM for reader in SITES.values()], ACCOUNT]
     for _ in range(PATIENCE_S // EVERY_S):
         for one in window.pages:
             # A page that is on its way to another cannot be asked: its turn comes again.
