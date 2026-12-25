@@ -10,7 +10,8 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping, Sequence
     from datetime import datetime
 
-# About 300 tokens, of which a fifth is said again by the next passage.
+# About 300 tokens. The next passage says the last paragraphs again that fit in a fifth of them, and
+# none that is longer: a paragraph is never said by half.
 SIZE = 1_200
 SAID_AGAIN = 240
 # Of a title or a heading, no more goes with each passage that stands below it.
@@ -26,10 +27,12 @@ def with_titles(title: str, heading: str, words: str) -> str:
     return "\n".join(filter(None, (title, heading, words)))
 
 
-# How this file cuts, as kept with each passage: texts that were cut otherwise are cut again.
+# How this file cuts, as kept with each passage: texts that were cut otherwise are cut again. Raise
+# the number at the end whenever a change that nothing else here tells of makes other passages.
 CUT_BY = (
-    f"paragraphs under their headings, in passages of {SIZE} characters, {SAID_AGAIN} of them"
-    f" said again, each read as {with_titles('title', 'heading', 'words')!r}"
+    f"paragraphs under their headings of {LONGEST_HEADING} characters at most, in passages of"
+    f" {SIZE}, up to {SAID_AGAIN} of them said again, each read as"
+    f" {with_titles('title', 'heading', 'words')!r} (cut 1)"
 )
 
 

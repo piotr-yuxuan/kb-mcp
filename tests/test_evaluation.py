@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
 import sqlite3
@@ -118,10 +119,10 @@ def test_what_left_during_a_trial_does_not_count_as_asked(evaluation: Evaluation
         ("Straße 1", "STRASSE 1", True),
         (r"Use a \* here", "a * here", True),
         ("Anything", "**", False),
-    ],
         ("Ask in the ~~old~~ way", "the old way", True),
         ("| kept ten<br>years |", "ten years", True),
         ("Until the 25^th of May", "25th of May", True),
+    ],
 )
 def test_words_are_found_however_they_are_set(text: str, words: str, *, held: bool) -> None:
     """The purpose: what is judged is the words, whole, and neither their stars nor their case."""
@@ -323,6 +324,23 @@ def test_i_am_told_that_the_texts_changed(office: Office) -> None:
 
     assert "to search" not in alike
     assert re.search(r"Trial 1 had 2 passages to search \(\w+\)\. Trial 3 had 3 passages", said)
+
+
+def test_i_am_told_how_the_passages_tried_were_cut(office: Office) -> None:
+    """The state, the way that was tried: a new version tries what an older one cut, till I refresh.
+
+    So the trial says how the passages were cut that it searched, and not how new ones would be.
+    """
+    office.run("refresh", "--yes")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    office.run("evaluate", "--way", "words", "--yes")
+    with contextlib.closing(sqlite3.connect(office.folder / "kb.sqlite")) as kept, kept:
+        kept.execute("UPDATE search_passage SET cut_by = 'passages of an older version'")
+
+    said = office.run("evaluate", "--way", "words", "--against", "1", "--yes").out
+
+    assert "Trial 1 had paragraphs under their headings" in said
+    assert "Trial 2 had passages of an older version." in said
 
 
 def test_a_cut_that_parts_an_answer_is_counted_against_it(office: Office) -> None:

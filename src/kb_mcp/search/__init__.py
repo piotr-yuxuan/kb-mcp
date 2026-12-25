@@ -85,11 +85,14 @@ EMPTY = frozenset(
     mais mon ne nos notre nous on ou par pas pour quand que quel quelle quelles quels qui sa se ses
     son sont sur un une vos votre vous y c d j l m n qu s t""".split()  # noqa: SIM905
 )
-# What decides here which passages come first, for whoever compares two ways of searching.
+# What decides here which passages come first, for whoever compares two ways of searching. How the
+# passages were cut stands with each of them.
 TUNED = (
-    CUT_BY,
     f"weights of {WEIGHTS} for title, heading and words",
-    f"{len(EMPTY)} words that are not looked for",
+    (
+        f"{len(EMPTY)} words that are not looked for"
+        f" ({hashlib.sha256(' '.join(sorted(EMPTY)).encode()).hexdigest()[:8]})"
+    ),
     f"the first {DEEP} by words and by meaning, joined at {FLAT}",
     f"what several texts say in {ALIKE} characters given once",
 )
@@ -278,11 +281,15 @@ class Search:
         )
         return [words for (words,) in rows]
 
-    def texts(self) -> str:
-        """Say how many passages there are, with a digest that changes when one of them does."""
+    def stock(self) -> tuple[str, ...]:
+        """Say how the passages that there are were cut, and how many there are.
+
+        A digest goes with their number, which changes when one of them does.
+        """
+        cuts = self._kept.execute("SELECT DISTINCT cut_by FROM search_passage ORDER BY cut_by")
         digests = [one for (one,) in self._kept.execute("SELECT digest FROM search_passage")]
         of_all = hashlib.sha256("".join(sorted(digests)).encode()).hexdigest()[:8]
-        return f"{len(digests)} passages to search ({of_all})"
+        return (*(cut_by for (cut_by,) in cuts), f"{len(digests)} passages to search ({of_all})")
 
     def tagged(self, name: str, value: str, apart: Collection[str] = ()) -> frozenset[str]:
         """Give each way in which texts write the value of a tag, or refuse one that none has.

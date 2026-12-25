@@ -263,8 +263,7 @@ class Evaluation:
         """Keep what came to each question that was asked in this way, the best first.
 
         Each time it is some words, with the refs of the documents that hold them. `still_kept`
-        says of a document whether it was taken out since: a question that it answered, or came
-        to, does not count as asked.
+        says of a document whether it was taken out since: then it is taken out here as well.
         """
         golden = {question.number for question in self.questions() if question.golden}
         trial = self._kept.execute(
@@ -272,9 +271,7 @@ class Evaluation:
             (chosen, json.dumps(tuned), moments.written(at)),
         ).lastrowid
         for question, quoted in came.items():
-            if question not in golden or not all(
-                still_kept(ref) for refs, _ in quoted for ref in refs
-            ):
+            if question not in golden:
                 continue
             self._kept.execute("INSERT INTO evaluation_asked VALUES (?, ?)", (trial, question))
             held = (
@@ -290,6 +287,9 @@ class Evaluation:
                     "INSERT INTO evaluation_came VALUES (?, ?, ?, ?)",
                     (trial, question, rank, digest),
                 )
+        for ref in {ref for quoted in came.values() for refs, _ in quoted for ref in refs}:
+            if not still_kept(ref):
+                self.take_out(ref)
         return self.trial(trial)
 
     def trial(self, number: int) -> Trial:

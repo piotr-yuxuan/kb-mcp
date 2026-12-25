@@ -67,11 +67,12 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
         ]
         if number % 10 == 0:
             run.tell(f"{way}: {number} of {len(asked)} questions asked")
-    with run.together():
+    # What was forgotten meanwhile is written and taken out again: no byte of it may stay.
+    with run.for_good():
         tuned = (
+            *run.search.stock(),
             *TUNED,
             f"{ROOM} characters to an answer",
-            run.search.texts(),
             f"{not_learnt} passages of which the model had not said the meaning",
         )
         return run.evaluation.tried(chosen, tuned, run.machine.now(), came, run.copy.has)
