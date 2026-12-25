@@ -343,18 +343,21 @@ def test_i_am_told_how_the_passages_tried_were_cut(office: Office) -> None:
     assert "Trial 2 had passages of an older version." in said
 
 
-def test_two_trials_are_compared_again_once_i_judged_more(office: Office) -> None:
-    """TwoTrialsInARowAskTheSame: what I said last counts, and nothing is asked anew for it."""
+def test_two_trials_are_compared_again_once_i_judged_otherwise(office: Office) -> None:
+    """JudgingAgainChangesNoTrial: what I said last counts, and nothing is asked anew for it."""
     office.run("refresh", "--yes")
     office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
     office.run("evaluate", "--yes")
     asked = len(office.model.texts)
+    before = office.run("compare", "1", "2").out
+    office.run("judge", KEPT, "--nothing", "--yes")
 
     said = office.run("compare", "1", "2").out
 
-    assert said.startswith("Trial 1, words: ")
-    assert "\nTrial 2, both, by " in said
-    assert "\nBetween trial 2 and trial 1: " in said
+    assert before.startswith("Trial 1, words: 0.000 of what you expected came")
+    assert "\nTrial 2, both, by " in before
+    assert "\nBetween trial 2 and trial 1: trial 2 gave 1.000 more" in before
+    assert "\nBetween trial 2 and trial 1: no question that both asked." in said
     assert len(office.model.texts) == asked
     assert "There is no trial 9; there is 1, words, on" in office.run("compare", "1", "9").aside
 

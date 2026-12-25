@@ -214,6 +214,9 @@ def evaluate(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
 
 def compare(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Compare two trials made before, by what you said last of their questions."""
+    if given.one == given.other:
+        message = f"Name two trials: {given.one} is one, and `kb-mcp evaluate` makes another."
+        raise RefusedError(message)
     for one in evaluating.compare(run, given.one, [given.other]):
         terminal.print(f"{one.one}\n{one.other}\n{one}")
 
