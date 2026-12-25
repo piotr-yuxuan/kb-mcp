@@ -77,11 +77,15 @@ class Persons:
 
     def meet(self, ref: str, mentions: Iterable[tuple[str, str | None]]) -> None:
         """Take note of whom a document mentions, by name and identity, and of nobody else there."""
-        self._kept.execute("DELETE FROM person_mention WHERE ref = ?", (ref,))
+        self.take_out(ref)
         self._kept.executemany(
             "INSERT OR IGNORE INTO person_mention VALUES (?, ?, ?, ?)",
             [(ref, name, bare(name), identity or "") for name, identity in mentions],
         )
+
+    def take_out(self, ref: str) -> None:
+        """Know of nobody that this document mentions them."""
+        self._kept.execute("DELETE FROM person_mention WHERE ref = ?", (ref,))
 
     def join(self, one: str, other: str) -> None:
         """Say that two identities are one person."""

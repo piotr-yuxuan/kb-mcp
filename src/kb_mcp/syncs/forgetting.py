@@ -20,7 +20,7 @@ def forget(run: Run, place: str) -> int:
             refs = [run.copy.forget_document(removed)]
         for ref in refs:
             run.search.take_out(ref)
-            run.persons.meet(ref, ())
+            run.persons.take_out(ref)
             run.evaluation.take_out(ref)
         run.search.drop_unused()
     return len(refs)
