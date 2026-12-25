@@ -143,6 +143,10 @@ class Copy:
         row = self._kept.execute("SELECT * FROM copy_source WHERE name = ?", (name,)).fetchone()
         return None if row is None else Source(*row)
 
+    def sources(self) -> list[Source]:
+        """Give all that I follow something of, or followed."""
+        return [Source(*row) for row in self._kept.execute("SELECT * FROM copy_source")]
+
     def ages(self, within: Collection[str] = ()) -> list[Age]:
         """Say how old each scope is, in the order of their names.
 

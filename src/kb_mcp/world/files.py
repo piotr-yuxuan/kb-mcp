@@ -22,6 +22,16 @@ def folder(said: str, home: Path) -> Path:
     return path.absolute()
 
 
+def see_new(path: Path) -> None:
+    """Refuse to write over a file, or in a folder that is not there."""
+    if path.exists(follow_symlinks=False):
+        message = f"{path} is there already: name a new file, since none is ever written over."
+        raise RefusedError(message)
+    if not path.parent.is_dir():
+        message = f"{path.parent} is no folder: name a file in one that is there."
+        raise RefusedError(message)
+
+
 def read(root: Path, path: Path) -> str:
     """Give the text of a file, or say by its path, and with none of its words, what is wrong."""
     named = path.relative_to(root)

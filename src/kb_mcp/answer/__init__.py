@@ -176,15 +176,14 @@ class Answer:
         """
         lines = [*self.unseen(), *notes]
         # A reason may name a file, and a file is named by whoever wrote it.
-        said = [
+        reasons = [
             f"Why, for {place}: {reason}" for place, (_, reason) in self.missed.items() if reason
         ]
         items = [item.written(number) for number, item in enumerate(self.quoted, self.already + 1)]
-        # A title is one line, and no second one can be forged in it: a list needs no more marks.
-        said += (
-            items if any(item.words for item in self.quoted) else filter(None, ["\n".join(items)])
-        )
-        if said:
+        if items and not any(item.words for item in self.quoted):
+            # A title is one line, in which no second can be forged: a list needs no more marks.
+            items = ["\n".join(items)]
+        if said := reasons + items:
             lines.append(marked(*said))
         if not self.quoted and self.missed:
             lines.append("Nothing was found, which does not prove that there is nothing.")

@@ -300,8 +300,8 @@ options:
   --way {words,meaning,both}
                         how to search; by words, then by both, unless you say
   --against TRIAL       compare with this earlier trial
-  --figures FILE        write there, in JSON, what each question was given; it holds no
-                        word of them
+  --figures FILE        write a new file, in JSON, of what each question was given; it
+                        holds no word of them
   -y, --yes             write without asking me first
   --send-text-to SERVER
                         let text go to this model's server, which is elsewhere, during

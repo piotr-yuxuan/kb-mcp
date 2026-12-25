@@ -19,7 +19,7 @@ from kb_mcp.answer import START, Behind
 from kb_mcp.copy import ROLES, Scope, Source
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking, evaluating, forgetting, opened, refreshing, signing_in
-from kb_mcp.world import golden, site, sources
+from kb_mcp.world import files, golden, site, sources
 from kb_mcp.world.settings import Machine, load
 
 if TYPE_CHECKING:
@@ -342,7 +342,8 @@ COMMANDS = {
             "--figures",
             type=Path,
             metavar="FILE",
-            help="write there, in JSON, what each question was given; it holds no word of them",
+            help="write a new file, in JSON, of what each question was given; it holds no word"
+            " of them",
         ),
         YES,
         SENDS,
@@ -364,7 +365,7 @@ def _parser() -> argparse.ArgumentParser:
             do.__name__.replace("_", "-"), help=said, description=said, allow_abbrev=False
         )
         # A command that writes nothing has nothing to ask me; one that sends no text, no server.
-        command.set_defaults(do=do, yes=True, send_text_to=[])
+        command.set_defaults(do=do, yes=True, send_text_to=[], figures=None)
         for names, how in options if do is completion else (DATA_DIR, *options):
             command.add_argument(*names, **how)
     return parser
@@ -389,8 +390,13 @@ def main(
     logging.getLogger("kb_mcp").setLevel(logging.INFO)
     try:
         settings = load(machine, given.data_dir)
+        if given.do is follow:
+            # Before the folder of the copy is made: it may not lie in what is to be read.
+            read = sources.location(given.kind, given.location, machine.home)
+            sources.never_written_to(settings.folder, [Source("", given.kind, read)])
         if not given.yes:
-            terminal.agree(f"This writes to {settings.folder}.")
+            also = f", and to {given.figures}" if given.figures else ""
+            terminal.agree(f"This writes to {settings.folder}{also}.")
         with opened(machine, settings, frozenset(given.send_text_to), terminal.tell) as run:
             given.do(given, run, terminal)
     except RefusedError as error:

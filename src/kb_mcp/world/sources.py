@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from kb_mcp.shared.refused import RefusedError
@@ -12,8 +13,7 @@ from kb_mcp.world.jira import Jira
 from kb_mcp.world.worklog import WorkLog
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection
-    from pathlib import Path
+    from collections.abc import Callable, Collection, Iterable
 
     from kb_mcp.copy import Document, Shown, Source
     from kb_mcp.world.site import Site
@@ -62,6 +62,19 @@ def keys(kind: str, location: str, said: Collection[str]) -> list[str]:
         message = f"Name what to follow at {location}, such as {SITES[kind].SUCH_AS}."
         raise RefusedError(message)
     return FOLDERS[kind].keys(location)
+
+
+def never_written_to(path: Path, read: Iterable[Source]) -> None:
+    """Refuse to write in the folder of a source."""
+    for source in read:
+        if source.kind in FOLDERS and path.resolve().is_relative_to(
+            Path(source.location).resolve()
+        ):
+            message = (
+                f"{path} lies in {source.location}, a source, which is only ever read: name"
+                " another place."
+            )
+            raise RefusedError(message)
 
 
 def reader(source: Source, open_site: Callable[[str], Site]) -> Reader:

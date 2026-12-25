@@ -37,6 +37,45 @@ def test_nothing_is_written_to_a_source(office: Office) -> None:
     assert asked == {"GET"}
 
 
+def test_the_copy_does_not_lie_in_a_source(office: Office) -> None:
+    """The program never writes to a source: not the folder of the copy either, at my own word."""
+    log = office.home / "log"
+    log.mkdir()
+    (log / "todo.org").write_text("* An entry\n")
+    office.environ["KB_MCP_DATA_DIR"] = str(log / "kb")
+
+    said = office.run("follow", "worklog", str(log), "--yes")
+
+    assert said.status == 1
+    assert f"{log / 'kb'} lies in {log}, a source, which is only ever read" in said.aside
+    assert [one.name for one in log.iterdir()] == ["todo.org"]
+
+
+def test_figures_go_in_a_new_file_outside_a_source(office: Office) -> None:
+    """The program never writes to a source, nor over anything that is there."""
+    log = office.home / "log"
+    log.mkdir()
+    (log / "todo.org").write_text("* An entry\n")
+    office.run("follow", "worklog", str(log), "--yes")
+    mine = office.home / "mine.json"
+    mine.write_text("mine")
+
+    for figures, why in (
+        (log / "todo.org", "only ever read"),
+        (log / "new.json", "only ever read"),
+        (mine, "is there already"),
+        (office.home / "nowhere" / "new.json", "is no folder"),
+    ):
+        said = office.run("evaluate", "--figures", str(figures), "--yes")
+        assert (said.status, why in said.aside) == (1, True)
+
+    assert (log / "todo.org").read_text() == "* An entry\n"
+    assert [one.name for one in log.iterdir()] == ["todo.org"]
+    assert mine.read_text() == "mine"
+    asked = office.run("evaluate", "--figures", str(mine)).aside
+    assert f"This writes to {office.folder}, and to {mine}." in asked
+
+
 def test_no_text_leaves_without_a_yes(office: Office) -> None:
     """NothingLeavesUnasked: a model on this machine that is run elsewhere gets no text."""
     office.model.elsewhere = "https://models.example.invalid"
@@ -360,7 +399,7 @@ def ask_from(office: Office, skip: str) -> str:
 
 
 def test_going_on_says_that_the_copy_has_changed(office: Office) -> None:
-    """The action go on: pages that were edited meanwhile are neither lost nor doubled in silence."""
+    """The action go on: a page that was edited meanwhile is not lost, nor doubled, in silence."""
     for number in range(100, 180):
         office.site.write(str(number), f"Invoice {number}", f"<p>Invoice {number} is paid.</p>")
     office.run("refresh", "--yes")
