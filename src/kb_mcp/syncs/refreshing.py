@@ -10,7 +10,7 @@ from itertools import batched
 from typing import TYPE_CHECKING
 
 from kb_mcp import person, search
-from kb_mcp.copy import BETWEEN, ForgottenError
+from kb_mcp.copy import BETWEEN, OvertakenError
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.sign_in import SignInNeededError, SignIns
 from kb_mcp.syncs import SCOPE, WHO, tag_who
@@ -55,22 +55,27 @@ def refresh(run: Run) -> list[Scope]:
             with contextlib.suppress(RefusedError), run.together():
                 _put_again(run, ref)
         followed = [age.scope for age in run.copy.ages() if age.followed]
-        broken = [scope for scope in followed if not _read(run, scope, site)]
+        broken = []
+        for scope in followed:
+            try:
+                if not _read(run, scope, site):
+                    broken.append(scope)
+            except OvertakenError as error:
+                run.tell(f"{error}.")
     _learn(run)
     return broken
 
 
 def _read(run: Run, scope: Scope, site: Callable[[str], Site]) -> bool:
     """Read one scope: list it whole, then read what changed; it fails alone."""
-    now = run.machine.now()
+    with run.together():
+        reading = run.copy.begin(scope, run.machine.now())
     try:
-        with run.together():
-            source = run.copy.begin(scope)
-        reader = sources.reader(source, site)
+        reader = sources.reader(reading.source, site)
         _make_again(run, reader, scope.source)
         shown = reader.list(scope.key, run.copy.refs(scope))
         with run.together():
-            reading = run.copy.show(scope, shown, reader.made_by, now)
+            run.copy.show(reading, shown, reader.made_by)
             for ref in reading.moved:
                 _put_again(run, ref)
         new = f"{len(reading.wanted)} of them new or changed"
@@ -78,10 +83,9 @@ def _read(run: Run, scope: Scope, site: Callable[[str], Site]) -> bool:
         _bring(run, reader, reading)
         with run.together():
             run.copy.read_whole(reading)
-    except ForgottenError as error:
-        run.tell(f"{error}.")
     except RefusedError as error:
-        run.copy.break_off(scope, str(error))
+        with run.together():
+            run.copy.break_off(reading, str(error))
         run.tell(f"{scope}: broken off: {error}")
         return False
     return True
@@ -104,7 +108,7 @@ def _bring(run: Run, reader: Reader, reading: Reading) -> None:
             sent = coming.result()
             with run.together():
                 _put(run, reading.scope, run.copy.bring(reading, sent))
-        except ForgottenError, SignInNeededError, http.UnreachableError:
+        except SignInNeededError, http.UnreachableError:
             # This concerns the whole scope, and no single document: nothing more is asked.
             raise
         except RefusedError as error:

@@ -60,7 +60,7 @@ in UTC.
 | Table | One row for each | Columns to know |
 |---|---|---|
 | `copy_source` | source | `kind`; `location`, the site or the folder |
-| `copy_scope` | scope | `followed`; `as_of`, when it was last known whole; `broken`, why its last reading did not end |
+| `copy_scope` | scope | `number`, never given twice, which tells one that was forgotten and followed anew; `followed`; `as_of`, when it was last known whole; `broken`, why its last reading did not end |
 | `copy_document` | document | below |
 | `search_passage` | passage | `ref`, of its document; `words`; `start`, the character that it begins at; `cut_by`, the way of cutting that made it |
 | `search_words` | passage | the index of words, by SQLite's FTS5 |

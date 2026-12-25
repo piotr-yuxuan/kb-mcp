@@ -40,10 +40,10 @@ __all__ = [
     "Age",
     "Copy",
     "Document",
-    "ForgottenError",
     "Held",
     "Listed",
     "Mention",
+    "OvertakenError",
     "Part",
     "Reading",
     "Scope",
@@ -61,9 +61,10 @@ CREATE TABLE IF NOT EXISTS copy_source (
     name TEXT PRIMARY KEY, kind TEXT NOT NULL, location TEXT NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS copy_scope (
+    number INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT NOT NULL REFERENCES copy_source, key TEXT NOT NULL,
     followed INTEGER NOT NULL, as_of TEXT, broken TEXT,
-    PRIMARY KEY (source, key)
+    UNIQUE (source, key)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS copy_document (
     ref TEXT PRIMARY KEY, source TEXT NOT NULL, scope TEXT NOT NULL,
@@ -76,8 +77,8 @@ CREATE INDEX IF NOT EXISTS copy_document_above ON copy_document (above);
 """
 
 
-class ForgottenError(RefusedError):
-    """A scope that I had forgotten while it was read: nothing of it comes back."""
+class OvertakenError(Exception):
+    """What happened to a scope since a reading of it began leaves that reading nothing to do."""
 
 
 class Copy:
@@ -112,7 +113,7 @@ class Copy:
             (source.name, source.kind, source.location),
         )
         self._kept.execute(
-            "INSERT INTO copy_scope VALUES (?, ?, 1, NULL, NULL)"
+            "INSERT INTO copy_scope (source, key, followed) VALUES (?, ?, 1)"
             " ON CONFLICT DO UPDATE SET followed = 1",
             (source.name, key),
         )
@@ -176,18 +177,24 @@ class Copy:
             age for age in ages if not within or {str(age.scope), age.scope.source} & set(within)
         ]
 
-    def begin(self, scope: Scope) -> Source:
-        """Give the source of a scope that is about to be read.
-
-        The reading counts as broken off until it is known to have ended.
-        """
-        self._as_of(scope)
-        self.break_off(scope, "a reading has begun, and has not ended")
-        return self.source(scope.source)
+    def begin(self, scope: Scope, now: datetime) -> Reading:
+        """Begin to read a scope; this counts as broken off until it is known to have ended."""
+        row = self._kept.execute(
+            "SELECT number, as_of FROM copy_scope WHERE source = ? AND key = ? AND followed = 1",
+            (scope.source, scope.key),
+        ).fetchone()
+        if row is None:
+            message = f"{scope} is no longer followed, and was not read"
+            raise OvertakenError(message)
+        number, known = row
+        source = self.source(scope.source)
+        reading = Reading(scope, source, number, moments.read(known), now)
+        self.break_off(reading, "a reading has begun, and has not ended")
+        return reading
 
     def bring(self, reading: Reading, sent: Document) -> Document:
         """Take a document that a reading showed, and give it back as it is kept."""
-        self._as_of(reading.scope)
+        self._see_current(reading)
         document = self._keep(reading.scope, sent, reading.as_of)
         reading.came()
         return document
@@ -230,14 +237,15 @@ class Copy:
         )
         return document
 
-    def show(self, scope: Scope, shown: Shown, made_by: str, now: datetime) -> Reading:
+    def show(self, reading: Reading, shown: Shown, made_by: str) -> None:
         """Take note of what a scope shows, and say which documents are to be read.
 
         These are new, or changed, or were made by another version of the reader. None that is
         shown is gone, but only those that are the same are known as of now.
         """
-        at = shown.as_of or now
-        known = self._as_of(scope)
+        self._see_current(reading)
+        scope, known = reading.scope, reading.known
+        reading.as_of = at = shown.as_of or reading.as_of
         if known is not None and at < known:
             message = (
                 f"its source shows it as of {moments.told(at)}, and the copy already had it as of"
@@ -255,7 +263,8 @@ class Copy:
             for ref, (revision, by, _) in held.items()
             if (revision, by) == (shown.revisions[ref], made_by)
         }
-        moved = [ref for ref, (*_, stood) in held.items() if stood != scope.key]
+        reading.shown = shown.revisions.keys()
+        reading.moved = [ref for ref, (*_, stood) in held.items() if stood != scope.key]
         self._kept.executemany(
             "UPDATE copy_document SET scope = ?, gone = NULL WHERE ref = ?",
             [(scope.key, ref) for ref in shown.revisions],
@@ -265,33 +274,30 @@ class Copy:
             [(moments.written(at), ref) for ref in same],
         )
         # In another order each time: else those that never come would hide the same ones behind.
-        wanted = sorted(
+        reading.wanted = sorted(
             shown.revisions.keys() - same,
             key=lambda ref: hashlib.sha256(f"{at} {ref}".encode()).digest(),
         )
-        return Reading(scope, at, shown.revisions.keys(), wanted, moved)
 
     def read_whole(self, reading: Reading) -> None:
         """End a reading that showed these documents and no other, if all that is new has come."""
+        self._see_current(reading)
         reading.see_whole()
-        scope, at = reading.scope, reading.as_of
-        absent = [
-            (moments.written(at), ref) for ref in self.refs(scope) if ref not in reading.shown
-        ]
+        at = moments.written(reading.as_of)
+        absent = [(at, ref) for ref in self.refs(reading.scope) if ref not in reading.shown]
         # Another refresh may meanwhile have brought what this one could not know of.
         self._kept.executemany(
             "UPDATE copy_document SET gone = ?1 WHERE ref = ?2 AND as_of <= ?1", absent
         )
         self._kept.execute(
-            "UPDATE copy_scope SET as_of = ?, broken = NULL WHERE source = ? AND key = ?",
-            (moments.written(at), scope.source, scope.key),
+            "UPDATE copy_scope SET as_of = ?, broken = NULL WHERE number = ?", (at, reading.number)
         )
 
-    def break_off(self, scope: Scope, reason: str) -> None:
+    def break_off(self, reading: Reading, reason: str) -> None:
         """End a reading that failed; what it brought is kept, and the scope is no younger."""
+        self._see_current(reading)
         self._kept.execute(
-            "UPDATE copy_scope SET broken = ? WHERE source = ? AND key = ?",
-            (reason, scope.source, scope.key),
+            "UPDATE copy_scope SET broken = ? WHERE number = ?", (reason, reading.number)
         )
 
     def made_otherwise(self, source: str, made_by: str) -> Iterator[tuple[str, Scope, bytes]]:
@@ -412,15 +418,18 @@ class Copy:
         self._known(Scope(source, key))
         return Scope(source, key)
 
-    def _as_of(self, scope: Scope) -> datetime | None:
-        """Give as of when a scope is known whole, or refuse one that is not there any more."""
+    def _see_current(self, reading: Reading) -> None:
+        """Refuse all of a reading whose scope I forgot since, or another one read whole since."""
         row = self._kept.execute(
-            "SELECT as_of FROM copy_scope WHERE source = ? AND key = ?", (scope.source, scope.key)
+            "SELECT as_of FROM copy_scope WHERE number = ?", (reading.number,)
         ).fetchone()
         if row is None:
-            message = f"{scope} was forgotten meanwhile, and nothing of it is kept"
-            raise ForgottenError(message)
-        return moments.read(row[0])
+            message = f"{reading.scope} was forgotten meanwhile, and nothing of it is kept"
+            raise OvertakenError(message)
+        known = moments.read(row[0])
+        if known != reading.known and known > reading.as_of:
+            message = f"{reading.scope} was read whole meanwhile, by another refresh"
+            raise OvertakenError(message)
 
     def _known(self, scope: Scope) -> None:
         _see_known([str(scope)], {str(age.scope) for age in self.ages()})

@@ -160,17 +160,21 @@ MOST_FAILURES = 20
 
 @dataclass(slots=True)
 class Reading:
-    """One reading of a scope, from its list to its end: what is wanted of it, and what failed.
+    """One reading of a scope, from its beginning to its end: what is wanted of it, what failed.
 
-    `as_of` is the moment up to which the scope shows what it does, and `moved` are the documents
-    that stood in another scope until now.
+    `number` is that of the scope, which one that I forgot and follow again has not, and `known` as
+    of when it was known whole as this began. `as_of` is the moment up to which the scope shows what
+    it does, and `moved` are the documents that stood in another scope until now.
     """
 
     scope: Scope
+    source: Source
+    number: int
+    known: datetime | None
     as_of: datetime
-    shown: Collection[str]
-    wanted: list[str]
-    moved: list[str]
+    shown: Collection[str] = ()
+    wanted: list[str] = field(default_factory=list)
+    moved: list[str] = field(default_factory=list)
     _failed: list[str] = field(default_factory=list)
     _in_a_row: int = 0
 

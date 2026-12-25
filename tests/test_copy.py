@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 import httpx
 import pytest
 
+from kb_mcp.copy import OvertakenError, Shown, Source
+from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking
 from tests.office import SITE
 
@@ -396,6 +398,67 @@ def test_what_is_forgotten_while_it_is_read_stays_so(office: Office, path: str) 
     assert "Ask for leave" in office.run("read", "wiki:7").out
 
 
+def test_what_is_followed_anew_while_it_is_read_is_not_known(office: Office) -> None:
+    """OnlyItsOwnReadingMakesAScopeNew: and that of what I forgot is not that of the new one."""
+    office.run("refresh", "--yes")
+    office.site.write("2", "Payout rollback", "<p>Undo it.</p>")
+
+    def begin_anew(path: str) -> None:
+        if path.endswith("/pages/2"):
+            office.site.fail = lambda _: None
+            office.run("forget", "wiki/ENG", "--yes")
+            office.run("follow", "confluence", SITE, "ENG", "--name", "wiki", "--yes")
+
+    office.site.fail = begin_anew
+    said = office.run("refresh", "--yes")
+
+    assert "wiki/ENG was forgotten meanwhile, and nothing of it is kept." in said.aside
+    assert "wiki/ENG: 0 documents, never read whole" in office.run("status").out
+    office.run("refresh", "--yes")
+    assert "ten years" in office.run("read", "wiki:1").out
+
+
+def test_what_is_unfollowed_before_its_turn_is_not_read(office: Office) -> None:
+    """IChooseWhatIsFollowed: also while a refresh that began before is under way."""
+    office.run("follow", "confluence", SITE, "HR", "--name", "zebra", "--yes")
+
+    def unfollow(_: str) -> None:
+        office.site.fail = lambda _: None
+        office.run("unfollow", "zebra/HR", "--yes")
+
+    office.site.fail = unfollow
+
+    assert (
+        "zebra/HR is no longer followed, and was not read." in office.run("refresh", "--yes").aside
+    )
+    assert "zebra/HR: 0 documents, never read whole, no longer" in office.run("status").out
+
+
+def test_an_old_reading_says_nothing_of_a_new_scope(office: Office) -> None:
+    """OnlyItsOwnReadingBreaksAScope: what I forgot and follow again is another scope."""
+    with office.opened() as run:
+        scope, source = run.copy.scope("wiki/ENG"), run.copy.source("wiki")
+        reading = run.copy.begin(scope, office.today)
+        run.copy.show(reading, Shown({}), "a reader")
+        run.copy.forget_scope(scope)
+        run.copy.follow(source, scope.key)
+
+        with pytest.raises(OvertakenError):
+            run.copy.read_whole(reading)
+        with pytest.raises(OvertakenError):
+            run.copy.break_off(reading, "no answer")
+
+        (age,) = run.copy.ages()
+        assert (age.as_of, age.broken) == (None, None)
+
+
+@pytest.mark.parametrize("key", ["a b", "a:b", "", "a\nb"])
+def test_a_scope_has_a_name_that_can_be_typed(office: Office, key: str) -> None:
+    """The action follow: a name that goes among the program's own words is one word."""
+    with office.opened() as run, pytest.raises(RefusedError, match="cannot name a scope"):
+        run.copy.follow(Source("notes", "memos", "/notes"), key)
+
+
 def test_what_is_forgotten_while_it_is_learnt_stays_so(office: Office) -> None:
     """ForgottenLeavesTheCopy: a meaning that comes after is that of no text any more."""
     means = office.model.meaning
@@ -457,7 +520,7 @@ def test_a_scope_forgotten_before_its_turn_is_passed_over(office: Office) -> Non
     said = office.run("refresh", "--yes")
 
     assert said.status == 0
-    assert "zebra/HR was forgotten meanwhile" in said.aside
+    assert "zebra/HR is no longer followed, and was not read." in said.aside
     assert "ten years" in office.run("read", "wiki:1").out
 
 
@@ -488,9 +551,12 @@ def test_two_readings_at_once_agree(office: Office) -> None:
             office.run("refresh", "--yes")
 
     office.site.fail = read_meanwhile
-    office.run("refresh", "--yes")
+    said = office.run("refresh", "--yes")
 
+    assert said.status == 0
+    assert "wiki/ENG was read whole meanwhile, by another refresh." in said.aside
     assert "gone" not in office.run("read", "wiki:8").out
+    assert "known whole as of 2026-12-02" in office.run("status").out
 
 
 def test_a_scope_is_browsed_from_its_top(office: Office) -> None:
