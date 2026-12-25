@@ -35,6 +35,7 @@ positional arguments:
                 does.
     evaluate    Try ways of searching on the questions that you judged, and say which
                 gives more.
+    compare     Compare two trials made before, by what you said last of their questions.
     sign-in     Sign in to a site yourself, in a window of your browser that opens there.
     sign-out    Remove the sign-in that is kept for a site; your browser stays as it is.
     serve       Answer the questions of an agent, over MCP, until it leaves.
@@ -308,6 +309,22 @@ options:
   --send-text-to SERVER
                         let text go to this model's server, which is elsewhere, during
                         this run alone
+```
+
+## kb-mcp compare
+
+```text
+usage: kb-mcp compare [-h] [--data-dir FOLDER] TRIAL OTHER
+
+Compare two trials made before, by what you said last of their questions.
+
+positional arguments:
+  TRIAL              the number of a trial
+  OTHER              the number of another
+
+options:
+  -h, --help         show this help message and exit
+  --data-dir FOLDER  where the copy is kept
 ```
 
 ## kb-mcp sign-in

@@ -343,6 +343,22 @@ def test_i_am_told_how_the_passages_tried_were_cut(office: Office) -> None:
     assert "Trial 2 had passages of an older version." in said
 
 
+def test_two_trials_are_compared_again_once_i_judged_more(office: Office) -> None:
+    """TwoTrialsInARowAskTheSame: what I said last counts, and nothing is asked anew for it."""
+    office.run("refresh", "--yes")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    office.run("evaluate", "--yes")
+    asked = len(office.model.texts)
+
+    said = office.run("compare", "1", "2").out
+
+    assert said.startswith("Trial 1, words: ")
+    assert "\nTrial 2, both, by " in said
+    assert "\nBetween trial 2 and trial 1: " in said
+    assert len(office.model.texts) == asked
+    assert "There is no trial 9; there is 1, words, on" in office.run("compare", "1", "9").aside
+
+
 def test_a_cut_that_parts_an_answer_is_counted_against_it(office: Office) -> None:
     """The action try: a document that holds the words still is asked for, however it is cut."""
     office.run("refresh", "--yes")

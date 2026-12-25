@@ -212,6 +212,12 @@ def evaluate(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
         files.write_new(given.figures, json.dumps([asdict(one) for one in trials], default=str))
 
 
+def compare(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
+    """Compare two trials made before, by what you said last of their questions."""
+    for one in evaluating.compare(run, given.one, [given.other]):
+        terminal.print(f"{one.one}\n{one.other}\n{one}")
+
+
 def sign_in(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Sign in to a site yourself, in a window of your browser that opens there."""
     address = site.address(given.site)
@@ -354,6 +360,10 @@ COMMANDS = {
         ),
         YES,
         SENDS,
+    ),
+    compare: (
+        _option("one", type=int, metavar="TRIAL", help="the number of a trial"),
+        _option("other", type=int, metavar="OTHER", help="the number of another"),
     ),
     sign_in: (SITE, YES),
     sign_out: (SITE, YES),

@@ -78,6 +78,13 @@ changed since, the comparison says what differed:
 kb-mcp evaluate --way both --against 2
 ```
 
+Once you have judged more questions, or judged one otherwise, compare two trials again without
+asking anything anew. Only the questions that both asked count:
+
+```bash
+kb-mcp compare 1 2
+```
+
 ## Compare two models
 
 ```bash
