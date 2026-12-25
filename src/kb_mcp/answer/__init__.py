@@ -21,6 +21,9 @@ if TYPE_CHECKING:
 ROOM = 14_000
 # How many of the documents that say the same are named; of more, how many there are is said.
 NAMED = 20
+# How much is shown of a title, or of anything else that is known of some words: more would take
+# the room of these.
+SHOWN = 300
 # How much of a digest is shown, as a mark or to go on from, and what stands around an item: a mark
 # at each end, with three brackets.
 DIGEST = 8
@@ -51,13 +54,19 @@ class Item:
 
     def written(self, number: int) -> str:
         """Give the item as an answer shows it, under its number."""
-        head = f"{number}. [{self.ref}] {self.title} ({self.age})"
+        head = f"{number}. [{self.ref}] {_short(self.title)} ({self.age})"
         named = ", ".join(f"{one.ref} ({one.age})" for one in self.also[:NAMED])
         such = ", such as " if len(self.also) > NAMED else ": "
         also = f"The same words are in {len(self.also)} more{such}{named}"
         return "\n".join(
-            filter(None, (head, " | ".join(self.about), self.also and also, self.words))
+            filter(
+                None, (head, " | ".join(map(_short, self.about)), self.also and also, self.words)
+            )
         )
+
+
+def _short(said: str) -> str:
+    return said if len(said) <= SHOWN else f"{said[: SHOWN - 4]} ..."
 
 
 def marked(*said: str) -> str:

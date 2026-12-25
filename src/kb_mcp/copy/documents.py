@@ -18,8 +18,10 @@ if TYPE_CHECKING:
 BETWEEN = "\n\n"
 # A line between brackets, as those that say who speaks. Where one part stands alone, only one
 # that ends in a moment can pass for these: any other is as likely to be a line of code.
-SPEAKER = re.compile(r"^\[(?=.*\]\s*$)", re.MULTILINE)
-DATED = re.compile(r"^\[(?=.*\d{4}-\d{2}-\d{2} \d{2}:\d{2}\]\s*$)", re.MULTILINE)
+# Spaces before it change nothing of what it looks like.
+SPEAKER = re.compile(r"^([^\S\n]*)(?=\[.*\]\s*$)", re.MULTILINE)
+DATED = re.compile(rf"^([^\S\n]*)(?=\[.*{moments.TOLD}\]\s*$)", re.MULTILINE)
+SET_OFF = r"\1\\"
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,11 +112,11 @@ class Document:
         words and have them pass for somebody else's.
         """
         if len(self.parts) < 2:  # noqa: PLR2004 - one part needs no line to tell it from others
-            return tuple(DATED.sub(r"\\\g<0>", part.text) for part in self.parts)
+            return tuple(DATED.sub(SET_OFF, part.text) for part in self.parts)
         return tuple(
             f"[{part.by.name if part.by else 'not said by whom'}"
             f"{f', {moments.told(part.at)}' if part.at else ''}]\n"
-            + SPEAKER.sub(r"\\\g<0>", part.text)
+            + SPEAKER.sub(SET_OFF, part.text)
             for part in self.parts
         )
 

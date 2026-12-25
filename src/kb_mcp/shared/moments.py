@@ -7,6 +7,8 @@ from datetime import UTC, datetime, timedelta
 
 from kb_mcp.shared.refused import RefusedError
 
+# How `told` writes a moment, for whoever looks for one in a text.
+TOLD = r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}"
 SPAN = re.compile(r"(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?")
 
 

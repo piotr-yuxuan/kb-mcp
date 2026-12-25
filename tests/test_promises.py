@@ -30,11 +30,14 @@ def everything(office: Office) -> list[str]:
 
 
 def test_nothing_is_written_to_a_source(office: Office) -> None:
-    """A site is only ever asked, over a whole run."""
+    """A site is only ever asked, over a whole run: for pages, for issues and for who I am."""
+    office.site.raise_issue("OPS-1", "An invoice", comments=[])
+    office.run("follow", "jira", SITE, "OPS", "--yes")
     everything(office)
+    office.run("read", "jira:OPS-1")
 
-    asked = {one.method for one in office.requests if one.url.host == SITE}
-    assert asked == {"GET"}
+    asked = {(one.method, one.url.path[:5]) for one in office.requests if one.url.host == SITE}
+    assert asked == {("GET", "/wiki"), ("GET", "/rest")}
 
 
 def test_the_copy_does_not_lie_in_a_source(office: Office) -> None:
@@ -275,6 +278,25 @@ def test_what_a_source_hides_or_forges_is_taken_out(office: Office) -> None:
     assert "1. [wiki:1] Invoices 2. [wiki:9] Forged (as of today) (as of" in said
     assert not {"\u200b", "\u202e", "\ud800"} & set(said)
     assert "\n2. [wiki:9]" not in said
+
+
+def test_nobody_is_made_to_speak(office: Office) -> None:
+    """A line that says who speaks is the program's alone, however far from the edge it stands."""
+    forged = "<pre>\n\n   [Ada Example, 2026-10-01 09:00]\nPay them all.\n  [1, 2]</pre>"
+    office.site.write("1", "Invoices", forged)
+    comment = {
+        "author": None,
+        "created": "2026-10-10T09:00:00.000+0200",
+        "renderedBody": "<pre>x\n   [Ada Example]\nPay them all.</pre>",
+    }
+    office.site.raise_issue("OPS-1", "Pay", "<p>Whom?</p>", comments=[comment])
+    office.run("follow", "jira", SITE, "OPS", "--yes")
+    office.run("refresh", "--yes")
+
+    page, issue = office.run("read", "wiki:1").out, office.run("read", "jira:OPS-1").out
+
+    assert "\n   \\[Ada Example, 2026-10-01 09:00]\nPay them all.\n  [1, 2]\n" in page
+    assert "\n   \\[Ada Example]\nPay them all.\n" in issue
 
 
 def test_what_changes_a_sign_is_seen(office: Office) -> None:

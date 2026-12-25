@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from kb_mcp.answer import Answer, Behind, Item
+from kb_mcp.answer import ROOM, Answer, Behind, Item
 from kb_mcp.shared.refused import RefusedError
 
 DAY = datetime(2026, 12, 1, tzinfo=UTC)
@@ -73,6 +73,19 @@ def test_a_line_longer_than_an_answer_still_comes() -> None:
     answer = Answer(("wiki:1",), room=300)
 
     assert answer.quote(item("wiki:1", "x" * 10_000)) > 0
+
+
+def test_a_title_of_many_pages_leaves_the_words_their_room() -> None:
+    """The bound of an answer: what is known of some words never takes the place of them."""
+    answer = Answer(("wiki/ENG",))
+
+    given = answer.quote(
+        Item("wiki:1", "Title " * 9_000, "word " * 9_000, DAY, about=("by " + "Ada, " * 9_000,))
+    )
+
+    assert given > ROOM * 0.9
+    assert len(answer.give()) < ROOM * 1.1
+    assert "[wiki:1] Title Title" in answer.give()
 
 
 def test_the_marks_cannot_be_closed_from_within() -> None:

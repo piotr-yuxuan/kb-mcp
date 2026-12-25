@@ -108,6 +108,9 @@ class FakeSite:
 
     def answer(self, request: httpx.Request) -> httpx.Response:
         """Answer one request as the site would."""
+        if request.method != "GET":
+            # It holds what people wrote: nobody but they may change it.
+            return httpx.Response(405)
         split = urlsplit(str(request.url))
         asked = parse_qs(split.query)
         if (failure := self.fail(split.path)) is not None:
