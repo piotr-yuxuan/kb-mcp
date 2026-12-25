@@ -246,6 +246,7 @@ class Age:
     whole_from: datetime | None
     broken: str | None
     documents: int
+    documents_gone: int
 
     @property
     def place(self) -> str:

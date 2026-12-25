@@ -27,8 +27,8 @@ Find the passages that answer a question, by its words and by its meaning.
 | `within` | sources or scopes to look in, such as wiki or wiki/ENG; may be left out |
 | `who` | a person, by full name or identity: what they wrote or took part in; may be left out |
 | `role` | narrow who to what they are to the text; one of `author`, `editor`, `assignee`, `commenter`, `participant`, `speaker`; may be left out |
-| `since` | a day, a month or a year in UTC: 2026-10-19, 2026-10 or 2026; may be left out |
-| `until` | a day, a month or a year in UTC: 2026-10-19, 2026-10 or 2026; may be left out |
+| `since` | a day, a month or a year in UTC, taken whole: 2026-10-19, 2026-10 or 2026; may be left out |
+| `until` | a day, a month or a year in UTC, taken whole: 2026-10-19, 2026-10 or 2026; may be left out |
 | `having` | each a fact that a document has, such as status=Done or label=api; may be left out |
 | `skip` | to go on from an answer, what it said, such as 16-ab12cd34; may be left out |
 
@@ -38,7 +38,7 @@ Read one document whole, by its ref; a long one comes in several answers.
 
 | Word | What it is |
 |---|---|
-| `ref` | the ref of a document, its address, or its name, such as ENG-12 |
+| `ref` | the ref of a document, its address, or its number or key, such as ENG-12 |
 | `start` | to go on from an answer, what it said, such as 16-ab12cd34; may be left out |
 
 ## browse

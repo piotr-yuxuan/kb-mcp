@@ -26,7 +26,8 @@ kb-mcp judge 1 wiki:1234 "for ten years"
 - Several documents may each hold a part: give a ref and its words for each, one after the
   other.
 - Choose the few words that answer, and not the sentence around them: they must stand in one
-  passage, and the program refuses words that none holds.
+  passage, and the program refuses words that none holds. They count as found where one passage
+  that comes holds them all.
 - Where nothing answers, say `kb-mcp judge 1 --nothing`. Such a question is not asked again: no
   words are expected.
 - Judge before you look at which way does better, else you will favour what you were shown.
@@ -60,7 +61,7 @@ It asks each question by words, then by words and meaning together, and looks at
 answer quotes:
 
 ```text
-Trial 1, words: 0.519 of the words that you expected came, over 79 questions; for 13 of them, in the first place.
+Trial 1, words: 0.519 of what you expected came, over 79 questions; for 13 of them, in the first place.
 Trial 2, both, by qwen3-embedding:0.6b@ac6da0dfba84+f8d5: …
 Between trial 2 and trial 1: trial 2 gave … more, … (p = …). Of 79 questions, trial 2 gave more to …, less to …, and as much to ….
 ```

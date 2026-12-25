@@ -191,8 +191,8 @@ def test_i_am_told_which_way_gives_more(office: Office) -> None:
     said = office.run("evaluate", "--yes").out
 
     assert f"wiki:1 says: {TEN_YEARS}" in office.run("questions").out
-    assert "Trial 1, words: 0.000 of the words that you expected came, over 1 questions" in said
-    assert re.search(r"Trial 2, both, by qwen3-embedding:0.6b@\w+\+\w+: 1.000 of the words", said)
+    assert "Trial 1, words: 0.000 of what you expected came, over 1 questions" in said
+    assert re.search(r"Trial 2, both, by qwen3-embedding:0.6b@\w+\+\w+: 1.000 of what", said)
     assert "trial 2 gave 1.000 more, which can be chance" in said
     again = office.run("evaluate", "--way", "both", "--against", "1", "--yes").out
     assert "Between trial 3 and trial 1: trial 3 gave 1.000 more" in again
@@ -368,7 +368,7 @@ def test_a_cut_that_parts_an_answer_is_counted_against_it(office: Office) -> Non
 
     said = office.run("evaluate", "--way", "words", "--yes").out
 
-    assert "0.000 of the words that you expected came, over 1 questions" in said
+    assert "0.000 of what you expected came, over 1 questions" in said
     assert "Left out" not in said
 
 
@@ -424,7 +424,7 @@ def test_a_model_that_has_learnt_nothing_is_not_judged(office: Office) -> None:
     assert re.search(r"qwen3-embedding:0.6b@another-one-\+\w+ has learnt nothing yet", said.aside)
     office.model.up = False
     assert "Trial" not in office.run("evaluate", "--way", "both", "--yes").out
-    assert "Trial 1, words: 0.000 of the words" in office.run("evaluate", "--yes").out
+    assert "Trial 1, words: 0.000 of what" in office.run("evaluate", "--yes").out
 
 
 def test_a_file_of_questions_is_taken_in(office: Office) -> None:

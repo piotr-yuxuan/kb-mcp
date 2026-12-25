@@ -140,7 +140,7 @@ class Answer:
     already: int = 0
     room: int = ROOM
     quoted: list[Item] = field(default_factory=list)
-    over: int = 0
+    over: bool = False
     missed: dict[str, tuple[str, str]] = field(default_factory=dict)
 
     def quote(self, item: Item, *same: Item) -> int:
@@ -158,11 +158,11 @@ class Answer:
         left = self.room - sum(len(one.written(number)) + around for one in self.quoted)
         beside = len(replace(item, words="").written(number)) + around
         if self.over or (self.quoted and beside + len(item.words) > left):
-            self.over += 1
+            self.over = True
             return 0
         fitting = item.words[: max(left - beside, 1)]
         if len(fitting) < len(item.words):
-            self.over += 1
+            self.over = True
             fitting = fitting[: fitting.rfind("\n") + 1] or fitting
         self.quoted.append(replace(item, words=fitting))
         return len(fitting)
@@ -195,7 +195,9 @@ class Answer:
         if said := reasons + items:
             lines.append(marked(*said))
         if not self.quoted and self.missed:
-            lines.append("Nothing was found, which does not prove that there is nothing.")
+            lines.append(
+                "What could be looked at shows nothing, which does not prove that there is nothing."
+            )
         elif not self.quoted and not beyond:
             places = ", ".join(self.places) or "the copy, which holds nothing yet"
             known = self.known and f", {self.known}"

@@ -38,7 +38,7 @@ kb-mcp ask "How do we roll back a release?" --skip 8-ab12cd34
 kb-mcp read wiki:1234
 ```
 
-It takes a ref, the address of the page in your browser, or the name of an issue, such as
+It takes a ref, the address of the page in your browser, or the key of an issue, such as
 `PAY-12`. A long document comes in several answers: the last line gives the `--start` of the
 next.
 

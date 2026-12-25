@@ -159,9 +159,9 @@ def test_two_of_one_issuer_are_not_proposed(persons: Persons) -> None:
 def test_nobody_is_nobody(persons: Persons) -> None:
     """The action ask: a name that no source has mentioned is of nobody, and joins nothing."""
     assert persons.ask("Zed") == ()
-    with pytest.raises(RefusedError, match="No source has mentioned"):
+    with pytest.raises(RefusedError, match="No source says that"):
         persons.join(ADA_WIKI, "wiki:zed")
-    with pytest.raises(RefusedError, match="No source has mentioned"):
+    with pytest.raises(RefusedError, match="No source says that"):
         persons.mean("Ada", "Zed")
 
 
@@ -172,7 +172,7 @@ def test_a_name_that_means_somebody_forgotten_is_nobody(persons: Persons) -> Non
     persons.meet("wiki:9", [])
 
     assert persons.ask("Zeddy") == ()
-    with pytest.raises(RefusedError, match="No source has mentioned Zeddy"):
+    with pytest.raises(RefusedError, match="No source says that Zeddy"):
         persons.one("Zeddy")
 
 
@@ -203,7 +203,7 @@ def test_an_accent_is_not_a_letter_of_another_script(persons: Persons) -> None:
     persons.meet("a", [("Hélène  Example", "x:1"), ("ガ", "x:2")])
 
     assert persons.one("helene example").identities == ("x:1",)
-    with pytest.raises(RefusedError, match="No source has mentioned カ"):
+    with pytest.raises(RefusedError, match="No source says that カ"):
         persons.one("カ")
 
 

@@ -22,10 +22,10 @@ if TYPE_CHECKING:
 
 
 # What may be said to ask, for whoever types it and for an agent alike.
-REF = "the ref of a document, its address, or its name, such as ENG-12"
+REF = "the ref of a document, its address, or its number or key, such as ENG-12"
 PLACE = "a scope, such as wiki/ENG, or the ref of a document"
 FACT = "a fact that a document has, such as status=Done or label=api"
-WHEN = "a day, a month or a year in UTC: 2026-10-19, 2026-10 or 2026"
+WHEN = "a day, a month or a year in UTC, taken whole: 2026-10-19, 2026-10 or 2026"
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,7 +176,9 @@ def status(run: Run) -> str:
     """Say how old each scope is, and why one could not be read to its end."""
     ages = run.copy.ages()
     lines = [
-        f"{age.place}: {age.documents} documents, {age.whole}"
+        f"{age.place}: {age.documents} documents,"
+        + (f" {age.documents_gone} of them gone," if age.documents_gone else "")
+        + f" {age.whole}"
         + ("" if age.followed else ", no longer followed")
         + (". Its last reading did not end." if age.broken else "")
         for age in ages

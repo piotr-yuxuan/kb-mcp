@@ -416,7 +416,9 @@ def test_a_list_never_takes_silence_for_proof(office: Office, place: str) -> Non
     said = office.run("browse", place).out
 
     assert "Could not look at all of wiki/ENG" in said
-    assert "Nothing was found, which does not prove that there is nothing." in said
+    assert (
+        "What could be looked at shows nothing, which does not prove that there is nothing." in said
+    )
 
 
 def test_going_on_reaches_all_that_was_found(office: Office) -> None:

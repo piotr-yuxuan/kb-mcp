@@ -98,7 +98,7 @@ class Persons:
     def mean(self, name: str, whom: str) -> None:
         """Say whom a name means where it stands without an identity: by identity, or by name."""
         if not self.ask(whom):
-            message = f"No source has mentioned {whom}: give a name or an identity that one has."
+            message = f"{_unmet(whom)}: give a name or an identity of somebody who did."
             raise RefusedError(message)
         self._kept.execute(
             "INSERT OR REPLACE INTO person_meant VALUES (?, ?, ?)", (bare(name), name, whom)
@@ -161,12 +161,12 @@ class Persons:
         words = set(bare(said).split())
         names = self._kept.execute("SELECT DISTINCT name, bare FROM person_mention ORDER BY name")
         near = [name for name, bared in names if words.intersection(bared.split())][:NEAR]
-        message = f"No source has mentioned {said}."
+        message = f"{_unmet(said)}: a text may name them, so ask with the name in the question."
         raise RefusedError(message, among=near)
 
     def _known(self, identity: str) -> None:
         if not self._told().bears(identity):
-            message = f"No source has mentioned {identity}: ask by a name to see its identities."
+            message = f"{_unmet(identity)}: ask by a name to see its identities."
             raise RefusedError(message)
 
     def _told(self) -> _Told:
@@ -249,6 +249,10 @@ class _Told:
                 for spelt in self.spelt[known_by(name, None)]
             ),
         )
+
+
+def _unmet(said: str) -> str:
+    return f"No source says that {said} wrote, said or took part in anything"
 
 
 def _ordered(holders: Iterable[_Holder]) -> list[_Holder]:

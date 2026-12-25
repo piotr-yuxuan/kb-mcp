@@ -85,7 +85,10 @@ def test_only_what_somebody_said_is_given(office: Office) -> None:
     said = office.run("ask", "export stop runbook loader", "--who", "Bo Example").out
 
     assert "At what time does the export stop?" in said
-    assert "No source has mentioned Nobody" in office.run("ask", "x", "--who", "Nobody").aside
+    assert (
+        "No source says that Nobody wrote, said or took part in anything: a text may name them"
+        in (office.run("ask", "x", "--who", "Nobody").aside)
+    )
 
 
 def test_only_the_moment_of_the_archive_moved(office: Office, archive: Path) -> None:

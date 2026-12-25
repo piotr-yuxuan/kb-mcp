@@ -163,7 +163,8 @@ class Copy:
         `within` names those that are wanted, each by its own name or by that of its source.
         """
         rows = self._kept.execute(
-            "SELECT s.source, s.key, s.followed, s.as_of, s.whole_from, s.broken, count(d.ref)"
+            "SELECT s.source, s.key, s.followed, s.as_of, s.whole_from, s.broken, count(d.ref),"
+            " count(d.gone)"
             " FROM copy_scope s"
             " LEFT JOIN copy_document d ON d.source = s.source AND d.scope = s.key"
             " GROUP BY s.source, s.key ORDER BY s.source, s.key"
@@ -175,9 +176,9 @@ class Copy:
                 moments.read(as_of),
                 moments.read(whole_from),
                 broken,
-                documents,
+                *documents,
             )
-            for source, key, followed, as_of, whole_from, broken, documents in rows
+            for source, key, followed, as_of, whole_from, broken, *documents in rows
         ]
         _see_known(within, {name for age in ages for name in (str(age.scope), age.scope.source)})
         return [
@@ -264,7 +265,7 @@ class Copy:
             "SELECT ref, revision, made_by, scope FROM copy_document WHERE source = ?",
             (scope.source,),
         )
-        held = {ref: known for ref, *known in rows if ref in shown.revisions}
+        held = {ref: row for ref, *row in rows if ref in shown.revisions}
         same = {
             ref
             for ref, (revision, by, _) in held.items()
@@ -335,7 +336,7 @@ class Copy:
         return row is not None
 
     def ref(self, called: str) -> str:
-        """Give the ref of a document called by its ref, its address or its name in its source."""
+        """Give the ref of a document called by its ref, its address, or as its source knows it."""
         known = self._kept.execute("SELECT ref FROM copy_document WHERE ref = ?", (called,))
         # An address may go on, after what stands for the document, with its title or a comment.
         address = re.split(r"[?#]", called)[0].rstrip("/") + "/"
@@ -353,8 +354,9 @@ class Copy:
             raise RefusedError(message)
         names = [row[0] for row in self._kept.execute("SELECT name FROM copy_source ORDER BY name")]
         message = (
-            f"The copy holds no document {called}. A ref is the name of a source, a colon and the"
-            f" document's own name there; the sources are {', '.join(names) or 'none yet'}."
+            f"The copy holds no document {called}. A ref is the name of a source, a colon and what"
+            " that source knows the document by, such as its number, and never its title, by which"
+            f" `kb-mcp ask` finds one. The sources are {', '.join(names) or 'none yet'}."
         )
         raise RefusedError(message)
 

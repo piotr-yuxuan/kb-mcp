@@ -86,7 +86,7 @@ def refresh(_: argparse.Namespace, run: Run, terminal: Terminal) -> None:
         names = ", ".join(map(str, broken))
         message = f"{names}: not read whole. The same refresh takes them up again."
         raise RefusedError(message)
-    terminal.print("The copy is up to date.")
+    terminal.print("Every scope that is followed was read whole: kb-mcp status says as of when.")
 
 
 def ask(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
@@ -119,7 +119,7 @@ def unfollow(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
 
 
 def forget(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
-    """Remove a scope with all its documents, or one document, from the copy."""
+    """Remove a scope with all its documents, or one, and what you judged by them."""
     terminal.tell(f"Removed: {forgetting.forget(run, given.place)} documents.")
 
 

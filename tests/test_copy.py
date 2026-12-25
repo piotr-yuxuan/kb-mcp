@@ -123,6 +123,7 @@ def test_gone_from_the_first_reading_without_it(office: Office) -> None:
 
     assert "gone from its source since 2026-12-02" in said.out
     assert "We keep each invoice for ten years." in said.out
+    assert "wiki/ENG: 2 documents, 1 of them gone, known whole" in office.run("status").out
 
 
 def test_shown_again_comes_back(office: Office) -> None:
@@ -361,7 +362,7 @@ def test_forgotten_is_removed_everywhere(office: Office) -> None:
     assert "2 documents" in office.run("forget", "wiki/ENG", "--yes").aside
 
     assert "holds nothing yet" in office.run("ask", "invoice").out
-    assert "No source has mentioned Ada Example" in office.run("person", "Ada Example").aside
+    assert "No source says that Ada Example" in office.run("person", "Ada Example").aside
     assert "holds no document wiki:1" in office.run("read", "wiki:1").aside
     assert "The copy is empty" in office.run("status").out
 

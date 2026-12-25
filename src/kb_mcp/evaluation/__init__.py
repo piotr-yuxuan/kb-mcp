@@ -109,7 +109,7 @@ class Question:
 
 @dataclass(frozen=True, slots=True)
 class Trial:
-    """What one way of searching gave: of each question, the share of the words that I expected.
+    """What one way of searching gave: of each question, the share of what I expected.
 
     Its way of searching is `chosen`, what I asked for, and `tuned`, each other thing that decides
     what comes.
@@ -128,9 +128,9 @@ class Trial:
             return f"Trial {self.number}, {self.chosen}: none of its questions can be measured now."
         early = sum(1 for rank in self.first.values() if rank == 1)
         return (
-            f"Trial {self.number}, {self.chosen}: {np.mean(list(self.shares.values())):.3f} of the"
-            f" words that you expected came, over {len(self.shares)} questions; for {early} of"
-            " them, in the first place."
+            f"Trial {self.number}, {self.chosen}: {np.mean(list(self.shares.values())):.3f} of what"
+            f" you expected came, over {len(self.shares)} questions; for {early} of them, in the"
+            " first place."
         )
 
 

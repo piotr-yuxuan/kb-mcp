@@ -68,7 +68,7 @@ chat/payouts-team: 5 documents, 5 of them new or changed
 worklog/notes: 13 documents, 13 of them new or changed
 worklog/transcripts: 6 documents, 6 of them new or changed
 New passages can be found by their words alone: no answer from 127.0.0.1 (ConnectError): start the model's server, such as with `ollama serve`
-The copy is up to date.
+Every scope that is followed was read whole: kb-mcp status says as of when.
 ```
 
 The line before the last is no failure: without a model, the search goes by words. Step 7 adds

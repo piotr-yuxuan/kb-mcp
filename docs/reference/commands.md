@@ -24,7 +24,8 @@ positional arguments:
     browse      Name the documents at the top of a scope, or right below a document.
     status      Say how old each scope is, and why one could not be read to its end.
     unfollow    Read a scope no more; its documents stay, and grow old.
-    forget      Remove a scope with all its documents, or one document, from the copy.
+    forget      Remove a scope with all its documents, or one, and what you judged by
+                them.
     person      Say who a name is; without one, what you said of names, and whom you may
                 join.
     join        Say that two identities are one person.
@@ -105,8 +106,8 @@ options:
   --who WHO             what this person wrote, said or took part in
   --as {author,editor,assignee,commenter,participant,speaker}
                         what WHO is to the text
-  --since WHEN          from the beginning of a day, a month or a year in UTC: 2026-10-19,
-                        2026-10 or 2026
+  --since WHEN          from the beginning of a day, a month or a year in UTC, taken
+                        whole: 2026-10-19, 2026-10 or 2026
   --until WHEN          to the end of such a day, month or year
   --having FACT         a fact that a document has, such as status=Done or label=api
   --skip SKIP           what an answer said, such as 16-ab12cd34
@@ -123,7 +124,8 @@ usage: kb-mcp read [-h] [--data-dir FOLDER] [--start START] ref
 Print one document.
 
 positional arguments:
-  ref                the ref of a document, its address, or its name, such as ENG-12
+  ref                the ref of a document, its address, or its number or key, such as
+                     ENG-12
 
 options:
   -h, --help         show this help message and exit
@@ -180,7 +182,7 @@ options:
 ```text
 usage: kb-mcp forget [-h] [--data-dir FOLDER] [-y] place
 
-Remove a scope with all its documents, or one document, from the copy.
+Remove a scope with all its documents, or one, and what you judged by them.
 
 positional arguments:
   place              a scope, such as wiki/ENG, or the ref of a document
