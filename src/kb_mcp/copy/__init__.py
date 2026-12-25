@@ -419,14 +419,18 @@ class Copy:
         return Scope(source, key)
 
     def _see_current(self, reading: Reading) -> None:
-        """Refuse all of a reading whose scope I forgot since, or another one read whole since."""
+        """Refuse what a reading brings once I follow its scope no more, or it was read since."""
         row = self._kept.execute(
-            "SELECT as_of FROM copy_scope WHERE number = ?", (reading.number,)
+            "SELECT as_of, followed FROM copy_scope WHERE number = ?", (reading.number,)
         ).fetchone()
         if row is None:
             message = f"{reading.scope} was forgotten meanwhile, and nothing of it is kept"
             raise OvertakenError(message)
-        known = moments.read(row[0])
+        as_of, followed = row
+        if not followed:
+            message = f"{reading.scope} is no longer followed, and was not read to its end"
+            raise OvertakenError(message)
+        known = moments.read(as_of)
         if known != reading.known and known > reading.as_of:
             message = f"{reading.scope} was read whole meanwhile, by another refresh"
             raise OvertakenError(message)

@@ -435,6 +435,26 @@ def test_what_is_unfollowed_before_its_turn_is_not_read(office: Office) -> None:
     assert "zebra/HR: 0 documents, never read whole, no longer" in office.run("status").out
 
 
+def test_what_is_unfollowed_while_it_is_read_is_read_no_more(office: Office) -> None:
+    """OnlyWhatIFollowIsRead: nothing more is asked for, and what came before is kept."""
+    for number in range(100, 140):
+        office.site.write(str(number), f"Page {number}", "<p>Here.</p>")
+
+    def unfollow(path: str) -> None:
+        if "/pages/" in path:
+            office.site.fail = lambda _: None
+            office.run("unfollow", "wiki/ENG", "--yes")
+
+    office.site.fail = unfollow
+    office.requests.clear()
+
+    said = office.run("refresh", "--yes")
+
+    assert "wiki/ENG is no longer followed, and was not read to its end." in said.aside
+    assert len([one for one in office.requests if "/pages/" in one.url.path]) < 10
+    assert "never read whole, no longer followed" in office.run("status").out
+
+
 def test_an_old_reading_says_nothing_of_a_new_scope(office: Office) -> None:
     """OnlyItsOwnReadingBreaksAScope: what I forgot and follow again is another scope."""
     with office.opened() as run:
