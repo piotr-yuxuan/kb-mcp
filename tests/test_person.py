@@ -1,0 +1,153 @@
+"""What Person claims, by its interface."""
+
+from __future__ import annotations
+
+import sqlite3
+
+import pytest
+
+from kb_mcp.person import Persons
+from kb_mcp.shared.refused import RefusedError
+
+ADA_WIKI, ADA_CHAT, BO, ADA_TOO = "wiki:ada", "chat:u1", "wiki:bo", "wiki:ada2"
+
+
+@pytest.fixture
+def persons() -> Persons:
+    """Give what the sources mentioned: Ada under two issuers, and Bo."""
+    persons = Persons(sqlite3.connect(":memory:"))
+    persons.meet("page", [("Ada Example", ADA_WIKI), ("Bo Sample", BO)])
+    persons.meet("talk", [("ada  éxample", ADA_CHAT)])
+    return persons
+
+
+def identities(persons: Persons, said: str) -> list[tuple[str, ...]]:
+    """Give the identities of each person that a name could be of."""
+    return [one.identities for one in persons.ask(said)]
+
+
+def test_never_joined_unasked(persons: Persons) -> None:
+    """NeverJoinedUnasked: two identities of one name stay two persons until I join them."""
+    assert identities(persons, "Ada Example") == [(ADA_CHAT,), (ADA_WIKI,)]
+
+    persons.join(ADA_WIKI, ADA_CHAT)
+
+    assert identities(persons, "Ada Example") == [(ADA_CHAT, ADA_WIKI)]
+
+
+def test_an_identity_is_never_open(persons: Persons) -> None:
+    """AnIdentityIsNeverOpen: whoever asks by identity is given one person."""
+    assert identities(persons, ADA_WIKI) == [(ADA_WIKI,)]
+
+
+def test_three_are_one(persons: Persons) -> None:
+    """ThreeAreOne: joined to a second, and the second to a third."""
+    persons.meet("mail", [("A. Example", "mail:a")])
+    persons.join(ADA_WIKI, ADA_CHAT)
+    persons.join(ADA_CHAT, "mail:a")
+
+    ((found),) = persons.ask("A. Example")
+
+    assert set(found.identities) == {ADA_WIKI, ADA_CHAT, "mail:a"}
+    assert set(found.names) == {"Ada Example", "ada  éxample", "A. Example"}
+
+
+def test_what_i_said_of_a_name_counts(persons: Persons) -> None:
+    """WhatISaidOfANameCounts: a bare name is of whom I said it means, and of nobody else."""
+    persons.meet("notes", [("Ada Example", None)])
+    persons.mean("ada example", ADA_WIKI)
+
+    (wiki,) = persons.ask(ADA_WIKI)
+    (chat,) = persons.ask(ADA_CHAT)
+
+    assert "name:ada example" in wiki.marks
+    assert "name:ada example" not in chat.marks
+    assert chat.open == ()
+
+
+def test_nobody_is_chosen(persons: Persons) -> None:
+    """NobodyIsChosen: a name of two persons gives both, each with an identity to ask by."""
+    persons.meet("other page", [("Ada Example", ADA_TOO)])
+
+    assert len(persons.ask("ADA EXAMPLE")) == 3
+
+
+def test_an_open_mention_is_told(persons: Persons) -> None:
+    """AnOpenMentionIsTold: it counts for neither, and whoever asks about one hears of it."""
+    persons.meet("notes", [("Ada Example", None)])
+
+    (wiki,) = persons.ask(ADA_WIKI)
+
+    assert wiki.marks == {ADA_WIKI}
+    assert wiki.open == ("Ada Example",)
+
+
+def test_a_bare_name_waits_for_its_identity(persons: Persons) -> None:
+    """ABareNameWaitsForItsIdentity: known by name alone, then by the one who bears it."""
+    persons.meet("notes", [("Cy Sample", None)])
+    (alone,) = persons.ask("cy sample")
+    assert (alone.names, alone.identities, alone.marks) == (
+        ("Cy Sample",),
+        (),
+        frozenset({"name:cy sample"}),
+    )
+
+    persons.meet("page", [("Cy Sample", "wiki:cy")])
+
+    (known,) = persons.ask("Cy Sample")
+    assert known.marks == {"wiki:cy", "name:cy sample"}
+
+
+def test_taken_back_is_as_before(persons: Persons) -> None:
+    """TakenBackIsAsBefore: one thing that I said holds no more, and all else stands."""
+    persons.meet("notes", [("Ada", None)])
+    before = persons.ask(ADA_WIKI)
+    persons.join(BO, "wiki:bo")
+    persons.join(ADA_WIKI, ADA_CHAT)
+    persons.mean("Ada", ADA_WIKI)
+
+    persons.take_back("Ada")
+    persons.take_back(ADA_CHAT, ADA_WIKI)
+
+    assert persons.ask(ADA_WIKI) == before
+    with pytest.raises(RefusedError):
+        persons.take_back("Ada")
+
+
+def test_a_name_may_mean_a_name(persons: Persons) -> None:
+    """The action mean: a short name leads to a full one, and a ring of names ends."""
+    persons.meet("notes", [("Sam", None), ("Samuel Sample", None)])
+    persons.mean("Sam", "Samuel Sample")
+
+    (found,) = persons.ask("sam")
+    assert found.marks == {"name:sam", "name:samuel sample"}
+
+    persons.mean("Samuel Sample", "Sam")
+    assert len(persons.ask("sam")) == 1
+
+
+def test_proposed_are_the_same_names_of_two_issuers(persons: Persons) -> None:
+    """The action propose: until I have joined them."""
+    assert [[one.identities for one in some] for some in persons.propose()] == [
+        [(ADA_CHAT,), (ADA_WIKI,)]
+    ]
+
+    persons.join(ADA_WIKI, ADA_CHAT)
+
+    assert persons.propose() == []
+
+
+def test_nobody_is_nobody(persons: Persons) -> None:
+    """The action ask: a name that no source has mentioned is of nobody, and joins nothing."""
+    assert persons.ask("Zed") == ()
+    with pytest.raises(RefusedError, match="No source has mentioned"):
+        persons.join(ADA_WIKI, "wiki:zed")
+    with pytest.raises(RefusedError, match="No source has mentioned"):
+        persons.mean("Ada", "Zed")
+
+
+def test_a_place_that_mentions_nobody_any_more(persons: Persons) -> None:
+    """The action meet: what a place said before is taken back when it is read again."""
+    persons.meet("talk", [])
+
+    assert identities(persons, "Ada Example") == [(ADA_WIKI,)]
