@@ -48,7 +48,6 @@ class Reply:
     status: int
     headers: Mapping[str, str]
     body: bytes
-    cookies: Mapping[str, str]
 
     def read(self, what: str) -> dict[str, Any]:
         """Give the JSON object that it holds; a proxy may put a page of its own in its place."""
@@ -86,15 +85,17 @@ def patiently(
     request: httpx.Request,
     wait: Callable[[float], None] = time.sleep,
     tries: int = TRIES,
+    proof: httpx.Auth | None = None,
 ) -> Reply:
     """Ask again while a server is busy or out of reach: as long as it says, or longer each time.
 
-    A redirect is never followed: whoever asked says where it may go.
+    A redirect is never followed: whoever asked says where it may go. `proof` is shown anew with
+    each request.
     """
     for turn in range(1, tries + 1):
         asked = None
         try:
-            reply = _ask(asking, request)
+            reply = _ask(asking, request, proof)
         except httpx.DecodingError:
             message = "what came cannot be unpacked"
             raise UnansweredError(message) from None
@@ -114,9 +115,9 @@ def patiently(
     raise UnreachableError(message)
 
 
-def _ask(asking: httpx.Client, request: httpx.Request) -> Reply:
+def _ask(asking: httpx.Client, request: httpx.Request, proof: httpx.Auth | None) -> Reply:
     began = time.monotonic()
-    answer = asking.send(request, stream=True, follow_redirects=False)
+    answer = asking.send(request, stream=True, auth=proof, follow_redirects=False)
     try:
         body = bytearray()
         for some in answer.iter_bytes():
@@ -127,12 +128,7 @@ def _ask(asking: httpx.Client, request: httpx.Request) -> Reply:
             if time.monotonic() - began > LONGEST_ANSWER_S:
                 message = f"what came was not whole after {LONGEST_ANSWER_S} s"
                 raise UnansweredError(message)
-        return Reply(
-            answer.status_code,
-            answer.headers,
-            bytes(body),
-            {one.name: one.value or "" for one in answer.cookies.jar},
-        )
+        return Reply(answer.status_code, answer.headers, bytes(body))
     finally:
         answer.close()
 

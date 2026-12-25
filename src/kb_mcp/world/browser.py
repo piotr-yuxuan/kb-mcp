@@ -53,7 +53,7 @@ def signed_in(address: str) -> dict[str, str]:
             message = "Chrome could not be started: install it, or lend a token for each run."
             raise RefusedError(message) from None
         try:
-            cookies = _wait(window, address)
+            cookies = known(window, address)
         except Error:
             message = f"The window was closed before {address} knew who you are: sign in again."
             raise RefusedError(message) from None
@@ -63,7 +63,9 @@ def signed_in(address: str) -> dict[str, str]:
     return {"Cookie": proof(cookies, address)}
 
 
-def _wait(window: BrowserContext, address: str) -> list[Any]:
+def known(window: BrowserContext, address: str) -> list[Any]:
+    """Wait until the site knows who is at the window, and give the cookies that it holds then."""
+    from playwright.sync_api import Error  # noqa: PLC0415
     from playwright.sync_api import TimeoutError as TooLateError  # noqa: PLC0415
 
     page = window.pages[0] if window.pages else window.new_page()
@@ -73,9 +75,11 @@ def _wait(window: BrowserContext, address: str) -> list[Any]:
     host = urlsplit(address).netloc
     for _ in range(PATIENCE_S // EVERY_S):
         for one in window.pages:
-            # Nothing is ever run in the pages of whoever checks my identity.
-            if urlsplit(one.url).netloc == host and one.evaluate(WHO):
-                return window.cookies()
+            # A page that is on its way to another cannot be asked: its turn comes again.
+            with suppress(Error):
+                # Nothing is ever run in the pages of whoever checks my identity.
+                if urlsplit(one.url).netloc == host and one.evaluate(WHO):
+                    return window.cookies()
         # The driver's own wait: a plain sleep would let it hear of no new page.
         page.wait_for_timeout(EVERY_S * 1000)
     message = f"{address} did not know who you are after {PATIENCE_S // 60} minutes: try again."
@@ -83,11 +87,13 @@ def _wait(window: BrowserContext, address: str) -> list[Any]:
 
 
 def proof(cookies: Iterable[Mapping[str, Any]], address: str) -> str:
-    """Give the cookies that this site alone reads: the others would sign in to far more."""
+    """Give the cookies that a browser would show to this site: others may sign in to far more."""
     host = urlsplit(address).netloc
+    # One that begins with a dot is meant for all that stands below it, any other for itself alone.
+    above = {f".{host}"[at:] for at, one in enumerate(f".{host}") if one == "."}
     mine = {
         one["name"]: one["value"]
         for one in cookies
-        if one["value"] and f".{host}".endswith(f".{one['domain'].lstrip('.')}")
+        if one["value"] and one["domain"] in {host, *above}
     }
     return "; ".join(f"{name}={value}" for name, value in mine.items())

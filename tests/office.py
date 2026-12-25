@@ -53,6 +53,7 @@ class FakeSite:
     people: dict[str, str] = field(default_factory=lambda: {"acc-1": "Ada Example"})
     signed_in: bool = True
     fail: Callable[[str], httpx.Response | None] = lambda _: None
+    adds: Callable[[str], dict[str, str]] = lambda _: {}
     page_size: int = 250
 
     def write(self, number: str, title: str, body: str, space: str = "ENG", **more: object) -> None:
@@ -291,10 +292,15 @@ class Office:
         return asyncio.run(called())
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
+        # A request that is sent again is the same one, with what it shows by then.
+        self.requests.append(
+            httpx.Request(request.method, request.url, headers=dict(request.headers))
+        )
         host = request.url.netloc.decode()
         if host == SITE:
-            return self.site.answer(request)
+            answer = self.site.answer(request)
+            answer.headers.update(self.site.adds(request.url.path))
+            return answer
         if host == MODEL_SERVER:
             return self.model.answer(request)
         message = f"nobody is at {host}"

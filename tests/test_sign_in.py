@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import sqlite3
+from threading import Barrier
+from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import httpx
 import pytest
+from playwright.sync_api import Error
 
 from kb_mcp.sign_in import SignInNeededError, SignIns
-from kb_mcp.world.browser import proof
+from kb_mcp.world.browser import known, proof
 from tests.office import COOKIE, SITE
 
 if TYPE_CHECKING:
@@ -155,6 +158,71 @@ def test_signed_out_is_nobody(office: Office) -> None:
     assert "No sign-in was kept" in office.run("sign-out", SITE, "--yes").aside
 
 
+class Page:
+    """A page of a window, which stands on a site, and moves on while it is first asked."""
+
+    url = f"{WIKI}/wiki/home"
+    asked = 0
+
+    def goto(self, *_: object, **__: object) -> None:
+        """Go to an address."""
+
+    def wait_for_timeout(self, _: float) -> None:
+        """Let some time pass."""
+
+    def evaluate(self, _: str) -> bool:
+        """Say whether the site knows me, unless the page is on its way to another."""
+        self.asked += 1
+        if self.asked == 1:
+            message = "Execution context was destroyed, most likely because of a navigation"
+            raise Error(message)
+        return True
+
+
+def test_a_page_on_its_way_is_asked_again() -> None:
+    """The action sign in: the site sends me from page to page before it knows me."""
+    window = SimpleNamespace(pages=[Page()], cookies=lambda: ["mine"])
+
+    assert known(window, WIKI) == ["mine"]
+
+
+def test_cookies_given_at_once_are_all_kept(office: Office) -> None:
+    """The action renew: none of several answers takes the place of what another brought."""
+    office.environ.clear()
+    office.run("sign-in", SITE, "--yes")
+    together = Barrier(2, timeout=5)
+
+    def cookie(path: str) -> dict[str, str]:
+        if "/pages/" not in path:
+            return {}
+        together.wait()
+        return {"Set-Cookie": f"of-{path.rpartition('/')[2]}=kept; Path=/"}
+
+    office.site.adds = cookie
+    office.run("refresh", "--yes")
+    office.site.adds = lambda _: {}
+    office.requests.clear()
+    office.run("refresh", "--yes")
+
+    (sent,) = {one.headers["cookie"] for one in office.requests if one.url.host == SITE}
+    assert "of-1=kept" in sent
+    assert "of-2=kept" in sent
+
+
+def test_a_busy_site_may_renew_my_sign_in(office: Office) -> None:
+    """The action renew: what comes with a refusal to answer now is shown when it is asked again."""
+    office.environ.clear()
+    office.run("sign-in", SITE, "--yes")
+    busy = [httpx.Response(429, headers={"Set-Cookie": "tenant.session.token=second; Path=/"})]
+    office.site.fail = lambda _: busy.pop() if busy else None
+    office.requests.clear()
+
+    office.run("refresh", "--yes")
+
+    first, second, *_ = [one.headers["cookie"] for one in office.requests if one.url.host == SITE]
+    assert (first, second) == (COOKIE, "tenant.session.token=second; seen=1")
+
+
 def test_the_cookies_of_others_are_not_taken() -> None:
     """ShownToItsSiteAlone: those of whoever checks my identity would sign in to far more."""
     cookies = [
@@ -164,6 +232,7 @@ def test_the_cookies_of_others_are_not_taken() -> None:
         {"name": "d", "value": "4", "domain": ".other.invalid"},
         {"name": "e", "value": "5", "domain": "iki.example.invalid"},
         {"name": "f", "value": "", "domain": "wiki.example.invalid"},
+        {"name": "g", "value": "7", "domain": "example.invalid"},
     ]
 
     assert proof(cookies, WIKI) == "a=1; b=2"

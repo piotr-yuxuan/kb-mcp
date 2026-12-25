@@ -4,21 +4,22 @@ from __future__ import annotations
 
 import re
 import time
-from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
+
+import httpx
 
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.world.http import UnansweredError, patiently, understood
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Mapping
-
-    import httpx
+    from collections.abc import Callable, Generator, Iterator, Mapping
 
 # More pages than this in one list is a list that never ends.
 MOST_PAGES = 10_000
+# What a site answers to somebody whom it does not know: a refusal, or the way to its door.
+NOT_ME = frozenset({301, 302, 303, 307, 308, 401})
 ADDRESS = re.compile(r"https://[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?")
 
 
@@ -37,21 +38,44 @@ def address(said: str) -> str:
     return found
 
 
-@dataclass(frozen=True, slots=True)
-class Proof:
+class Proof(httpx.Auth):
     """What proves to a site that it is me: its headers, or a refusal that says to sign in.
 
     `renew` hears of the headers that the site gives in their place, and `expire` that it takes
     them no more.
     """
 
-    headers: Callable[[], Mapping[str, str]]
-    renew: Callable[[Mapping[str, str]], None]
-    expire: Callable[[], None]
+    def __init__(
+        self,
+        headers: Callable[[], Mapping[str, str]],
+        renew: Callable[[Mapping[str, str]], None],
+        expire: Callable[[], None],
+    ) -> None:
+        """Take who gives the headers, and who hears of what becomes of them."""
+        self.headers = headers
+        self.expire = expire
+        self._renew = renew
+        self._renewing = Lock()
+
+    def auth_flow(self, request: httpx.Request) -> Generator[httpx.Request, httpx.Response]:
+        """Show a request with the headers, and keep the cookies that come, whatever comes else."""
+        request.headers.update(self.headers())
+        reply = yield request
+        given = {one.name: one.value or "" for one in reply.cookies.jar}
+        if reply.status_code in NOT_ME or not given:
+            return
+        # Several requests are answered at once, each with a cookie: none may undo another's.
+        with self._renewing:
+            headers = dict(self.headers())
+            held = dict(one.split("=", 1) for one in headers.get("Cookie", "").split("; ") if one)
+            # A token of mine is no cookie: what a site adds to it is not needed.
+            if held and held | given != held:
+                said = "; ".join(f"{name}={value}" for name, value in (held | given).items())
+                self._renew(headers | {"Cookie": said})
 
 
 class Site:
-    """One site, asked with the headers that prove who I am, which go to it and nowhere else."""
+    """One site, asked with what proves who I am, which goes to it and nowhere else."""
 
     def __init__(
         self,
@@ -64,7 +88,6 @@ class Site:
         self.at = at
         self._client = client
         self._proof = proof
-        self._renewing = Lock()
         self._wait = wait
 
     def get(self, path: str, **asked: str | int) -> dict[str, Any]:
@@ -73,14 +96,13 @@ class Site:
         if urlsplit(url).netloc != urlsplit(self.at).netloc:
             message = f"{self.at} sent me elsewhere for a part of its answer, and I did not go"
             raise UnansweredError(message)
-        headers = {**self._proof.headers(), "Accept": "application/json"}
-        request = self._client.build_request("GET", url, params=asked or None, headers=headers)
-        reply = patiently(self._client, request, self._wait)
+        request = self._client.build_request(
+            "GET", url, params=asked or None, headers={"Accept": "application/json"}
+        )
+        reply = patiently(self._client, request, self._wait, proof=self._proof)
         where = urlsplit(url).path
-        if reply.status in {301, 302, 303, 307, 308, 401}:
+        if reply.status in NOT_ME:
             self.refuse()
-        if reply.cookies:
-            self._renew(reply.cookies)
         if reply.status in {403, 404}:
             message = f"the site does not show me {where} (HTTP {reply.status})"
             raise NotShownError(message)
@@ -88,16 +110,6 @@ class Site:
             message = f"HTTP {reply.status} for {where}"
             raise UnansweredError(message)
         return reply.read(where)
-
-    def _renew(self, cookies: Mapping[str, str]) -> None:
-        """Take the cookies that the site gave in the place of others, or the sign-in ends early."""
-        with self._renewing:
-            headers = dict(self._proof.headers())
-            held = dict(one.split("=", 1) for one in headers.get("Cookie", "").split("; ") if one)
-            # A token of mine is no cookie: what a site adds to it is not needed.
-            if held and held | cookies != held:
-                said = "; ".join(f"{name}={value}" for name, value in (held | cookies).items())
-                self._proof.renew(headers | {"Cookie": said})
 
     def refuse(self) -> None:
         """Take note that the site does not know me any more, and say what I must do."""
