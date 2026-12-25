@@ -13,7 +13,8 @@ SCRIPT = Path(__file__).parent.parent / "scripts" / "evaluate.py"
 STAND_IN = """#!/bin/sh
 echo "$KB_MCP_MODEL|$*" >> "$HOME/given.txt"
 case "$1" in
-  refresh) exit 0;;
+  --version) echo "kb-mcp 9";;
+  refresh) echo "wiki/ENG: broken off: https://office.example.invalid is away" >&2;;
   evaluate)
     [ "$KB_MCP_MODEL" = broken ] && { echo "broken has learnt nothing yet" >&2; exit 1; }
     echo "Trial 7, words: 0.500"; echo "Trial 9, both, by a-model@1: 0.700"
@@ -54,5 +55,8 @@ def test_each_model_is_compared_with_the_first(tmp_path: Path) -> None:
     ]
     (packed,) = (tmp_path / "Downloads").iterdir()
     with zipfile.ZipFile(packed) as archive:
-        assert archive.namelist() == ["figures-0.json", "figures-2.json", "log.txt"]
-        assert "Trial 9, both" in archive.read("log.txt").decode()
+        assert archive.namelist() == ["figures-0.json", "figures-2.json", "trials.txt"]
+        packed_text = archive.read("trials.txt").decode()
+    assert "\nkb-mcp 9\nTrial 7, words: 0.500\nTrial 9, both" in packed_text
+    assert "office.example" not in packed_text
+    assert str(tmp_path) not in packed_text

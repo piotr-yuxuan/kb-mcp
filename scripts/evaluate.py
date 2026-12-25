@@ -24,10 +24,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 
-def run(log: Path, *said: str, **environ: str) -> str | None:
-    """Run a command, shown and logged as it goes; give what it said, or nothing if it failed."""
-    lines = [f"\n$ {' '.join([*(f'{name}={value}' for name, value in environ.items()), *said])}\n"]
-    sys.stdout.write(lines[0])
+def run(*said: str, **environ: str) -> str | None:
+    """Run a command, shown as it goes; give what it said, or nothing if it failed."""
+    lines = []
+    shown = [*(f"{name}={value}" for name, value in environ.items()), *said]
+    sys.stdout.write(f"\n$ {' '.join(shown)}\n")
     try:
         with subprocess.Popen(  # noqa: S603 - the commands are this file's own
             said,
@@ -42,12 +43,9 @@ def run(log: Path, *said: str, **environ: str) -> str | None:
                 sys.stdout.flush()
                 lines.append(line)
     except FileNotFoundError:
-        lines.append(f"{said[0]} is not on the PATH: install it, then run this again.\n")
-        sys.stdout.write(lines[-1])
-        running = None
-    with log.open("a", encoding="utf-8") as written:
-        written.writelines(lines)
-    return "".join(lines) if running and running.returncode == 0 else None
+        sys.stdout.write(f"{said[0]} is not on the PATH: install it, then run this again.\n")
+        return None
+    return "".join(lines) if running.returncode == 0 else None
 
 
 def main() -> int:
@@ -63,35 +61,36 @@ def main() -> int:
     failed = []
     control = None
     with tempfile.TemporaryDirectory(prefix="kb-mcp-evals-") as folder:
-        log = Path(folder) / "log.txt"
-        log.write_text(f"{platform.platform()}, {platform.machine()}\n", encoding="utf-8")
-        if run(log, "kb-mcp", "--version") is None:
+        if (which := run("kb-mcp", "--version")) is None:
             return 1
+        told = [f"{platform.platform()}, {platform.machine()}\n{which}"]
         if given.questions and not run(
-            log, "kb-mcp", "judge", "--file", str(Path(given.questions).expanduser()), "--yes"
+            "kb-mcp", "judge", "--file", str(Path(given.questions).expanduser()), "--yes"
         ):
             failed.append("some questions were left out")
         for number, model in enumerate(["", *given.compare]):
             environ = {"KB_MCP_MODEL": model} if model else {}
             name = model or "the model of your settings"
-            if model and run(log, "ollama", "pull", model) is None:
+            if model and run("ollama", "pull", model) is None:
                 failed.append(f"{name} could not be had")
                 continue
-            if run(log, "kb-mcp", "refresh", "--yes", **environ) is None:
+            if run("kb-mcp", "refresh", "--yes", **environ) is None:
                 failed.append(f"the refresh with {name} was not whole")
             ways = ["--way", "words", "--way", "meaning"] if not number else []
             against = ["--against", control] if control else []
             figures = str(Path(folder) / f"figures-{number}.json")
             said = run(
-                log,
                 *("kb-mcp", "evaluate", "--yes", *ways, "--way", "both"),
                 *(*against, "--figures", figures),
                 **environ,
             )
             if said is None:
                 failed.append(f"{name} was not tried")
-            elif control is None:
-                control = re.findall(r"^Trial (\d+), both", said, re.MULTILINE)[-1]
+                continue
+            # What else a command says may name a site or a folder of mine.
+            told += re.findall(r"^(?:Trial|Between) .*\n", said, re.MULTILINE)
+            control = control or re.findall(r"^Trial (\d+), both", said, re.MULTILINE)[-1]
+        Path(folder, "trials.txt").write_text("".join(told), encoding="utf-8")
         moment = f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
         packed = Path.home() / "Downloads" / f"kb-mcp evals {moment}.zip"
         packed.parent.mkdir(exist_ok=True)
