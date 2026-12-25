@@ -175,9 +175,7 @@ def test_a_question_is_narrowed_by_a_fact(jira: Office) -> None:
         assert "jira:OPS-1" in jira.run("ask", "queue", "--having", fact).out
     assert "jira:OPS-1" not in jira.run("ask", "queue", "--having", "status=To do").out
     refused = jira.run("ask", "queue", "--having", "status=Lost")
-    assert (
-        "No text has the status Lost, but one of 2 others. There is Done; To do." in refused.aside
-    )
+    assert "No text has the status Lost, but one of 2 others.\n" in refused.aside
     assert (
         "No text has a colour: ask by component, kind, label"
         in jira.run("ask", "q", "--having", "colour=red").aside

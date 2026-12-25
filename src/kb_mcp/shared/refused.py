@@ -12,7 +12,7 @@ class RefusedError(Exception):
     """Something that cannot be done, said to whoever asked for it, with what to do instead.
 
     `among` are values to choose from that others wrote, such as names: whoever passes the
-    refusal on to an agent marks them.
+    refusal on marks them.
     """
 
     def __init__(self, message: str, among: Iterable[str] = ()) -> None:
@@ -22,5 +22,5 @@ class RefusedError(Exception):
         self.among = tuple(among)
 
     def __str__(self) -> str:
-        """Say it whole, to somebody who knows what to make of it."""
+        """Say it whole, with nothing marked."""
         return self.message + (f" There is {'; '.join(self.among)}." if self.among else "")

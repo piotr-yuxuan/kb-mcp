@@ -408,7 +408,7 @@ def main(
         with opened(machine, settings, frozenset(given.send_text_to), terminal.tell) as run:
             given.do(given, run, terminal)
     except RefusedError as error:
-        terminal.tell(f"kb-mcp: {error}")
+        terminal.tell(f"kb-mcp: {asking.refused(error)}")
         return 1
     except BrokenPipeError:
         # Whoever read the answer, such as head, has had enough of it; nothing is left to say.

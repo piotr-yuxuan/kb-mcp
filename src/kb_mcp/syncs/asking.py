@@ -131,7 +131,7 @@ def quote(
 
 
 def refused(error: RefusedError) -> str:
-    """Say to an agent why something cannot be done; the words of others are marked there too."""
+    """Say why something cannot be done; the words of others are marked there too."""
     return "\n".join(filter(None, (error.message, error.among and marked("\n".join(error.among)))))
 
 
