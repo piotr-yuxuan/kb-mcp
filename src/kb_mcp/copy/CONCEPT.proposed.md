@@ -19,11 +19,11 @@ there, and is not gone. Nothing takes a document out of the copy but my asking f
 ## State
 
 - For each source: the name that I gave it, where it is, and its scopes.
-- For each scope: whether I follow it, its documents, as of when it is known whole and, when its last reading broke
-  off, why.
-- For each document: its ref, its title, its text, as of when it stood so, the document above it, its facts, who wrote
-  or said each part of the text and when, as far as the source tells, who else has to do with it, in which role, and,
-  once it is gone, since when.
+- For each scope: whether I follow it, its documents, as of when it is known whole, from when on where its source
+  lacks what came before and, when its last reading broke off, why.
+- For each document: its ref, its title, its text, as of when it stood so, the document above it, its facts, its
+  date, which is when it last changed or, for what tells of one day, that day, who wrote or said each part of the text
+  and when, as far as the source tells, who else has to do with it, in which role, and, once it is gone, since when.
 
 ## Actions
 

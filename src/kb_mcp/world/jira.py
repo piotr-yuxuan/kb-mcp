@@ -106,7 +106,7 @@ class Jira:
             parts=(description, *parts),
             above=self._ref(parent["key"]) if parent else None,
             address=f"{self._site.address}{BROWSED}{issue['key']}",
-            changed=moments.read(fields["updated"]),
+            dated=moments.read(fields["updated"]),
             facts=tuple(self._facts(fields)),
             mentions=tuple(filter(None, (author, assignee))),
             received=received,

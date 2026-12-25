@@ -13,7 +13,7 @@ kb-mcp ask "How do we roll back a release?" | less
 |---|---|
 | in one source, or one scope | `--in wiki`, `--in wiki/ENG`; several times for several |
 | for what somebody wrote, said or took part in | `--who "Ada Example"`, and `--as author` for what they wrote alone |
-| in a time, when it was said or, for a page, last changed | `--since 2026-10`, `--until 2026-10-19` |
+| in a time, when it was said, the day that a note is about or, for a page, its last change | `--since 2026-10`, `--until 2026-10-19` |
 | for a fact of the documents | `--having status=Done`, `--having label=api`; both, for both |
 
 Days, and all times that an answer gives, are in UTC.

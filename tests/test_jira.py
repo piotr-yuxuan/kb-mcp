@@ -55,7 +55,7 @@ def test_an_issue_is_read_with_its_comments(jira: Office) -> None:
     said = jira.run("read", "jira:OPS-1").out
 
     assert "1. [jira:OPS-1] OPS-1 Queue stuck (as of 2026-12-01)" in said
-    assert "assignee Bo Example | changed 2026-10-02 | " in said
+    assert "assignee Bo Example | dated 2026-10-02 | " in said
     assert "| status Done | " in said
     assert "| label night | component payout-gateway | link is blocked by jira:OPS-2 | " in said
     assert f"https://{SITE}/browse/OPS-1" in said

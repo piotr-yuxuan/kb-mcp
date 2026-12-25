@@ -16,7 +16,7 @@ from kb_mcp.syncs import SCOPE, WHO, tag_who
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
-    from kb_mcp.copy import Held, Part
+    from kb_mcp.copy import Held
     from kb_mcp.search import Found, Passage
     from kb_mcp.syncs import Run
 
@@ -50,7 +50,7 @@ def ask(run: Run, question: str, narrowed: Narrowed, behind: Behind = START) -> 
     except RefusedError as error:
         notes.append(f"Only passages that share words with the question were looked for: {error}")
     with begun(run, narrowed.within, behind.much) as answer:
-        narrowing, open_names = _narrow(run, narrowed, answer.places)
+        narrowing, open_names = _narrow(run, narrowed)
         found = quote(run, answer, question, means, narrowing)
     notes += open_names + behind.notes(_given(found.passages[: behind.much]))
     if found.undated:
@@ -92,14 +92,15 @@ def begun(run: Run, within: Sequence[str] = (), already: int = 0) -> Iterator[An
 
 def _about(run: Run, within: Sequence[str], already: int) -> Answer:
     ages = run.copy.ages(within)
-    known = [age.as_of for age in ages if age.as_of]
-    answer = Answer(tuple(str(age.scope) for age in ages), min(known, default=None), already)
+    oldest = min((age for age in ages if age.as_of), key=lambda age: age.as_of, default=None)
+    known = f"{oldest.whole} or later" if oldest else ""
+    answer = Answer(tuple(age.place for age in ages), known, already)
     for age in ages:
         if age.broken and age.followed:
-            answer.miss(str(age.scope), age.whole, age.broken)
+            answer.miss(age.place, age.whole, age.broken)
         elif age.as_of is None:
             then = "refresh` reads it" if age.followed else f"forget {age.scope}` removes it"
-            answer.miss(str(age.scope), f"{age.whole}: `kb-mcp {then}")
+            answer.miss(age.place, f"{age.whole}: `kb-mcp {then}")
     return answer
 
 
@@ -139,7 +140,7 @@ def read(run: Run, ref: str, behind: Behind = START) -> str:
     """Quote a whole document, from the character where the answer before this one stopped."""
     with begun(run):
         held = run.copy.open(ref)
-    answer = Answer((ref,), held.as_of, already=min(behind.much, 1))
+    answer = Answer((ref,), _item(held, "").age, already=min(behind.much, 1))
     text, at = held.document.text, behind.much
     if text[at:] or not at:
         at += answer.quote(_item(held, text[at:], start=at, facts=held.document.facts))
@@ -162,7 +163,7 @@ def browse(run: Run, place: str, behind: Behind = START) -> str:
         kind = f"{one.kind}, {one.below} below" if one.below else one.kind
         answer.quote(Item(one.ref, one.title, "", one.as_of, one.gone, (kind,)))
     refs = [one.ref for one in listed]
-    notes = [] if answer.missed else [f"{scope} is {age.whole}."]
+    notes = [] if answer.missed else [f"{age.place} is {age.whole}."]
     if age.broken and not answer.missed:
         notes.append(f"Its last reading did not end.\n{marked(age.broken)}")
     return answer.give(
@@ -175,7 +176,7 @@ def status(run: Run) -> str:
     """Say how old each scope is, and why one could not be read to its end."""
     ages = run.copy.ages()
     lines = [
-        f"{age.scope}: {age.documents} documents, {age.whole}"
+        f"{age.place}: {age.documents} documents, {age.whole}"
         + ("" if age.followed else ", no longer followed")
         + (". Its last reading did not end." if age.broken else "")
         for age in ages
@@ -185,12 +186,12 @@ def status(run: Run) -> str:
     return "\n".join(lines) or "The copy is empty: follow a source, then refresh."
 
 
-def _narrow(run: Run, narrowed: Narrowed, places: Sequence[str]) -> tuple[Narrowing, list[str]]:
+def _narrow(run: Run, narrowed: Narrowed) -> tuple[Narrowing, list[str]]:
     """Say what every passage must fit, and note whose words that cannot tell."""
     tags = []
     notes = []
     if narrowed.within:
-        tags.append((SCOPE, frozenset(places)))
+        tags.append((SCOPE, frozenset(str(age.scope) for age in run.copy.ages(narrowed.within))))
     for said in narrowed.having:
         name, _, value = said.partition("=")
         tags.append((name, run.search.tagged(name, value, apart=(SCOPE, WHO))))
@@ -222,14 +223,13 @@ def _item(
     if facts is None:
         facts = [one for one in document.facts if one[0] == "status"]
     roles: dict[str, list[str]] = {}
-    alone = document.parts[0].by if len(document.parts) == 1 else None
-    for one in dict.fromkeys((*filter(None, [alone]), *document.mentions)):
+    author = document.alone and document.alone.by
+    for one in dict.fromkeys((*filter(None, [author]), *document.mentions)):
         roles.setdefault(one.role, []).append(one.name)
     told: dict[str, list[str]] = {}
     for name, value in facts:
         told.setdefault(name, []).append(value)
-    changed = f"{document.changed:%Y-%m-%d}" if document.changed else ""
-    speaking = document.spoken_at(start)
+    amid = document.spoken_at(start)
     return Item(
         ref=document.ref,
         title=document.title,
@@ -241,18 +241,12 @@ def _item(
                 None,
                 (
                     *(f"{role} {', '.join(names)}" for role, names in roles.items()),
-                    changed and f"changed {changed}",
+                    document.dated and f"dated {document.dated:%Y-%m-%d}",
                     *(f"{name} {', '.join(values)}" for name, values in told.items()),
                     heading,
-                    start and f"from character {start} on",
-                    speaking and _speaking(speaking),
+                    start and f"from character {start} on{f', under {amid.whose}' if amid else ''}",
                     document.address,
                 ),
             )
         ),
     )
-
-
-def _speaking(part: Part) -> str:
-    when = f", at {moments.told(part.at)}" if part.at else ""
-    return f"{part.by.name if part.by else 'somebody'} is speaking{when}"

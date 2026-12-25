@@ -51,7 +51,7 @@ def test_a_meeting_is_a_document_and_its_day_names_it(office: Office) -> None:
     assert "## Payments stand-up" in day
     assert "the retry budget stays at three" not in day
     assert "The payout gateway rollback is done; the retry budget stays at three." in meeting
-    assert "participant Alex Example, Sam Sample | changed 2026-10-27" in meeting
+    assert "participant Alex Example, Sam Sample | dated 2026-10-27" in meeting
 
 
 @pytest.mark.usefixtures("log")
@@ -206,7 +206,7 @@ def test_an_entry_without_a_date_has_none(office: Office, log: Path) -> None:
 
     again = office.run("refresh", "--yes")
 
-    assert "changed" not in office.run("ask", "red kettle").out.partition("kettle")[2][:80]
+    assert "dated" not in office.run("ask", "red kettle").out.partition("kettle")[2][:80]
     assert ", 1 of them new or changed" in again.aside
 
 
@@ -247,7 +247,7 @@ def test_a_question_is_asked_about_a_time(office: Office) -> None:
 @pytest.mark.usefixtures("log")
 def test_a_plan_is_not_a_change(office: Office) -> None:
     """The date of an entry is the latest that is past: one in 2030 is a plan."""
-    assert "changed 2026-10-14" in read(office, "e-0f2dcb8124df818f")
+    assert "dated 2026-10-14" in read(office, "e-0f2dcb8124df818f")
 
 
 def test_a_folder_that_is_not_there_is_not_an_empty_one(office: Office, log: Path) -> None:

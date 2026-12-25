@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 KNOWLEDGE = "kb.sqlite"
 SIGN_INS = "sign-in.sqlite"
 # Raised when a table changes in a way that its concept cannot read.
-FORMAT = 1
+FORMAT = 2
 WAIT_S = 30
 # What stops a file from being used, by SQLite's codes; any other error is a fault of the program.
 TROUBLES = {

@@ -63,13 +63,13 @@ CREATE TABLE IF NOT EXISTS copy_source (
 CREATE TABLE IF NOT EXISTS copy_scope (
     number INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT NOT NULL REFERENCES copy_source, key TEXT NOT NULL,
-    followed INTEGER NOT NULL, as_of TEXT, broken TEXT,
+    followed INTEGER NOT NULL, as_of TEXT, whole_from TEXT, broken TEXT,
     UNIQUE (source, key)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS copy_document (
     ref TEXT PRIMARY KEY, source TEXT NOT NULL, scope TEXT NOT NULL,
     title TEXT NOT NULL, kind TEXT NOT NULL, revision TEXT NOT NULL,
-    above TEXT, address TEXT, changed TEXT, facts TEXT NOT NULL, mentions TEXT NOT NULL,
+    above TEXT, address TEXT, dated TEXT, facts TEXT NOT NULL, mentions TEXT NOT NULL,
     parts TEXT NOT NULL, received BLOB, made_by TEXT NOT NULL, as_of TEXT NOT NULL, gone TEXT
 ) STRICT;
 CREATE INDEX IF NOT EXISTS copy_document_scope ON copy_document (source, scope);
@@ -163,14 +163,21 @@ class Copy:
         `within` names those that are wanted, each by its own name or by that of its source.
         """
         rows = self._kept.execute(
-            "SELECT s.source, s.key, s.followed, s.as_of, s.broken, count(d.ref)"
+            "SELECT s.source, s.key, s.followed, s.as_of, s.whole_from, s.broken, count(d.ref)"
             " FROM copy_scope s"
             " LEFT JOIN copy_document d ON d.source = s.source AND d.scope = s.key"
             " GROUP BY s.source, s.key ORDER BY s.source, s.key"
         )
         ages = [
-            Age(Scope(source, key), bool(followed), moments.read(as_of), broken, documents)
-            for source, key, followed, as_of, broken, documents in rows
+            Age(
+                Scope(source, key),
+                bool(followed),
+                moments.read(as_of),
+                moments.read(whole_from),
+                broken,
+                documents,
+            )
+            for source, key, followed, as_of, whole_from, broken, documents in rows
         ]
         _see_known(within, {name for age in ages for name in (str(age.scope), age.scope.source)})
         return [
@@ -189,7 +196,7 @@ class Copy:
         number, known = row
         source = self.source(scope.source)
         reading = Reading(scope, source, number, moments.read(known), now)
-        self.break_off(reading, "a reading has begun, and has not ended")
+        self.break_off(reading, "it is being read now, or was stopped before its end")
         return reading
 
     def bring(self, reading: Reading, sent: Document) -> Document:
@@ -217,7 +224,7 @@ class Copy:
                 document.revision,
                 document.above,
                 document.address,
-                moments.written(document.changed),
+                moments.written(document.dated),
                 json.dumps(document.facts),
                 json.dumps([(one.name, one.identity, one.role) for one in document.mentions]),
                 json.dumps(
@@ -263,7 +270,7 @@ class Copy:
             for ref, (revision, by, _) in held.items()
             if (revision, by) == (shown.revisions[ref], made_by)
         }
-        reading.shown = shown.revisions.keys()
+        reading.shown, reading.whole_from = shown.revisions.keys(), shown.whole_from
         reading.moved = [ref for ref, (*_, stood) in held.items() if stood != scope.key]
         self._kept.executemany(
             "UPDATE copy_document SET scope = ?, gone = NULL WHERE ref = ?",
@@ -290,7 +297,8 @@ class Copy:
             "UPDATE copy_document SET gone = ?1 WHERE ref = ?2 AND as_of <= ?1", absent
         )
         self._kept.execute(
-            "UPDATE copy_scope SET as_of = ?, broken = NULL WHERE number = ?", (at, reading.number)
+            "UPDATE copy_scope SET as_of = ?, whole_from = ?, broken = NULL WHERE number = ?",
+            (at, moments.written(reading.whole_from), reading.number),
         )
 
     def break_off(self, reading: Reading, reason: str) -> None:
@@ -353,7 +361,7 @@ class Copy:
     def open(self, called: str) -> Held:
         """Give a document as the copy has it."""
         row = self._kept.execute(
-            "SELECT ref, title, kind, revision, parts, above, address, changed, facts, mentions,"
+            "SELECT ref, title, kind, revision, parts, above, address, dated, facts, mentions,"
             " received, made_by, source, scope, as_of, gone FROM copy_document WHERE ref = ?",
             (self.ref(called),),
         ).fetchone()
@@ -368,7 +376,7 @@ class Copy:
             ),
             above=row[5],
             address=row[6],
-            changed=moments.read(row[7]),
+            dated=moments.read(row[7]),
             facts=tuple((name, value) for name, value in json.loads(row[8])),
             mentions=tuple(Mention(*one) for one in json.loads(row[9])),
             received=row[10],

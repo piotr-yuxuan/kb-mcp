@@ -10,7 +10,6 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 
 if TYPE_CHECKING:
@@ -132,12 +131,12 @@ START = Behind()
 class Answer:
     """What is quoted, what is left over, and which places could not be looked at.
 
-    `places` are those that the question is about, and `as_of` the moment as of which all of them
-    are known. An answer that goes on from another has `already` as many items behind it.
+    `places` are those that the question is about, and `known` says how far all of them are known.
+    An answer that goes on from another has `already` as many items behind it.
     """
 
     places: tuple[str, ...]
-    as_of: datetime | None = None
+    known: str = ""
     already: int = 0
     room: int = ROOM
     quoted: list[Item] = field(default_factory=list)
@@ -199,9 +198,7 @@ class Answer:
             lines.append("Nothing was found, which does not prove that there is nothing.")
         elif not self.quoted and not beyond:
             places = ", ".join(self.places) or "the copy, which holds nothing yet"
-            known = (
-                f", known whole as of {moments.told(self.as_of)} UTC or later" if self.as_of else ""
-            )
+            known = self.known and f", {self.known}"
             lines.append(f"Nothing {'more ' if self.already else ''}was found in {places}{known}.")
         if self.over:
             lines.append(f"There is more than fits here. {more}".rstrip())

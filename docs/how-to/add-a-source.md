@@ -98,7 +98,7 @@ class Memos:
                 kind="memo",
                 revision=files.digest(received),
                 parts=(Part(rest.strip() if by else sent["text"], by),),
-                changed=datetime.fromtimestamp(sent["saved"], UTC),
+                dated=datetime.fromtimestamp(sent["saved"], UTC),
                 received=received,
                 made_by=self.made_by,
             )

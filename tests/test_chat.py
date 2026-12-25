@@ -99,7 +99,7 @@ def test_only_the_moment_of_the_archive_moved(office: Office, archive: Path) -> 
     assert "as of 2024-12-15" in office.run("ask", "loader failed").out
 
 
-def test_a_passage_says_who_goes_on_speaking(office: Office, archive: Path) -> None:
+def test_a_passage_says_whose_words_go_on(office: Office, archive: Path) -> None:
     """The operational principle: a passage is given with who says it, wherever it begins."""
     path = archive / ROTA / "messages" / "2024-W50.jsonl"
     first, _, rest = path.read_text().partition("\n")
@@ -112,8 +112,7 @@ def test_a_passage_says_who_goes_on_speaking(office: Office, archive: Path) -> N
     said = office.run("ask", "parrot").out
 
     assert (
-        f"| Ada Example is speaking, at {at[:10]} {at[11:16]} |"
-        in said.partition("The parrot sleeps.")[0]
+        f", under [Ada Example, {at[:10]} {at[11:16]}] |" in said.partition("The parrot sleeps.")[0]
     )
 
 
@@ -256,3 +255,16 @@ def test_a_name_that_hides_something_is_told_without_it(office: Office, archive:
 
     assert "2024.jsonl: the name of the file is not that of a period" in said
     assert not set(hidden) & set(said)
+
+
+@pytest.mark.usefixtures("archive")
+def test_i_am_told_from_when_on_a_conversation_is_whole(office: Office) -> None:
+    """The purpose of Copy: nobody has to guess whether what came before was looked at."""
+    since = "chat/orchard-rota from 2024-12-02 08:00 UTC on"
+
+    nothing = office.run("ask", "loader", "--in", "chat/orchard-rota", "--since", "2025").out
+
+    assert f"Nothing was found in {since}, known whole as of 2024-12-14 18:00 UTC" in nothing
+    assert f"{since}: 2 documents, known whole as of 2024-12-14 18:00 UTC" in (
+        office.run("status").out
+    )

@@ -17,7 +17,7 @@ themselves: that is for the disk. All can be made again from your sources,
 but for two things: what is gone from them, and what you said yourself, of persons and of
 questions.
 
-`PRAGMA user_version` gives the format of a file, which is 1. A program refuses a file of any
+`PRAGMA user_version` gives the format of a file, which is 2. A program refuses a file of any
 other format, and changes nothing in it.
 
 Any tool that reads SQLite can read them. Open them for reading alone: the tables may change
@@ -60,7 +60,7 @@ in UTC.
 | Table | One row for each | Columns to know |
 |---|---|---|
 | `copy_source` | source | `kind`; `location`, the site or the folder |
-| `copy_scope` | scope | `number`, never given twice, which tells one that was forgotten and followed anew; `followed`; `as_of`, when it was last known whole; `broken`, why its last reading did not end |
+| `copy_scope` | scope | `number`, never given twice, which tells one that was forgotten and followed anew; `followed`; `as_of`, when it was last known whole; `whole_from`, from when on, empty where that is from its beginning; `broken`, why its last reading did not end |
 | `copy_document` | document | below |
 | `search_passage` | passage | `ref`, of its document; `words`; `start`, the character that it begins at; `cut_by`, the way of cutting that made it |
 | `search_words` | passage | the index of words, by SQLite's FTS5 |
@@ -84,7 +84,7 @@ in UTC.
 | `mentions` | who has to do with the whole, in JSON: name, identity, role |
 | `facts` | pairs of a name and a value, in JSON |
 | `received`, `made_by` | what the source sent, and the version of the reader that made this row of it |
-| `changed` | when the source says that it last changed |
+| `dated` | when the source says that it last changed or, for what tells of one day, that day |
 | `as_of`, `gone` | when it was last known so; since when its source shows it no more |
 
 The facts that sources give, each of which narrows a question by `--having`:

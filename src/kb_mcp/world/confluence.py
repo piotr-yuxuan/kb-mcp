@@ -121,7 +121,7 @@ class Confluence:
             parts=(Part(text, alone, at if alone else None),),
             above=self._ref(above) if above else None,
             address=self._site.address + _place(page),
-            changed=at,
+            dated=at,
             facts=(
                 *(
                     [("status", page["status"])]

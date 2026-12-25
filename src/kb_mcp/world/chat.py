@@ -120,7 +120,9 @@ class Chat:
             found[self._ref(key, period)] = json.dumps(sent).encode()
         self._found |= found
         revisions = {ref: files.digest(sent) for ref, sent in found.items()}
-        return Shown(revisions, as_of=moments.read(about["as_of"]))
+        return Shown(
+            revisions, moments.read(about["as_of"]), moments.read(about.get("complete_from"))
+        )
 
     def _ref(self, key: str, period: str) -> str:
         return whole_name(self._name, f"{key}-{period}")
@@ -136,7 +138,6 @@ class Chat:
             about, messages, answered = sent["about"], sent["messages"], sent["answered"]
             first, last = (messages[at]["published"][:10] for at in (0, -1))
             parts = tuple(_part(message, answered) for message in messages)
-            changed = max(moments.read(one.get("updated", one["published"])) for one in messages)
             return Document(
                 ref=ref,
                 title=f"{about['title']}, {first}{f' to {last}' if last != first else ''}",
@@ -144,7 +145,7 @@ class Chat:
                 revision=files.digest(received),
                 parts=parts,
                 address=about.get("url"),
-                changed=changed,
+                dated=max(moments.read(one.get("updated", one["published"])) for one in messages),
                 facts=(("type", about["type"]),),
                 received=received,
                 made_by=self.made_by,

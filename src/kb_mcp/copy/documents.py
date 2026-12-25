@@ -66,10 +66,19 @@ class Part:
     by: Mention | None = None
     at: datetime | None = None
 
+    @property
+    def whose(self) -> str:
+        """Say who wrote or said it and when, as a line of the text says it above the words."""
+        when = f", {moments.told(self.at)}" if self.at else ""
+        return f"[{self.by.name if self.by else 'not said by whom'}{when}]"
+
 
 @dataclass(frozen=True, slots=True)
 class Document:
-    """A unit of text as its source shows it, known by its ref."""
+    """A unit of text as its source shows it, known by its ref.
+
+    `dated` is when it last changed or, for what tells of one day, that day.
+    """
 
     ref: str
     title: str
@@ -78,7 +87,7 @@ class Document:
     parts: tuple[Part, ...] = ()
     above: str | None = None
     address: str | None = None
-    changed: datetime | None = None
+    dated: datetime | None = None
     facts: tuple[tuple[str, str], ...] = ()
     mentions: tuple[Mention, ...] = ()
     received: bytes | None = field(default=None, repr=False)
@@ -105,20 +114,20 @@ class Document:
         )
 
     @property
+    def alone(self) -> Part | None:
+        """The part that is the whole text, in which nothing says whose it is."""
+        return self.parts[0] if len(self.parts) == 1 else None
+
+    @property
     def said(self) -> tuple[str, ...]:
         """The words of each part; where there are several, a line before each says whose they are.
 
         A line of the source that looks like one of these is set off, so that nobody can write
         words and have them pass for somebody else's.
         """
-        if len(self.parts) < 2:  # noqa: PLR2004 - one part needs no line to tell it from others
-            return tuple(DATED.sub(SET_OFF, part.text) for part in self.parts)
-        return tuple(
-            f"[{part.by.name if part.by else 'not said by whom'}"
-            f"{f', {moments.told(part.at)}' if part.at else ''}]\n"
-            + SPEAKER.sub(SET_OFF, part.text)
-            for part in self.parts
-        )
+        if self.alone:
+            return (DATED.sub(SET_OFF, self.alone.text),)
+        return tuple(f"{part.whose}\n{SPEAKER.sub(SET_OFF, part.text)}" for part in self.parts)
 
     @property
     def text(self) -> str:
@@ -129,7 +138,7 @@ class Document:
         """Give the part in whose midst a character stands, below the line that says whose it is."""
         for part, said in zip(self.parts, self.said, strict=True):
             if character < len(said):
-                return part if character > 0 and len(self.parts) > 1 else None
+                return part if character > 0 and not self.alone else None
             character -= len(said) + len(BETWEEN)
         return None
 
@@ -147,11 +156,12 @@ class Document:
 class Shown:
     """All that a scope shows: the revision of each document, by its ref.
 
-    A source that is itself a copy says as of when it shows them so.
+    A source that is itself a copy says as of when it shows them so, and from when on it has all.
     """
 
     revisions: Mapping[str, str]
     as_of: datetime | None = None
+    whole_from: datetime | None = None
 
 
 # So many documents that cannot be read, one after the other, are the fault of their source.
@@ -163,8 +173,9 @@ class Reading:
     """One reading of a scope, from its beginning to its end: what is wanted of it, what failed.
 
     `number` is that of the scope, which one that I forgot and follow again has not, and `known` as
-    of when it was known whole as this began. `as_of` is the moment up to which the scope shows what
-    it does, and `moved` are the documents that stood in another scope until now.
+    of when it was known whole as this began. The scope shows what it does up to the moment `as_of`
+    and, where it says so, from `whole_from` on; `moved` are the documents that stood in another
+    scope until now.
     """
 
     scope: Scope
@@ -172,6 +183,7 @@ class Reading:
     number: int
     known: datetime | None
     as_of: datetime
+    whole_from: datetime | None = None
     shown: Collection[str] = ()
     wanted: list[str] = field(default_factory=list)
     moved: list[str] = field(default_factory=list)
@@ -223,13 +235,24 @@ class Listed:
 
 @dataclass(frozen=True, slots=True)
 class Age:
-    """As of when a scope is known whole and, when its last reading broke off, why."""
+    """As of when a scope is known whole and, when its last reading broke off, why.
+
+    `whole_from` is given where its source does not have it from its beginning.
+    """
 
     scope: Scope
     followed: bool
     as_of: datetime | None
+    whole_from: datetime | None
     broken: str | None
     documents: int
+
+    @property
+    def place(self) -> str:
+        """Name the scope and, where its source lacks its beginning, say from when on it has it."""
+        if self.whole_from is None:
+            return str(self.scope)
+        return f"{self.scope} from {moments.told(self.whole_from)} UTC on"
 
     @property
     def whole(self) -> str:

@@ -147,7 +147,7 @@ def _put(run: Run, scope: Scope, document: Document) -> None:
         for one in document.concerned(part):
             known_by = person.known_by(one.name, one.identity)
             who |= {tag_who(known_by), tag_who(known_by, one.role)}
-        parts.append(search.Part(said, tags | {WHO: tuple(who)}, part.at or document.changed))
+        parts.append(search.Part(said, tags | {WHO: tuple(who)}, part.at or document.dated))
     run.search.put(document.ref, document.title, parts, BETWEEN)
     everybody = (*document.mentions, *(part.by for part in document.parts if part.by))
     run.persons.meet(document.ref, [(one.name, one.identity) for one in everybody])

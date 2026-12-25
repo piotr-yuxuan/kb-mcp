@@ -123,13 +123,12 @@ class WorkLog:
         with understood(ref):
             sent = json.loads(received)
             made = _transcript(sent) if sent["kind"] == "transcript" else _note(sent)
-            changed = sent["day"] or sent.get("changed")
             return Document(
                 ref=ref,
                 kind=sent["kind"],
                 revision=sent.get("revision") or files.digest(received),
                 above=sent.get("above") and whole_name(self._name, sent["above"]),
-                changed=moments.read(changed),
+                dated=moments.read(sent["day"] or sent.get("changed")),
                 received=received,
                 made_by=self.made_by,
                 **made,
