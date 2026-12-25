@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -73,8 +74,10 @@ def test_a_task_of_two_meetings_of_one_title_is_given_to_neither(office: Office,
     office.run("refresh", "--yes")
 
     assert "By Friday." in read(office, "d-20261026")
-    assert "By Friday." not in read(office, "m-20261026-one-to-one")
-    assert "By Friday." not in read(office, "m-20261026-one-to-one--2")
+    listed = office.run("browse", "log:d-20261026").out
+    twins = re.findall(r"\[log:(m-20261026-one-to-one--\w+)\]", listed)
+    assert len(twins) == 2
+    assert not any("By Friday." in read(office, twin) for twin in twins)
 
 
 def test_closing_or_archiving_changes_no_ref(office: Office, log: Path) -> None:
@@ -98,6 +101,68 @@ def test_closing_or_archiving_changes_no_ref(office: Office, log: Path) -> None:
     assert "gone" not in read(office, "t-20261020-1")
 
 
+def test_archiving_one_of_two_alike_keeps_both_refs(office: Office, log: Path) -> None:
+    """A citation never opens other words: the order of two entries of one title says nothing."""
+    journal, archive = log / "todo.org", log / "todo.org_archive"
+    first, second = "* TODO Water it\nThe fern.\n", "* TODO Water it\nThe cactus.\n"
+    before = journal.read_text()
+    journal.write_text(before + first + second)
+    office.run("refresh", "--yes")
+    fern = re.search(r"\[(log:e-\w+--\w+)\][^\[]*The fern\.", office.run("ask", "fern").out)
+
+    journal.write_text(before + second)
+    archive.write_text(archive.read_text() + first)
+    office.run("refresh", "--yes")
+
+    assert fern
+    assert "The fern." in office.run("read", fern[1]).out
+
+
+def test_a_day_that_only_the_archive_names_is_a_day(office: Office, log: Path) -> None:
+    """ReadAsItStood: org moved a meeting to the archive, and its day was deleted since."""
+    with (log / "todo.org_archive").open("a") as archive:
+        archive.write(
+            "* Tea with Kim\n:PROPERTIES:\n:PARTICIPANTS: Kim Example\n"
+            ":ARCHIVE_OLPATH: Entries/<2026-08-03 Mon>\n:END:\nEarl Grey.\n"
+        )
+
+    assert office.run("refresh", "--yes").status == 0
+
+    assert "Earl Grey." in read(office, "m-20260803-tea-with-kim")
+    assert "Tea with Kim" in read(office, "d-20260803")
+
+
+def test_a_sentence_with_a_colon_is_no_speaker(office: Office, log: Path) -> None:
+    """Words are never given to the wrong person, nor to a sentence."""
+    path = log / "transcripts" / "current" / "2026-10-22 Thu" / "1.org"
+    path.parent.mkdir()
+    path.write_text(
+        "Kim Example: We looked at it.\nAnd the reason is this: the queue was full.\n"
+        "sam: So resize it.\nJan van der Berg: Agreed.\n"
+    )
+    office.run("refresh", "--yes")
+
+    said = read(office, "t-20261022-1")
+
+    assert "[Kim Example]\nWe looked at it.\nAnd the reason is this: the queue was full." in said
+    assert "[sam]\nSo resize it." in said
+    assert "[Jan van der Berg]\nAgreed." in said
+
+
+def test_an_entry_without_a_date_has_none(office: Office, log: Path) -> None:
+    """A date is what the source says: saving the file is no change of what stands in it."""
+    with (log / "todo.org").open("a") as journal:
+        journal.write("* TODO Buy a kettle\nA red one.\n")
+    office.run("refresh", "--yes")
+    with (log / "todo.org").open("a") as journal:
+        journal.write("* TODO Buy a lamp\n")
+
+    again = office.run("refresh", "--yes")
+
+    assert "changed" not in office.run("ask", "red kettle").out.partition("kettle")[2][:80]
+    assert ", 1 of them new or changed" in again.aside
+
+
 @pytest.mark.usefixtures("log")
 def test_speech_is_given_to_who_speaks(office: Office) -> None:
     """Words are never given to the wrong person: notes beside a quote are nobody's speech."""
@@ -114,7 +179,7 @@ def test_somebody_is_asked_about(office: Office) -> None:
     jo = office.run("ask", "vendor renewal", "--who", "jo placeholder").out
 
     assert "[log:t-20261027-meeting-1]" in jo
-    assert "[log:m-20261026-one-to-one--2]" in jo
+    assert "[log:m-20261026-one-to-one--" in jo
     assert "[log:e-96f5058bfe0e4ae1]" not in jo
 
 

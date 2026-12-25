@@ -12,8 +12,12 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from datetime import datetime
 
-# A line that is one name between brackets, as those that say who speaks.
-SPEAKER = re.compile(r"^\[(?=[^\]\n]*\]\s*$)", re.MULTILINE)
+# Between two parts of a text.
+BETWEEN = "\n\n"
+# A line between brackets, as those that say who speaks. Where one part stands alone, only one
+# that ends in a moment can pass for these: any other is as likely to be a line of code.
+SPEAKER = re.compile(r"^\[(?=.*\]\s*$)", re.MULTILINE)
+DATED = re.compile(r"^\[(?=.*\d{4}-\d{2}-\d{2} \d{2}:\d{2}\]\s*$)", re.MULTILINE)
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,7 +108,7 @@ class Document:
         words and have them pass for somebody else's.
         """
         if len(self.parts) < 2:  # noqa: PLR2004 - one part needs no line to tell it from others
-            return tuple(part.text for part in self.parts)
+            return tuple(DATED.sub(r"\\\g<0>", part.text) for part in self.parts)
         return tuple(
             f"[{part.by.name if part.by else 'not said by whom'}"
             f"{f', {part.at:%Y-%m-%d %H:%M}' if part.at else ''}]\n"
@@ -115,7 +119,24 @@ class Document:
     @property
     def text(self) -> str:
         """The whole text, a blank line between two parts."""
-        return "\n\n".join(self.said)
+        return BETWEEN.join(self.said)
+
+    def spoken_at(self, character: int) -> Part | None:
+        """Give the part in whose midst a character stands, below the line that says whose it is."""
+        for part, said in zip(self.parts, self.said, strict=True):
+            if character < len(said):
+                return part if character > 0 and len(self.parts) > 1 else None
+            character -= len(said) + len(BETWEEN)
+        return None
+
+    def concerned(self, part: Part) -> tuple[Named, ...]:
+        """Name who has to do with a part: who wrote or said it, and who with the whole document.
+
+        Its author is no author of what somebody else says there.
+        """
+        if part.by is None:
+            return self.named
+        return (part.by, *(one for one in self.named if one.role != "author"))
 
 
 @dataclass(frozen=True, slots=True)

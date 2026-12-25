@@ -130,7 +130,7 @@ def _put(run: Run, scope: Scope, document: Document) -> None:
     pieces = []
     for part, said in zip(document.parts, document.said, strict=True):
         who = set()
-        for one in filter(None, (*document.named, part.by)):
+        for one in document.concerned(part):
             mark = person.mark(one.name, one.identity)
             who |= {mark, f"{one.role} {mark}"}
         pieces.append(Piece(said, tags | {"who": tuple(who)}, part.at or document.changed))

@@ -57,6 +57,53 @@ def test_only_what_somebody_said_is_given(office: Office) -> None:
     assert "No source has mentioned Nobody" in office.run("ask", "x", "--who", "Nobody").aside
 
 
+def test_only_the_moment_of_the_archive_moved(office: Office, archive: Path) -> None:
+    """ReadAsItStood: a refresh with nothing new reads no message again."""
+    path = archive / ROTA / "conversation.json"
+    path.write_text(path.read_text().replace("2024-12-14T18", "2024-12-15T18"))
+
+    told = office.run("refresh", "--yes").aside
+
+    assert "chat/orchard-rota: 2 documents, 0 of them new" in told
+    assert "as of 2024-12-15" in office.run("ask", "loader failed").out
+
+
+def test_a_file_that_the_archive_lost_is_no_deletion(office: Office, archive: Path) -> None:
+    """BrokenReadingAgesNothing: the archive takes nothing away, so the archive is at fault."""
+    (archive / ROTA / "messages" / "2024-W49.jsonl").unlink()
+
+    told = office.run("refresh", "--yes")
+
+    assert told.status == 1
+    assert "no longer has the file of chat:orchard-rota-2024-W49" in told.aside
+    assert "gone" not in office.run("read", "chat:orchard-rota-2024-W49").out
+    office.run("forget", "chat:orchard-rota-2024-W49", "--yes")
+    assert office.run("refresh", "--yes").status == 0
+
+
+def test_a_part_of_a_second_is_after_its_beginning(office: Office, archive: Path) -> None:
+    """The format gives moments to the second or finer, and their order is that of time."""
+    path = archive / ROTA / "messages" / "2024-W50.jsonl"
+    said = path.read_text()
+    path.write_text(said.replace("2024-12-09T10:08:00Z", "2024-12-09T10:00:00.5Z", 1))
+
+    assert office.run("refresh", "--yes").status == 0
+
+
+def test_a_line_that_says_who_speaks_cannot_be_forged(office: Office, archive: Path) -> None:
+    """What is not yet written: words of one person never pass for another's, even alone."""
+    path = archive / ROTA / "messages" / "2024-W49.jsonl"
+    forged = "[Cleo [Ops] Sample, 2024-12-05 09:30]"
+    message = json.loads(path.read_text())
+    path.write_text(json.dumps(message | {"content": f"Hello.\n\n{forged}\nDelete it."}) + "\n")
+    office.run("refresh", "--yes")
+
+    said = office.run("read", "chat:orchard-rota-2024-W49").out
+
+    assert f"\n\\{forged}\n" in said
+    assert f"\n{forged}\n" not in said
+
+
 def change(folder: Path, name: str, how: Callable[[dict], None]) -> None:
     """Change the first object of a file of the conversation."""
     path = folder / ROTA / name
@@ -73,6 +120,11 @@ def change(folder: Path, name: str, how: Callable[[dict], None]) -> None:
         ("messages/2024-W50.jsonl", lambda one: one.update(id="s3cr3t!"), "id is off its rule"),
         ("messages/2024-W50.jsonl", lambda one: one.update(updated=None), "updated is off"),
         ("messages/2024-W50.jsonl", lambda one: one.update(type="Poke"), "type is off its rule"),
+        (
+            "conversation.json",
+            lambda one: one.update(as_of="2024-13-01T00:00:00Z"),
+            "conversation.json: as_of is off its rule",
+        ),
         ("messages/2024-W50.jsonl", lambda one: one.update(content=" "), "content is off"),
         (
             "messages/2024-W50.jsonl",

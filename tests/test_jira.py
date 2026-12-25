@@ -112,6 +112,18 @@ def test_what_somebody_is_to_an_issue_is_asked(jira: Office) -> None:
     assert "Nothing was found" in jira.run(*asked, "--as", "author").out
 
 
+def test_an_author_did_not_write_the_comments(jira: Office) -> None:
+    """EveryPassageFits: what somebody else says of an issue is not by who reported it."""
+    long = "".join(f"<p>Sentence {number} of a long report.</p>" for number in range(90))
+    said = [comment(jira, f"{long}<p>A zebra stood there.</p>", "acc-2")]
+    jira.site.raise_issue("OPS-3", "Long report", "<p>As below.</p>", comments=said)
+    jira.run("refresh", "--yes")
+    asked = ("ask", "zebra", "--who", "Ada Example", "--as", "author")
+
+    assert "zebra" in jira.run("ask", "zebra", "--who", "Bo Example").out
+    assert "zebra" not in jira.run(*asked).out
+
+
 def test_an_issue_that_is_all_in_its_title_is_found(jira: Office) -> None:
     """ReadAsItStood: many issues say nothing more than their title."""
     jira.run("refresh", "--yes")

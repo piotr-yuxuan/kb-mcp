@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -75,8 +76,11 @@ class Chat:
         found = files.under(Path(place), (".",), "conversation.json")
         return sorted(path.parent.name for path in found if path.parent.parent == Path(place))
 
-    def list(self, key: str, _: Collection[str] = ()) -> Shown:
-        """List a conversation whole: what changes with each file of its messages, by its ref."""
+    def list(self, key: str, held: Collection[str] = ()) -> Shown:
+        """List a conversation whole: what changes with each file of its messages, by its ref.
+
+        The archive takes no file away: where one that was there is not, the archive is at fault.
+        """
         self._know_the_format()
         # Read before the messages: newer ones may stand beside an older moment, never the reverse.
         about = self._object(self._root / key / "conversation.json", CONVERSATION)
@@ -87,9 +91,17 @@ class Chat:
             (path.stem, self._messages(path))
             for path in files.under(self._root / key, ("messages",), ".jsonl")
         ]
-        periods.sort(key=lambda period: (period[1][0]["published"], period[1][-1]["published"]))
+        if gone := sorted(set(held).difference(f"{self._name}:{key}-{one}" for one, _ in periods)):
+            message = (
+                f"{key}/messages no longer has the file of {', '.join(gone)}: put it back or, to do"
+                f" without it, `kb-mcp forget {gone[0]}`"
+            )
+            raise RefusedError(message)
+        periods.sort(key=lambda period: [_published(period[1][at]) for at in (0, -1)])
         self._see_that_they_follow(key, periods)
         said = {message["id"]: message for _, messages in periods for message in messages}
+        # The moment up to which it is known whole moves on, though no message has changed.
+        lasting = {name: about[name] for name in ("title", "type", "url") if name in about}
         found = {}
         for period, messages in periods:
             answered = {
@@ -97,7 +109,7 @@ class Chat:
                 for message in messages
                 if (one := message.get("inReplyTo") or message.get("thread")) in said
             }
-            sent = {"about": about, "messages": messages, "answered": answered}
+            sent = {"about": lasting, "messages": messages, "answered": answered}
             found[f"{self._name}:{key}-{period}"] = json.dumps(sent).encode()
         self._found |= found
         revisions = {ref: files.digest(sent) for ref, sent in found.items()}
@@ -114,7 +126,7 @@ class Chat:
             about, messages, answered = sent["about"], sent["messages"], sent["answered"]
             first, last = (messages[at]["published"][:10] for at in (0, -1))
             parts = tuple(_part(message, answered) for message in messages)
-            changed = max(one.get("updated", one["published"]) for one in messages)
+            changed = max(moments.read(one.get("updated", one["published"])) for one in messages)
             return Document(
                 ref=ref,
                 title=f"{about['title']}, {first}{f' to {last}' if last != first else ''}",
@@ -122,7 +134,7 @@ class Chat:
                 revision=files.digest(received),
                 parts=parts,
                 address=about.get("url"),
-                changed=moments.read(changed),
+                changed=changed,
                 facts=(("conversation", about["type"]),),
                 received=received,
                 made_by=self.made_by,
@@ -169,25 +181,28 @@ class Chat:
     def _see_that_they_follow(self, key: str, periods: list[tuple[str, list]]) -> None:
         """Refuse messages that are out of order, or of which two have one id."""
         ids: set[str] = set()
-        last = ""
+        last = datetime.min.replace(tzinfo=UTC)
         for period, messages in periods:
             for number, message in enumerate(messages, 1):
                 at = f"{key}/messages/{period}.jsonl, line {number}"
-                if message["published"] < last:
+                if _published(message) < last:
                     fault = f"{at}: published before the message that stands above it"
                     raise RefusedError(fault)
                 if message["id"].lower() in ids:
                     fault = f"{at}: another message has this id"
                     raise RefusedError(fault)
-                last = message["published"]
+                last = _published(message)
                 ids.add(message["id"].lower())
+
+
+def _published(message: dict[str, Any]) -> datetime:
+    return moments.read(message["published"])
 
 
 def _part(message: dict[str, Any], answered: dict[str, Any]) -> Part:
     who = message.get("attributedTo")
     identity = who and who.get("identity")
     by = who and Named(who["name"], identity and f"{identity['issuer']}:{identity['value']}")
-    at = moments.read(message["published"])
     said = []
     if first := answered.get(message.get("inReplyTo") or message.get("thread")):
         whom = (first["attributedTo"] or {}).get("name", "somebody")
@@ -195,7 +210,7 @@ def _part(message: dict[str, Any], answered: dict[str, Any]) -> Part:
     said.append(message["content"] if message["type"] == "Note" else "(This message was deleted.)")
     if edited := message.get("updated"):
         said.append(f"(Edited {edited[:16].replace('T', ' ')})")
-    return Part("\n".join(said), by or None, at)
+    return Part("\n".join(said), by or None, _published(message))
 
 
 def _json(said: str, where: str) -> dict[str, Any]:
@@ -219,6 +234,14 @@ def _hold(said: object, rules: dict[str, tuple[bool, str]], where: str) -> None:
             if required:
                 message = f"{where}: {name} is missing"
                 raise RefusedError(message)
-        elif not isinstance(said[name], str) or not re.fullmatch(rule, said[name]):
+            continue
+        value = said[name]
+        try:
+            fits = isinstance(value, str) and re.fullmatch(rule, value) is not None
+            if fits and rule is MOMENT:
+                moments.read(value)
+        except ValueError:
+            fits = False
+        if not fits:
             message = f"{where}: {name} is off its rule"
             raise RefusedError(message)

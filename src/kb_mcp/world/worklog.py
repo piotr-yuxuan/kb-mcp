@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
@@ -20,11 +20,11 @@ from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.world import files, org
 from kb_mcp.world.http import understood
+from kb_mcp.world.org import Heading
 
 if TYPE_CHECKING:
-    from collections.abc import Collection, Iterator
+    from collections.abc import Collection, Iterable, Iterator
 
-    from kb_mcp.world.org import Heading
 
 SCOPES = ("notes", "transcripts")
 JOURNAL = "todo.org"
@@ -42,6 +42,8 @@ QUOTE_END = re.compile(r"\s*#\+end_quote\b", re.IGNORECASE)
 # Who speaks: a time perhaps, then a name of a few words, a colon, and what they say.
 TURN = re.compile(r"\s*(\[[^\]]*\]\s+)?([^\W\d_][^:\[\]]{0,63}?)\s*:\s+(.*)")
 NO_NAMES = frozenset({"SCHEDULED", "DEADLINE", "CLOSED", "CLOCK"})
+PARTICLES = frozenset(["al", "bin", "da", "de", "del", "der", "di", "du", "el", "la", "van", "von"])
+SMALL_WORDS, CAPITAL_WORDS = 2, 5
 BETWEEN_NAMES = re.compile(r",(?![^(\[]*[)\]])")
 NUMBER = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
@@ -144,20 +146,14 @@ class WorkLog:
             texts.append(org.parse(said, journal.states))
         days: dict[str, _Day] = defaultdict(_Day)
         entries = [entry for text in texts for entry in _sort(text.top, days)]
-        used: dict[str, int] = defaultdict(int)
-        for entry in entries:
-            digest = files.digest(_known_by(entry).encode())
-            used[digest] += 1
-            number = f"e-{digest}" + (f"-{used[digest]}" if used[digest] > 1 else "")
+        known = [(f"e-{files.digest(_known_by(entry).encode())}", entry) for entry in entries]
+        for number, entry in _apart(known):
             yield number, {**_sent("entry", [entry], []), "changed": _latest(entry, saved)}
         for day, held in sorted(days.items()):
             above = f"d-{day.replace('-', '')}"
             yield above, {**_sent("day", held.headings, held.pieces), "day": day}
-            for meeting in held.meetings:
-                slug = _slug(meeting[0].title) or files.digest(meeting[0].title.encode())
-                number = f"m{above[1:]}-{slug}"
-                used[number] += 1
-                number += f"--{used[number]}" if used[number] > 1 else ""
+            titled = [(f"m{above[1:]}-{_slug(first.title)}", first) for first, *_ in held.meetings]
+            for (number, _), meeting in zip(_apart(titled), held.meetings, strict=True):
                 sent = {**_sent("meeting", meeting[:1], meeting[1:]), "day": day, "above": above}
                 yield number, {**sent, "transcript": self._transcript_of(meeting[0])}
 
@@ -169,6 +165,23 @@ class WorkLog:
             return None
         ref = f"{self._name}:{_number(Path(link[1]))}"
         return ref if ref in self._transcripts else None
+
+
+def _apart(known: Iterable[tuple[str, Heading]]) -> Iterator[tuple[str, Heading]]:
+    """Tell headings of one number apart by what stands right below them.
+
+    Their order would not do: archiving one changes it, and its ref would then open another.
+    """
+    known = list(known)
+    alike = Counter(number for number, _ in known)
+    used: Counter[str] = Counter()
+    for said, heading in known:
+        number = said
+        if alike[said] > 1:
+            lines = (heading.properties.get("PARTICIPANTS", ""), *heading.lines)
+            number += f"--{files.digest('\n'.join(lines).encode())[:8]}"
+        used[number] += 1
+        yield number + (f"--{used[number]}" if used[number] > 1 else ""), heading
 
 
 def _sort(top: list[Heading], days: dict[str, _Day]) -> list[Heading]:
@@ -193,6 +206,9 @@ def _sort(top: list[Heading], days: dict[str, _Day]) -> list[Heading]:
             entries.append(heading)
     # A piece may be archived before its meeting: each finds its place once all meetings are known.
     for day, below, heading in sorted(joining, key=lambda one: bool(one[1])):
+        if not days[day].headings:
+            date = f"<{day}>"
+            days[day].headings.append(Heading(1, "", date, date, ()))
         _join(days[day], below, heading)
     return entries
 
@@ -207,6 +223,7 @@ def _join(day: _Day, below: str, heading: Heading) -> None:
     """Give an archived heading to the day it stood in, or to the meeting that it stood under."""
     if not below and _is_meeting(heading):
         day.meetings.append([heading])
+        day.headings[0].below.append(heading)
         return
     # A title may hold a slash, as the path does between two: the longest that fits is meant.
     titles = [_in_path(meeting[0]) for meeting in day.meetings]
@@ -306,7 +323,7 @@ def _turns(lines: list[str]) -> Iterator[Part]:
     for at, line in enumerate(lines):
         turn = TURN.fullmatch(line) if speech and not org.SETTING.fullmatch(line) else None
         begins, ends_here = at in closed, bool(closed and QUOTE_END.match(line))
-        if turn and turn[2] in NO_NAMES:
+        if turn and not _is_name(turn[2]):
             turn = None
         if turn or begins or ends_here or (speech and org.is_heading(line)):
             if words := org.words(said):
@@ -323,13 +340,24 @@ def _turns(lines: list[str]) -> Iterator[Part]:
         yield Part(words, by)
 
 
+def _is_name(said: str) -> bool:
+    """Say whether what stands before a colon can be a name, and not how a sentence begins.
+
+    A name has few words, each with a capital but for such as `de`; or is one or two in small.
+    """
+    words = [word for word in said.split() if word not in PARTICLES]
+    small = [word for word in words if word[0].islower()]
+    few = SMALL_WORDS if small else CAPITAL_WORDS
+    return said not in NO_NAMES and len(words) <= few and small in ([], words)
+
+
 def _number(within: Path) -> str:
     """Give the number of a transcript from where its file is, whichever archive that is in."""
     day = (_day_of(within) or "").replace("-", "")
     name = f"{'meeting-' if 'meetings' in within.parts[:-1] else ''}{within.stem}"
     if not day:
         return f"t-{files.digest(within.name.encode())}"
-    fits = name if NUMBER.fullmatch(name) else _slug(name) or files.digest(within.name.encode())
+    fits = name if NUMBER.fullmatch(name) else _slug(name)
     return f"t-{day}-{fits}"
 
 
@@ -347,7 +375,7 @@ def _known_by(entry: Heading) -> str:
     return entry.properties.get("ID") or "\n".join(filter(None, (entry.title, created)))
 
 
-def _latest(entry: Heading, saved: datetime) -> str:
+def _latest(entry: Heading, saved: datetime) -> str | None:
     """Give the latest moment that is written there; one after the file was saved is a plan."""
     written = []
     for day, time in MOMENT.findall(org.markdown(entry)):
@@ -355,8 +383,8 @@ def _latest(entry: Heading, saved: datetime) -> str:
             written.append(datetime.fromisoformat(f"{day}T{(time or '0:00').zfill(5)}"))
         except ValueError:
             continue
-    past = [one for one in written if one <= saved]
-    return max(past, default=saved).isoformat()
+    latest = max((one for one in written if one <= saved), default=None)
+    return latest and latest.isoformat()
 
 
 def _touched_at(path: Path) -> datetime:
@@ -372,4 +400,5 @@ def _touched(path: Path) -> str:
 def _slug(title: str) -> str:
     parted = unicodedata.normalize("NFKD", title.lower())
     plain = "".join(one for one in parted if not unicodedata.combining(one))
-    return re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:60].strip("-")
+    slug = re.sub(r"[^a-z0-9]+", "-", plain).strip("-")[:60].strip("-")
+    return slug or files.digest(title.encode())
