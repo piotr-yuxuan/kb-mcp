@@ -71,7 +71,10 @@ class AsMe(httpx.Auth):
         """Show a request with the headers, and keep the cookies that come, whatever comes else."""
         # Whoever asked may have to say later what was shown: by then there may be a new sign-in.
         request.extensions["shown"] = shown = self.headers()
-        request.headers.update(shown)
+        # As a browser sends them: a site may set a cookie whose letters are not all of ASCII.
+        request.headers.encoding = "utf-8"
+        for name, value in shown.items():
+            request.headers[name] = value
         reply = yield request
         given = {one.name: one.value or "" for one in reply.cookies.jar}
         if reply.status_code in NOT_ME or not given:
@@ -79,11 +82,17 @@ class AsMe(httpx.Auth):
         # Several requests are answered at once, each with a cookie: none may undo another's.
         with self._renewing:
             headers = dict(self.headers())
-            held = dict(one.split("=", 1) for one in headers.get("Cookie", "").split("; ") if one)
+            held, before = _cookies(headers), _cookies(shown)
+            # Nor may they undo a new sign-in, by what came to the one before it.
+            given = {one: given[one] for one in given if held.get(one) == before.get(one)}
             # A token of mine is no cookie: what a site adds to it is not needed.
             if held and held | given != held:
                 said = "; ".join(f"{name}={value}" for name, value in (held | given).items())
                 self._renew(headers | {"Cookie": said})
+
+
+def _cookies(headers: Mapping[str, str]) -> dict[str, str]:
+    return dict(one.split("=", 1) for one in headers.get("Cookie", "").split("; ") if one)
 
 
 class Site:

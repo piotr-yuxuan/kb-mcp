@@ -315,12 +315,13 @@ class Office:
     def _answer(self, request: httpx.Request) -> httpx.Response:
         # A request that is sent again is the same one, with what it shows by then.
         self.requests.append(
-            httpx.Request(request.method, request.url, headers=dict(request.headers))
+            httpx.Request(request.method, request.url, headers=request.headers.raw)
         )
         host = request.url.netloc.decode()
         if site := {SITE: self.site, **self.others}.get(host):
             answer = site.answer(request)
-            answer.headers.update(site.adds(request.url.path))
+            added = httpx.Headers(site.adds(request.url.path))
+            answer.headers = httpx.Headers([*answer.headers.raw, *added.raw])
             return answer
         if host == MODEL_SERVER:
             return self.model.answer(request)

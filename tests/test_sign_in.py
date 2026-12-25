@@ -123,6 +123,41 @@ def test_an_old_refusal_does_not_harm_a_new_sign_in(office: Office) -> None:
     assert office.run("refresh", "--yes").status == 0
 
 
+def test_a_late_cookie_does_not_undo_a_new_sign_in(office: Office) -> None:
+    """The action sign in: what the site gives then stays, whatever comes for the one before."""
+    office.environ.clear()
+    office.run("sign-in", SITE, "--yes")
+
+    def renew(path: str) -> dict[str, str]:
+        if not path.endswith("/pages"):
+            return {}
+        office.site.adds = lambda _: {}
+        office.browser = lambda _: {"Cookie": "tenant.session.token=second"}
+        office.run("sign-in", SITE, "--yes")
+        return {"Set-Cookie": "tenant.session.token=first-renewed; Path=/"}
+
+    office.site.adds = renew
+    office.run("refresh", "--yes")
+
+    shown = [one.headers["Cookie"] for one in office.requests if one.url.host == SITE]
+    assert shown[-1] == "tenant.session.token=second"
+
+
+def test_a_cookie_of_other_letters_is_shown_as_it_came(office: Office) -> None:
+    """The action renew: no letter of a cookie ends the reading, nor the sign-in."""
+    office.environ.clear()
+    office.run("sign-in", SITE, "--yes")
+    greeting = "greeting=Zo\u00eb"
+    office.site.adds = lambda _: {"Set-Cookie": f"{greeting}; Path=/".encode()}
+    # The very request that brought it is sent again.
+    busy = [httpx.Response(503)]
+    office.site.fail = lambda _: busy.pop() if busy else None
+
+    assert office.run("refresh", "--yes").status == 0
+    shown = [one.headers.raw for one in office.requests if one.url.host == SITE]
+    assert greeting.encode() in dict(shown[-1])[b"Cookie"]
+
+
 def test_what_is_signed_out_leaves_the_disk(office: Office) -> None:
     """The action sign out: the credential is removed, and not only passed over."""
     office.environ.clear()
