@@ -434,7 +434,7 @@ wheels = [
 
 [[package]]
 name = "kb-mcp"
-version = "0.1.27"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "argcomplete" },

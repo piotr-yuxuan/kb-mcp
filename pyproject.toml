@@ -1,6 +1,6 @@
 [project]
 name = "kb-mcp"
-version = "0.1.27"
+version = "0.2.0"
 description = "What I can read at work, copied to my own machine, searched there and quoted to my agents."
 readme = "README.md"
 requires-python = ">=3.14"
