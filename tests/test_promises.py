@@ -403,7 +403,7 @@ def test_an_answer_never_takes_silence_for_proof(office: Office) -> None:
 
 @pytest.mark.parametrize("place", ["wiki/ENG", "wiki:1"])
 def test_a_list_never_takes_silence_for_proof(office: Office, place: str) -> None:
-    """NothingIsProof: a list of what was never read whole says so, above a document too."""
+    """NoSilenceForProof: a list of what was never read whole says so, above a document too."""
     if ":" in place:
         office.run("refresh", "--yes")
         office.site.fail = lambda _: httpx.Response(500)
@@ -438,7 +438,7 @@ def ask_from(office: Office, skip: str) -> str:
 
 
 def test_going_on_says_that_the_copy_has_changed(office: Office) -> None:
-    """The action go on: a page that was edited meanwhile is not lost, nor doubled, in silence."""
+    """GivenIsFinal: so the next answer says that what was given no longer stands there."""
     for number in range(100, 180):
         office.site.write(str(number), f"Invoice {number}", f"<p>Invoice {number} is paid.</p>")
     office.run("refresh", "--yes")
@@ -452,7 +452,7 @@ def test_going_on_says_that_the_copy_has_changed(office: Office) -> None:
 
 
 def test_going_on_looks_at_what_was_missed(office: Office) -> None:
-    """The action go on: a place that could not be looked at then, and can be now, is looked at."""
+    """WhatIsMissedNowIsTold: and what could not be looked at then, and can be now, is."""
     for number in range(100, 180):
         office.site.write(str(number), f"Invoice {number}", f"<p>Invoice {number} is paid.</p>")
     office.site.fail = lambda path: httpx.Response(500) if path.endswith("/pages/179") else None

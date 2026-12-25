@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 from types import ModuleType
 from typing import TYPE_CHECKING
 
@@ -12,12 +13,14 @@ from kb_mcp.world import settings, sources
 from tests.reference_pages import DOCS, PAGES
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from tests.office import Office
 
 ROOT = DOCS.parent.parent
 CODE = re.compile(r"```.*?```|`[^`\n]+`", re.DOTALL)
+CLAIM = re.compile(r"^assert (\w+)", re.MULTILINE)
+# What a test says that it holds, and in it the names that are written as those of claims.
+HOLDS = re.compile(r'def test_.*?"""(.*?)"""', re.DOTALL)
+NAME = re.compile(r"\b(?=\w*[a-z])(?:[A-Z][a-z]*){3,}\b")
 LINK = re.compile(r"\]\((?!https?:)([^)\s]+)\)")
 
 
@@ -33,6 +36,16 @@ def test_every_setting_is_told() -> None:
 
     known = {f"KB_MCP_{name.upper()}" for name in (*settings.IN_FILE, "model_key", *settings.LENT)}
     assert set(re.findall(r"KB_MCP_[A-Z_]+", said)) == known
+
+
+def test_each_claim_has_a_test_and_each_test_its_claim() -> None:
+    """A test says which claim of an entry it holds: a claim that is renamed must take it along."""
+    entries = (ROOT / "src" / "kb_mcp").glob("*/CONCEPT*.als")
+    claims = {one for path in entries for one in CLAIM.findall(path.read_text(encoding="utf-8"))}
+    tests = (path.read_text(encoding="utf-8") for path in Path(__file__).parent.glob("test_*.py"))
+    named = {one for said in tests for line in HOLDS.findall(said) for one in NAME.findall(line)}
+
+    assert named == claims
 
 
 def test_the_reader_of_the_guide_works(office: Office, monkeypatch: pytest.MonkeyPatch) -> None:

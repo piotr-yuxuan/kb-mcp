@@ -45,7 +45,7 @@ def test_an_identity_is_never_open(persons: Persons) -> None:
 
 
 def test_three_are_one(persons: Persons) -> None:
-    """ThreeAreOne: joined to a second, and the second to a third."""
+    """ThreeAreOne, and EveryIdentityOfTheirs: joined to a second, and that one to a third."""
     persons.meet("mail", [("A. Example", "mail:a")])
     persons.join(ADA_WIKI, ADA_CHAT)
     persons.join(ADA_CHAT, "mail:a")

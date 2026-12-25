@@ -58,7 +58,7 @@ def test_a_change_that_makes_no_version_is_read(office: Office, changed: dict[st
 
 
 def test_others_go_on(office: Office) -> None:
-    """OthersGoOn: one scope that is closed overnight fails alone."""
+    """OthersGoOn, and NoOtherDateMoves: one scope that is closed overnight fails alone."""
     office.site.write("7", "Leave", "<p>Ask for leave a week before.</p>", space="HR")
     office.run("follow", "confluence", SITE, "HR", "--name", "wiki", "--yes")
     office.run("refresh", "--yes")
@@ -71,6 +71,7 @@ def test_others_go_on(office: Office) -> None:
     assert said.status == 1
     assert "wiki/ENG: broken off" in said.aside
     assert "a month before" in office.run("read", "wiki:7").out
+    assert "Invoices (as of 2026-12-01)" in office.run("read", "wiki:1").out
 
 
 def test_a_broken_reading_ages_nothing(office: Office) -> None:
@@ -339,7 +340,7 @@ def test_a_name_means_one_source(office: Office) -> None:
 
 
 def test_unfollowed_is_kept_and_not_read(office: Office) -> None:
-    """The action unfollow: its documents stay, and grow old, and nobody is alarmed by it."""
+    """OnlyWhatIFollowIsRead: its documents stay, and grow old, and nobody is alarmed by it."""
     office.run("refresh", "--yes")
     assert office.run("unfollow", "wiki/ENG", "--yes").status == 0
     office.pass_days(9)
@@ -353,7 +354,7 @@ def test_unfollowed_is_kept_and_not_read(office: Office) -> None:
 
 
 def test_forgotten_is_removed_everywhere(office: Office) -> None:
-    """The action forget: neither its words, nor its title, nor whom it named are kept."""
+    """NothingOfAForgottenScopeStays: neither its words, its title, nor whom it named."""
     office.run("refresh", "--yes")
     assert "Ada Example" in office.run("person", "Ada Example").out
 
@@ -460,7 +461,7 @@ def test_a_scope_has_a_name_that_can_be_typed(office: Office, key: str) -> None:
 
 
 def test_what_is_forgotten_while_it_is_learnt_stays_so(office: Office) -> None:
-    """ForgottenLeavesTheCopy: a meaning that comes after is that of no text any more."""
+    """NothingOfAForgottenScopeStays: a meaning that comes after is that of no text any more."""
     means = office.model.meaning
 
     def forgets(text: str) -> list[float]:
@@ -539,7 +540,7 @@ def test_what_is_forgotten_leaves_the_disk(office: Office) -> None:
 
 
 def test_two_readings_at_once_agree(office: Office) -> None:
-    """OtherwiseNeverGone: what a later reading brought is not gone for one that began before."""
+    """GoneFromTheFirstReadingWithoutIt: not from one that began before the document did."""
     office.run("refresh", "--yes")
     office.site.write("2", "Payout rollback", "<p>Undo it.</p>")
 

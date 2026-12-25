@@ -138,7 +138,7 @@ def test_two_meetings_keep_their_refs_while_i_write_there(office: Office, log: P
 
 
 def test_a_disk_that_is_not_there_empties_nothing(office: Office, log: Path) -> None:
-    """GoneOnlyWhenNotShown: an empty folder, where the disk is not mounted, shows nothing."""
+    """GoneFromTheFirstReadingWithoutIt: where no disk is mounted, an empty folder says nothing."""
     office.run("refresh", "--yes")
     for one in log.iterdir():
         one.rename(log.parent / one.name)

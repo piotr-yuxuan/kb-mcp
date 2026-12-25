@@ -47,7 +47,7 @@ def test_a_question_is_kept_for_good(evaluation: Evaluation) -> None:
 
 
 def test_a_trial_is_measured_by_what_i_said_last(evaluation: Evaluation) -> None:
-    """JudgingAgainChangesNoTrial: what came stays, and is measured anew."""
+    """JudgingAgainChangesNoTrial, and NothingToExpectIsNotTried: what came is measured anew."""
     number = evaluation.keep("Who pays?")
     evaluation.judge(number, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
     came = [(["wiki:9"], "Ada pays, it says here."), (["wiki:1"], "In the end **Ada** pays.")]
@@ -57,13 +57,13 @@ def test_a_trial_is_measured_by_what_i_said_last(evaluation: Evaluation) -> None
     evaluation.judge(number, [("wiki:9", "it says here")])
     assert evaluation.trial(trial.number).first == {number: 1}
 
-    # NothingToExpectIsNotTried: of a question that nothing answers, no trial tells anything.
+    # Of a question that nothing answers, no trial tells anything.
     evaluation.judge(number, [])
     assert evaluation.trial(trial.number).shares == {}
 
 
 def test_what_is_taken_out_is_kept_nowhere(evaluation: Evaluation) -> None:
-    """TakenOutIsKeptNowhere, and EachTrialForgetsAlike: whether it had found it or not."""
+    """TakenOutIsKeptNowhere, EachTrialForgetsAlike and NoTrialCountsWhatItLost, found or not."""
     first, second = evaluation.keep("Who pays?"), evaluation.keep("Who else?")
     evaluation.judge(first, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
     evaluation.judge(second, [("wiki:2", "Bo pays")])
@@ -177,9 +177,10 @@ def test_a_trial_that_is_not_there_is_refused(evaluation: Evaluation) -> None:
 
 
 def test_i_am_told_which_way_gives_more(office: Office) -> None:
-    """The operational principle: a question that shares no word with its answer needs meaning."""
+    """OnlyJudgedQuestionsAreTried: one that shares no word with its answer needs meaning."""
     office.run("refresh", "--yes")
     office.run("ask", KEPT)
+    office.run("ask", "Who undoes a payout?")
     assert f"1. {KEPT}\n   not judged" in office.run("questions").out
 
     assert office.run("judge", "1", "wiki:1", TEN_YEARS, "--yes").status == 0
@@ -273,7 +274,7 @@ def test_a_question_that_is_refused_is_kept(office: Office) -> None:
 
 
 def test_what_i_forget_leaves_my_questions(office: Office) -> None:
-    """TakenOutIsKeptNowhere: neither what I judged by a page nor what came of it stays."""
+    """TakenOutIsKeptNowhere, and WhatItAnsweredIsNotTriedAgain: nor what came of it stays."""
     office.run("refresh", "--yes")
     office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
     office.run("evaluate", "--way", "words", "--yes")
@@ -282,6 +283,7 @@ def test_what_i_forget_leaves_my_questions(office: Office) -> None:
 
     assert "not judged" in office.run("questions").out
     assert not office.on_disk("ten years")
+    assert "There is no question of which you said" in office.run("evaluate", "--yes").aside
 
 
 def test_what_i_forget_during_a_trial_stays_forgotten(office: Office) -> None:

@@ -176,7 +176,7 @@ def test_a_memo_is_found_by_who_wrote_it(office: Office) -> None:
 
 
 def test_what_is_there_no_more_is_gone_and_not_forgotten(office: Office, memos: Path) -> None:
-    """GoneOnlyWhenNotShown, for this source too."""
+    """GoneFromTheFirstReadingWithoutIt, for this source too."""
     (memos / "2026" / "stairs.txt").unlink()
     office.run("refresh", "--yes")
 
@@ -184,7 +184,7 @@ def test_what_is_there_no_more_is_gone_and_not_forgotten(office: Office, memos: 
 
 
 def test_a_folder_that_is_not_there_is_not_an_empty_one(office: Office, memos: Path) -> None:
-    """GoneOnlyWhenNotShown: what cannot be looked at proves nothing."""
+    """GoneFromTheFirstReadingWithoutIt: what cannot be looked at proves nothing."""
     (memos / "2026").rename(memos.with_name("elsewhere"))
 
     assert "memos/2026: broken off" in office.run("refresh", "--yes").aside
