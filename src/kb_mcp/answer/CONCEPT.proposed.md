@@ -36,7 +36,7 @@ asked about and could not be looked at, and says that nothing was found only whe
 - quote: to give the words of a document as they stand there, between marks
 - place: what a question is asked about, and may fail to be looked at, such as one scope
 - room: how much one answer may hold, so that it leaves an agent the space to think
-- left over: what was found, and did not fit
+- left over: what was found and is not quoted, since it did not fit, or is too far below the best
 - as of: how old a quote is, which is when its document was last known to hold these words, however long ago they were
   written
 

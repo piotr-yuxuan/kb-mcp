@@ -199,9 +199,9 @@ def evaluate(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
         run.evaluation.trial(given.against)
     coming, left_out = evaluating.evaluate(run, given.way or evaluating.USUAL)
     trials = []
-    for trial in coming:
+    for trial, shorter in coming:
         # At once: the next one may be refused, such as by a model that is not there.
-        terminal.print(str(trial))
+        terminal.print("\n".join(map(str, (trial, *shorter))))
         trials.append(trial)
     numbers = [trial.number for trial in trials]
     for one in evaluating.compare(run, given.against or numbers[0], numbers):

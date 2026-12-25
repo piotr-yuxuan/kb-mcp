@@ -61,7 +61,7 @@ It asks each question by words, then by words and meaning together, and looks at
 answer quotes:
 
 ```text
-Trial 1, words: 0.519 of what you expected came, over 79 questions; for 13 of them, in the first place.
+Trial 1, words: 0.519 of what you expected came, over 79 questions; for 13 of them, in the first place. An answer quoted 11,402 characters on average.
 Trial 2, both, by qwen3-embedding:0.6b@ac6da0dfba84+f8d5: …
 Between trial 2 and trial 1: trial 2 gave … more, … (p = …). Of 79 questions, trial 2 gave more to …, less to …, and as much to ….
 ```
@@ -85,6 +85,40 @@ asking anything anew. Only the questions that both asked count:
 ```bash
 kb-mcp compare 1 2
 ```
+
+## Shorten the answers
+
+An answer goes on until it is full, however little its last passages have to do with the question.
+A limit ends it sooner: a passage is left out when it is too far below the best one, both by its
+words and by its meaning. The answer then says how many were left out, and how to ask for them.
+
+With 20 questions judged or more, each trial also gives the limits that would have shortened its
+answers. Such lines, on an invented work log, by words alone:
+
+```text
+Limits 0 0: 0.895 of what you expected came, over 19 questions; an answer quoted 11,266 characters on average.
+Limits 0.4 0: 0.895 of what you expected came, over 19 questions; an answer quoted 8,554 characters on average.
+```
+
+The first number is the least share of the best passage by words, the second by meaning; `0 0`
+leaves nothing out. Each line after the first is the shortest that half of your questions allowed
+for a loss of nothing, 0.01, 0.02 or 0.05. What it says was measured on the other half, so it may
+have lost more there.
+
+Choose one, and write it in [the settings](../reference/settings.md):
+
+```toml
+limits = "0.4 0.85"
+```
+
+Then see on all the questions whether anything was lost that is too much to be chance:
+
+```bash
+kb-mcp evaluate --way both --against 2
+```
+
+Take the limits from the way that you search by: `both` with a model, `words` without. They go
+with one model: after another, choose anew.
 
 ## Compare two models
 

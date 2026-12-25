@@ -438,6 +438,29 @@ def test_going_on_reaches_all_that_was_found(office: Office) -> None:
     assert came == {f"wiki:{number}" for number in (1, *range(100, 180))}
 
 
+def test_an_answer_that_ends_at_its_limits_says_so(office: Office) -> None:
+    """NoSilenceForProof: what matches less well is counted, and is all there to be asked for."""
+    for number in range(100, 110):
+        office.site.write(str(number), "Rota", f"<p>In week {number} somebody has an invoice.</p>")
+    office.run("refresh", "--yes")
+    office.model.up = False
+    question = "How many years do we keep an invoice?"
+    everything = office.run("ask", question).out
+
+    office.environ["KB_MCP_LIMITS"] = "0.6 0"
+    first = office.run("ask", question).out
+    told = re.search(r"(\d+) passages that match less well .* skip ([\w-]+) to see them", first)
+    rest = office.run("ask", question, "--skip", told[2]).out
+
+    refs = [re.findall(r"\[(wiki:\d+)\]", said) for said in (everything, first, rest)]
+    assert refs[1] == ["wiki:1"]
+    assert int(told[1]) == len(refs[2]) == 10
+    assert refs[0] == refs[1] + refs[2]
+    assert "less well" not in everything + rest
+    office.environ["KB_MCP_LIMITS"] = "40%"
+    assert "The limits 40% are not two shares from 0 to 1" in office.run("status").aside
+
+
 def ask_from(office: Office, skip: str) -> str:
     """Ask about invoices again, from the passages after these."""
     return office.run("ask", "invoice", "--skip", skip).out

@@ -18,7 +18,7 @@ from kb_mcp.shared.refused import RefusedError
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Callable, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
     from datetime import datetime
 
 __all__ = ["Comparison", "Evaluation", "Question", "Trial", "holds", "see_held"]
@@ -62,6 +62,13 @@ SEED = 11
 RARE = 0.05
 # Shares such as a third do not add up to nothing exactly.
 NOTHING = 1e-9
+# How much of what I expected I may be ready to lose for shorter answers.
+LOSSES = (0, 0.01, 0.02, 0.05)
+# On fewer questions than this, one half says nothing of the other.
+ENOUGH = 20
+
+# What came to a question, the best first: each time some words, and the refs of their documents.
+type Came = Sequence[tuple[Sequence[str], str]]
 
 
 def holds(text: str, words: str) -> bool:
@@ -106,13 +113,35 @@ class Question:
         """Say whether something is known to answer it."""
         return bool(self.expected)
 
+    def measured(self, came: Iterable[tuple[int, str, str]]) -> tuple[float, int, int]:
+        """Measure what came to it, each time a rank, the ref of a document and its words.
+
+        Give the share of what was expected that came, the rank of the first or else 0, and how
+        many characters there were.
+        """
+        came = list(came)
+        ranks = [
+            next(
+                (rank for rank, ref, words in came if ref == wanted and holds(words, looked_for)),
+                0,
+            )
+            for wanted, looked_for in self.expected or ()
+        ]
+        # What several documents say in the same words is quoted once.
+        quoted = {rank: len(words) for rank, _, words in came}
+        return (
+            sum(map(bool, ranks)) / len(ranks),
+            min(filter(None, ranks), default=0),
+            sum(quoted.values()),
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class Trial:
     """What one way of searching gave: of each question, the share of what I expected.
 
-    Its way of searching is `chosen`, what I asked for, and `tuned`, each other thing that decides
-    what comes.
+    With it go the place of the first such words, and how many characters were quoted. Its way of
+    searching is `chosen`, what I asked for, and `tuned`, each other thing that decides what comes.
     """
 
     number: int
@@ -121,6 +150,7 @@ class Trial:
     at: datetime
     shares: Mapping[int, float]
     first: Mapping[int, int]
+    quoted: Mapping[int, int]
 
     def __str__(self) -> str:
         """Say how much came, and how early."""
@@ -130,7 +160,8 @@ class Trial:
         return (
             f"Trial {self.number}, {self.chosen}: {np.mean(list(self.shares.values())):.3f} of what"
             f" you expected came, over {len(self.shares)} questions; for {early} of them, in the"
-            " first place."
+            f" first place. An answer quoted {np.mean(list(self.quoted.values())):,.0f} characters"
+            " on average."
         )
 
 
@@ -180,6 +211,59 @@ def _had_alone(trial: Trial, other: Trial) -> str:
     """Say what decided one trial and not the other, but for what I chose."""
     had = [one for one in trial.tuned if one not in other.tuned]
     return f" Trial {trial.number} had {', '.join(had)}." if had else ""
+
+
+@dataclass(frozen=True, slots=True)
+class Shorter:
+    """Limits that shorten the answers, and what came within them to questions that I set apart."""
+
+    limits: str
+    share: float
+    quoted: float
+    questions: int
+
+    def __str__(self) -> str:
+        """Say how much came, and in how many characters."""
+        return (
+            f"Limits {self.limits}: {self.share:.3f} of what you expected came, over"
+            f" {self.questions} questions; an answer quoted {self.quoted:,.0f} characters on"
+            " average."
+        )
+
+
+def shorter(came: Mapping[str, Sequence[Came]], asked: Sequence[Question]) -> list[Shorter]:
+    """Give, for each loss that I may accept, the limits with the shortest answers.
+
+    `came` holds, for each of the limits that were tried, what came to each question; the first
+    leave nothing out. They are chosen on every other question, and measured on those between: the
+    best of so many is in part so by chance, and only there.
+    """
+    if len(asked) < ENOUGH:
+        return []
+    measured = np.array(
+        [
+            [question.measured(_ranked(one)) for question, one in zip(asked, quoted, strict=True)]
+            for quoted in came.values()
+        ]
+    )
+    share, _, quoted = measured[:, ::2].mean(axis=1).T
+    chosen = []
+    for loss in LOSSES:
+        fitting = np.flatnonzero(share >= share[0] - loss - NOTHING)
+        chosen.append(int(fitting[np.argmin(quoted[fitting])]))
+    apart = measured[:, 1::2]
+    share, _, quoted = apart.mean(axis=1).T
+    names = list(came)
+    return [
+        Shorter(names[at], float(share[at]), float(quoted[at]), apart.shape[1])
+        for at in dict.fromkeys((0, *chosen))
+    ]
+
+
+def _ranked(came: Came) -> Iterator[tuple[int, str, str]]:
+    for rank, (refs, words) in enumerate(came, 1):
+        for ref in refs:
+            yield rank, ref, words
 
 
 class Evaluation:
@@ -257,13 +341,13 @@ class Evaluation:
         chosen: str,
         tuned: Sequence[str],
         at: datetime,
-        came: Mapping[int, Sequence[tuple[Sequence[str], str]]],
+        came: Mapping[int, Came],
         still_kept: Callable[[str], bool],
     ) -> Trial:
-        """Keep what came to each question that was asked in this way, the best first.
+        """Keep what came to each question that was asked in this way.
 
-        Each time it is some words, with the refs of the documents that hold them. `still_kept`
-        says of a document whether it was taken out since: then it is taken out here as well.
+        `still_kept` says of a document whether it was taken out since: then it is taken out here
+        as well.
         """
         golden = {question.number for question in self.questions() if question.golden}
         trial = self._kept.execute(
@@ -274,10 +358,7 @@ class Evaluation:
             if question not in golden:
                 continue
             self._kept.execute("INSERT INTO evaluation_asked VALUES (?, ?)", (trial, question))
-            held = (
-                (rank, ref, words) for rank, (refs, words) in enumerate(quoted, 1) for ref in refs
-            )
-            for rank, ref, words in held:
+            for rank, ref, words in _ranked(quoted):
                 digest = hashlib.sha256(f"{ref}\n{words}".encode()).hexdigest()
                 self._kept.execute(
                     "INSERT OR IGNORE INTO evaluation_words VALUES (?, ?, ?)",
@@ -314,24 +395,13 @@ class Evaluation:
             (number,),
         ):
             came[question].append(tuple(quoted))
-        shares = {}
-        first = {}
-        for question in self.questions():
-            if question.golden and question.number in came:
-                ranks = [
-                    next(
-                        (
-                            rank
-                            for rank, ref, words in came[question.number]
-                            if ref == wanted and holds(words, looked_for)
-                        ),
-                        0,
-                    )
-                    for wanted, looked_for in question.expected
-                ]
-                shares[question.number] = sum(map(bool, ranks)) / len(ranks)
-                first[question.number] = min(filter(None, ranks), default=0)
-        return Trial(number, row[0], tuple(json.loads(row[1])), moments.read(row[2]), shares, first)
+        measured = {
+            question.number: question.measured(came[question.number])
+            for question in self.questions()
+            if question.golden and question.number in came
+        }
+        each = ({one: said[at] for one, said in measured.items()} for at in range(3))
+        return Trial(number, row[0], tuple(json.loads(row[1])), moments.read(row[2]), *each)
 
     def take_out(self, ref: str) -> None:
         """Keep no word of this document: neither what came of it, nor what I judged by it.

@@ -9,12 +9,13 @@ file before the value that stands when nothing is said.
 ## In the file
 
 `~/.config/kb-mcp/settings.toml`, or `kb-mcp/settings.toml` below `XDG_CONFIG_HOME` where that
-is set. It is TOML, need not be there, and takes these three, each a text:
+is set. It is TOML, need not be there, and takes these four, each a text:
 
 | Name | Variable | When nothing is said | What it is |
 |---|---|---|---|
 | `data_dir` | `KB_MCP_DATA_DIR` | `~/.local/share/kb-mcp` on Linux, or below `XDG_DATA_HOME`; `~/Library/Application Support/kb-mcp` on macOS | the folder that the copy is kept in; `--data-dir` names it for one command |
 | `model` | `KB_MCP_MODEL` | `qwen3-embedding:0.6b` | the model that says what texts mean, by the name that its server gives it |
+| `limits` | `KB_MCP_LIMITS` | `0 0`, which leaves nothing out | where an answer ends: how good a passage must be, as a share of the best one, by its words and by its meaning; [how to choose them](../how-to/judge-the-search.md#shorten-the-answers) |
 | `model_url` | `KB_MCP_MODEL_URL` | `http://127.0.0.1:11434` | the address of the model's server, which is Ollama or answers as OpenAI's does at `/v1/embeddings` |
 
 ```toml

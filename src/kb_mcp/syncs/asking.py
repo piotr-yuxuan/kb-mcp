@@ -14,7 +14,7 @@ from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import SCOPE, WHO, tag_who
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Sequence
+    from collections.abc import Callable, Iterator, Sequence
 
     from kb_mcp.copy import Held
     from kb_mcp.search import Found, Passage
@@ -52,7 +52,8 @@ def ask(run: Run, question: str, narrowed: Narrowed, behind: Behind = START) -> 
         notes.append(f"Only passages that share words with the question were looked for: {error}")
     with begun(run, narrowed.within, behind.much) as answer:
         narrowing, open_names = _narrow(run, narrowed)
-        found = quote(run, answer, question, means, narrowing)
+        found = run.search.ask(question, means, narrowing).limited(run.limits)
+        quote(answer, found, run.copy.open)
     notes += open_names + behind.notes(_given(found.passages[: behind.much]))
     if found.undated:
         notes.append(
@@ -64,12 +65,12 @@ def ask(run: Run, question: str, narrowed: Narrowed, behind: Behind = START) -> 
             f"{found.not_learnt} passages were looked for by their words alone: what they mean"
             " is not known, which `kb-mcp refresh` learns as far as the model can say it."
         )
-    return answer.give(
-        notes,
-        more="Ask again with skip"
-        f" {Behind.of(_given(found.passages[: behind.much + len(answer.quoted)]))}.",
-        beyond="A search goes no deeper than this: ask something narrower." if found.deeper else "",
-    )
+    given = found.passages[: behind.much + len(answer.quoted)]
+    more = f"Ask again with skip {Behind.of(_given(given))}"
+    beyond = "A search goes no deeper than this: ask something narrower." if found.deeper else ""
+    if weaker := len(found.passages) - len(given):
+        beyond = f"{weaker} passages that match less well were left out. {more} to see them."
+    return answer.give(notes, more=f"{more}.", beyond=beyond)
 
 
 def _given(passages: Sequence[Passage]) -> list[str]:
@@ -111,25 +112,21 @@ def meaning(run: Run, question: str) -> Meaning:
     return Meaning(model.made_by(), model.meaning_of_question(question))
 
 
-def quote(
-    run: Run,
-    answer: Answer,
-    question: str,
-    means: Meaning | None,
-    narrowing: Narrowing | None = None,
-) -> Found:
-    """Search, and quote what is found, the best first, until the answer is full."""
-    found = run.search.ask(question, means, narrowing)
-    for passage in found.passages[answer.already :]:
+def quote(answer: Answer, found: Found, opened: Callable[[str], Held]) -> None:
+    """Quote what was found, the best first, until the answer is full.
+
+    What is beyond the limits is quoted only once all that is within them was given.
+    """
+    within = found.passages[answer.already : found.within]
+    for passage in within or found.passages[answer.already :]:
         answer.quote(
             *(
-                _item(run.copy.open(one.ref), one.words, one.heading, one.start)
+                _item(opened(one.ref), one.words, one.heading, one.start)
                 for one in (passage, *passage.also)
             )
         )
         if answer.over:
             break
-    return found
 
 
 def refused(error: RefusedError) -> str:

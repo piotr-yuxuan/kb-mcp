@@ -100,6 +100,22 @@ place: each list gives a passage 1 / (20 + its place).
   the sandbox with the program before this one, it ranked worse (MRR@10 of 0.542 to 0.557,
   against 0.639 without it) and took about half a minute for each question on a laptop.
 
+### Limits that I choose, and none until then
+
+An answer ends where it is full. With limits, it ends sooner, before the passages that are too far
+below the best one of their question, by words and by meaning.
+
+- **Why.** An answer of one length for every question costs an agent as much for a plain question
+  as for a hard one. How far below is too far depends on the texts and on the model, so it is
+  measured on my own questions, and no value is given before.
+- **Cost.** A passage that answers may be left out, and an agent must ask again to see it: the
+  answer says how many there are, and how. Two numbers go with one model, and nothing warns when
+  another takes its place.
+- **Rejected.** A share of the joined places: the tenth passage has the same place whether it is
+  nearly as good as the first or has nothing to do with it. One number for both ways: what a model
+  finds near lies close together, and a share that parts words parts no meanings. A length that an
+  agent asks for: it cannot know where the answer is before it has read it.
+
 ### One cut, that can be changed
 
 Passages are about 1,200 characters, cut between paragraphs, each with its heading and the last

@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from kb_mcp.evaluation import Comparison, Evaluation, Trial, holds
+from kb_mcp.evaluation import Comparison, Evaluation, Question, Trial, holds, shorter
 from kb_mcp.search import Part
 from kb_mcp.shared.refused import RefusedError
 
@@ -133,7 +133,13 @@ def trials(one: list[float], other: list[float]) -> Comparison:
     """Compare two trials that gave these shares to the same questions."""
     made = [
         Trial(
-            number, "words", TUNED, NOW, dict(enumerate(given)), dict.fromkeys(range(len(given)), 1)
+            number,
+            "words",
+            TUNED,
+            NOW,
+            dict(enumerate(given)),
+            dict.fromkeys(range(len(given)), 1),
+            dict.fromkeys(range(len(given)), 100),
         )
         for number, given in enumerate((one, other), 1)
     ]
@@ -308,6 +314,58 @@ def test_what_i_forget_during_a_trial_stays_forgotten(office: Office) -> None:
 
     assert "came, over 1 questions" in said
     assert not office.on_disk("ten years")
+
+
+def test_limits_are_measured_on_questions_that_did_not_choose_them() -> None:
+    """The action shorten: what was chosen on some questions is told as it does on the others."""
+    asked = [Question(number, "Who pays?", (("wiki:1", "Ada pays"),)) for number in range(40)]
+    answer, long = (["wiki:1"], "Ada pays"), (["wiki:2"], "x" * 992)
+    came = {
+        "0 0": [[answer, long]] * 40,
+        # It loses nothing to the questions that choose, and all to half of the others.
+        "0.5 0": [[answer], [answer], [answer], [long]] * 10,
+        # It is the shortest, and loses more than I would accept.
+        "0.9 0": [[]] * 40,
+    }
+
+    told = shorter(came, asked)
+
+    assert [(one.limits, one.share, one.quoted) for one in told] == [
+        ("0 0", 1.0, 1000),
+        ("0.5 0", 0.5, 500),
+    ]
+    assert str(told[1]).startswith("Limits 0.5 0: 0.500 of what you expected came, over 20 quest")
+    assert shorter({name: some[:19] for name, some in came.items()}, asked[:19]) == []
+
+
+def test_i_am_told_what_shorter_answers_would_lose(office: Office) -> None:
+    """The action shorten: each question is asked once, and what I set decides the trial alone."""
+    for number in range(20):
+        office.site.write(f"{number + 10}", f"Rota {number}", f"<p>Kim has week {number}.</p>")
+    office.run("refresh", "--yes")
+    for number in range(20):
+        asks = (
+            "judge",
+            f"Who has week {number}?",
+            f"wiki:{number + 10}",
+            f"week {number}",
+            "--yes",
+        )
+        assert office.run(*asks).status == 0
+    asked = len(office.model.texts)
+
+    said = office.run("evaluate", "--way", "both", "--yes").out
+    assert len(office.model.texts) == asked + 20
+    limits = re.findall(
+        r"^Limits (\S+ \S+): (\S+) of .* over 10 .* quoted (\d+) ch", said, re.MULTILINE
+    )
+    assert limits[0][:2] == ("0 0", "1.000")
+    assert int(limits[1][2]) < int(limits[0][2])
+
+    office.environ["KB_MCP_LIMITS"] = limits[1][0]
+    again = office.run("evaluate", "--way", "both", "--against", "1", "--yes").out
+    assert f"Trial 2 had limits {limits[1][0]}." in again
+    assert "Limits 0 0: 1.000" in again
 
 
 def test_i_am_told_that_the_texts_changed(office: Office) -> None:

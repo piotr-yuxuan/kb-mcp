@@ -31,6 +31,9 @@ evaluation changes no setting: I do.
   said last of each. A question counts by the share of these stretches that came, each whole or not at all, and
   one question counts as much as another. I am told which one gave more, whether that can be chance, and what else
   differed between the two ways than what I chose.
+- shorten (trial): what was found for its questions is quoted again within many limits, with nothing asked anew. For
+  each small loss that I may accept, I am told which limits give the shortest answers. They are chosen on every other
+  question, and what they give is measured on those between.
 - take out (document): I want this document kept nowhere. What came of it leaves every trial, and no trial counts as
   having asked a question that it answered or came to. A question that it answered is judged no more, until I judge it
   again.
@@ -41,8 +44,8 @@ evaluation changes no setting: I do.
 - golden question: a question of which I have said what answers it; one that nothing answers is not golden
 - trial: golden questions asked once, in one way
 - way of searching: all that decides what the first answer to a question quotes. I choose whether words find it, or
-  meaning, or both, and which model says what a text means; how texts are cut, how much an answer holds, and which
-  texts there are to search, are as they stand on that day
+  meaning, or both, and which model says what a text means; how texts are cut, how much an answer holds, within
+  which limits, and which texts there are to search, are as they stand on that day
 
 ## Words to avoid
 
