@@ -68,17 +68,16 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
     for number, question in enumerate(asked, 1):
         meaning = asking.meaning(run, question.words) if by_meaning else None
         found = run.search.ask(question.words if by_words else "", meaning)
-        if found.not_learnt:
-            message = (
-                f"The meaning of {found.not_learnt} passages is not learnt by {meaning.made_by}:"
-                " run `kb-mcp refresh`, else this way would be judged by a part of the copy."
-            )
-            raise RefusedError(message)
         if meaning:
+            if not any(one.by_meaning for one in found.passages):
+                message = f"{meaning.made_by} has learnt nothing yet: run `kb-mcp refresh` first."
+                raise RefusedError(message)
             name = f"{way}, by {meaning.made_by}"
+            if found.not_learnt:
+                name += f", which does not know what {found.not_learnt} passages mean"
         answer = Answer(())
         asking.quote(run, answer, found.passages)
-        came[question.number] = [(item.ref, item.words) for item in answer.quoted]
+        came[question.number] = [((item.ref, *item.also), item.words) for item in answer.quoted]
         if number % 10 == 0:
             run.tell(f"{way}: {number} of {len(asked)} questions asked")
     with run.together():

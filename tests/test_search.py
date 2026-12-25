@@ -145,6 +145,39 @@ def test_a_question_is_words_and_no_query(search: Search, question: str) -> None
     assert words(search, question) == []
 
 
+def test_a_question_of_small_words_is_asked_too(search: Search) -> None:
+    """ReadAsItStood: words that any text holds are left out only when others are left."""
+    search.put("wiki:9", "Who we are", [Piece("Who are we?")])
+
+    assert [one.text for one in search.ask("Who are we?").passages] == ["wiki:9"]
+
+
+def test_every_word_of_a_question_is_looked_for(search: Search) -> None:
+    """The operational principle: a long question may hold the word that counts at its end."""
+    search.put("wiki:9", "Rare", [Piece("The zyzzyva sleeps.")])
+    asked = " ".join(f"word{number}" for number in range(100))
+
+    assert [one.text for one in search.ask(f"{asked} zyzzyva").passages] == ["wiki:9"]
+    with pytest.raises(RefusedError, match="2000 characters at most"):
+        search.ask("long " * 500)
+
+
+def test_copies_of_one_text_take_one_place(search: Search) -> None:
+    """The purpose, a few passages: what others say in the same words is named, not repeated."""
+    said = "The parrot protocol says that nobody feeds the bird after noon. " * 5
+    search.put("wiki:7", "Parrot", [Piece(said)])
+    search.put("wiki:8", "Copy of Parrot", [Piece(said)])
+    search.put("chat:1", "Monday", [Piece("Parrot, yes.")])
+    search.put("chat:2", "Tuesday", [Piece("Parrot, yes.")])
+
+    found = {one.text: one.also for one in search.ask("parrot").passages}
+
+    assert found in (
+        {"wiki:7": ("wiki:8",), "chat:1": (), "chat:2": ()},
+        {"wiki:8": ("wiki:7",), "chat:1": (), "chat:2": ()},
+    )
+
+
 def test_accents_and_case_part_no_words(search: Search) -> None:
     """The words of a question are found however they are written."""
     search.put("a", "Congés", [Piece("Les congés sont à demander en août.")])

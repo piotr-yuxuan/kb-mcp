@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass, field
+import unicodedata
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -67,8 +68,10 @@ DEEP = 200
 FLAT = 20
 # How many values are told to somebody who asked for one that no text has.
 SOME = 20
-# A question longer than this is searched by its first words.
-MOST_WORDS = 16
+# No question needs more characters; a text put in the place of one does.
+LONGEST = 2_000
+# Texts that say so much in the same words are copies of each other, and not alike by chance.
+ALIKE = 200
 
 WORD = re.compile(r"\w+(?:[-_./:]\w+)*")
 # The words of English and French that any text holds.
@@ -131,7 +134,10 @@ class Narrowing:
 
 @dataclass(frozen=True, slots=True)
 class Passage:
-    """A piece of one text, word for word, where it stands there, and how it was found."""
+    """A piece of one text, word for word, where it stands there, and how it was found.
+
+    `also` are the other texts that say the same, in the same words.
+    """
 
     text: str
     title: str
@@ -140,6 +146,7 @@ class Passage:
     start: int
     by_words: int | None
     by_meaning: int | None
+    also: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -226,19 +233,21 @@ class Search:
         if value.casefold() in {one.casefold() for one in values}:
             return frozenset({value})
         if values:
-            message = f"No text has the {key} {value}; there is {_some(values)}."
-        else:
-            rows = self._kept.execute("SELECT DISTINCT key FROM search_tag ORDER BY key")
-            message = f"No text has a {key}; there is {_some([key for (key,) in rows])}."
+            message = f"No text has the {key} {value}, but one of {len(values)} others."
+            raise RefusedError(message, among=values[:SOME])
+        rows = self._kept.execute("SELECT DISTINCT key FROM search_tag ORDER BY key")
+        message = f"No text has a {key}: ask by {', '.join(key for (key,) in rows)}."
         raise RefusedError(message)
 
     def by_words(self, question: str, narrowing: Narrowing) -> list[int]:
         """Find the passages that share the words of a question, the best first."""
-        words = [word for word in WORD.findall(question) if word.casefold() not in EMPTY]
+        # An accent typed apart from its letter would cut the word in two.
+        said = WORD.findall(unicodedata.normalize("NFC", question))
+        words = [word for word in said if word.casefold() not in EMPTY] or said
         if not words:
             return []
         fits, values = narrowing.fitting()
-        asked = " OR ".join(f'"{word}"' for word in dict.fromkeys(words[:MOST_WORDS]))
+        asked = " OR ".join(f'"{word}"' for word in dict.fromkeys(words))
         rows = self._kept.execute(
             # The plus has the words looked for once, and not anew for each passage that fits.
             f"SELECT rowid FROM search_words WHERE search_words MATCH ? AND +rowid IN ({fits})"  # noqa: S608
@@ -266,7 +275,13 @@ class Search:
     def ask(
         self, question: str, meaning: Meaning | None = None, narrowing: Narrowing | None = None
     ) -> Found:
-        """Find the passages of a question by its words and, where it is known, its meaning."""
+        """Find the passages of a question by its words and, where it is known, its meaning.
+
+        What several texts say in the same words is given once, for the first of them.
+        """
+        if len(question) > LONGEST:
+            message = f"A question has {LONGEST} characters at most: ask for what you want to know."
+            raise RefusedError(message)
         narrowing = narrowing or Narrowing()
         by_words = self.by_words(question, narrowing)
         by_meaning, not_learnt = [], 0
@@ -289,13 +304,17 @@ class Search:
             )
             for row, *said in rows
         }
+        passages: list[Passage] = []
+        places: dict[str, int] = {}
+        for row in sorted(worth, key=lambda row: (-worth[row], row)):
+            one = found[row]
+            at = places.setdefault(one.words, len(passages))
+            if at == len(passages) or len(one.words) < ALIKE:
+                passages.append(one)
+            elif one.text not in (passages[at].text, *passages[at].also):
+                passages[at] = replace(passages[at], also=(*passages[at].also, one.text))
         return Found(
-            tuple(found[row] for row in sorted(worth, key=lambda row: (-worth[row], row))),
+            tuple(passages),
             not_learnt,
             cut=DEEP in (len(by_words), len(by_meaning)),
         )
-
-
-def _some(values: Sequence[str]) -> str:
-    left = len(values) - SOME
-    return ", ".join(values[:SOME]) + (f" and {left} more" if left > 0 else "")

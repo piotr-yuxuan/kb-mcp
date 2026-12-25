@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from kb_mcp.answer import Answer, Item
@@ -80,6 +81,14 @@ def test_the_marks_cannot_be_closed_from_within() -> None:
 
     assert said.partition("<<<")[2][:12] != mark
     assert said.endswith(">>>")
+
+
+def test_who_says_the_same_is_named_and_counted() -> None:
+    """The purpose: know from where it comes, also when that is several documents."""
+    answer = Answer(("wiki",))
+    answer.quote(replace(item("wiki:1", "Yes."), also=("wiki:2", "wiki:3", "wiki:4", "wiki:5")))
+
+    assert "The same words are in 4 more: wiki:2, wiki:3, wiki:4\n" in answer.give()
 
 
 def test_a_quote_says_its_source_and_its_age() -> None:

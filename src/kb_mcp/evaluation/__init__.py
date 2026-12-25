@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS evaluation_words (
 CREATE TABLE IF NOT EXISTS evaluation_came (
     trial INTEGER NOT NULL, question INTEGER NOT NULL, place INTEGER NOT NULL,
     digest TEXT NOT NULL REFERENCES evaluation_words ON DELETE CASCADE,
-    PRIMARY KEY (trial, question, place),
+    PRIMARY KEY (trial, question, place, digest),
     FOREIGN KEY (trial, question) REFERENCES evaluation_asked
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS evaluation_came_digest ON evaluation_came (digest);
@@ -194,14 +194,24 @@ class Evaluation:
             for number, words, judged in rows
         ]
 
-    def tried(self, way: str, at: datetime, came: Mapping[int, Sequence[tuple[str, str]]]) -> Trial:
-        """Keep what came to each question that was asked in this way, the best first."""
+    def tried(
+        self, way: str, at: datetime, came: Mapping[int, Sequence[tuple[Sequence[str], str]]]
+    ) -> Trial:
+        """Keep what came to each question that was asked in this way, the best first.
+
+        Each time it is some words, with the documents that hold them.
+        """
         trial = self._kept.execute(
             "INSERT INTO evaluation_trial (way, at) VALUES (?, ?)", (way, moments.written(at))
         ).lastrowid
         for question, quoted in came.items():
             self._kept.execute("INSERT INTO evaluation_asked VALUES (?, ?)", (trial, question))
-            for place, (document, words) in enumerate(quoted, 1):
+            held = (
+                (place, document, words)
+                for place, (documents, words) in enumerate(quoted, 1)
+                for document in documents
+            )
+            for place, document, words in held:
                 digest = hashlib.sha256(f"{document}\n{words}".encode()).hexdigest()
                 self._kept.execute(
                     "INSERT OR IGNORE INTO evaluation_words VALUES (?, ?, ?)",

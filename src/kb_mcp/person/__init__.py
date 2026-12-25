@@ -143,13 +143,13 @@ class Persons:
         if len(found) == 1:
             return found[0]
         if found:
-            message = f"{said} may be {' or '.join(map(str, found))}: ask again by an identity."
-            raise RefusedError(message)
+            message = f"{said} may be any of {len(found)}: ask again by an identity."
+            raise RefusedError(message, among=map(str, found))
         words = set(bare(said).split())
         names = self._kept.execute("SELECT DISTINCT name, bare FROM person_mention ORDER BY name")
         near = [name for name, key in names if words.intersection(key.split())][:NEAR]
-        message = f"No source has mentioned {said}"
-        raise RefusedError(message + (f"; there is {', '.join(near)}." if near else "."))
+        message = f"No source has mentioned {said}."
+        raise RefusedError(message, among=near)
 
     def _known(self, identity: str) -> None:
         if not self._told().bears(identity):

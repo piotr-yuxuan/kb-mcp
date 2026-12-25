@@ -185,7 +185,7 @@ def test_whoever_asks_is_told_whom_to_ask_about(persons: Persons) -> None:
     """Nobody is chosen: the refusal says who it could be, or who bears a part of the name."""
     persons.meet("a", [("Sam Sample", "x:1"), ("Sam Sample", "x:2"), ("Sam Other", "x:3")])
 
-    with pytest.raises(RefusedError, match=r"may be Sam Sample \(x:1\) or Sam Sample \(x:2\)"):
+    with pytest.raises(RefusedError, match=r"any of 2.*Sam Sample \(x:1\); Sam Sample \(x:2\)"):
         persons.one("Sam Sample")
-    with pytest.raises(RefusedError, match="there is Sam Other, Sam Sample"):
+    with pytest.raises(RefusedError, match="There is Sam Other; Sam Sample"):
         persons.one("Sam")

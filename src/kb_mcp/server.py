@@ -57,7 +57,7 @@ def made(run: Run) -> MCPServer:
                 try:
                     return answer(*given, **named)
                 except RefusedError as error:
-                    raise ToolError(str(error)) from None
+                    raise ToolError(asking.refused(error)) from None
 
             reads = ToolAnnotations(read_only_hint=True, open_world_hint=False)
             # An answer given as data too would cost an agent its length twice.

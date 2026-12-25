@@ -47,7 +47,7 @@ def test_a_trial_is_measured_by_what_i_said_last(evaluation: Evaluation) -> None
     """JudgingAgainChangesNoTrial: what came stays, and is measured anew."""
     number = evaluation.keep("Who pays?")
     evaluation.judge(number, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
-    came = [("wiki:9", "Ada pays, it says here."), ("wiki:1", "In the end **Ada** pays.")]
+    came = [(["wiki:9"], "Ada pays, it says here."), (["wiki:1"], "In the end **Ada** pays.")]
     trial = evaluation.tried("words", NOW, {number: came})
     assert (trial.given, trial.first) == ({number: 0.5}, {number: 2})
 
@@ -64,7 +64,7 @@ def test_what_is_taken_out_leaves_every_trial(evaluation: Evaluation) -> None:
     number = evaluation.keep("Who pays?")
     evaluation.judge(number, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
     trial = evaluation.tried(
-        "words", NOW, {number: [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")]}
+        "words", NOW, {number: [(["wiki:1"], "Ada pays"), (["wiki:2"], "Bo pays")]}
     )
 
     evaluation.take_out("wiki:1")
@@ -180,7 +180,7 @@ def test_words_that_no_document_holds_are_refused(office: Office) -> None:
     assert "no question of which you said" in office.run("evaluate", "--yes").aside
 
 
-def test_a_part_of_the_copy_judges_no_way(office: Office) -> None:
+def test_a_model_that_has_learnt_nothing_is_not_judged(office: Office) -> None:
     """A model that was pulled again has learnt nothing yet: to try it now would slander it."""
     office.run("refresh", "--yes")
     office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
@@ -189,7 +189,7 @@ def test_a_part_of_the_copy_judges_no_way(office: Office) -> None:
     said = office.run("evaluate", "--way", "both", "--yes")
 
     assert said.status == 1
-    assert "is not learnt by qwen3-embedding:0.6b@another-one-" in said.aside
+    assert "qwen3-embedding:0.6b@another-one- has learnt nothing yet" in said.aside
     office.model.up = False
     assert "Trial" not in office.run("evaluate", "--way", "both", "--yes").out
 

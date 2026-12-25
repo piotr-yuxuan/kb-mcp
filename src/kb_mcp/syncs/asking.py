@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from kb_mcp.answer import Answer, Item
+from kb_mcp.answer import Answer, Item, marked
 from kb_mcp.search import Meaning, Narrowing
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
@@ -45,7 +45,7 @@ def ask(run: Run, question: Question) -> str:
     if found.not_learnt:
         notes.append(
             f"{found.not_learnt} passages were looked for by their words alone: what they mean"
-            " is not learnt yet, which `kb-mcp refresh` does."
+            " is not known, which `kb-mcp refresh` learns as far as the model can say it."
         )
     quote(run, answer, found.passages[question.skip :])
     return answer.give(
@@ -64,9 +64,15 @@ def meaning(run: Run, question: str) -> Meaning:
 def quote(run: Run, answer: Answer, passages: Sequence[Passage]) -> None:
     """Quote passages, the best first, until the answer is full."""
     for passage in passages:
-        answer.quote(_item(run.copy.open(passage.text), passage.words, passage.heading))
+        item = _item(run.copy.open(passage.text), passage.words, passage.heading)
+        answer.quote(replace(item, also=passage.also))
         if answer.over:
             break
+
+
+def refused(error: RefusedError) -> str:
+    """Say to an agent why something cannot be done; the words of others are marked there too."""
+    return "\n".join(filter(None, (error.message, error.among and marked("\n".join(error.among)))))
 
 
 def read(run: Run, ref: str, start: int = 0) -> str:
@@ -116,8 +122,8 @@ def _narrow(run: Run, question: Question, places: Sequence[str]) -> tuple[Narrow
         tags["who"] = somebody.marks
         if somebody.open:
             notes.append(
-                f"Left out: what is said under {', '.join(somebody.open)}, which may be"
-                f" {somebody} or somebody else."
+                f"Left out: what is said under {len(somebody.open)} names that may be"
+                f" {question.who} or somebody else; `kb-mcp person` gives them."
             )
     since = moments.span(question.since)[0] if question.since else None
     until = moments.span(question.until)[1] if question.until else None
