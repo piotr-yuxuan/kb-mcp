@@ -163,6 +163,8 @@ def browse(run: Run, place: str, behind: Behind = START) -> str:
         answer.quote(Item(one.ref, one.title, "", one.as_of, one.gone, (kind,)))
     refs = [one.ref for one in listed]
     notes = [] if answer.missed else [f"{scope} is {age.whole}."]
+    if age.broken and not answer.missed:
+        notes.append(f"Its last reading did not end.\n{marked(age.broken)}")
     return answer.give(
         notes + behind.notes(refs[: behind.much]),
         more=f"Ask again with skip {Behind.of(refs[: behind.much + len(answer.quoted)])}.",

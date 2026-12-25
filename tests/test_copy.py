@@ -587,3 +587,17 @@ def test_the_status_says_how_old_and_why(office: Office) -> None:
     assert "wiki/ENG: 2 documents, known whole as of 2026-12-01 09:00 UTC. Its last reading" in said
     assert "did not end." in said
     assert "Why, for wiki/ENG: HTTP 500 for /wiki/api/v2/spaces/101/pages" in said
+
+
+def test_a_list_says_why_the_last_reading_broke_off(office: Office) -> None:
+    """The action list: also of a scope that I follow no more."""
+    office.run("refresh", "--yes")
+    office.site.fail = lambda path: httpx.Response(500) if path.endswith("/pages") else None
+    office.run("refresh", "--yes")
+    office.run("unfollow", "wiki/ENG", "--yes")
+
+    said = office.run("browse", "wiki/ENG").out
+
+    assert "wiki/ENG is known whole as of 2026-12-01" in said
+    assert "Its last reading did not end." in said
+    assert "HTTP 500" in said
