@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-# Folders whose name says that a program sends away what they hold, in any case.
+# How the names of folders begin whose programs send away what they hold, in any case.
 SENT_AWAY = (
     "dropbox",
     "onedrive",
@@ -24,8 +24,17 @@ SENT_AWAY = (
     "googledrive",
     "icloud",
     "nextcloud",
+    "owncloud",
     "box sync",
+    "megasync",
+    "pcloud",
+    "proton drive",
+    "protondrive",
+    "seafile",
+    "syncthing",
 )
+# Those that are named by a word that others may begin with.
+SENT_AWAY_WHOLE = frozenset({"box", "mega", "sync"})
 # macOS keeps synchronised folders under Library; whether it sends the two others is a setting of
 # its own, which nothing here can tell.
 MAYBE_SENT_AWAY = ("Desktop", "Documents", "Library/CloudStorage", "Library/Mobile Documents")
@@ -37,8 +46,9 @@ class HeldBackError(RefusedError):
     def __init__(self, server: str, why: str) -> None:
         """Say what was held back, and how I would say yes."""
         super().__init__(
-            f"no text was sent to {server}: {why}. Only --send-text-to {server} says yes to it,"
-            " for one run; or set a model that runs on this machine."
+            f"no text was sent to {server}: {why}. Only I can say yes to it, for one run, by"
+            f" refresh, ask or evaluate with --send-text-to {server}; or set a model that runs on"
+            " this machine."
         )
 
 
@@ -80,7 +90,11 @@ def is_here(server: str) -> bool:
 
 def keep(folder: Path, home: Path, followed_by_git: Path | None) -> None:
     """Refuse a folder that something else may send away: it never gets text, whatever I say."""
-    names = [part for part in folder.parts if part.casefold().startswith(SENT_AWAY)]
+    names = [
+        part
+        for part in folder.parts
+        if part.casefold().startswith(SENT_AWAY) or part.casefold() in SENT_AWAY_WHOLE
+    ]
     why = ""
     if followed_by_git is not None:
         why = f"git follows {followed_by_git}, and could push what it holds"

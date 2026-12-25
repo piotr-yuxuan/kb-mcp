@@ -422,7 +422,9 @@ def test_the_copy_of_the_old_program_is_left_alone(office: Office, tmp_path: Pat
     assert {path: path.stat().st_mtime_ns for path in old.rglob("*")} == before
 
 
-@pytest.mark.parametrize("name", ["Dropbox (Work)/kb", "Documents/kb", "onedrive - office/kb"])
+@pytest.mark.parametrize(
+    "name", ["Dropbox (Work)/kb", "Documents/kb", "onedrive - office/kb", "Box/kb", "Sync/kb"]
+)
 def test_no_synchronised_folder_gets_text(office: Office, tmp_path: Path, name: str) -> None:
     """NoFolderCarriesItAway: whatever I say, such a folder gets nothing."""
     folder = tmp_path / name
