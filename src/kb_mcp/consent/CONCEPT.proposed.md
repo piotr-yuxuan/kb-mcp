@@ -2,8 +2,9 @@
 
 ## Purpose
 
-Let no text leave this machine unless I have said yes to that in the same run, but for what a source needs in order to
-answer, so that what I was given to read, and what I ask about it, stay with me.
+Let the program send no text off this machine unless I have said yes to that in the same run, but for what a source
+needs in order to show me what I follow there, so that what I was given to read, and what I ask about it, stay with
+me.
 
 ## Operational principle
 
@@ -24,6 +25,7 @@ may send away, such as one that is synchronised or one that git follows, never g
 - send (run, server): text goes to the server.
 - hold back (run, server): no text goes to the server, and I am told that it would need my yes.
 - keep (folder): text is written there.
+- refuse (folder): no text is written there, and I am told why.
 - end (run): what I allowed is allowed no more.
 
 ## Words to use
@@ -42,10 +44,11 @@ may send away, such as one that is synchronised or one that git follows, never g
 
 ## What it is not
 
-A rule about what a source is asked: a request to a source holds only what it needs to answer. Nor the yes that I say
-to a command before it writes on this machine: that one lets no text leave. Nor a rule about what an agent does with
-what it was told: whoever starts the agent answers for it.
+A rule about what a source is asked: a request to a source says who I am and what I want to read of it, and never what
+I ask of the copy. Nor the yes that I say to a command before it writes on this machine: that one lets no text leave.
+Nor a rule about an agent: it asks on this machine and is told there, without this yes, and whoever starts it answers
+for where it sends what it was told.
 
 ## Done here and nowhere else
 
-Saying whether text may leave this machine.
+Saying whether the program may send text off this machine.
