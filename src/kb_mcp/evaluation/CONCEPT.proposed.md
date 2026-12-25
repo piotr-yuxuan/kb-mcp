@@ -10,8 +10,8 @@ sounds better.
 After I say which words of which documents answer a question, that question can be asked again and again, and each
 time it is known whether the search gave those words. When two ways of searching are tried on the same questions, I am
 told which one gives more of what I expected, and whether the difference is larger than chance would make it. A trial
-leaves out each question whose document no longer holds the words that I gave, and tells me which. An evaluation
-changes no setting: I do.
+leaves out each question of which one document no longer holds the words that I gave, and tells me which. An
+evaluation changes no setting: I do.
 
 ## State
 
@@ -24,12 +24,13 @@ changes no setting: I do.
 
 - keep (question): a question that somebody asked is kept.
 - judge (question, words): I say what answers it, or that nothing does. What I say last counts.
-- try (way of searching): each golden question whose document still holds its words is asked in this way, and what comes
-  is kept.
+- try (way of searching): each golden question whose documents all hold its words still is asked in this way, and what
+  comes is kept.
 - compare (trial, trial): what came to the questions that both asked, and that are golden still, is measured by what I
-  said last of each, and I am told which one gave more, and whether that can be chance.
+  said last of each. A question counts by the share of its words that came, and each as much as another. I am told
+  which one gave more, and whether that can be chance.
 - take out (document): I want this document kept nowhere: what came of it leaves every trial, and a question that it
-  answered is judged no more.
+  answered is judged no more, until I judge it again.
 
 ## Words to use
 
