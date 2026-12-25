@@ -135,7 +135,9 @@ class Persons:
             holders = told.holders(bare(said))
         else:
             holders = frozenset()
-        return tuple(told.somebody(holder) for holder in _ordered(holders))
+        found = (told.somebody(holder) for holder in _ordered(holders))
+        # I may have said that a name means somebody whom no source mentions any more.
+        return tuple(one for one in found if one.names)
 
     def one(self, said: str) -> Somebody:
         """Give the one person that a name or an identity is of, or refuse and say who it may be."""

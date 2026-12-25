@@ -150,6 +150,17 @@ def test_nobody_is_nobody(persons: Persons) -> None:
         persons.mean("Ada", "Zed")
 
 
+def test_a_name_that_means_somebody_forgotten_is_nobody(persons: Persons) -> None:
+    """The actions: nobody is given, where no source has mentioned them."""
+    persons.meet("wiki:9", [("Zed Example", "a:9")])
+    persons.mean("Zeddy", "a:9")
+    persons.meet("wiki:9", [])
+
+    assert persons.ask("Zeddy") == ()
+    with pytest.raises(RefusedError, match="No source has mentioned Zeddy"):
+        persons.one("Zeddy")
+
+
 def test_a_place_that_mentions_nobody_any_more(persons: Persons) -> None:
     """The action meet: what a place said before is taken back when it is read again."""
     persons.meet("talk", [])
