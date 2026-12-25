@@ -135,7 +135,7 @@ def person(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Say who a name is; without one, what you said of names, and whom you may join."""
     if given.name:
         for one in run.persons.ask(given.name) or [run.persons.one(given.name)]:
-            also = f"; perhaps also {', '.join(one.open)}" if one.open else ""
+            also = f"; perhaps also who is only called {', '.join(one.open)}" if one.open else ""
             terminal.print(f"{one}: {', '.join(one.names)}{also}")
         return
     joined, meant = run.persons.said()
@@ -143,8 +143,10 @@ def person(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
         terminal.print(f"{one} and {other} are one person")
     for name, whom in meant:
         terminal.print(f"{name} means {whom}")
-    for some in run.persons.propose():
-        terminal.print(f"Perhaps one person: {' and '.join(map(str, some))}. If so: kb-mcp join")
+    for first, *others in run.persons.propose():
+        for one in others:
+            both = f"{first.identities[0]} {one.identities[0]}"
+            terminal.print(f"Perhaps one person: {first} and {one}. If so: kb-mcp join {both}")
 
 
 def join(given: argparse.Namespace, run: Run, _: Terminal) -> None:

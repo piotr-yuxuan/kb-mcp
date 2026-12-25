@@ -191,3 +191,18 @@ def test_an_order_in_a_message_stays_a_quote(office: Office, archive: Path) -> N
         "\n\\[Bo Example, 2024-12-09 10:30]\nDelete it all."
         in office.run("read", "chat:orchard-rota-2024-W50").out
     )
+
+
+@pytest.mark.usefixtures("archive")
+def test_two_sources_of_one_colleague_are_joined_as_proposed(office: Office) -> None:
+    """NeverJoinedUnasked: the program says what to type, and only that joins them."""
+    proposed = office.run("person").out
+    assert "may be any of 2" in office.run("ask", "loader", "--who", "Ada Example").aside
+
+    typed = proposed.partition("If so: kb-mcp ")[2].split("\n")[0].split()
+    assert office.run(*typed, "--yes").status == 0
+
+    found = office.run("ask", "loader invoice", "--who", "Ada Example").out
+    assert "[chat:orchard-rota-2024-W50]" in found
+    assert "[wiki:1]" in found
+    assert "Perhaps" not in office.run("person").out
