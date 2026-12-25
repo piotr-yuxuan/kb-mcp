@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 SCOPES = ("notes", "transcripts")
 JOURNAL = "todo.org"
 ARCHIVE = "todo.org_archive"
-FOLDERS = ("transcripts", "meetings")
+OF_TRANSCRIPTS = ("transcripts", "meetings")
 
 DAY = re.compile(r"<(\d{4}-\d{2}-\d{2})(?: [^\s\d>]+)?>")
 # Where an archived heading stood: some titles, then a day, then what was below it.
@@ -146,7 +146,7 @@ class WorkLog:
     def _list_transcripts(self) -> dict[str, Path]:
         """Name each transcript by its day and its file, so that archiving it changes nothing."""
         found: dict[str, Path] = {}
-        paths = files.under(self._root, FOLDERS, ".org")
+        paths = files.under(self._root, OF_TRANSCRIPTS, ".org")
         for path in sorted(paths, key=lambda path: (path.parent.name, path.name, path)):
             within = path.relative_to(self._root)
             ref = whole_name(self._name, _own_name(within))

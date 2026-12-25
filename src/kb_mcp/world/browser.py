@@ -23,7 +23,7 @@ EVERY_S = 2
 # Chrome under the names that Linux gives it; elsewhere the driver knows where it is.
 NAMES = ("google-chrome-stable", "google-chrome", "chromium")
 # Asked from a page of the site itself, of each path until one says who I am.
-WHO = """async ([paths, account]) => {
+KNOWS_ME = """async ([paths, account]) => {
   for (const path of paths) {
     const reply = await fetch(path).catch(() => null);
     if (reply?.ok && (await reply.json().catch(() => ({})))[account]) return true;
@@ -82,7 +82,7 @@ def known(window: BrowserContext, address: str) -> list[Any]:
             # A page that is on its way to another cannot be asked: its turn comes again.
             with suppress(Error):
                 # Nothing is ever run in the pages of whoever checks my identity.
-                if urlsplit(one.url).netloc == host and one.evaluate(WHO, asked):
+                if urlsplit(one.url).netloc == host and one.evaluate(KNOWS_ME, asked):
                     return window.cookies()
         # The driver's own wait: a plain sleep would let it hear of no new page.
         page.wait_for_timeout(EVERY_S * 1000)

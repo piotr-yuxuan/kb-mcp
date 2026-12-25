@@ -28,7 +28,7 @@ TRIES = 5
 # Nobody is waited for longer than this at once, whatever they ask.
 LONGEST_WAIT_S = 120
 # More than any page or list was seen to hold; past it, what comes is not what was asked for.
-MOST_BYTES = 32 * 2**20
+MOST_RECEIVED_BYTES = 32 * 2**20
 # One that sends a little at a time would else hold a run for ever.
 LONGEST_ANSWER_S = 300
 
@@ -107,8 +107,8 @@ def _ask(client: httpx.Client, request: httpx.Request, as_me: httpx.Auth | None)
         body = bytearray()
         for some in answer.iter_bytes():
             body += some
-            if len(body) > MOST_BYTES:
-                message = f"what came is longer than {MOST_BYTES // 2**20} MiB"
+            if len(body) > MOST_RECEIVED_BYTES:
+                message = f"what came is longer than {MOST_RECEIVED_BYTES // 2**20} MiB"
                 raise RefusedError(message)
             if time.monotonic() - began > LONGEST_ANSWER_S:
                 message = f"what came was not whole after {LONGEST_ANSWER_S} s"

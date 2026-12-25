@@ -47,7 +47,7 @@ MESSAGE = {
     "thread": (False, MESSAGE_ID),
 }
 NOTE = {"content": (True, r"(?s).*\S.*"), "mediaType": (True, "text/markdown")}
-WHO = {"type": (True, "Person|Application"), "name": (True, LINE)}
+SOMEBODY = {"type": (True, "Person|Application"), "name": (True, LINE)}
 IDENTITY = {"issuer": (True, "[a-z][a-z0-9-]*"), "value": (True, LINE)}
 
 
@@ -184,7 +184,7 @@ class Chat:
                 _hold(message, NOTE, at)
             if message["type"] == "Note" or "attributedTo" in message:
                 who = message.get("attributedTo")
-                _hold(who, WHO, f"{at}, attributedTo")
+                _hold(who, SOMEBODY, f"{at}, attributedTo")
                 if "identity" in who:
                     _hold(who["identity"], IDENTITY, f"{at}, identity")
             found.append(message)

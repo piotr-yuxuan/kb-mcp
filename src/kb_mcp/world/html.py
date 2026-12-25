@@ -26,7 +26,7 @@ BLOCKS = frozenset(
 )
 # What stands before and after the words of an element. Without the mark of an exponent, ten to
 # the sixth would read as one hundred and six.
-MARKS = {
+EMPHASIS = {
     **dict.fromkeys(("strong", "b"), ("**", "**")),
     **dict.fromkeys(("em", "i"), ("*", "*")),
     **dict.fromkeys(("del", "s"), ("~~", "~~")),
@@ -53,7 +53,7 @@ FILLED_LATER = {
 }
 # No table that somebody reads is wider, and longer words are not said again where a cell spans.
 WIDEST = 100
-SAID_AGAIN = 200
+LONGEST_REPEATED = 200
 NO_LANGUAGE = frozenset({"none", "plain", "text"})
 JIRA_QUERY = re.compile(r'"jqlQuery">([^<]+)<')
 PANELS = {"information": "Info", "note": "Note", "tip": "Tip", "warning": "Warning"}
@@ -245,10 +245,10 @@ class _Writer:
             below = min(_count(cell, "rowspan"), WIDEST) - 1
             for _ in range(max(min(_count(cell, "colspan"), WIDEST - len(line)), 1)):
                 if below > 0:
-                    down[len(line)] = (below, said if len(said) <= SAID_AGAIN else "")
+                    down[len(line)] = (below, said if len(said) <= LONGEST_REPEATED else "")
                 line.append(said)
                 # Words are said again wherever the cell reaches; what is longer, only once.
-                said = "" if "<br>" in said or len(said) > SAID_AGAIN else said
+                said = "" if "<br>" in said or len(said) > LONGEST_REPEATED else said
 
     def inline(self, element: HtmlElement) -> str:
         """Write an element that stands among words."""
@@ -263,7 +263,7 @@ class _Writer:
         core = said.strip()
         if not core:
             return said
-        before, after = MARKS.get(element.tag, ("", ""))
+        before, after = EMPHASIS.get(element.tag, ("", ""))
         if before and not core.startswith(before):
             return said.replace(core, f"{before}{core}{after}", 1)
         return f"[{core}]" if kinds & {"status-macro", "aui-lozenge"} else said

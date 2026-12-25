@@ -11,7 +11,7 @@ from kb_mcp.shared.refused import RefusedError
 if TYPE_CHECKING:
     from os import stat_result
 
-MOST_BYTES = 32 * 2**20
+LARGEST_FILE_BYTES = 32 * 2**20
 
 
 def folder(said: str, home: Path) -> Path:
@@ -49,8 +49,8 @@ def read(root: Path, path: Path) -> str:
         if not path.resolve(strict=True).is_relative_to(root.resolve(strict=True)):
             message = f"{named} is a link that leads out of {root}, and is not followed"
             raise RefusedError(message)
-        if path.stat().st_size > MOST_BYTES:
-            message = f"{named} is larger than {MOST_BYTES // 2**20} MiB"
+        if path.stat().st_size > LARGEST_FILE_BYTES:
+            message = f"{named} is larger than {LARGEST_FILE_BYTES // 2**20} MiB"
             raise RefusedError(message)
         return path.read_text(encoding="utf-8")
     except UnicodeDecodeError:
