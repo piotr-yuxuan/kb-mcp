@@ -1,12 +1,12 @@
 # Instructions for coding agents
 
-An offline mirror of Confluence, Jira Cloud and a work log, served to coding agents over
-MCP. The repository is meant to become public: never commit an employer's name, a site
-URL other than the sandbox's, identifiers or content. Fixtures come only from the sandbox
-site or are invented for it, as `tests/fixtures/worklog/`, `sandbox/worklog/` and
-`sandbox/chat/` are, never from a real site or employer; `sandbox/corpus/`,
-`sandbox/jira/`, `sandbox/worklog/` and `sandbox/chat/` are the fixtures of a fictional
-company, never this project's docs.
+A copy, on one person's machine, of what they can read in Confluence, Jira Cloud, a work
+log and an archive of conversations, served to coding agents over MCP. The repository is
+meant to become public: never commit an employer's name, a site URL other than the
+sandbox's, identifiers or content. Fixtures come only from the sandbox site or are
+invented for it, as `tests/fixtures/worklog/`, `sandbox/worklog/` and `sandbox/chat/` are,
+never from a real site or employer; `sandbox/corpus/`, `sandbox/jira/`, `sandbox/worklog/`
+and `sandbox/chat/` are the fixtures of a fictional company, never this project's docs.
 
 ## Workflow
 
@@ -25,29 +25,25 @@ checks. What the brief says of features, reviews and size rules here.
 - Checks, run in full before each review and each merge:
   - `uv run ruff check` and `uv run ruff format --check`;
   - `uv run lint-imports`;
-  - `uv run pytest -n 4`, on four workers by pytest-xdist, to keep a laptop cool, where
-    CI and the tutorial spread over every core;
+  - `uv run pytest -n 4`, on four workers by pytest-xdist, to keep a laptop cool, where CI
+    and the tutorial spread over every core;
   - `uv run --with-requirements sandbox/seed_corpus.py --with pytest pytest sandbox`,
     which needs pandoc on `PATH`.
 - The old program is at the tag `before-rewrite`, and is no model for the new one. Write
   new code from the entry of its concept, the hand-written pages of `docs/reference/` and
-  [the trade-offs](docs/explanation/trade-offs.md), never from an old module.
-  [The internals](docs/explanation/internals.md), [the code's
-  layout](docs/explanation/code-layout.md) and [the
-  walkthrough](docs/explanation/code-walkthrough.md) describe the old code alone, and each
-  leaves, or is written again, with what it describes.
-- Why each decision was taken, and what it costs, is in
-  [the trade-offs](docs/explanation/trade-offs.md); the formats of what is stored, in
-  [the data layout](docs/reference/data-layout.md). Only the adapter of a representation
-  reads its JSON, and only one module knows the site's HTML.
+  [the trade-offs](docs/explanation/trade-offs.md), never from an old module. [The shape
+  of the code](docs/explanation/code-layout.md) shows the new one in a page.
+- Why each decision was taken, and what it costs, is in [the
+  trade-offs](docs/explanation/trade-offs.md); the formats of what is stored, in [the data
+  layout](docs/reference/data-layout.md). Only the reader of a source reads its JSON, and
+  only one module knows the site's HTML.
 - `src/` aims at 12,000 lines of code, 70 files and 160 types. That is a direction, and no
   check holds it: say where the count stands at the end of each step.
-- A new page goes in the folder of `docs/` named by its Diataxis kind, and
-  [the map](docs/README.md) links it in the commit that writes it. The reference of
-  commands and settings is generated from the code: after changing a command, an option
-  or a setting, run `uv run python -m tests.reference_pages` and commit the pages it
-  rewrites; else the reference test fails, naming them.
-- What runs log, trace and measure: `docs/reference/telemetry/`, changed with the code.
+- A new page goes in the folder of `docs/` named by its Diataxis kind, and [the
+  map](docs/README.md) links it in the commit that writes it. The reference of the
+  commands and of the server's tools is generated from the code: after changing one, run
+  `uv run python -m tests.reference_pages` and commit the pages it rewrites; else the
+  reference test fails, naming them.
 - Messages: an error or a refusal says what was wrong, the value or the valid ones, and
   what to do next; none is shortened to save lines.
 - After this work has merged, a quality plan, one that improves what agents receive or
@@ -64,21 +60,16 @@ Each concept has one entry, `CONCEPT.md`, in its folder; once the owner has acce
 it alone says what the concept means, and [the words of this
 project](#the-words-of-this-project), below, say how it is read and changed.
 
-- The concepts are being settled anew. Until the owner accepts the entry that takes a
-  word over, [the concepts page](docs/reference/concepts.md) says what the word meant in
-  the old code: it is material for the entries, and binds neither how many concepts there
-  are nor where one ends. A definition leaves that page in the step that accepts its entry.
+- The concepts are being settled anew. Until the owner accepts the entry that takes a word
+  over, [the concepts page](docs/reference/concepts.md) says what the word meant in the
+  old code: it is material for the entries, and binds neither how many concepts there are
+  nor where one ends. A definition leaves that page in the step that accepts its entry.
 - No concept is defined by an origin's own words, such as Confluence's space tree: every
   origin is an equal.
-- Definitions are timeless. Where the old code differs from the page goes in
-  [the differences](docs/reference/differences.md), classed as that page says.
-- Tests take their expectations from the entries, the trade-offs and the reference
-  written by hand, never from the implementation nor from a page generated from it,
-  such as the commands and the settings.
-- The diagrams, such as [the entity-relationship views](docs/reference/concepts-er.html),
-  are derived from the concepts and the trade-offs, drawn with the skill
-  `diagram-design:diagram-design` under the profile that `.diagram-design` names; a
-  change to what one shows redraws it.
+- Definitions are timeless: an entry says what a word means, and not what changed.
+- Tests take their expectations from the entries, the trade-offs and the reference written
+  by hand, never from the implementation nor from a page generated from it, such as the
+  commands and the tools.
 
 ## Layout
 
@@ -88,8 +79,8 @@ values without meaning are in `shared/`. Three more places have no entry, since 
 nothing by themselves:
 
 - `world/` holds whatever touches the world: the disk, the sites, the model's server, the
-  settings. It decides nothing that a concept decides. Its readers of a source know the types
-  of Copy, which they hand documents over to, and no other concept.
+  settings. It decides nothing that a concept decides. Its readers of a source know the
+  types of Copy, which they hand documents over to, and no other concept.
 - `command.py` and `server.py` are the two ways in: what I type, and what an agent asks.
 
 A concept is given what it needs, such as an open database, and opens nothing itself. The
@@ -101,7 +92,6 @@ tests/       the tests and their fixtures
 sandbox/     the fictional company seeded into the sandbox site, and its tests
 scripts/     release.py, which CD runs to release the commit that CI checked;
              evaluate.command, which Finder opens to run evaluate.py's evaluations
-deploy/      Grafana's LGTM container, to observe runs on this machine
 docs/        the pages, a folder for each Diataxis kind
 docs/work/   plans, their checks and notes, and the roadmap; not tracked
 .claude/     the hook, the skills and the agents of four-loops
@@ -113,25 +103,23 @@ docs/work/   plans, their checks and notes, and the roadmap; not tracked
 `atlassian-test-credientials.sops.json`, at the root of the primary checkout, holds the
 sandbox site, account email and API token, encrypted with sops, under the generic names
 `ATLASSIAN_SITE`, `ATLASSIAN_EMAIL` and `ATLASSIAN_API_TOKEN`. It is the user's own test
-account, on the free plan, made for this. Agents may decrypt it and use its values
-against the sandbox only, by `sops exec-env <absolute path> '<command>'`, the quoted
-command mapping the names to the program's variables as
-[the how-to](docs/how-to/api-token-with-sops.md) does, such as, from a worktree:
+account, on the free plan, made for this. Agents may decrypt it and use its values against
+the sandbox only, by `sops exec-env <absolute path> '<command>'`, the quoted command
+mapping the names to the program's variables as [the
+how-to](docs/how-to/sign-in.md#with-a-token) does, such as, from a worktree, once `kb-mcp
+follow` has named the space MFS and the project PRB in the same `--data-dir`:
 
 ```bash
 sops exec-env <primary-checkout>/atlassian-test-credientials.sops.json \
-  'KB_MCP_SOURCES__CONFLUENCE__SITE="$ATLASSIAN_SITE" \
-  KB_MCP_SOURCES__CONFLUENCE__EMAIL="$ATLASSIAN_EMAIL" \
-  KB_MCP_SOURCES__CONFLUENCE__API_TOKEN="$ATLASSIAN_API_TOKEN" \
-  KB_MCP_SOURCES__JIRA__SITE="$ATLASSIAN_SITE" \
-  KB_MCP_SOURCES__JIRA__EMAIL="$ATLASSIAN_EMAIL" \
-  KB_MCP_SOURCES__JIRA__API_TOKEN="$ATLASSIAN_API_TOKEN" \
-  uv run kb-mcp fetch --yes --config <scratch>/none.toml \
-  --data-dir <scratch>/data --space MFS --project PRB --since 7d'
+  'KB_MCP_SITE="$ATLASSIAN_SITE" \
+  KB_MCP_SITE_EMAIL="$ATLASSIAN_EMAIL" \
+  KB_MCP_SITE_TOKEN="$ATLASSIAN_API_TOKEN" \
+  XDG_CONFIG_HOME=<scratch>/none \
+  uv run kb-mcp refresh --yes --data-dir <scratch>/data'
 ```
 
 Never commit a value, nor write one into a tracked file, a log or a command line. Never
-sign in with a password: browser sign-ins, `login` included, are the user's.
+sign in with a password: browser sign-ins, `sign-in` included, are the user's.
 
 <!-- four-loops:page: written by `four-loops page` from the CONCEPT.md files; edit those, not this -->
 ## The words of this project

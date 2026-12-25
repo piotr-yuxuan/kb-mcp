@@ -15,7 +15,7 @@ a shared fact changes.
 - `worklog/`: the work log of Morgan Abernethy, a Payouts engineer: `todo.org`, the
   journal of 12 to 16 October 2026, its six meetings and their summaries, and the
   meetings' transcripts under `transcripts/` and `meetings/`; `worklog/golden.yaml`, its
-  18 golden questions, in `eval`'s own format, by document id.
+  18 golden questions, in the format of `kb-mcp judge --file`, by document id.
 - `chat/`: an archive of four conversations, from 14 September to 20 October 2026, in
   [its format](../docs/reference/conversation-archive.md): the Payouts team's group, known
   from its first day here alone, the group of the EUR buffer's go-live, the chat of the

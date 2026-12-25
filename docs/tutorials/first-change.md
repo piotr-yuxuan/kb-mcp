@@ -1,431 +1,172 @@
 # Your first change
 
-For contributors. In this tutorial we add a subcommand, `count`, which prints how many
-documents the mirror holds of each source. On the way we run the checks that every
-change passes, watch two of them refuse a change, and set it right. `count` is for
-learning: the repository has no such command, and we remove it at the end. Follow the
-steps in order: each shows what you should see. Counts that grow with the code, of files
-and of tests, are written `<n>`, and the time a run takes `<time>`; where your output
-shows other numbers, that is your clone's state, not a fault.
+For contributors. You teach the program one more fact: how urgent an entry of a work log is.
+Emacs writes it as `[#A]` in the entry's title, and the program shows it, but cannot be asked
+for it. On the way you see how a test comes first, where such a change goes, and what refuses a
+change that goes elsewhere. It takes half an hour, all of it offline.
 
-## What you need
+You need macOS or Linux, git and [uv](https://docs.astral.sh/uv/).
 
-- macOS or Linux, with git, [uv](https://docs.astral.sh/uv/) and
-  [pandoc](https://pandoc.org/installing.html), with which the tests convert pages.
-- No site and no sign-in: everything here runs offline. If you followed
-  [your first mirror](first-mirror.md), `count` counts that mirror.
+## 1. Take a clone to play with
 
-## 1. Clone and install
-
-Clone the repository, unless your first mirror cloned it already:
+From your clone of this repository:
 
 ```bash
-git clone https://github.com/piotr-yuxuan/atlassian-offline-mcp.git ~/src/kb-mcp
-```
-
-The lesson runs in a throwaway worktree, a second folder of the same repository on a
-branch of its own, so that your checkout is never touched; the last step removes it.
-Add it, and go into it:
-
-```bash
-git -C ~/src/kb-mcp worktree add -b first-change ~/src/kb-mcp-first-change
+git clone --no-hardlinks . ~/kb-first-change
 ```
 
 ```bash
-cd ~/src/kb-mcp-first-change
+cd ~/kb-first-change
 ```
 
-Every command from here on runs in that folder. Install the command and the tools that
-check it, Ruff, Import Linter and pytest, into the worktree's own environment:
+Every command below is typed there, and the last step deletes it. See that all is well before
+you begin:
 
 ```bash
 uv sync
 ```
 
-uv makes the environment, with Python 3.14, which it downloads if you have none, then
-lists what it installs. Its first lines:
-
-```text
-Using CPython 3.14.8
-Creating virtual environment at: .venv
+```bash
+uv run pytest -q -n 4
 ```
 
-## 2. See the checks pass
+The last line says how many tests passed, and that none failed.
 
-[`AGENTS.md`](../../AGENTS.md) names five checks, which every commit passes. Run each
-once now, so that you know what passing looks like. Ruff lints the code:
+## 2. Say what you want, as a test
+
+The invented work log in `tests/fixtures/worklog/todo.org` has one urgent entry:
+
+```text
+* WAITING [#A] Review the ledger migration [1/3]                :review:ledger:
+```
+
+A question that is narrowed to what is urgent should find it, and nothing else. Add this at the
+end of `tests/test_worklog.py`:
+
+```python
+@pytest.mark.usefixtures("log")
+def test_a_question_is_narrowed_to_what_is_urgent(office: Office) -> None:
+    """A fact that a source gives narrows a question: here, the priority of an entry."""
+    said = office.run("ask", "ledger", "--having", "priority=A")
+
+    assert "Review the ledger migration" in said.out
+    assert "Notes on the ledger" not in said.out
+```
+
+`office` is an invented office, new for each test: a home, two sites, a model, and the whole
+program, which `run` starts as you would by typing. `log` adds the work log to it.
+
+```bash
+uv run pytest -q tests/test_worklog.py -k urgent
+```
+
+It fails, and the program says why in its own words:
+
+```text
+No text has a priority: ask by kind, label, scope, source, status, transcript, who.
+```
+
+## 3. Find where it goes
+
+Three places could hold the change:
+
+- **Search**, `src/kb_mcp/search/`, which narrows a question. It knows no fact by name: whatever
+  name a document gives, it can narrow by.
+- **Copy**, `src/kb_mcp/copy/`, which holds documents. Their facts are pairs of a name and a
+  value, whichever they are.
+- **The reader of work logs**, `src/kb_mcp/world/worklog.py`, which alone knows what `[#A]` is.
+
+So the reader says it, and nothing else changes. In `worklog.py`, below `NUMBER = …`, add:
+
+```python
+PRIORITY = re.compile(r"\[#([A-Z])\]")
+```
+
+and in the function `_note`, after the two lines that add the status:
+
+```python
+    if urgent := PRIORITY.search(sent["text"].partition("\n")[0]):
+        facts.append(("priority", urgent[1]))
+```
+
+`sent` is what the folder held, and its first line is the title as you wrote it. Run the test
+again: it passes.
+
+## 4. Think of the copies that exist already
+
+Your test begins with an empty copy. Somebody who uses the program has one already, whose
+documents were made before your change. Nothing changed in their work log, so a refresh would
+find nothing to read, and the new fact would never come.
+
+Each document remembers which version of its reader made it. Say that this is another one, at
+the top of the class `WorkLog`:
+
+```python
+    made_by = "worklog 2"
+```
+
+The next refresh then makes the documents again, of what it had received for them, and asks no
+source.
+
+## 5. See a wall hold
+
+Suppose that you had wanted Person to look something up in Search. Add this line to the imports
+of `src/kb_mcp/person/__init__.py`:
+
+```python
+from kb_mcp.search import Search
+```
+
+```bash
+uv run lint-imports
+```
+
+```text
+kb_mcp.person is not allowed to import kb_mcp.search:
+
+- kb_mcp.person -> kb_mcp.search (l.14)
+```
+
+Each concept can be read, tested and changed without another in mind, and this is what keeps it
+so. What concerns two of them goes in `src/kb_mcp/syncs/`, which calls both. Take the line out
+again:
+
+```bash
+git checkout src/kb_mcp/person
+```
+
+## 6. Run the checks
+
+These four pass before every commit:
 
 ```bash
 uv run ruff check
 ```
 
-```text
-All checks passed!
-```
-
-Ruff also formats it, and this says whether any file would change:
-
 ```bash
 uv run ruff format --check
 ```
 
-```text
-<n> files already formatted
-```
-
-Import Linter keeps the code's layout: which part may import which, as
-[the code's layout](../explanation/code-layout.md#the-contracts) explains.
-
 ```bash
 uv run lint-imports
 ```
 
-It ends with:
-
-```text
-Contracts: 11 kept, 0 broken.
+```bash
+uv run pytest -q -n 4
 ```
 
-pytest runs the tests, spread over every core by `-n auto` (pytest-xdist), in a minute or
-two:
+Whoever has `four-loops` also runs `four-loops check`, which reads the `CONCEPT.md` of each
+folder. You changed none: what a fact is stands there already, and yours is one more.
+
+## 7. Look at what you did
 
 ```bash
-uv run pytest -n auto
+git diff
 ```
 
-It ends with:
-
-```text
-<n> passed, <n> skipped in <time>
-```
-
-The last check runs the tests of the sandbox's corpus, with its own requirements:
+Four lines of the program, and a test that says what they are for. [The shape of the
+code](../explanation/code-layout.md) shows where other changes go.
 
 ```bash
-uv run --with-requirements sandbox/seed_corpus.py --with pytest pytest sandbox
+cd - && rm -rf ~/kb-first-change
 ```
-
-It ends with:
-
-```text
-<n> passed in <time>
-```
-
-## 3. Write the test first
-
-`count` rests on one rule: given the paths of the mirror's documents and the names of
-the sources, how many each source has. A rule decides without effects, with no file,
-clock or network, so it lives in a layer named `domain`, here that of `cli`, beside the
-command that uses it: `src/kb_mcp/cli/domain/`. A rule is the easiest code to test, so we
-write its test first, from what `count` must do. Create `tests/test_count.py`:
-
-```python
-"""``count``: how many documents the mirror holds of each source."""
-
-from pathlib import PurePosixPath
-
-from kb_mcp.cli.domain.count import per_source
-
-
-def test_each_source_counts_its_documents_and_one_without_any_counts_zero() -> None:
-    """A document's source is the first folder of its path in the mirror."""
-    documents = [
-        PurePosixPath("confluence/ENG/196609-home.md"),
-        PurePosixPath("confluence/OPS/blog/196700-release-notes.md"),
-        PurePosixPath("jira/PLAT/PLAT-1.md"),
-    ]
-    sources = ["confluence", "jira", "worklog"]
-    assert per_source(documents, sources) == {"confluence": 2, "jira": 1, "worklog": 0}
-```
-
-Run it alone:
-
-```bash
-uv run pytest tests/test_count.py
-```
-
-It fails, as it should, since the rule does not exist yet. Among its lines:
-
-```text
-E   ModuleNotFoundError: No module named 'kb_mcp.cli.domain.count'
-```
-
-## 4. Write the rule
-
-Create `src/kb_mcp/cli/domain/count.py`:
-
-```python
-"""How many documents the mirror holds of each source: a rule, without effects."""
-
-from __future__ import annotations
-
-from collections import Counter
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable
-    from pathlib import PurePath
-
-
-def per_source(documents: Iterable[PurePath], sources: Iterable[str]) -> dict[str, int]:
-    """Count the documents of each source, as their paths in the mirror name it.
-
-    Each source named is counted, one without documents as 0.
-    """
-    found = Counter(document.parts[0] for document in documents)
-    return {source: found[source] for source in sources}
-```
-
-The rule takes the sources' names rather than knowing them: each source is declared in
-its own package, and the registry lists them
-([`SOURCES`](../../src/kb_mcp/sources/registry.py)), which the command, step 5,
-hands to the rule, so that `count` names each source as `prepare` does. Run the test
-again:
-
-```bash
-uv run pytest tests/test_count.py
-```
-
-It ends with:
-
-```text
-1 passed in 1.03s
-```
-
-## 5. Declare the subcommand, and run it
-
-A subcommand is two modules. Its declaration, in `cli/options/`, is light: the parser
-imports every declaration for `--help`, finds each by itself, and gives each the
-registry, which `count`'s does not need ([`parser`](../../src/kb_mcp/cli/main.py)). Its
-run, in `cli/commands/`, is imported only once it is chosen. Create
-`src/kb_mcp/cli/options/count.py`:
-
-```python
-"""``count``'s declaration; ``cli.commands.count`` runs it."""
-
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
-
-from kb_mcp.cli.domain.command import Command
-from kb_mcp.cli.options._common import add_output_options, add_settings_options
-
-if TYPE_CHECKING:
-    from argparse import ArgumentParser, _SubParsersAction
-    from collections.abc import Sequence
-
-    from kb_mcp.sources.declaration import Source
-
-
-def register(subparsers: _SubParsersAction[ArgumentParser], _sources: Sequence[Source]) -> None:
-    """Add ``count`` to the command."""
-    parser = subparsers.add_parser(
-        "count",
-        help="count the mirror's documents per source",
-        epilog="With --format json: each source, and how many documents it has.",
-    )
-    actions, flags = add_settings_options(parser)
-    add_output_options(parser)
-    parser.set_defaults(
-        command=Command(
-            "count",
-            "kb_mcp.cli.commands.count",
-            reads=("data_dir",),
-            flags=flags,
-            actions=actions,
-        )
-    )
-```
-
-The [`Command`](../../src/kb_mcp/cli/domain/command.py) names the module
-that runs it and the one setting that it reads, the data directory, which `--data-dir`
-may give ([`add_settings_options`](../../src/kb_mcp/cli/options/_common.py)).
-The epilog says what `--format json` writes, as a test of `tests/test_cli.py` asks of
-every subcommand. Then create `src/kb_mcp/cli/commands/count.py`:
-
-```python
-"""``count``: how many documents the mirror holds of each source."""
-
-from __future__ import annotations
-
-from typing import TYPE_CHECKING
-
-from kb_mcp.cli.domain.count import per_source
-from kb_mcp.kernel.names import ExitStatus
-from kb_mcp.mirror.files import documents
-from kb_mcp.sources.registry import SOURCES
-
-if TYPE_CHECKING:
-    import argparse
-
-    from kb_mcp.config.settings import Loaded
-    from kb_mcp.kernel.names import Detail
-
-
-def run(_arguments: argparse.Namespace, loaded: Loaded) -> tuple[ExitStatus, dict[str, int]]:
-    """Count the documents that the mirror holds, under the data directory, by source."""
-    docs = loaded.settings.docs
-    found = (path.relative_to(docs) for path in documents(docs))
-    return ExitStatus.OK, per_source(found, (declared.name for declared in SOURCES))
-
-
-def text(counts: dict[str, int], _summary: Detail) -> str:
-    """Write a line per source: its name, then how many documents it has."""
-    return "".join(f"{source}: {count}\n" for source, count in counts.items())
-```
-
-Finding the files is an effect, so it stays out of the rule: the run takes the mirror's
-folder from the settings
-([`Settings.docs`](../../src/kb_mcp/config/settings.py)), lets
-[`documents`](../../src/kb_mcp/mirror/files.py), in the
-mirror's module of effects on its files, find the files there, and hands their paths to the rule,
-with the names of the registry's sources: the command, in `cli`, may import the
-sources, which the mirror, below them, may not.
-What the run returns, the entry of every subcommand writes, as text or as JSON
-([`enter`](../../src/kb_mcp/cli/commands/_shared.py)). Run it:
-
-```console
-$ uv run kb-mcp count
-confluence: 13
-jira: 0
-worklog: 0
-```
-
-These are the counts of your first mirror; without a mirror, each is 0. And as JSON:
-
-```console
-$ uv run kb-mcp count --format json
-{
-  "confluence": 13,
-  "jira": 0,
-  "worklog": 0
-}
-```
-
-## 6. Break a contract
-
-Why keep the reading out of the rule? Try the other way: let the rule find the files
-itself. Replace `src/kb_mcp/cli/domain/count.py` with:
-
-```python
-"""How many documents the mirror holds of each source: a rule, without effects."""
-
-from __future__ import annotations
-
-from collections import Counter
-from typing import TYPE_CHECKING
-
-from kb_mcp.mirror.files import documents
-
-if TYPE_CHECKING:
-    from collections.abc import Iterable
-    from pathlib import Path
-
-
-def per_source(docs: Path, sources: Iterable[str]) -> dict[str, int]:
-    """Count the documents of each source, as their paths in the mirror name it.
-
-    Each source named is counted, one without documents as 0.
-    """
-    found = Counter(path.relative_to(docs).parts[0] for path in documents(docs))
-    return {source: found[source] for source in sources}
-```
-
-Then check the layout:
-
-```bash
-uv run lint-imports
-```
-
-It refuses the change, and names the import at fault, in each contract that it breaks:
-
-```text
-Contracts: 10 kept, 1 broken.
-```
-
-```text
-kb_mcp.cli.domain is not allowed to import kb_mcp.mirror.files:
-
-- kb_mcp.cli.domain.count -> kb_mcp.mirror.files (l.8)
-```
-
-A rule that reads files can be tested only with files, and changes whenever their
-layout does. So the layers of a context may import only those below them, and a rule,
-in any context, no effect. Put the rule back as step 4 wrote it, and run
-`uv run lint-imports` again: `Contracts: 11 kept, 0 broken.`
-
-## 7. Bring the reference up to date
-
-Now the whole suite:
-
-```bash
-uv run pytest -n auto
-```
-
-One test fails, and its message says what to do:
-
-```text
-E       AssertionError: docs/reference/commands.md is not what the code generates: run uv run python -m tests.reference_pages
-```
-
-The run ends with:
-
-```text
-1 failed, <n> passed, <n> skipped in <time>
-```
-
-[The reference of commands](../reference/commands.md) is generated from the parser, and
-`count` is not on it yet. Generate it again, as the message says:
-
-```bash
-uv run python -m tests.reference_pages
-```
-
-It says nothing, and rewrites the page. See what changed:
-
-```bash
-git diff --stat
-```
-
-```text
- docs/reference/commands.md | 24 ++++++++++++++++++++++++
- 1 file changed, 24 insertions(+)
-```
-
-The page now lists `count` among the commands, with its help. Run the five checks of
-step 2 again: each passes, the tests of `count` among them.
-
-## 8. Remove the worktree
-
-Go back to your checkout, then remove the worktree, `count` with it, and its branch:
-
-```bash
-cd ~/src/kb-mcp
-```
-
-```bash
-git worktree remove --force ~/src/kb-mcp-first-change
-```
-
-```bash
-git branch -D first-change
-```
-
-`--force` removes a worktree whose changes were never committed, as here. Your
-checkout is as it was, and was never touched.
-
-## What you have done
-
-You have written a test first, a rule without effects, a subcommand that reads through
-an adapter, and seen Import Linter and the reference test each refuse what the code's
-layout and its pages do not allow. From here:
-
-- [Instructions for coding agents](../../AGENTS.md), which bind every change: the
-  workflow, from a plan to a merge, the checks, and the sandbox.
-  A new subcommand also has its page under
-  [telemetry](../reference/telemetry/README.md), changed with the code.
-- [The code's layout](../explanation/code-layout.md), and
-  [a walkthrough of the code](../explanation/code-walkthrough.md) of one refresh and one
-  search.
-- [Internals](../explanation/internals.md) and
-  [trade-offs](../explanation/trade-offs.md): how the program works, and why so.

@@ -17,8 +17,9 @@ command.py  server.py      the two ways in: what I type, and what an agent asks
      shared/               a moment as text, and a refusal: values without a meaning
 ```
 
-What stands higher may use what stands lower, never the reverse. A concept imports `shared/` and nothing else of the program; it is
-given the open database that its tables are in, and opens nothing by itself.
+What stands higher may use what stands lower, never the reverse. A concept imports `shared/` and
+nothing else of the program; it is given the open database that its tables are in, and opens
+nothing by itself.
 
 | Folder | What is decided there | Its tables |
 |---|---|---|
@@ -31,22 +32,22 @@ given the open database that its tables are in, and opens nothing by itself.
 | `evaluation/` | which way of searching gave more of what I expected | `evaluation_*` |
 
 Everything is kept in two files of SQLite: `kb.sqlite`, and `sign-in.sqlite` for the sign-ins
-alone, which neither a question nor the server opens. There is no other store, and no format
-of files to keep in step with them.
+alone, which neither a question nor the server opens. There is no other store, and no format of
+files to keep in step with them.
 
 ## How a refresh goes
 
 `syncs/refreshing.py`, one scope after the other:
 
-1. Its reader in `world/`, such as `confluence.py` or `worklog.py`, lists what the source
-   shows: for each document its ref, and a revision that changes when the document does.
+1. Its reader in `world/`, such as `confluence.py` or `worklog.py`, lists what the source shows:
+   for each document its ref, and a revision that changes when the document does.
 2. Copy compares that with what it holds, and says which documents to read.
-3. The reader fetches these, four at once, and makes a `Document` of each: its title, its
-   parts, who wrote them and when.
-4. For each, in one transaction: Copy keeps it, Search cuts it into passages, Person takes
-   note of whom it names. A document that cannot be read is named, and the others go on.
-5. When all of the scope came, Copy marks as gone what the source shows no more, and the
-   scope is known whole as of now. Else it keeps its age, and says why.
+3. The reader fetches these, four at once, and makes a `Document` of each: its title, its parts,
+   who wrote them and when.
+4. For each, in one transaction: Copy keeps it, Search cuts it into passages, Person takes note
+   of whom it names. A document that cannot be read is named, and the others go on.
+5. When all of the scope came, Copy marks as gone what the source shows no more, and the scope
+   is known whole as of now. Else it keeps its age, and says why.
 6. At the end, if Consent agrees to the model's server, the model says what each new passage
    means, and Search keeps it.
 
@@ -55,31 +56,31 @@ of files to keep in step with them.
 `syncs/asking.py`:
 
 1. Copy says how old each scope is: Answer begins with what could not be looked at.
-2. What the question is narrowed to is made into tags: Person turns a name into the marks of
-   one person, Search checks that a status or a label exists.
-3. If Consent agrees, the model says what the question means; if not, the answer says that
-   only words were looked for.
+2. What the question is narrowed to is made into tags: Person turns a name into the marks of one
+   person, Search checks that a status or a label exists.
+3. If Consent agrees, the model says what the question means; if not, the answer says that only
+   words were looked for.
 4. Search finds passages by their words and by their meaning, and joins the two orders.
 5. Answer quotes them, the best first, until it is full, and says what is left over.
 6. Evaluation keeps the question, for the day when I say what answers it.
 
 ## Where a change goes
 
-- **Another kind of source**: a reader in `world/`, with the four methods of `Reader` in
+- **Another kind of source**: a reader in `world/`, with the methods of `Reader` in
   `world/sources.py`, and one line of the table there. No concept changes.
 - **Another cut of the texts, or another order of the passages**: `search/` alone.
-- **Another fact of a document**, such as a priority: the reader gives it, and a question can
-  be narrowed by it at once. No other code knows its name.
-- **What a word means**: the entry first, which only the owner of the project accepts, then
-  the code of its folder.
+- **Another fact of a document**, such as a priority: the reader gives it, and a question can be
+  narrowed by it at once. No other code knows its name.
+- **What a word means**: the entry first, which only the owner of the project accepts, then the
+  code of its folder.
 
 ## What holds it
 
-- `four-loops check` reads each entry, has a solver look for a case that breaks its claims,
-  and refuses an import from one concept to another.
-- Import Linter, by three contracts in `pyproject.toml`: the order of the folders; that a
-  reader of a source knows the documents of Copy and no other concept; that no concept
-  touches the network, the disk or the clock by itself.
+- `four-loops check` reads each entry, has a solver look for a case that breaks its claims, and
+  refuses an import from one concept to another.
+- Import Linter, by three contracts in `pyproject.toml`: the order of the folders; that a reader
+  of a source knows the documents of Copy and no other concept; that no concept touches the
+  network, the disk or the clock by itself.
 - The tests name the claim that each one holds. They call a concept by its interface, or the
-  whole program from outside, with an invented office in `tests/office.py` in the place of
-  the sites, the model and the machine.
+  whole program from outside, with an invented office in `tests/office.py` in the place of the
+  sites, the model and the machine.
