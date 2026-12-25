@@ -73,8 +73,11 @@ class Answer:
         """Say that a place could not be looked at, or not to its end, and why."""
         self.missed[place] = reason
 
-    def give(self, notes: Iterable[str] = (), more: str = "") -> str:
-        """Write the answer; `more` says how to ask for what is left over."""
+    def give(self, notes: Iterable[str] = (), more: str = "", beyond: str = "") -> str:
+        """Write the answer; `more` says how to ask for what is left over.
+
+        `beyond` says why there may be something that nobody looked for.
+        """
         lines = [
             f"Could not look at all of {place}: {reason}" for place, reason in self.missed.items()
         ]
@@ -93,9 +96,11 @@ class Answer:
             lines.append(f"<<<{mark}\n{said}\n{mark}>>>")
         elif self.missed:
             lines.append("Nothing was found elsewhere, which does not prove that there is nothing.")
-        else:
+        elif not beyond:
             places = ", ".join(self.places) or "the copy, which holds nothing yet"
             lines.append(f"Nothing {'more ' if self.already else ''}was found in {places}.")
         if self.over:
             lines.append(f"There is more than fits here. {more}".rstrip())
+        elif beyond:
+            lines.append(beyond)
         return "\n".join(lines)

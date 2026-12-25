@@ -65,7 +65,10 @@ class SignIns:
             "SELECT proof, refused FROM sign_in_credential WHERE site = ?", (site,)
         ).fetchone()
         if row is None:
-            message = f"I am not signed in to {site}: run `kb-mcp sign-in {site}`."
+            message = (
+                f"I am not signed in to {site}: lend a token for this run, with KB_MCP_SITE,"
+                " KB_MCP_SITE_EMAIL and KB_MCP_SITE_TOKEN."
+            )
             raise SignInNeededError(message)
         if row[1]:
             message = f"{site} no longer takes my sign-in: run `kb-mcp sign-in {site}`."

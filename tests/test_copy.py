@@ -131,6 +131,99 @@ def test_shown_again_comes_back(office: Office) -> None:
     assert "gone" not in office.run("read", "wiki:1").out
 
 
+def test_what_is_listed_again_is_not_gone_though_it_does_not_come(office: Office) -> None:
+    """ShownAgainComesBack: the list shows it, even where its text cannot be read that day."""
+    office.run("refresh", "--yes")
+    page = office.site.pages.pop("1")
+    office.run("refresh", "--yes")
+    office.site.pages["1"] = page | {"title": "Bills"}
+    office.site.fail = lambda path: httpx.Response(500) if path.endswith("/pages/1") else None
+
+    office.run("refresh", "--yes")
+
+    said = office.run("read", "wiki:1").out
+    assert "gone" not in said
+    assert "as of 2026-12-01" in said
+
+
+def test_a_folder_that_is_empty_now_is_not_gone(office: Office) -> None:
+    """GoneFromTheFirstReadingWithoutIt: a site lists no folder itself, so it is asked for."""
+    office.site.write("9", "Runbooks", "", kind="folders")
+    office.site.write("3", "Night", "<p>Call.</p>", parentId="9", parentType="folder")
+    office.run("refresh", "--yes")
+    office.site.pages["3"] |= {"parentId": None, "parentType": None}
+    office.run("refresh", "--yes")
+    assert "gone" not in office.run("read", "wiki:9").out
+
+    del office.site.pages["9"]
+    office.run("refresh", "--yes")
+
+    assert "gone" in office.run("read", "wiki:9").out
+
+
+def test_a_sign_in_that_ends_during_the_list_loses_nothing(office: Office) -> None:
+    """GoneFromTheFirstReadingWithoutIt: a stranger's list is shorter, and does not say so."""
+    office.run("refresh", "--yes")
+
+    def end(path: str) -> httpx.Response | None:
+        if not path.endswith("/spaces/101/pages"):
+            return None
+        office.site.signed_in = False
+        return httpx.Response(200, json={"results": [], "_links": {}})
+
+    office.site.fail = end
+    said = office.run("refresh", "--yes")
+
+    assert said.status == 1
+    assert "gone" not in office.run("read", "wiki:1").out
+
+
+def test_those_that_never_come_hide_no_other(office: Office) -> None:
+    """AnotherRefreshFinishes: twenty pages that always fail do not stop those behind them."""
+    for number in range(100, 130):
+        office.site.write(str(number), f"Page {number}", "<p>Here.</p>")
+    bad = {f"/wiki/api/v2/pages/{number}" for number in range(100, 120)}
+    office.site.fail = lambda path: httpx.Response(500) if path in bad else None
+
+    for _ in range(2):
+        office.run("refresh", "--yes")
+        office.pass_days(1)
+
+    assert all(office.run("read", f"wiki:{number}").status == 0 for number in range(120, 130))
+
+
+def test_a_site_that_fails_for_all_is_soon_left_in_peace(office: Office) -> None:
+    """AnotherRefreshFinishes: where nothing comes, not every page is asked for."""
+    for number in range(100, 200):
+        office.site.write(str(number), f"Page {number}", "<p>Here.</p>")
+    office.site.fail = lambda path: httpx.Response(500) if "/pages/" in path else None
+    office.requests.clear()
+
+    office.run("refresh", "--yes")
+
+    assert len([one for one in office.requests if "/pages/" in one.url.path]) < 30
+
+
+def test_a_question_does_not_wait_for_a_refresh(office: Office) -> None:
+    """ReadAsItStood: while a source or a model is waited for, the copy can be read."""
+    office.run("refresh", "--yes")
+    said = []
+
+    def ask_meanwhile(_: str) -> None:
+        office.site.fail = lambda _: None
+        said.append(office.run("follow", "confluence", SITE, "HR", "--name", "wiki", "--yes"))
+        said.append(office.run("read", "wiki:1"))
+
+    for path in ("/spaces/101/pages", "/pages/1"):
+        office.site.write("1", "Invoices", "<p>We keep each invoice for six years.</p>")
+        office.site.fail = lambda asked, path=path: (
+            ask_meanwhile(asked) if asked.endswith(path) else None
+        )
+        office.run("refresh", "--yes")
+
+    assert [one.status for one in said] == [0, 0, 0, 0]
+
+
 def test_moved_is_not_gone(office: Office) -> None:
     """MovedIsNotGone: a document that another scope shows has moved there."""
     office.run("follow", "confluence", SITE, "HR", "--name", "wiki", "--yes")

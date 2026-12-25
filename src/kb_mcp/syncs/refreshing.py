@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
 from typing import TYPE_CHECKING
 
-from kb_mcp.search import Piece
+from kb_mcp.search import Meaning, Piece
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.sign_in import SignInNeededError, SignIns
 from kb_mcp.world import database, http, sources
@@ -23,7 +24,7 @@ if TYPE_CHECKING:
 
 # A site bears four readers at once; more would make it ask us to wait.
 AT_ONCE = 4
-# So many documents that cannot be read are the fault of their source, not theirs.
+# So many documents that cannot be read, one after the other, are the fault of their source.
 MOST_FAILURES = 20
 # How many texts the model is given at once.
 TOGETHER = 32
@@ -51,7 +52,6 @@ def refresh(run: Run) -> None:
         for age in run.copy.ages():
             if age.followed:
                 _read(run, sources.reader(run.copy.source(age.scope.source), at), age.scope)
-                proofs.commit()
     _learn(run)
 
 
@@ -59,16 +59,17 @@ def _read(run: Run, reader: Reader, scope: Scope) -> None:
     """Read one scope: list it whole, then read what changed."""
     at = run.machine.now()
     run.copy.begin(scope)
-    run.kept.commit()
     try:
         for ref, stood, received in run.copy.made_otherwise(scope.source, reader.made_by):
-            document = reader.make(ref, received)
-            run.copy.make_again(document)
-            _put(run, stood, document)
-        shown = reader.list(scope.key)
+            made = reader.make(ref, received)
+            with run.together():
+                _put(run, stood, run.copy.make_again(made))
+        there = [line.ref for line in run.copy.list(scope) if line.gone is None]
+        shown = reader.list(scope.key, there)
         held = run.copy.revisions(scope.source)
         same = {ref for ref, revision in shown.items() if held.get(ref) == revision}
-        run.copy.show_again(scope, same, at)
+        with run.together():
+            run.copy.show(scope, shown, same, at)
         run.tell(
             f"{scope}: {len(shown)} documents, {len(shown) - len(same)} of them new or changed"
         )
@@ -77,26 +78,30 @@ def _read(run: Run, reader: Reader, scope: Scope) -> None:
         run.copy.break_off(scope, str(error))
         run.tell(f"{scope}: broken off: {error}")
     else:
-        run.copy.read_whole(scope, shown, at)
-    run.kept.commit()
+        with run.together():
+            run.copy.read_whole(scope, shown, at)
 
 
 def _bring(run: Run, reader: Reader, scope: Scope, refs: Collection[str], at: datetime) -> None:
     """Copy these documents; those that fail are named at the end, once the others have come."""
     failed: list[str] = []
-    for number, (ref, brought) in enumerate(_fetched(reader, sorted(refs)), 1):
+    in_a_row = 0
+    # In another order each time: else those that never come would hide the same ones behind them.
+    order = sorted(refs, key=lambda ref: hashlib.sha256(f"{at} {ref}".encode()).digest())
+    for number, (ref, brought) in enumerate(_fetched(reader, order), 1):
         if isinstance(brought, RefusedError):
             failed.append(f"{ref}: {brought}")
-            if len(failed) == MOST_FAILURES:
+            in_a_row += 1
+            if in_a_row == MOST_FAILURES:
                 break
             continue
-        run.copy.bring(scope, brought, at)
-        _put(run, scope, brought)
-        run.kept.commit()
+        in_a_row = 0
+        with run.together():
+            _put(run, scope, run.copy.bring(scope, brought, at))
         if number % SAID_EVERY == 0:
             run.tell(f"{scope}: {number} of {len(refs)} read")
     if failed:
-        message = f"{len(failed)} of its documents could not be read, such as {failed[0]}"
+        message = f"{len(failed)} of its documents could not be read, such as {min(failed)}"
         raise RefusedError(message)
 
 
@@ -135,18 +140,18 @@ def _put(run: Run, scope: Scope, document: Document) -> None:
 def _learn(run: Run) -> None:
     """Have the model say what each new passage means, as far as I let text go to its server."""
     run.search.drop_unused()
-    waiting = run.search.to_learn()
     try:
+        run.consent.ask(run.model.server, run.model.hands_on_to)
+        made_by = run.model.made_by()
+        waiting = run.search.to_learn(made_by)
         if waiting:
             run.tell(f"{len(waiting)} passages to learn the meaning of")
-            run.consent.ask(run.model.server, run.model.hands_on_to)
         for number, some in enumerate(batched(waiting, TOGETHER, strict=False), 1):
             meanings = run.model.meanings([text for _, text in some])
-            for (digest, _), meaning in zip(some, meanings, strict=True):
-                run.search.learn(digest, meaning)
-            run.kept.commit()
+            with run.together():
+                for (digest, _), direction in zip(some, meanings, strict=True):
+                    run.search.learn(digest, Meaning(made_by, direction))
             if number % SAID_EVERY == 0:
                 run.tell(f"{number * TOGETHER} of {len(waiting)} learnt")
     except RefusedError as error:
-        run.tell(f"These passages can be found by their words alone. {error}")
-    run.kept.commit()
+        run.tell(f"New passages can be found by their words alone. {error}")

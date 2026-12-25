@@ -1,0 +1,146 @@
+"""What a copy is made of: documents, the sources that hold them, and how old each part is."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING
+
+from kb_mcp.copy.shown import line, words
+
+if TYPE_CHECKING:
+    from datetime import datetime
+
+# A line that is one name between brackets, as those that say who speaks.
+SPEAKER = re.compile(r"^\[(?=[^\]\n]*\]\s*$)", re.MULTILINE)
+
+
+@dataclass(frozen=True, slots=True)
+class Source:
+    """A place outside the program that holds documents, under the name that I gave it."""
+
+    name: str
+    kind: str
+    place: str
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class Scope:
+    """A part of one source that is read, and grows old, as one."""
+
+    source: str
+    key: str
+
+    def __str__(self) -> str:
+        """Give its name in commands and answers, such as wiki/ENG."""
+        return f"{self.source}/{self.key}"
+
+
+@dataclass(frozen=True, slots=True)
+class Named:
+    """Somebody as the source names them there, and what they are to the text."""
+
+    name: str
+    identity: str | None = None
+    role: str = "author"
+
+
+@dataclass(frozen=True, slots=True)
+class Part:
+    """A piece of a text that one person wrote or said at one moment, as far as is known."""
+
+    text: str
+    by: Named | None = None
+    at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Document:
+    """A unit of text as its source shows it, known by its ref."""
+
+    ref: str
+    title: str
+    kind: str
+    revision: str
+    parts: tuple[Part, ...] = ()
+    above: str | None = None
+    address: str | None = None
+    changed: datetime | None = None
+    facts: tuple[tuple[str, str], ...] = ()
+    named: tuple[Named, ...] = ()
+    received: bytes | None = field(default=None, repr=False)
+    made_by: str = ""
+
+    def as_shown(self) -> Document:
+        """Give it as somebody sees it at its source: with nothing hidden in it, or forged by it."""
+
+        def named(one: Named) -> Named:
+            identity = one.identity and line(one.identity)
+            return replace(one, name=line(one.name), identity=identity)
+
+        return replace(
+            self,
+            title=line(self.title),
+            parts=tuple(
+                replace(part, text=words(part.text), by=part.by and named(part.by))
+                for part in self.parts
+            ),
+            above=self.above and line(self.above),
+            address=self.address and line(self.address),
+            facts=tuple((name, line(value)) for name, value in self.facts),
+            named=tuple(map(named, self.named)),
+        )
+
+    @property
+    def said(self) -> tuple[str, ...]:
+        """The words of each part; where there are several, a line before each says whose they are.
+
+        A line of the source that looks like one of these is set off, so that nobody can write
+        words and have them pass for somebody else's.
+        """
+        if len(self.parts) < 2:  # noqa: PLR2004 - one part needs no line to tell it from others
+            return tuple(part.text for part in self.parts)
+        return tuple(
+            f"[{part.by.name if part.by else 'unknown'}"
+            f"{f', {part.at:%Y-%m-%d %H:%M}' if part.at else ''}]\n"
+            + SPEAKER.sub(r"\\\g<0>", part.text)
+            for part in self.parts
+        )
+
+    @property
+    def text(self) -> str:
+        """The whole text, a blank line between two parts."""
+        return "\n\n".join(self.said)
+
+
+@dataclass(frozen=True, slots=True)
+class Held:
+    """A document as the copy has it: where it stands, how old it is, since when it is gone."""
+
+    document: Document
+    scope: Scope
+    as_of: datetime
+    gone: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class Listed:
+    """A line of the list of a scope."""
+
+    ref: str
+    title: str
+    kind: str
+    above: str | None
+    changed: datetime | None
+    gone: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class Age:
+    """As of when a scope is known whole and, when its last reading broke off, why."""
+
+    scope: Scope
+    followed: bool
+    as_of: datetime | None
+    broken: str | None
+    documents: int

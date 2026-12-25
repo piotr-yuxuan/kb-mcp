@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import io
 import json
 import re
@@ -21,6 +22,9 @@ if TYPE_CHECKING:
 
 SITE = "office.example.invalid"
 TOKEN = "lent-token-of-the-tests"  # noqa: S105 - invented, and good for nothing
+EMAIL = "me@example.invalid"
+# All that must be said and kept nowhere: the token as I give it, and as a request carries it.
+SECRETS = (TOKEN, base64.b64encode(f"{EMAIL}:{TOKEN}".encode()).decode())
 MODEL_SERVER = "127.0.0.1:11434"
 # What the invented model knows: words that mean the same lie on one axis.
 MEANINGS = (
@@ -126,6 +130,8 @@ class FakeModel:
     elsewhere: str = ""
     up: bool = True
     texts: list[str] = field(default_factory=list)
+    meaning: Callable[[str], list[float]] = field(default_factory=lambda: _meaning)
+    digest: str = "ac6da0dfba84f3f1"
 
     def answer(self, request: httpx.Request) -> httpx.Response:
         """Answer one request as the server would."""
@@ -133,14 +139,14 @@ class FakeModel:
             message = "refused"
             raise httpx.ConnectError(message)
         if request.url.path == "/api/tags":
-            model = {"name": "qwen3-embedding:0.6b"}
+            model = {"name": "qwen3-embedding:0.6b", "digest": self.digest}
             if self.elsewhere:
                 model["remote_host"] = self.elsewhere
             return httpx.Response(200, json={"models": [model]})
         texts = json.loads(request.content)["input"]
         self.texts.extend(texts)
-        data = [{"index": at, "embedding": _meaning(text)} for at, text in enumerate(texts)]
-        return httpx.Response(200, json={"data": data})
+        data = [{"index": at, "embedding": self.meaning(text)} for at, text in enumerate(texts)]
+        return httpx.Response(200, content=json.dumps({"data": data}))
 
 
 @dataclass
@@ -173,7 +179,7 @@ class Office:
         """Lend the program a token for its next runs."""
         self.environ |= {
             "KB_MCP_SITE": SITE,
-            "KB_MCP_SITE_EMAIL": "me@example.invalid",
+            "KB_MCP_SITE_EMAIL": EMAIL,
             "KB_MCP_SITE_TOKEN": TOKEN,
         }
 
@@ -214,7 +220,8 @@ def _meaning(text: str) -> list[float]:
 
 
 def _object(said: dict) -> httpx.Response:
-    return httpx.Response(200, json=said)
+    # As the site writes it: a character is spelt out, also one that is not whole.
+    return httpx.Response(200, content=json.dumps(said))
 
 
 def _results(found: list[dict]) -> httpx.Response:

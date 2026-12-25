@@ -7,7 +7,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from kb_mcp.search import Narrowing, Piece, Search
+from kb_mcp.search import Meaning, Narrowing, Piece, Search
+from kb_mcp.shared.refused import RefusedError
 
 MONDAY = datetime(2026, 10, 19, tzinfo=UTC)
 FRIDAY = datetime(2026, 10, 23, tzinfo=UTC)
@@ -16,7 +17,12 @@ FRIDAY = datetime(2026, 10, 23, tzinfo=UTC)
 @pytest.fixture
 def search() -> Search:
     """Give a search in which no text was put."""
-    return Search(sqlite3.connect(":memory:"), "a model")
+    return Search(sqlite3.connect(":memory:"))
+
+
+def meaning(*direction: float, made_by: str = "a model") -> Meaning:
+    """Give what a model says that a text means."""
+    return Meaning(made_by, direction)
 
 
 def words(search: Search, question: str, **how: object) -> list[str]:
@@ -35,12 +41,12 @@ def test_nothing_old_is_given(search: Search) -> None:
 def test_taken_out_is_not_found(search: Search) -> None:
     """TakenOutIsNotFound: neither by its words nor by its meaning."""
     search.put("a", "Invoices", [Piece("We keep each invoice.")])
-    ((digest, _),) = search.to_learn()
-    search.learn(digest, [1, 0])
+    ((digest, _),) = search.to_learn("a model")
+    search.learn(digest, meaning(1, 0))
 
     search.take_out("a")
 
-    assert words(search, "invoice", meaning=[1, 0]) == []
+    assert words(search, "invoice", meaning=meaning(1, 0)) == []
 
 
 def test_every_passage_fits_whole(search: Search) -> None:
@@ -66,7 +72,7 @@ def test_words_alone_still_find(search: Search) -> None:
     search.put("a", "Invoices", [Piece("We keep each invoice.")])
     search.put("b", "Leave", [Piece("Ask for leave a week before.")])
 
-    found = search.ask("invoice", meaning=[1, 0])
+    found = search.ask("invoice", meaning=meaning(1, 0))
 
     assert [(one.words, one.by_words, one.by_meaning) for one in found.passages] == [
         ("We keep each invoice.", 1, None)
@@ -78,10 +84,33 @@ def test_what_shares_only_the_meaning_is_found(search: Search) -> None:
     """The operational principle: a question asked in other words than the passage's."""
     search.put("a", "Invoices", [Piece("We keep each invoice.")])
     search.put("b", "Leave", [Piece("Ask for leave a week before.")])
-    for digest, text in search.to_learn():
-        search.learn(digest, [1, 0] if "invoice" in text else [0, 1])
+    for digest, text in search.to_learn("a model"):
+        search.learn(digest, meaning(1, 0) if "invoice" in text else meaning(0, 1))
 
-    assert words(search, "bills", meaning=[1, 0.1])[0] == "We keep each invoice."
+    assert words(search, "bills", meaning=meaning(1, 0.1))[0] == "We keep each invoice."
+
+
+@pytest.mark.parametrize("asked", [meaning(1, 0, made_by="a newer one"), meaning(1, 0, 0)])
+def test_two_models_are_not_compared(search: Search, asked: Meaning) -> None:
+    """WordsAloneStillFind: what another model learnt counts as not learnt, and breaks nothing."""
+    search.put("a", "Invoices", [Piece("We keep each invoice.")])
+    ((digest, _),) = search.to_learn("a model")
+    search.learn(digest, meaning(1, 0))
+
+    found = search.ask("invoice", meaning=asked)
+
+    assert [one.by_meaning for one in found.passages] == [None]
+    assert found.not_learnt == 1
+    assert len(search.to_learn("a newer one")) == 1
+
+
+def test_a_search_says_how_deep_it_went(search: Search) -> None:
+    """What was left out because there were too many is not passed over in silence."""
+    for number in range(201):
+        search.put(str(number), "Invoices", [Piece(f"Invoice number {number}.")])
+
+    assert search.ask("invoice").cut
+    assert not search.ask("number 7", narrowing=Narrowing({"none": frozenset({"x"})})).cut
 
 
 def test_a_passage_stands_where_it_is_said_to(search: Search) -> None:
@@ -123,8 +152,8 @@ def test_accents_and_case_part_no_words(search: Search) -> None:
     assert words(search, "AOUT conges") == ["Les congés sont à demander en août."]
 
 
-@pytest.mark.parametrize("meaning", [[0.0, 0.0], [float("nan"), 1.0]])
-def test_a_meaning_without_direction_is_refused(search: Search, meaning: list[float]) -> None:
+@pytest.mark.parametrize("direction", [(0.0, 0.0), (float("nan"), 1.0), (float("inf"), 1.0), ()])
+def test_a_meaning_without_direction_is_refused(direction: tuple[float, ...]) -> None:
     """What a model sends is not trusted: such a meaning would be near to nothing, or to all."""
-    with pytest.raises(ValueError, match="without a direction"):
-        search.learn("digest", meaning)
+    with pytest.raises(RefusedError, match="nothing can be compared with"):
+        meaning(*direction)

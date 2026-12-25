@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
 from typing import TYPE_CHECKING
 
 from kb_mcp.consent import Consent, is_here, keep
@@ -14,8 +15,8 @@ from kb_mcp.world import database, http
 from kb_mcp.world.model import Model
 
 if TYPE_CHECKING:
-    import sqlite3
     from collections.abc import Callable, Iterator
+    from contextlib import AbstractContextManager
 
     from kb_mcp.world.settings import Machine, Settings
 
@@ -25,11 +26,14 @@ LOG = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class Run:
-    """One start of the program: the concepts that it works on, and the one file that holds them."""
+    """One start of the program, and the concepts that it works on, all kept in one file.
+
+    `together` has what is written within it be whole, or not be.
+    """
 
     machine: Machine
     settings: Settings
-    kept: sqlite3.Connection
+    together: Callable[[], AbstractContextManager[None]]
     copy: Copy
     search: Search
     model: Model
@@ -55,9 +59,9 @@ def opened(
         yield Run(
             machine=machine,
             settings=settings,
-            kept=kept,
+            together=partial(database.together, kept),
             copy=Copy(kept),
-            search=Search(kept, settings.model),
+            search=Search(kept),
             model=Model(
                 settings.model_url, settings.model, asking, settings.model_key, machine.wait
             ),

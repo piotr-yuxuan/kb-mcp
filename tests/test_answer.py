@@ -25,6 +25,13 @@ def test_no_silence_for_proof() -> None:
     assert "Nothing was found in" not in missed.give()
 
 
+def test_what_nobody_looked_for_is_not_said_to_be_nothing() -> None:
+    """NoSilenceForProof: a search that stopped by itself proves nothing beyond its end."""
+    answer = Answer(("wiki/ENG",), already=50)
+
+    assert answer.give(beyond="Ask something narrower.") == "Ask something narrower."
+
+
 def test_nothing_is_dropped() -> None:
     """NothingIsDropped: what does not fit is said to be left over, with how to ask for it."""
     answer = Answer(("wiki",), room=400)

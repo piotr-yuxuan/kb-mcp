@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from kb_mcp.answer import Answer, Item
-from kb_mcp.search import Narrowing
+from kb_mcp.search import Meaning, Narrowing
 from kb_mcp.shared.refused import RefusedError
 
 if TYPE_CHECKING:
@@ -22,19 +22,25 @@ def ask(run: Run, question: str, within: Sequence[str] = (), skip: int = 0) -> s
     meaning = None
     try:
         run.consent.ask(run.model.server, run.model.hands_on_to)
-        meaning = run.model.meaning_of_question(question)
+        meaning = Meaning(run.model.made_by(), run.model.meaning_of_question(question))
     except RefusedError as error:
         notes.append(f"Only passages that share words with the question were looked for. {error}")
     narrowing = Narrowing({"scope": frozenset(answer.places)} if within else {})
     found = run.search.ask(question, meaning, narrowing)
-    if meaning is not None and found.not_learnt:
+    if found.not_learnt:
         notes.append(
             f"{found.not_learnt} passages were looked for by their words alone: what they mean"
             " is not learnt yet, which `kb-mcp refresh` does."
         )
     for passage in found.passages[skip:]:
         answer.quote(_item(run.copy.open(passage.text), passage.words, passage.heading))
-    return answer.give(notes, f"Ask again with skip {skip + len(answer.quoted)}.")
+        if answer.over:
+            break
+    return answer.give(
+        notes,
+        more=f"Ask again with skip {skip + len(answer.quoted)}.",
+        beyond="A search goes no deeper than this: ask something narrower." if found.cut else "",
+    )
 
 
 def read(run: Run, ref: str, start: int = 0) -> str:

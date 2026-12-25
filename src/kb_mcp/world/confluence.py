@@ -15,6 +15,8 @@ from kb_mcp.world.http import understood
 from kb_mcp.world.site import NotShownError
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+
     from kb_mcp.world.site import Site
 
 KEY = re.compile(r"~?[A-Za-z0-9_-]+")
@@ -44,15 +46,22 @@ class Confluence:
             raise RefusedError(message)
         return said if said.startswith("~") else said.upper()
 
-    def list(self, key: str) -> dict[str, str]:
+    def list(self, key: str, held: Collection[str]) -> dict[str, str]:
         """List a space whole: the revision of each document that it shows, by its ref."""
         with understood(f"the list of {key}"):
-            return self._list(key)
+            self._be_known()
+            listed = self._list(key)
+            self._add_folders(key, held)
+            # A sign-in that ended meanwhile would have made the list shorter, and in silence.
+            self._be_known()
+        return {ref: _revision(entry) for ref, entry in listed.items() if entry["key"] == key}
 
-    def _list(self, key: str) -> dict[str, str]:
-        # Without a sign-in that holds, this site answers as to a stranger, with less and no error.
+    def _be_known(self) -> None:
+        """See that the site knows me: it answers a stranger too, with less and with no error."""
         if self._site.get("/wiki/rest/api/user/current").get("type") != "known":
             self._site.refuse()
+
+    def _list(self, key: str) -> dict[str, dict[str, Any]]:
         spaces = list(self._site.pages("/wiki/api/v2/spaces", keys=key))
         if not spaces:
             message = f"the site shows me no space {key}"
@@ -62,13 +71,19 @@ class Confluence:
         for kind, status in (("page", "current,archived"), ("blogpost", "current")):
             entries = self._site.pages(f"{space}/{PLURALS[kind]}", limit=AT_ONCE, status=status)
             for entry in entries:
-                self._listed[f"{self._name}:{entry['id']}"] = {**entry, "kind": kind, "key": key}
-        self._add_folders(key)
-        return {ref: _revision(entry) for ref, entry in self._listed.items() if entry["key"] == key}
+                self._listed[self._ref(entry["id"])] = {**entry, "kind": kind, "key": key}
+        return self._listed
+
+    def _ref(self, number: str) -> str:
+        """Give the ref of a document from its number, or fail where it is none."""
+        return f"{self._name}:{int(number)}"
 
     def fetch(self, ref: str) -> Document:
         """Read a document that the last list named."""
-        listed = self._listed[ref]
+        with understood(ref):
+            return self._fetch(ref, self._listed[ref])
+
+    def _fetch(self, ref: str, listed: dict[str, Any]) -> Document:
         page = listed
         if listed["kind"] != "folder":
             page = self._site.get(
@@ -106,7 +121,7 @@ class Confluence:
             kind=kind,
             revision=page["revision"],
             parts=(Part(text, named[0] if named else None, at),),
-            above=f"{self._name}:{above}" if above else None,
+            above=self._ref(above) if above else None,
             address=f"{self._site.at}/wiki/spaces/{page['key']}/{PLURALS[kind]}/{number}",
             changed=at,
             facts=(
@@ -118,16 +133,30 @@ class Confluence:
             made_by=self.made_by,
         )
 
-    def _add_folders(self, key: str) -> None:
-        """List the folders above what was listed: a space names them nowhere itself."""
-        waiting = [entry for entry in self._listed.values() if entry["key"] == key]
+    def _add_folders(self, key: str, held: Collection[str]) -> None:
+        """List the folders above what was listed, and those held that nothing stands in now.
+
+        A space names its folders nowhere itself.
+        """
+        waiting = [
+            self._ref(entry["parentId"])
+            for entry in self._listed.values()
+            if entry["key"] == key and entry.get("parentType") == "folder"
+        ]
+        waiting.extend(held)
         while waiting:
-            entry = waiting.pop()
-            ref = f"{self._name}:{entry.get('parentId')}"
-            if entry.get("parentType") == "folder" and ref not in self._listed:
-                folder = self._site.get(f"/wiki/api/v2/folders/{entry['parentId']}")
-                self._listed[ref] = {**folder, "kind": "folder", "key": key}
-                waiting.append(self._listed[ref])
+            ref = waiting.pop()
+            if ref in self._listed:
+                continue
+            try:
+                folder = self._site.get(f"/wiki/api/v2/folders/{ref.partition(':')[2]}")
+            except NotShownError:
+                continue
+            if folder.get("status", "current") != "current":
+                continue
+            self._listed[ref] = {**folder, "kind": "folder", "key": key}
+            if folder.get("parentType") == "folder":
+                waiting.append(self._ref(folder["parentId"]))
 
     def _name_of(self, account: str) -> str:
         if account not in self._names:
@@ -151,4 +180,4 @@ class Confluence:
 def _revision(entry: dict[str, Any]) -> str:
     """Give what changes when the document does; a move or a new title makes no new version."""
     said = (entry.get("version", {}).get("number"), entry.get("parentId"), entry.get("status"))
-    return "/".join(map(str, (*said, entry["key"], entry["title"])))
+    return json.dumps((*said, entry["key"], entry["title"]))

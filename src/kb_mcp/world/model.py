@@ -30,15 +30,24 @@ class Model:
 
     def hands_on_to(self) -> str | None:
         """Ask Ollama whether it runs the model elsewhere; nothing where the server cannot say."""
+        known = self._known()
+        return None if known is None else str(known.get("remote_host", ""))
+
+    def made_by(self) -> str:
+        """Name the model as it is now: one that was pulled anew under its name is another."""
+        known = self._known()
+        return self.name if known is None else f"{self.name}@{str(known.get('digest', ''))[:12]}"
+
+    def _known(self) -> dict[str, Any] | None:
+        """Give what Ollama says of the model; nothing where the server is no Ollama."""
         # A server that is not started is found out at once: a question does not wait for it.
         reply = self._send("GET", "/api/tags", None, tries=1)
         if reply.status != 200:  # noqa: PLR2004
             return None
         with understood("the server's list of models"):
-            models = reply.read("the server's list of models")["models"]
-            for model in models:
+            for model in reply.read("the server's list of models")["models"]:
                 if model["name"].removesuffix(":latest") == self.name.removesuffix(":latest"):
-                    return model.get("remote_host", "")
+                    return dict(model)
         message = (
             f"{self.server} does not have the model {self.name}: run `ollama pull {self.name}`"
         )

@@ -22,7 +22,7 @@ def kept() -> sqlite3.Connection:
 
 def test_never_read_as_nobody(kept: sqlite3.Connection) -> None:
     """NeverReadAsNobody: a site to which I have not signed in is not asked at all."""
-    with pytest.raises(SignInNeededError, match=r"kb-mcp sign-in https://wiki"):
+    with pytest.raises(SignInNeededError, match="not signed in to https://wiki"):
         SignIns(kept, {}).credential(WIKI)
 
 

@@ -7,9 +7,9 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from kb_mcp.copy.documents import Age, Document, Held, Listed, Named, Part, Scope, Source
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 
@@ -18,8 +18,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
     from datetime import datetime
 
-# A line that is one name between brackets, as those that say who speaks.
-SPEAKER = re.compile(r"^\[(?=[^\]\n]*\]\s*$)", re.MULTILINE)
+__all__ = ["Age", "Copy", "Document", "Held", "Listed", "Named", "Part", "Scope", "Source"]
 
 # A name begins every ref of its source, and is typed in commands.
 NAME = re.compile(r"[a-z][a-z0-9-]{0,30}")
@@ -44,122 +43,11 @@ CREATE INDEX IF NOT EXISTS copy_document_above ON copy_document (above);
 """
 
 
-@dataclass(frozen=True, slots=True)
-class Source:
-    """A place outside the program that holds documents, under the name that I gave it."""
-
-    name: str
-    kind: str
-    place: str
-
-
-@dataclass(frozen=True, slots=True, order=True)
-class Scope:
-    """A part of one source that is read, and grows old, as one."""
-
-    source: str
-    key: str
-
-    def __str__(self) -> str:
-        """Give its name in commands and answers, such as wiki/ENG."""
-        return f"{self.source}/{self.key}"
-
-
-@dataclass(frozen=True, slots=True)
-class Named:
-    """Somebody as the source names them there, and what they are to the text."""
-
-    name: str
-    identity: str | None = None
-    role: str = "author"
-
-
-@dataclass(frozen=True, slots=True)
-class Part:
-    """A piece of a text that one person wrote or said at one moment, as far as is known."""
-
-    text: str
-    by: Named | None = None
-    at: datetime | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Document:
-    """A unit of text as its source shows it, known by its ref."""
-
-    ref: str
-    title: str
-    kind: str
-    revision: str
-    parts: tuple[Part, ...] = ()
-    above: str | None = None
-    address: str | None = None
-    changed: datetime | None = None
-    facts: tuple[tuple[str, str], ...] = ()
-    named: tuple[Named, ...] = ()
-    received: bytes | None = field(default=None, repr=False)
-    made_by: str = ""
-
-    @property
-    def said(self) -> tuple[str, ...]:
-        """The words of each part; where there are several, a line before each says whose they are.
-
-        A line of the source that looks like one of these is set off, so that nobody can write
-        words and have them pass for somebody else's.
-        """
-        if len(self.parts) < 2:  # noqa: PLR2004 - one part needs no line to tell it from others
-            return tuple(part.text for part in self.parts)
-        return tuple(
-            f"[{part.by.name if part.by else 'unknown'}"
-            f"{f', {part.at:%Y-%m-%d %H:%M}' if part.at else ''}]\n"
-            + SPEAKER.sub(r"\\\g<0>", part.text)
-            for part in self.parts
-        )
-
-    @property
-    def text(self) -> str:
-        """The whole text, a blank line between two parts."""
-        return "\n\n".join(self.said)
-
-
-@dataclass(frozen=True, slots=True)
-class Held:
-    """A document as the copy has it: where it stands, how old it is, since when it is gone."""
-
-    document: Document
-    scope: Scope
-    as_of: datetime
-    gone: datetime | None
-
-
-@dataclass(frozen=True, slots=True)
-class Listed:
-    """A line of the list of a scope."""
-
-    ref: str
-    title: str
-    kind: str
-    above: str | None
-    changed: datetime | None
-    gone: datetime | None
-
-
-@dataclass(frozen=True, slots=True)
-class Age:
-    """As of when a scope is known whole and, when its last reading broke off, why."""
-
-    scope: Scope
-    followed: bool
-    as_of: datetime | None
-    broken: str | None
-    documents: int
-
-
 class Copy:
     """The documents that were brought together, kept in the tables of a database."""
 
     def __init__(self, kept: sqlite3.Connection) -> None:
-        """Take the database, which the caller opens, and commits to."""
+        """Take the database, which the caller opens."""
         self._kept = kept
         kept.executescript(TABLES)
 
@@ -243,8 +131,9 @@ class Copy:
         """Count a reading of the scope as broken off until it is known to have ended."""
         self.break_off(scope, "the reading was stopped before its end")
 
-    def bring(self, scope: Scope, document: Document, at: datetime) -> None:
-        """Take a document that a reading of the scope showed at this moment."""
+    def bring(self, scope: Scope, sent: Document, at: datetime) -> Document:
+        """Take a document that a reading of the scope showed at this moment, and give it back."""
+        document = sent.as_shown()
         self._kept.execute(
             "INSERT OR REPLACE INTO copy_document"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
@@ -275,12 +164,22 @@ class Copy:
                 moments.written(at),
             ),
         )
+        return document
 
-    def show_again(self, scope: Scope, refs: Collection[str], at: datetime) -> None:
-        """Take note that a reading of the scope showed these documents, as they are held."""
+    def show(
+        self, scope: Scope, refs: Collection[str], same: Collection[str], at: datetime
+    ) -> None:
+        """Take note that the scope shows these documents, some of them the same as they are held.
+
+        The others are not gone either, and are no younger until they are brought.
+        """
         self._kept.executemany(
-            "UPDATE copy_document SET scope = ?, as_of = ?, gone = NULL WHERE ref = ?",
-            [(scope.key, moments.written(at), ref) for ref in refs],
+            "UPDATE copy_document SET scope = ?, gone = NULL WHERE ref = ?",
+            [(scope.key, ref) for ref in refs],
+        )
+        self._kept.executemany(
+            "UPDATE copy_document SET as_of = ? WHERE ref = ?",
+            [(moments.written(at), ref) for ref in same],
         )
 
     def read_whole(self, scope: Scope, shown: Collection[str], at: datetime) -> None:
@@ -290,7 +189,10 @@ class Copy:
             for line in self.list(scope)
             if line.gone is None and line.ref not in shown
         ]
-        self._kept.executemany("UPDATE copy_document SET gone = ? WHERE ref = ?", absent)
+        # Another refresh may meanwhile have brought what this one could not know of.
+        self._kept.executemany(
+            "UPDATE copy_document SET gone = ?1 WHERE ref = ?2 AND as_of <= ?1", absent
+        )
         self._kept.execute(
             "UPDATE copy_scope SET as_of = ?, broken = NULL WHERE source = ? AND key = ?",
             (moments.written(at), scope.source, scope.key),
@@ -313,14 +215,15 @@ class Copy:
         for ref, key, received in rows:
             yield ref, Scope(source, key), received
 
-    def make_again(self, document: Document) -> None:
+    def make_again(self, sent: Document) -> Document:
         """Take the same document as its reader now makes it; it is no younger for that."""
-        held = self.open(document.ref)
-        self.bring(held.scope, document, held.as_of)
+        held = self.open(sent.ref)
+        document = self.bring(held.scope, sent, held.as_of)
         self._kept.execute(
             "UPDATE copy_document SET gone = ? WHERE ref = ?",
             (moments.written(held.gone), document.ref),
         )
+        return document
 
     def open(self, ref: str) -> Held:
         """Give a document as the copy has it."""

@@ -58,9 +58,12 @@ def follow(given: argparse.Namespace, run: Run, _: Terminal) -> None:
     place = sources.place(given.kind, given.place)
     source = Source(given.name or given.kind, given.kind, place)
     keys = [sources.key(given.kind, said) for said in given.scope]
-    for key in keys:
-        run.copy.follow(source, key)
-        run.tell(f"Following {source.name}/{key}. To read it: kb-mcp refresh")
+    with run.together():
+        for key in keys:
+            run.copy.follow(source, key)
+    run.tell(
+        f"Following {', '.join(f'{source.name}/{key}' for key in keys)}: kb-mcp refresh reads it."
+    )
 
 
 def serve(_: argparse.Namespace, run: Run, __: Terminal) -> None:
@@ -160,7 +163,6 @@ def main(
             terminal.allow(f"This writes to {settings.folder}.")
         with opened(machine, settings, frozenset(given.send_text_to), terminal.tell) as run:
             given.do(given, run, terminal)
-            run.kept.commit()
     except RefusedError as error:
         terminal.tell(f"kb-mcp: {error}")
         return 1

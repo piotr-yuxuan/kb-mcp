@@ -6,11 +6,12 @@ What a reader sees is kept; what only draws it is not. A text is written as its 
 from __future__ import annotations
 
 import re
-import unicodedata
 from typing import TYPE_CHECKING
 from urllib.parse import unquote, urlsplit
 
 from lxml import html
+
+from kb_mcp.copy import shown
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -51,10 +52,6 @@ FILLED_LATER = {
 }
 NO_LANGUAGE = frozenset({"none", "plain", "text"})
 JIRA_QUERY = re.compile(r'"jqlQuery">([^<]+)<')
-# Some emoji come as the text of their two halves, such as \\uD83D\\uDE80.
-HALVES = re.compile(r"\\u([dD][89abAB][0-9a-fA-F]{2})\\u([dD][c-fC-F][0-9a-fA-F]{2})")
-# What shows nothing, or changes the order of what is shown: an order to an agent hides there.
-UNSEEN = frozenset({"Cc", "Cf", "Cs", "Co", "Cn"})
 PANELS = {"information": "Info", "note": "Note", "tip": "Tip", "warning": "Warning"}
 LANGUAGE = re.compile(r"brush:\s*([\w+#-]+)")
 LANGUAGE_CLASS = re.compile(r"\b(?:code|language)-([\w+#-]+)")
@@ -63,7 +60,7 @@ LANGUAGE_REFUSED = re.compile(r"formatter for language: ([^\s.]+)")
 
 def markdown(said: str, link: Callable[[str], str]) -> str:
     """Write a page's HTML as Markdown; `link` says what an address is written as."""
-    said = clean(said)
+    said = shown.words(said)
     if not said.strip():
         return ""
     parser = html.HTMLParser(huge_tree=True)
@@ -72,19 +69,10 @@ def markdown(said: str, link: Callable[[str], str]) -> str:
         message = "the text is nested too deep to be read whole"
         raise ValueError(message)
     try:
-        return clean("\n\n".join(_Writer(link).blocks(whole)))
+        return shown.words("\n\n".join(_Writer(link).blocks(whole)))
     except RecursionError:
         message = "the text is nested too deep to be read whole"
         raise ValueError(message) from None
-
-
-def clean(said: str) -> str:
-    """Leave out the characters that nobody sees, and join the halves of an emoji."""
-    said = HALVES.sub(
-        lambda half: (bytes.fromhex(half[1]) + bytes.fromhex(half[2])).decode("utf-16-be"), said
-    )
-    said = said.replace("\u2028", " ").replace("\u2029", " ")
-    return "".join(one for one in said if one in "\n\t" or unicodedata.category(one) not in UNSEEN)
 
 
 class _Writer:

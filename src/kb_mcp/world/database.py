@@ -1,7 +1,9 @@
 """The two files that everything is kept in, readable by me alone.
 
 SQLite answers what each store would else decide for itself: who writes while others read, how
-long a second writer waits, and that a change is whole or did not happen.
+long a second writer waits, and that a change is whole or did not happen. Each statement is kept
+at once, and those of `together` as one: so nothing is held back from others while a server is
+waited for.
 """
 
 from __future__ import annotations
@@ -21,6 +23,16 @@ SIGN_INS = "sign-in.sqlite"
 # Raised when a table changes in a way that its concept cannot read.
 FORMAT = 1
 WAIT_S = 30
+# What stops a file from being used, by SQLite's codes; any other error is a fault of the program.
+TROUBLES = {
+    sqlite3.SQLITE_BUSY: "another kb-mcp is writing to it; ask again once it has ended",
+    sqlite3.SQLITE_FULL: "the disk is full; make room, then do the same again",
+    sqlite3.SQLITE_READONLY: "it cannot be written to; see who may write in its folder",
+    sqlite3.SQLITE_IOERR: "the disk does not answer; see that it is connected",
+    sqlite3.SQLITE_CANTOPEN: "it cannot be opened; see who may write in its folder",
+    sqlite3.SQLITE_CORRUPT: "it is damaged; name another folder, and read your sources again",
+    sqlite3.SQLITE_NOTADB: "it is no file of kb-mcp's; name another folder",
+}
 # What the program before this one kept in its data directory.
 OLD = ("raw", "docs", "index.sqlite", "vectors.sqlite", "runs", "conversions.sqlite")
 
@@ -51,13 +63,13 @@ def followed_by_git(folder: Path) -> Path | None:
 
 @contextmanager
 def opened(folder: Path, name: str) -> Iterator[sqlite3.Connection]:
-    """Open one of the two files, making it where there is none; what is not committed is undone."""
+    """Open one of the two files, making it where there is none."""
     refuse_another_s(folder)
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = folder / name
     path.touch(mode=0o600)
     path.chmod(0o600)
-    kept = sqlite3.connect(path, timeout=WAIT_S, check_same_thread=False)
+    kept = sqlite3.connect(path, timeout=WAIT_S, check_same_thread=False, autocommit=True)
     try:
         found = kept.execute("PRAGMA user_version").fetchone()[0]
         if found not in (0, FORMAT):
@@ -66,9 +78,30 @@ def opened(folder: Path, name: str) -> Iterator[sqlite3.Connection]:
                 " run the version that wrote it, or name another folder with --data-dir."
             )
             raise RefusedError(message)
-        kept.execute(f"PRAGMA user_version = {FORMAT}")
-        kept.execute("PRAGMA journal_mode = WAL")
+        if not found:
+            kept.execute("PRAGMA journal_mode = WAL")
+            kept.execute(f"PRAGMA user_version = {FORMAT}")
+        kept.execute("PRAGMA synchronous = NORMAL")
         kept.execute("PRAGMA foreign_keys = ON")
         yield kept
+    except sqlite3.DatabaseError as error:
+        # The code says what happened in its last eight bits, and where in those before.
+        trouble = TROUBLES.get(getattr(error, "sqlite_errorcode", 0) & 0xFF)
+        if trouble is None:
+            raise
+        message = f"{path} cannot be used: {trouble}."
+        raise RefusedError(message) from error
     finally:
         kept.close()
+
+
+@contextmanager
+def together(kept: sqlite3.Connection) -> Iterator[None]:
+    """Have all that is written in here be kept, or none of it: no server is waited for in it."""
+    kept.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+    except BaseException:
+        kept.execute("ROLLBACK")
+        raise
+    kept.execute("COMMIT")

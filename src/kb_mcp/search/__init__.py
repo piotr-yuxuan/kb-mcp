@@ -14,13 +14,14 @@ import numpy as np
 
 from kb_mcp.search.passages import Piece, cut
 from kb_mcp.shared import moments
+from kb_mcp.shared.refused import RefusedError
 
 if TYPE_CHECKING:
     import sqlite3
     from collections.abc import Mapping, Sequence
     from datetime import datetime
 
-__all__ = ["Found", "Narrowing", "Passage", "Piece", "Search"]
+__all__ = ["Found", "Meaning", "Narrowing", "Passage", "Piece", "Search"]
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS search_passage (
@@ -53,14 +54,14 @@ CREATE TABLE IF NOT EXISTS search_tag (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS search_tag_piece ON search_tag (piece);
 CREATE TABLE IF NOT EXISTS search_meaning (
-    digest TEXT NOT NULL, model TEXT NOT NULL, meaning BLOB NOT NULL,
-    PRIMARY KEY (digest, model)
+    digest TEXT NOT NULL, made_by TEXT NOT NULL, meaning BLOB NOT NULL,
+    PRIMARY KEY (digest, made_by)
 ) STRICT, WITHOUT ROWID;
 """
 
 # A word of the title or of a heading tells more than one of the text.
 WEIGHTS = "4.0, 2.0, 1.0"
-# How many passages each way of finding brings, before the two are joined.
+# How many passages each way of finding brings, before the two are joined: no question goes deeper.
 DEEP = 200
 # With 20, the first place of one way wins against the twenty-fifth of both; with 60 it loses.
 FLAT = 20
@@ -77,6 +78,26 @@ EMPTY = frozenset(
     mais mon ne nos notre nous on ou par pas pour quand que quel quelle quelles quels qui sa se ses
     son sont sur un une vos votre vous y c d j l m n qu s t""".split()  # noqa: SIM905
 )
+
+
+@dataclass(frozen=True, slots=True)
+class Meaning:
+    """What a text means: a direction, which can be compared with others that one model made."""
+
+    made_by: str
+    direction: Sequence[float]
+
+    def __post_init__(self) -> None:
+        """Refuse what points nowhere: it would be near to nothing, or to all."""
+        length = np.linalg.norm(np.asarray(self.direction, np.float32))
+        if not np.isfinite(length) or length == 0:
+            message = f"{self.made_by} gave a meaning that nothing can be compared with"
+            raise RefusedError(message)
+
+    def written(self) -> np.ndarray:
+        """Give the direction alone, of length one, in half the space."""
+        vector = np.asarray(self.direction, np.float32)
+        return (vector / np.linalg.norm(vector)).astype(np.float16)
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,19 +142,23 @@ class Passage:
 
 @dataclass(frozen=True, slots=True)
 class Found:
-    """The passages that a question found, the best first, and what could not be used."""
+    """The passages that a question found, the best first, and what its search left out.
+
+    `not_learnt` counts the passages that could not be found by their meaning. `cut` says that
+    there were more than the search goes deep.
+    """
 
     passages: tuple[Passage, ...]
     not_learnt: int
+    cut: bool
 
 
 class Search:
     """The passages of the texts that were put in, kept in the tables of a database."""
 
-    def __init__(self, kept: sqlite3.Connection, model: str) -> None:
-        """Take the database, which the caller opens, and the name of what makes a meaning."""
+    def __init__(self, kept: sqlite3.Connection) -> None:
+        """Take the database, which the caller opens."""
         self._kept = kept
-        self._model = model
         kept.executescript(TABLES)
 
     def put(self, text: str, title: str, pieces: Sequence[Piece]) -> None:
@@ -165,26 +190,21 @@ class Search:
         """Find none of the passages of this text any more."""
         self._kept.execute("DELETE FROM search_passage WHERE text = ?", (text,))
 
-    def to_learn(self) -> list[tuple[str, str]]:
-        """Give passages whose meaning is not known, each by its digest, with what to read."""
+    def to_learn(self, made_by: str) -> list[tuple[str, str]]:
+        """Give the passages of which this model has not said the meaning, each by its digest."""
         rows = self._kept.execute(
             "SELECT digest, title, heading, words FROM search_passage p WHERE NOT EXISTS"
-            " (SELECT 1 FROM search_meaning m WHERE m.digest = p.digest AND m.model = ?)"
+            " (SELECT 1 FROM search_meaning m WHERE m.digest = p.digest AND m.made_by = ?)"
             " GROUP BY digest ORDER BY min(id)",
-            (self._model,),
+            (made_by,),
         )
         return [(digest, "\n".join(filter(None, said))) for digest, *said in rows]
 
-    def learn(self, digest: str, meaning: Sequence[float]) -> None:
+    def learn(self, digest: str, meaning: Meaning) -> None:
         """Keep what a model says that a passage means."""
-        vector = np.asarray(meaning, dtype=np.float32)
-        length = np.linalg.norm(vector)
-        if not np.isfinite(length) or length == 0:
-            message = "The model gave a meaning without a direction, which nothing can be near to."
-            raise ValueError(message)
         self._kept.execute(
             "INSERT OR REPLACE INTO search_meaning VALUES (?, ?, ?)",
-            (digest, self._model, (vector / length).astype(np.float16).tobytes()),
+            (digest, meaning.made_by, meaning.written().tobytes()),
         )
 
     def drop_unused(self) -> None:
@@ -192,14 +212,6 @@ class Search:
         self._kept.execute(
             "DELETE FROM search_meaning WHERE digest NOT IN (SELECT digest FROM search_passage)"
         )
-
-    def count(self) -> tuple[int, int]:
-        """Say how many passages there are, and of how many the meaning is not known."""
-        return self._kept.execute(
-            "SELECT count(*), count(*) - count(m.digest) FROM search_passage p"
-            " LEFT JOIN search_meaning m ON m.digest = p.digest AND m.model = ?",
-            (self._model,),
-        ).fetchone()
 
     def values(self, key: str) -> list[str]:
         """Give the values that a tag has, the most used first."""
@@ -225,46 +237,50 @@ class Search:
         )
         return [row for (row,) in rows]
 
-    def by_meaning(self, meaning: Sequence[float], narrowing: Narrowing) -> list[int]:
-        """Find the passages whose meaning is the nearest to that of a question."""
+    def by_meaning(self, meaning: Meaning, narrowing: Narrowing) -> tuple[list[int], int]:
+        """Find the passages nearest to a meaning, and count those that cannot be compared."""
+        asked = meaning.written()
         fits, values = narrowing.fitting()
         rows = self._kept.execute(
-            "SELECT p.id, m.meaning FROM search_passage p JOIN search_meaning m"  # noqa: S608
-            f" ON m.digest = p.digest AND m.model = ? WHERE p.id IN ({fits}) ORDER BY p.id",
-            (self._model, *values),
+            "SELECT p.id, m.meaning FROM search_passage p LEFT JOIN search_meaning m"  # noqa: S608
+            " ON m.digest = p.digest AND m.made_by = ? AND length(m.meaning) = ?"
+            f" WHERE p.id IN ({fits}) ORDER BY p.id",
+            (meaning.made_by, asked.nbytes, *values),
         ).fetchall()
-        if not rows:
-            return []
-        known = np.frombuffer(b"".join(vector for _, vector in rows), dtype=np.float16)
-        nearness = known.reshape(len(rows), -1).astype(np.float32) @ np.asarray(meaning, np.float32)
+        learnt = [(row, vector) for row, vector in rows if vector is not None]
+        known = np.frombuffer(b"".join(vector for _, vector in learnt), dtype=np.float16)
+        nearness = known.reshape(-1, asked.size).astype(np.float32) @ asked.astype(np.float32)
         nearest = np.argsort(-nearness, kind="stable")[:DEEP]
-        return [rows[at][0] for at in nearest]
+        return [learnt[at][0] for at in nearest], len(rows) - len(learnt)
 
     def ask(
-        self,
-        question: str,
-        meaning: Sequence[float] | None = None,
-        narrowing: Narrowing | None = None,
-        most: int = 50,
+        self, question: str, meaning: Meaning | None = None, narrowing: Narrowing | None = None
     ) -> Found:
         """Find the passages of a question by its words and, where it is known, its meaning."""
         narrowing = narrowing or Narrowing()
         by_words = self.by_words(question, narrowing)
-        by_meaning = [] if meaning is None else self.by_meaning(meaning, narrowing)
+        by_meaning, not_learnt = [], 0
+        if meaning is not None:
+            by_meaning, not_learnt = self.by_meaning(meaning, narrowing)
         worth: dict[int, float] = {}
         for way in (by_words, by_meaning):
             for place, row in enumerate(way, 1):
                 worth[row] = worth.get(row, 0) + 1 / (FLAT + place)
-        passages = []
-        for row in sorted(worth, key=lambda row: (-worth[row], row))[:most]:
-            said = self._kept.execute(
-                "SELECT text, title, heading, words, start FROM search_passage WHERE id = ?", (row,)
-            ).fetchone()
-            passages.append(
-                Passage(
-                    *said,
-                    by_words=by_words.index(row) + 1 if row in by_words else None,
-                    by_meaning=by_meaning.index(row) + 1 if row in by_meaning else None,
-                )
+        rows = self._kept.execute(
+            "SELECT id, text, title, heading, words, start FROM search_passage"  # noqa: S608
+            f" WHERE id IN ({', '.join('?' * len(worth))})",
+            list(worth),
+        )
+        found = {
+            row: Passage(
+                *said,
+                by_words=by_words.index(row) + 1 if row in by_words else None,
+                by_meaning=by_meaning.index(row) + 1 if row in by_meaning else None,
             )
-        return Found(tuple(passages), not_learnt=self.count()[1])
+            for row, *said in rows
+        }
+        return Found(
+            tuple(found[row] for row in sorted(worth, key=lambda row: (-worth[row], row))),
+            not_learnt,
+            cut=DEEP in (len(by_words), len(by_meaning)),
+        )

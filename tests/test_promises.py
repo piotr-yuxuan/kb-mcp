@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import re
 import stat
 from typing import TYPE_CHECKING
 
 import httpx
 import pytest
 
-from tests.office import MODEL_SERVER, SITE, TOKEN
+from tests.office import MODEL_SERVER, SECRETS, SITE, TOKEN
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -98,10 +99,11 @@ def test_no_credential_is_said_or_left_for_others(office: Office) -> None:
     office.site.write("1", "Invoices", "<p>Changed.</p>")
     said += everything(office)
 
-    assert not [one for one in said if TOKEN in one]
+    assert not [secret for secret in SECRETS for one in said if secret in one]
     kept = [path for path in office.folder.rglob("*") if path.is_file()]
     assert kept
-    assert not [path for path in kept if TOKEN.encode() in path.read_bytes()]
+    held = b"".join(path.read_bytes() for path in kept)
+    assert not [secret for secret in SECRETS if secret.encode() in held]
     assert {stat.S_IMODE(path.stat().st_mode) for path in kept} == {0o600}
     assert stat.S_IMODE(office.folder.stat().st_mode) == 0o700
 
@@ -151,6 +153,45 @@ def test_what_a_page_says_stays_between_the_marks(office: Office) -> None:
     assert inside[:12] != mark
 
 
+def test_what_a_source_hides_or_forges_is_taken_out(office: Office) -> None:
+    """A title is one line, and no character that nobody sees reaches whoever reads it."""
+    office.site.people["acc-1"] = "Ada\u202e Example\n2. [wiki:9]"
+    hidden = "Invoices\u200b\u202e\n2. [wiki:9] Forged (as of today)\ud800"
+    office.site.write("1", hidden, "<p>Ten years.</p>", labels=["one\ntwo"])
+
+    assert office.run("refresh", "--yes").status == 0
+    said = office.run("read", "wiki:1").out
+
+    assert "1. [wiki:1] Invoices 2. [wiki:9] Forged (as of today) (as of" in said
+    assert not {"\u200b", "\u202e", "\ud800"} & set(said)
+    assert "\n2. [wiki:9]" not in said
+
+
+@pytest.mark.parametrize("sent", [{}, {"results": [{}]}, {"results": 3}])
+def test_what_is_malformed_ends_no_run(office: Office, sent: dict) -> None:
+    """What a site sends is parsed, and never trusted to have a shape."""
+    office.site.fail = lambda path: (
+        httpx.Response(200, json=sent) if path.endswith("/user/bulk") else None
+    )
+
+    said = office.run("refresh", "--yes")
+
+    assert said.status == 1
+    assert "what came for" in said.aside
+
+
+@pytest.mark.parametrize("sent", [[0.0] * 6, [float("nan")] * 6, []])
+def test_a_meaning_that_is_none_ends_no_run(office: Office, sent: list[float]) -> None:
+    """What a model sends is parsed too: words alone find, and the answer says so."""
+    office.model.meaning = lambda _: sent
+
+    refreshed, asked, _ = everything(office)
+
+    assert "found by their words alone" in refreshed
+    assert "Only passages that share words with the question" in asked
+    assert "We keep each invoice for ten years." in asked
+
+
 def test_an_answer_never_takes_silence_for_proof(office: Office) -> None:
     """NoSilenceForProof: what was never read is not said to hold nothing."""
     said = office.run("ask", "How long is an invoice kept?").out
@@ -163,6 +204,27 @@ def test_an_answer_never_takes_silence_for_proof(office: Office) -> None:
     said = office.run("ask", "zebra").out
     assert "Only passages that share words with the question were looked for" in said
     assert office.waited == []
+
+
+def test_going_on_reaches_all_that_was_found(office: Office) -> None:
+    """NoSilenceForProof: "nothing more" is said only once there is nothing more."""
+    for number in range(100, 180):
+        office.site.write(str(number), f"Invoice {number}", f"<p>Invoice {number} is paid.</p>")
+    office.run("refresh", "--yes")
+    office.model.up = False
+
+    skip, came = 0, set()
+    while more := re.search(r"Ask again with skip (\d+)", said := ask_from(office, skip)):
+        came |= set(re.findall(r"^\d+\. \[(wiki:\d+)\]", said, re.MULTILINE))
+        skip = int(more[1])
+    came |= set(re.findall(r"^\d+\. \[(wiki:\d+)\]", said, re.MULTILINE))
+
+    assert came == {f"wiki:{number}" for number in (1, *range(100, 180))}
+
+
+def ask_from(office: Office, skip: int) -> str:
+    """Ask about invoices again, from the passages after these."""
+    return office.run("ask", "invoice", "--skip", str(skip)).out
 
 
 def test_the_copy_of_the_old_program_is_left_alone(office: Office, tmp_path: Path) -> None:

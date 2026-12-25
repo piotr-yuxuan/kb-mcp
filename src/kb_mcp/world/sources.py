@@ -9,7 +9,7 @@ from kb_mcp.world import site
 from kb_mcp.world.confluence import Confluence
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Collection
 
     from kb_mcp.copy import Document, Source
     from kb_mcp.world.site import Site
@@ -20,8 +20,11 @@ class Reader(Protocol):
 
     made_by: str
 
-    def list(self, key: str) -> dict[str, str]:
-        """Give the revision of each document that the scope shows, by its ref."""
+    def list(self, key: str, held: Collection[str]) -> dict[str, str]:
+        """Give the revision of each document that the scope shows, by its ref.
+
+        `held` are the refs that it showed the last time, for a source whose lists leave some out.
+        """
 
     def fetch(self, ref: str) -> Document:
         """Read one document that the last list named."""
