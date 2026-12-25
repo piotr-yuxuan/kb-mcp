@@ -48,8 +48,8 @@ class Consent:
 
     yes: frozenset[str] = frozenset()
 
-    def ask(self, server: str, hands_on_to: Callable[[], str | None]) -> None:
-        """Hold text back from a server that it would leave this machine by, but for my yes.
+    def before_sending(self, server: str, hands_on_to: Callable[[], str | None]) -> None:
+        """Refuse to send a server text that would leave this machine by it, but for my yes.
 
         `hands_on_to` finds out whom the server hands text on to: empty for nobody, and nothing
         where it cannot say. A server elsewhere is not even asked that.

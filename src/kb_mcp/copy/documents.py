@@ -27,7 +27,7 @@ class Source:
 
     name: str
     kind: str
-    place: str
+    location: str
 
 
 @dataclass(frozen=True, slots=True, order=True)

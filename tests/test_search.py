@@ -74,7 +74,7 @@ def test_a_value_is_found_however_it_is_typed(search: Search) -> None:
 
     def found(key: str, values: frozenset[str]) -> list[str]:
         fits = Narrowing([(key, values)])
-        return [one.text for one in search.ask("zebra", narrowing=fits).passages]
+        return [one.ref for one in search.ask("zebra", narrowing=fits).passages]
 
     assert found("status", search.tagged("status", "à FAIRE")) == ["a"]
     assert found("who", frozenset({"x:ab"})) == ["b"]
@@ -122,8 +122,8 @@ def test_a_search_says_how_deep_it_went(search: Search) -> None:
     for number in range(201):
         search.put(str(number), "Invoices", [Piece(f"Invoice number {number}.")])
 
-    assert search.ask("invoice").cut
-    assert not search.ask("number 7", narrowing=Narrowing([("none", frozenset({"x"}))])).cut
+    assert search.ask("invoice").deeper
+    assert not search.ask("number 7", narrowing=Narrowing([("none", frozenset({"x"}))])).deeper
 
 
 def test_a_passage_stands_where_it_is_said_to(search: Search) -> None:
@@ -175,7 +175,7 @@ def test_a_question_of_small_words_is_asked_too(search: Search) -> None:
     """ReadAsItStood: words that any text holds are left out only when others are left."""
     search.put("wiki:9", "Who we are", [Piece("Who are we?")])
 
-    assert [one.text for one in search.ask("Who are we?").passages] == ["wiki:9"]
+    assert [one.ref for one in search.ask("Who are we?").passages] == ["wiki:9"]
 
 
 def test_every_word_of_a_question_is_looked_for(search: Search) -> None:
@@ -183,7 +183,7 @@ def test_every_word_of_a_question_is_looked_for(search: Search) -> None:
     search.put("wiki:9", "Rare", [Piece("The zyzzyva sleeps.")])
     asked = " ".join(f"word{number}" for number in range(100))
 
-    assert [one.text for one in search.ask(f"{asked} zyzzyva").passages] == ["wiki:9"]
+    assert [one.ref for one in search.ask(f"{asked} zyzzyva").passages] == ["wiki:9"]
     with pytest.raises(RefusedError, match="2000 characters at most"):
         search.ask("long " * 500)
 
@@ -194,7 +194,7 @@ def test_two_values_of_one_tag_are_both_asked_for(search: Search) -> None:
     search.put("b", "B", [Piece("zebra", {"label": ("late",)})])
     both = Narrowing([("label", frozenset({"api"})), ("label", frozenset({"late"}))])
 
-    assert [one.text for one in search.ask("zebra", narrowing=both).passages] == ["a"]
+    assert [one.ref for one in search.ask("zebra", narrowing=both).passages] == ["a"]
 
 
 def test_copies_of_one_text_take_one_place(search: Search) -> None:
@@ -205,7 +205,7 @@ def test_copies_of_one_text_take_one_place(search: Search) -> None:
     search.put("chat:1", "Monday", [Piece("Parrot, yes.")])
     search.put("chat:2", "Tuesday", [Piece("Parrot, yes.")])
 
-    found = {one.text: [same.text for same in one.also] for one in search.ask("parrot").passages}
+    found = {one.ref: [same.ref for same in one.also] for one in search.ask("parrot").passages}
 
     assert found in (
         {"wiki:7": ["wiki:8"], "chat:1": [], "chat:2": []},

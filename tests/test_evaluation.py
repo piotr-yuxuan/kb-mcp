@@ -54,14 +54,14 @@ def test_a_trial_is_measured_by_what_i_said_last(evaluation: Evaluation) -> None
     evaluation.judge(number, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
     came = [(["wiki:9"], "Ada pays, it says here."), (["wiki:1"], "In the end **Ada** pays.")]
     trial = evaluation.tried("words", TUNED, NOW, {number: came})
-    assert (trial.given, trial.first) == ({number: 0.5}, {number: 2})
+    assert (trial.shares, trial.first) == ({number: 0.5}, {number: 2})
 
     evaluation.judge(number, [("wiki:9", "it says here")])
     assert evaluation.trial(trial.number).first == {number: 1}
 
     # NothingToExpectIsNotTried: of a question that nothing answers, no trial tells anything.
     evaluation.judge(number, [])
-    assert evaluation.trial(trial.number).given == {}
+    assert evaluation.trial(trial.number).shares == {}
 
 
 def test_what_is_taken_out_is_kept_nowhere(evaluation: Evaluation) -> None:
@@ -75,9 +75,9 @@ def test_what_is_taken_out_is_kept_nowhere(evaluation: Evaluation) -> None:
     evaluation.take_out("wiki:1")
 
     assert [one.expected for one in evaluation.questions()] == [None, (("wiki:2", "Bo pays"),)]
-    assert evaluation.trial(trial.number).given == {second: 1.0}
+    assert evaluation.trial(trial.number).shares == {second: 1.0}
     evaluation.judge(first, [("wiki:1", "Ada pays")])
-    assert evaluation.trial(trial.number).given == {first: 0.0, second: 1.0}
+    assert evaluation.trial(trial.number).shares == {first: 0.0, second: 1.0}
     evaluation.take_out("wiki:1")
     evaluation.take_out("wiki:2")
     assert "none of its questions is judged any more" in str(evaluation.trial(trial.number))
@@ -173,7 +173,7 @@ def test_the_figures_hold_no_question(office: Office) -> None:
 
     said = office.run("evaluate", "--figures", str(figures), "--yes")
 
-    assert [one["given"] for one in json.loads(figures.read_text())] == [{"1": 0.0}, {"1": 1.0}]
+    assert [one["shares"] for one in json.loads(figures.read_text())] == [{"1": 0.0}, {"1": 1.0}]
     for told in (said.out, said.aside, figures.read_text()):
         assert "bills" not in told
         assert "invoice" not in told

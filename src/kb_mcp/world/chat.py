@@ -56,10 +56,10 @@ class Chat:
     kind = "chat"
     made_by = "chat 1"
 
-    def __init__(self, name: str, place: str) -> None:
+    def __init__(self, name: str, folder: str) -> None:
         """Take the name that begins every ref, and the folder of the archive."""
         self._name = name
-        self._root = Path(place)
+        self._root = Path(folder)
         self._found: dict[str, bytes] = {}
 
     @staticmethod
@@ -71,10 +71,10 @@ class Chat:
         return said
 
     @staticmethod
-    def keys(place: str) -> list[str]:
+    def keys(folder: str) -> list[str]:
         """Give the keys of all the conversations that an archive holds."""
-        found = files.under(Path(place), (".",), "conversation.json")
-        return sorted(path.parent.name for path in found if path.parent.parent == Path(place))
+        found = files.under(Path(folder), (".",), "conversation.json")
+        return sorted(path.parent.name for path in found if path.parent.parent == Path(folder))
 
     def list(self, key: str, held: Collection[str] = ()) -> Shown:
         """List a conversation whole: what changes with each file of its messages, by its ref.

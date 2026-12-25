@@ -23,8 +23,8 @@ NEAR = 10
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS person_mention (
-    place TEXT NOT NULL, name TEXT NOT NULL, bare TEXT NOT NULL, identity TEXT NOT NULL,
-    PRIMARY KEY (place, name, identity)
+    ref TEXT NOT NULL, name TEXT NOT NULL, bare TEXT NOT NULL, identity TEXT NOT NULL,
+    PRIMARY KEY (ref, name, identity)
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS person_joined (
     one TEXT NOT NULL, other TEXT NOT NULL, PRIMARY KEY (one, other)
@@ -42,22 +42,22 @@ def bare(name: str) -> str:
     return " ".join(ACCENTS.sub("", parted).casefold().split())
 
 
-def mark(name: str, identity: str | None) -> str:
-    """Give the one mark by which a mention is found again: an identity, or else the name."""
+def known_by(name: str, identity: str | None) -> str:
+    """Give the one thing by which a mention is found again: an identity, or else the name."""
     return identity or f"name:{bare(name)}"
 
 
 @dataclass(frozen=True, slots=True)
-class Somebody:
-    """One person: their names and identities, and the marks of the mentions that count for them.
+class Person:
+    """One person: their names, their identities, and all that they are known by in a mention.
 
-    `open` holds the names without an identity that could be theirs, and could be another's.
+    `perhaps` holds the names without an identity that could be theirs, and could be another's.
     """
 
     names: tuple[str, ...]
     identities: tuple[str, ...]
-    marks: frozenset[str]
-    open: tuple[str, ...] = ()
+    known_by: frozenset[str]
+    perhaps: tuple[str, ...] = ()
 
     def __str__(self) -> str:
         """Give their first name, and the identities to ask by."""
@@ -73,12 +73,12 @@ class Persons:
         self._kept = kept
         kept.executescript(TABLES)
 
-    def meet(self, place: str, mentions: Iterable[tuple[str, str | None]]) -> None:
-        """Take note of whom a place mentions, by name and identity, and of nobody else there."""
-        self._kept.execute("DELETE FROM person_mention WHERE place = ?", (place,))
+    def meet(self, ref: str, mentions: Iterable[tuple[str, str | None]]) -> None:
+        """Take note of whom a document mentions, by name and identity, and of nobody else there."""
+        self._kept.execute("DELETE FROM person_mention WHERE ref = ?", (ref,))
         self._kept.executemany(
             "INSERT OR IGNORE INTO person_mention VALUES (?, ?, ?, ?)",
-            [(place, name, bare(name), identity or "") for name, identity in mentions],
+            [(ref, name, bare(name), identity or "") for name, identity in mentions],
         )
 
     def join(self, one: str, other: str) -> None:
@@ -116,17 +116,17 @@ class Persons:
         meant = self._kept.execute("SELECT name, whom FROM person_meant ORDER BY name").fetchall()
         return joined, meant
 
-    def propose(self) -> list[tuple[Somebody, ...]]:
+    def propose(self) -> list[tuple[Person, ...]]:
         """Give the persons who bear one name and are known by two issuers: perhaps one human."""
         told = self._told()
         found = {}
         for name, identities in sorted(told.bearers.items()):
             holders = told.holders(name)
             if len(holders) > 1 and len({one.partition(":")[0] for one in identities}) > 1:
-                found[holders] = tuple(told.somebody(holder) for holder in _ordered(holders))
+                found[holders] = tuple(told.person(holder) for holder in _ordered(holders))
         return list(found.values())
 
-    def ask(self, said: str) -> tuple[Somebody, ...]:
+    def ask(self, said: str) -> tuple[Person, ...]:
         """Give one person, or those that the name could be, or nobody."""
         told = self._told()
         if told.bears(said):
@@ -135,11 +135,11 @@ class Persons:
             holders = told.holders(bare(said))
         else:
             holders = frozenset()
-        found = (told.somebody(holder) for holder in _ordered(holders))
+        found = (told.person(holder) for holder in _ordered(holders))
         # I may have said that a name means somebody whom no source mentions any more.
         return tuple(one for one in found if one.names)
 
-    def one(self, said: str) -> Somebody:
+    def one(self, said: str) -> Person:
         """Give the one person that a name or an identity is of, or refuse and say who it may be."""
         found = self.ask(said)
         if len(found) == 1:
@@ -166,7 +166,7 @@ class Persons:
         for name, key, identity in self._kept.execute(
             "SELECT DISTINCT name, bare, identity FROM person_mention ORDER BY name"
         ):
-            told.spelt[mark(name, identity)][name] = None
+            told.spelt[known_by(name, identity)][name] = None
             if identity:
                 told.bearers[key].add(identity)
             else:
@@ -177,7 +177,7 @@ class Persons:
         return told
 
 
-# A person, by all their identities; or, where they have none, by the mark of their name.
+# A person, by all their identities; or, where they have none, by their name.
 type _Holder = frozenset[str]
 
 
@@ -220,22 +220,22 @@ class _Told:
             name = bare(whom)
         if name in self.bearers:
             return frozenset(self.one(identity) for identity in self.bearers[name])
-        return frozenset({frozenset({mark(name, None)})})
+        return frozenset({frozenset({known_by(name, None)})})
 
-    def somebody(self, holder: _Holder) -> Somebody:
+    def person(self, holder: _Holder) -> Person:
         """Give a person whole, with the loose names that are theirs, and those that may be."""
         may_be = {name: self.holders(name) for name in sorted(self.loose)}
         theirs = [name for name, holders in may_be.items() if holders == {holder}]
-        marks = holder | {mark(name, None) for name in theirs}
-        return Somebody(
-            names=tuple(dict.fromkeys(name for one in sorted(marks) for name in self.spelt[one])),
+        known = holder | {known_by(name, None) for name in theirs}
+        return Person(
+            names=tuple(dict.fromkeys(name for one in sorted(known) for name in self.spelt[one])),
             identities=tuple(sorted(one for one in holder if self.bears(one))),
-            marks=marks,
-            open=tuple(
+            known_by=known,
+            perhaps=tuple(
                 spelt
                 for name, holders in may_be.items()
                 if holder in holders and len(holders) > 1
-                for spelt in self.spelt[mark(name, None)]
+                for spelt in self.spelt[known_by(name, None)]
             ),
         )
 

@@ -27,9 +27,9 @@ if TYPE_CHECKING:
 LOG = logging.getLogger(__name__)
 
 
-def tag_who(mark: str, role: str = "") -> str:
+def tag_who(known_by: str, role: str = "") -> str:
     """Write who somebody is, in one role or in any, for a passage and for a question alike."""
-    return f"{role} {mark}" if role else mark
+    return f"{role} {known_by}" if role else known_by
 
 
 @dataclass(frozen=True, slots=True)

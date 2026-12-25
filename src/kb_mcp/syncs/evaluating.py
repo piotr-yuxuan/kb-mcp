@@ -65,7 +65,7 @@ def compare(one: Trial, others: Sequence[Trial]) -> list[Comparison]:
 def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
     """Ask in one way, and keep of each question what the first answer to it quotes."""
     by_words, by_meaning = WAYS[way]
-    name = way
+    chosen = way
     came = {}
     for number, question in enumerate(asked, 1):
         meaning = asking.meaning(run, question.words) if by_meaning else None
@@ -76,9 +76,9 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
             if not any(one.by_meaning for one in found.passages):
                 message = f"{meaning.made_by} has learnt nothing yet: run `kb-mcp refresh` first."
                 raise RefusedError(message)
-            name = f"{way}, by {meaning.made_by}"
+            chosen = f"{way}, by {meaning.made_by}"
             if found.not_learnt:
-                name += f", which does not know what {found.not_learnt} passages mean"
+                chosen += f", which does not know what {found.not_learnt} passages mean"
         came[question.number] = [
             ([one.ref for one in (item, *item.also)], item.words) for item in answer.quoted
         ]
@@ -86,4 +86,4 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
             run.tell(f"{way}: {number} of {len(asked)} questions asked")
     with run.together():
         tuned = f"{TUNED}; {ROOM} characters to an answer"
-        return run.evaluation.tried(name, tuned, run.machine.now(), came)
+        return run.evaluation.tried(chosen, tuned, run.machine.now(), came)

@@ -53,13 +53,13 @@ def ask(run: Run, question: str, narrowed: Narrowed, skip: int = 0) -> str:
     return answer.give(
         notes,
         more=f"Ask again with skip {skip + len(answer.quoted)}.",
-        beyond="A search goes no deeper than this: ask something narrower." if found.cut else "",
+        beyond="A search goes no deeper than this: ask something narrower." if found.deeper else "",
     )
 
 
 def meaning(run: Run, question: str) -> Meaning:
     """Have the model say what a question means, as far as I let its words go to the server."""
-    run.consent.ask(run.model.server, run.model.hands_on_to)
+    run.consent.before_sending(run.model.server, run.model.hands_on_to)
     return Meaning(run.model.made_by(), run.model.meaning_of_question(question))
 
 
@@ -75,7 +75,7 @@ def quote(
     for passage in found.passages[answer.already :]:
         answer.quote(
             *(
-                _item(run.copy.open(one.text), one.words, one.heading, one.start)
+                _item(run.copy.open(one.ref), one.words, one.heading, one.start)
                 for one in (passage, *passage.also)
             )
         )
@@ -137,11 +137,11 @@ def _narrow(run: Run, narrowed: Narrowed, places: Sequence[str]) -> tuple[Narrow
         message = f"Say who is the {narrowed.role}: a role alone narrows nothing."
         raise RefusedError(message)
     if narrowed.who:
-        somebody = run.persons.one(narrowed.who)
-        tags.append(("who", frozenset(tag_who(mark, narrowed.role) for mark in somebody.marks)))
-        if somebody.open:
+        person = run.persons.one(narrowed.who)
+        tags.append(("who", frozenset(tag_who(one, narrowed.role) for one in person.known_by)))
+        if person.perhaps:
             notes.append(
-                f"Left out: what is said under {len(somebody.open)} names that may be"
+                f"Left out: what is said under {len(person.perhaps)} names that may be"
                 f" {narrowed.who} or somebody else; `kb-mcp person` gives them."
             )
     since = moments.span(narrowed.since)[0] if narrowed.since else None
@@ -176,7 +176,7 @@ def _item(held: Held, words: str, heading: str = "", start: int = 0) -> Item:
         words=words,
         as_of=held.as_of,
         gone=held.gone,
-        facts=tuple(
+        about=tuple(
             filter(
                 None,
                 (

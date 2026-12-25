@@ -43,8 +43,8 @@ FOLDERS = {reader.kind: reader for reader in (WorkLog, Chat)}
 KINDS = SITES | FOLDERS
 
 
-def place(kind: str, said: str, home: Path) -> str:
-    """Give the place of a source as it is kept, from what I typed."""
+def location(kind: str, said: str, home: Path) -> str:
+    """Give the site or the folder of a source as it is kept, from what I typed."""
     if kind in SITES:
         return site.address(said)
     folder = files.folder(said, home)
@@ -54,18 +54,18 @@ def place(kind: str, said: str, home: Path) -> str:
     return str(folder)
 
 
-def keys(kind: str, at: str, said: Collection[str]) -> list[str]:
+def keys(kind: str, location: str, said: Collection[str]) -> list[str]:
     """Give the keys of scopes as they are kept, from what I typed; for a folder, all by default."""
     if said:
         return [KINDS[kind].key(one) for one in said]
     if kind in SITES:
-        message = f"Name what to follow at {at}, such as {SITES[kind].SUCH_AS}."
+        message = f"Name what to follow at {location}, such as {SITES[kind].SUCH_AS}."
         raise RefusedError(message)
-    return FOLDERS[kind].keys(at)
+    return FOLDERS[kind].keys(location)
 
 
 def reader(source: Source, at: Callable[[str], Site]) -> Reader:
     """Give what reads this source; `at` opens a site by its address."""
     if source.kind in SITES:
-        return SITES[source.kind](source.name, at(source.place))
-    return FOLDERS[source.kind](source.name, source.place)
+        return SITES[source.kind](source.name, at(source.location))
+    return FOLDERS[source.kind](source.name, source.location)

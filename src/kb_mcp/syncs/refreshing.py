@@ -143,8 +143,8 @@ def _put(run: Run, scope: Scope, document: Document) -> None:
     for part, said in zip(document.parts, document.said, strict=True):
         who = set()
         for one in document.concerned(part):
-            mark = person.mark(one.name, one.identity)
-            who |= {tag_who(mark), tag_who(mark, one.role)}
+            known_by = person.known_by(one.name, one.identity)
+            who |= {tag_who(known_by), tag_who(known_by, one.role)}
         pieces.append(Piece(said, tags | {"who": tuple(who)}, part.at or document.changed))
     run.search.put(document.ref, document.title, pieces, BETWEEN)
     everybody = (*document.named, *(part.by for part in document.parts if part.by))
@@ -155,7 +155,7 @@ def _learn(run: Run) -> None:
     """Have the model say what each new passage means, as far as I let text go to its server."""
     run.search.drop_unused()
     try:
-        run.consent.ask(run.model.server, run.model.hands_on_to)
+        run.consent.before_sending(run.model.server, run.model.hands_on_to)
         made_by = run.model.made_by()
         waiting = run.search.to_learn(made_by)
         if waiting:

@@ -23,7 +23,8 @@ NAMED = 3
 class Item:
     """The words of a document as they stand there, with what a reader needs to rely on them.
 
-    `also` are other documents that hold the same words.
+    `about` holds what else is known of them, such as who wrote them. `also` are other documents
+    that hold the same words.
     """
 
     ref: str
@@ -31,7 +32,7 @@ class Item:
     words: str
     as_of: datetime
     gone: datetime | None = None
-    facts: tuple[str, ...] = ()
+    about: tuple[str, ...] = ()
     also: tuple[Item, ...] = ()
 
     @property
@@ -46,7 +47,7 @@ class Item:
         named = ", ".join(f"{one.ref} ({one.age})" for one in self.also[:NAMED])
         also = f"The same words are in {len(self.also)} more: {named}"
         return "\n".join(
-            filter(None, (head, " | ".join(self.facts), self.also and also, self.words))
+            filter(None, (head, " | ".join(self.about), self.also and also, self.words))
         )
 
 

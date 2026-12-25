@@ -64,9 +64,9 @@ def test_what_i_said_of_a_name_counts(persons: Persons) -> None:
     (wiki,) = persons.ask(ADA_WIKI)
     (chat,) = persons.ask(ADA_CHAT)
 
-    assert "name:ada example" in wiki.marks
-    assert "name:ada example" not in chat.marks
-    assert chat.open == ()
+    assert "name:ada example" in wiki.known_by
+    assert "name:ada example" not in chat.known_by
+    assert chat.perhaps == ()
 
 
 def test_nobody_is_chosen(persons: Persons) -> None:
@@ -82,15 +82,15 @@ def test_an_open_mention_is_told(persons: Persons) -> None:
 
     (wiki,) = persons.ask(ADA_WIKI)
 
-    assert wiki.marks == {ADA_WIKI}
-    assert wiki.open == ("Ada Example",)
+    assert wiki.known_by == {ADA_WIKI}
+    assert wiki.perhaps == ("Ada Example",)
 
 
 def test_a_bare_name_waits_for_its_identity(persons: Persons) -> None:
     """ABareNameWaitsForItsIdentity: known by name alone, then by the one who bears it."""
     persons.meet("notes", [("Cy Sample", None)])
     (alone,) = persons.ask("cy sample")
-    assert (alone.names, alone.identities, alone.marks) == (
+    assert (alone.names, alone.identities, alone.known_by) == (
         ("Cy Sample",),
         (),
         frozenset({"name:cy sample"}),
@@ -99,7 +99,7 @@ def test_a_bare_name_waits_for_its_identity(persons: Persons) -> None:
     persons.meet("page", [("Cy Sample", "wiki:cy")])
 
     (known,) = persons.ask("Cy Sample")
-    assert known.marks == {"wiki:cy", "name:cy sample"}
+    assert known.known_by == {"wiki:cy", "name:cy sample"}
 
 
 def test_taken_back_is_as_before(persons: Persons) -> None:
@@ -124,7 +124,7 @@ def test_a_name_may_mean_a_name(persons: Persons) -> None:
     persons.mean("Sam", "Samuel Sample")
 
     (found,) = persons.ask("sam")
-    assert found.marks == {"name:sam", "name:samuel sample"}
+    assert found.known_by == {"name:sam", "name:samuel sample"}
 
     persons.mean("Samuel Sample", "Sam")
     assert len(persons.ask("sam")) == 1
@@ -161,8 +161,8 @@ def test_a_name_that_means_somebody_forgotten_is_nobody(persons: Persons) -> Non
         persons.one("Zeddy")
 
 
-def test_a_place_that_mentions_nobody_any_more(persons: Persons) -> None:
-    """The action meet: what a place said before is taken back when it is read again."""
+def test_a_document_that_mentions_nobody_any_more(persons: Persons) -> None:
+    """The action meet: what a document said before is taken back when it is read again."""
     persons.meet("talk", [])
 
     assert identities(persons, "Ada Example") == [(ADA_WIKI,)]

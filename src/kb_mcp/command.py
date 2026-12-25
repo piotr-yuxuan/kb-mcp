@@ -47,7 +47,7 @@ class Terminal:
         """Say what was asked for."""
         print(answer, file=self.out, flush=True)
 
-    def allow(self, what: str) -> None:
+    def agree(self, what: str) -> None:
         """Say what is about to be written, and go on only when I agree."""
         self.tell(what)
         if not self.typed.isatty():
@@ -61,9 +61,9 @@ class Terminal:
 
 def follow(given: argparse.Namespace, run: Run, _: Terminal) -> None:
     """Follow the scopes of a source; the first refresh reads them."""
-    place = sources.place(given.kind, given.place, run.machine.home)
-    source = Source(given.name or given.kind, given.kind, place)
-    keys = sources.keys(given.kind, place, given.scope)
+    location = sources.location(given.kind, given.location, run.machine.home)
+    source = Source(given.name or given.kind, given.kind, location)
+    keys = sources.keys(given.kind, location, given.scope)
     with run.together():
         for key in keys:
             run.copy.follow(source, key)
@@ -127,7 +127,9 @@ def person(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Say who a name is; without one, what you said of names, and whom you may join."""
     if given.name:
         for one in run.persons.ask(given.name) or [run.persons.one(given.name)]:
-            also = f"; perhaps also who is only called {', '.join(one.open)}" if one.open else ""
+            also = (
+                f"; perhaps also who is only called {', '.join(one.perhaps)}" if one.perhaps else ""
+            )
             terminal.print(f"{one}: {', '.join(one.names)}{also}")
         return
     joined, meant = run.persons.said()
@@ -205,17 +207,17 @@ def evaluate(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
 
 def sign_in(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Sign in to a site yourself, in a window of your browser that opens there."""
-    place = site.address(given.site)
-    terminal.tell(f"Sign in to {place} in the window that opens; it closes by itself.")
-    signing_in.sign_in(run, place)
-    terminal.tell(f"Signed in to {place}.")
+    address = site.address(given.site)
+    terminal.tell(f"Sign in to {address} in the window that opens; it closes by itself.")
+    signing_in.sign_in(run, address)
+    terminal.tell(f"Signed in to {address}.")
 
 
 def sign_out(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Remove the sign-in that is kept for a site; your browser stays as it is."""
-    place = site.address(given.site)
-    was = signing_in.sign_out(run, place)
-    terminal.tell(f"Signed out of {place}." if was else f"No sign-in was kept for {place}.")
+    address = site.address(given.site)
+    was = signing_in.sign_out(run, address)
+    terminal.tell(f"Signed out of {address}." if was else f"No sign-in was kept for {address}.")
 
 
 def completion(_: argparse.Namespace, __: Run | None, terminal: Terminal) -> None:
@@ -253,7 +255,7 @@ SKIP = _option("--skip", type=number, default=0, help="how many of them you were
 COMMANDS = {
     follow: (
         _option("kind", choices=sources.KINDS, help="what kind of source it is"),
-        _option("place", help="its site, such as example.atlassian.net, or its folder"),
+        _option("location", help="its site, such as example.atlassian.net, or its folder"),
         _option(
             "scope", nargs="*", help="what to follow: spaces, projects; in a folder, all of it"
         ),
@@ -382,7 +384,7 @@ def main(
     try:
         settings = load(machine, given.data_dir)
         if not given.yes:
-            terminal.allow(f"This writes to {settings.folder}.")
+            terminal.agree(f"This writes to {settings.folder}.")
         with opened(machine, settings, frozenset(given.send_text_to), terminal.tell) as run:
             given.do(given, run, terminal)
     except RefusedError as error:

@@ -27,23 +27,23 @@ CREATE TABLE IF NOT EXISTS evaluation_question (
     number INTEGER PRIMARY KEY, words TEXT NOT NULL UNIQUE, judged INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE TABLE IF NOT EXISTS evaluation_expected (
-    question INTEGER NOT NULL REFERENCES evaluation_question, document TEXT NOT NULL,
-    words TEXT NOT NULL, PRIMARY KEY (question, document, words)
+    question INTEGER NOT NULL REFERENCES evaluation_question, ref TEXT NOT NULL,
+    words TEXT NOT NULL, PRIMARY KEY (question, ref, words)
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS evaluation_trial (
-    number INTEGER PRIMARY KEY, way TEXT NOT NULL, tuned TEXT NOT NULL, at TEXT NOT NULL
+    number INTEGER PRIMARY KEY, chosen TEXT NOT NULL, tuned TEXT NOT NULL, at TEXT NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS evaluation_asked (
     trial INTEGER NOT NULL REFERENCES evaluation_trial,
     question INTEGER NOT NULL REFERENCES evaluation_question, PRIMARY KEY (trial, question)
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS evaluation_words (
-    digest TEXT PRIMARY KEY, document TEXT NOT NULL, words TEXT NOT NULL
+    digest TEXT PRIMARY KEY, ref TEXT NOT NULL, words TEXT NOT NULL
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS evaluation_came (
-    trial INTEGER NOT NULL, question INTEGER NOT NULL, place INTEGER NOT NULL,
+    trial INTEGER NOT NULL, question INTEGER NOT NULL, rank INTEGER NOT NULL,
     digest TEXT NOT NULL REFERENCES evaluation_words ON DELETE CASCADE,
-    PRIMARY KEY (trial, question, place, digest),
+    PRIMARY KEY (trial, question, rank, digest),
     FOREIGN KEY (trial, question) REFERENCES evaluation_asked
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS evaluation_came_digest ON evaluation_came (digest);
@@ -96,24 +96,25 @@ class Question:
 class Trial:
     """What one way of searching gave: of each question, the share of the words that I expected.
 
-    `way` is what I chose to try, and `tuned` all else that decides what comes.
+    Its way of searching is `chosen`, what I asked for, and `tuned`, all else that decides what
+    comes.
     """
 
     number: int
-    way: str
+    chosen: str
     tuned: str
     at: datetime
-    given: Mapping[int, float]
+    shares: Mapping[int, float]
     first: Mapping[int, int]
 
     def __str__(self) -> str:
         """Say how much came, and how early."""
-        if not self.given:
-            return f"Trial {self.number}, {self.way}: none of its questions is judged any more."
-        early = sum(1 for place in self.first.values() if place == 1)
+        if not self.shares:
+            return f"Trial {self.number}, {self.chosen}: none of its questions is judged any more."
+        early = sum(1 for rank in self.first.values() if rank == 1)
         return (
-            f"Trial {self.number}, {self.way}: {np.mean(list(self.given.values())):.3f} of the"
-            f" words that you expected came, over {len(self.given)} questions; for {early} of"
+            f"Trial {self.number}, {self.chosen}: {np.mean(list(self.shares.values())):.3f} of the"
+            f" words that you expected came, over {len(self.shares)} questions; for {early} of"
             " them, in the first place."
         )
 
@@ -126,8 +127,8 @@ class Comparison:
     other: Trial
 
     def _both(self) -> np.ndarray:
-        both = sorted(self.one.given.keys() & self.other.given.keys())
-        return np.array([self.other.given[at] - self.one.given[at] for at in both])
+        both = sorted(self.one.shares.keys() & self.other.shares.keys())
+        return np.array([self.other.shares[number] - self.one.shares[number] for number in both])
 
     def chance(self) -> float:
         """Give how often chance alone would part the two as far as they are parted.
@@ -191,7 +192,7 @@ class Evaluation:
         self._kept.execute("DELETE FROM evaluation_expected WHERE question = ?", (question,))
         self._kept.executemany(
             "INSERT OR IGNORE INTO evaluation_expected VALUES (?, ?, ?)",
-            [(question, document, words) for document, words in expected],
+            [(question, ref, words) for ref, words in expected],
         )
 
     def questions(self) -> list[Question]:
@@ -209,46 +210,44 @@ class Evaluation:
 
     def tried(
         self,
-        way: str,
+        chosen: str,
         tuned: str,
         at: datetime,
         came: Mapping[int, Sequence[tuple[Sequence[str], str]]],
     ) -> Trial:
         """Keep what came to each question that was asked in this way, the best first.
 
-        Each time it is some words, with the documents that hold them.
+        Each time it is some words, with the refs of the documents that hold them.
         """
         trial = self._kept.execute(
-            "INSERT INTO evaluation_trial (way, tuned, at) VALUES (?, ?, ?)",
-            (way, tuned, moments.written(at)),
+            "INSERT INTO evaluation_trial (chosen, tuned, at) VALUES (?, ?, ?)",
+            (chosen, tuned, moments.written(at)),
         ).lastrowid
         for question, quoted in came.items():
             self._kept.execute("INSERT INTO evaluation_asked VALUES (?, ?)", (trial, question))
             held = (
-                (place, document, words)
-                for place, (documents, words) in enumerate(quoted, 1)
-                for document in documents
+                (rank, ref, words) for rank, (refs, words) in enumerate(quoted, 1) for ref in refs
             )
-            for place, document, words in held:
-                digest = hashlib.sha256(f"{document}\n{words}".encode()).hexdigest()
+            for rank, ref, words in held:
+                digest = hashlib.sha256(f"{ref}\n{words}".encode()).hexdigest()
                 self._kept.execute(
                     "INSERT OR IGNORE INTO evaluation_words VALUES (?, ?, ?)",
-                    (digest, document, words),
+                    (digest, ref, words),
                 )
                 self._kept.execute(
                     "INSERT INTO evaluation_came VALUES (?, ?, ?, ?)",
-                    (trial, question, place, digest),
+                    (trial, question, rank, digest),
                 )
         return self.trial(trial)
 
     def trial(self, number: int) -> Trial:
         """Measure a trial by what I said last of each of its questions that is golden still."""
         row = self._kept.execute(
-            "SELECT way, tuned, at FROM evaluation_trial WHERE number = ?", (number,)
+            "SELECT chosen, tuned, at FROM evaluation_trial WHERE number = ?", (number,)
         ).fetchone()
         if row is None:
-            rows = self._kept.execute("SELECT number, way, at FROM evaluation_trial")
-            known = "; ".join(f"{one}, {way}, on {at[:10]}" for one, way, at in rows)
+            rows = self._kept.execute("SELECT number, chosen, at FROM evaluation_trial")
+            known = "; ".join(f"{one}, {chosen}, on {at[:10]}" for one, chosen, at in rows)
             message = f"There is no trial {number}; there is {known or 'none yet'}."
             raise RefusedError(message)
         came: dict[int, list[tuple[int, str, str]]] = {
@@ -258,40 +257,40 @@ class Evaluation:
             )
         }
         for question, *quoted in self._kept.execute(
-            "SELECT question, place, document, words FROM evaluation_came"
-            " JOIN evaluation_words USING (digest) WHERE trial = ? ORDER BY question, place",
+            "SELECT question, rank, ref, words FROM evaluation_came"
+            " JOIN evaluation_words USING (digest) WHERE trial = ? ORDER BY question, rank",
             (number,),
         ):
             came[question].append(tuple(quoted))
-        given = {}
+        shares = {}
         first = {}
         for question in self.questions():
             if question.golden and question.number in came:
-                places = [
+                ranks = [
                     next(
                         (
-                            place
-                            for place, document, words in came[question.number]
-                            if document == wanted and holds(words, looked_for)
+                            rank
+                            for rank, ref, words in came[question.number]
+                            if ref == wanted and holds(words, looked_for)
                         ),
                         0,
                     )
                     for wanted, looked_for in question.expected
                 ]
-                given[question.number] = sum(map(bool, places)) / len(places)
-                first[question.number] = min(filter(None, places), default=0)
-        return Trial(number, row[0], row[1], moments.read(row[2]), given, first)
+                shares[question.number] = sum(map(bool, ranks)) / len(ranks)
+                first[question.number] = min(filter(None, ranks), default=0)
+        return Trial(number, row[0], row[1], moments.read(row[2]), shares, first)
 
-    def take_out(self, document: str) -> None:
+    def take_out(self, ref: str) -> None:
         """Keep no word of this document: neither what came of it, nor what I judged by it."""
-        self._kept.execute("DELETE FROM evaluation_words WHERE document = ?", (document,))
+        self._kept.execute("DELETE FROM evaluation_words WHERE ref = ?", (ref,))
         self._kept.execute(
             "UPDATE evaluation_question SET judged = 0 WHERE number IN"
-            " (SELECT question FROM evaluation_expected WHERE document = ?)",
-            (document,),
+            " (SELECT question FROM evaluation_expected WHERE ref = ?)",
+            (ref,),
         )
         self._kept.execute(
             "DELETE FROM evaluation_expected WHERE question IN"
-            " (SELECT question FROM evaluation_expected WHERE document = ?)",
-            (document,),
+            " (SELECT question FROM evaluation_expected WHERE ref = ?)",
+            (ref,),
         )

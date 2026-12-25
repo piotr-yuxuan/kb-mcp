@@ -44,17 +44,17 @@ in UTC.
 
 | Table | One row for each | Columns to know |
 |---|---|---|
-| `copy_source` | source | `kind`; `place`, the site or the folder |
+| `copy_source` | source | `kind`; `location`, the site or the folder |
 | `copy_scope` | scope | `followed`; `as_of`, when it was last known whole; `broken`, why its last reading did not end |
 | `copy_document` | document | below |
-| `search_passage` | passage | `text`, the ref of its document; `words`; `start`, the character that it begins at; `cut_by`, the way of cutting that made it |
+| `search_passage` | passage | `ref`, of its document; `words`; `start`, the character that it begins at; `cut_by`, the way of cutting that made it |
 | `search_words` | passage | the index of words, by SQLite's FTS5 |
 | `search_piece`, `search_tag` | part of a passage that one person wrote | `at`, when; `key` and `value`, what a question may be narrowed by |
-| `search_meaning` | passage and model | `made_by`, the model; `meaning`, its numbers, 32 bits each |
-| `person_mention` | name in a document | `place`, the ref; `identity`, empty where the source gives none |
+| `search_meaning` | passage and model | `made_by`, the model; `meaning`, its numbers, 16 bits each |
+| `person_mention` | name in a document | `ref`, of the document; `identity`, empty where the source gives none |
 | `person_joined`, `person_meant` | thing that you said | two identities; a name and whom it means |
 | `evaluation_question`, `evaluation_expected` | question; words that answer one | `judged` |
-| `evaluation_trial`, `evaluation_asked`, `evaluation_came`, `evaluation_words` | trial; question asked in it; words that came | `place`, in which order |
+| `evaluation_trial`, `evaluation_asked`, `evaluation_came`, `evaluation_words` | trial; question asked in it; words that came | `chosen` and `tuned`, the way of searching; `rank`, in which order; `ref`, of the document |
 | `sign_in_credential` | site, in `sign-in.sqlite` | `proof`, the headers that a request shows; `refused`, whether the site takes them no more |
 
 ### `copy_document`

@@ -50,7 +50,7 @@ NAME = re.compile(r"[a-z][a-z0-9-]{0,30}")
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS copy_source (
-    name TEXT PRIMARY KEY, kind TEXT NOT NULL, place TEXT NOT NULL
+    name TEXT PRIMARY KEY, kind TEXT NOT NULL, location TEXT NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS copy_scope (
     source TEXT NOT NULL REFERENCES copy_source, key TEXT NOT NULL,
@@ -86,13 +86,13 @@ class Copy:
         known = self.source(source.name)
         if known is not None and known != source:
             message = (
-                f"{source.name} already names the {known.kind} source at {known.place}: "
+                f"{source.name} already names the {known.kind} source at {known.location}: "
                 "choose another name for this one."
             )
             raise RefusedError(message)
         self._kept.execute(
             "INSERT OR IGNORE INTO copy_source VALUES (?, ?, ?)",
-            (source.name, source.kind, source.place),
+            (source.name, source.kind, source.location),
         )
         self._kept.execute(
             "INSERT INTO copy_scope VALUES (?, ?, 1, NULL, NULL)"
@@ -111,12 +111,12 @@ class Copy:
     def forget_scope(self, scope: Scope) -> list[str]:
         """Remove the scope with all its documents, and give the refs of these."""
         self._known(scope)
-        place = (scope.source, scope.key)
+        its_own = (scope.source, scope.key)
         rows = self._kept.execute(
-            "DELETE FROM copy_document WHERE source = ? AND scope = ? RETURNING ref", place
+            "DELETE FROM copy_document WHERE source = ? AND scope = ? RETURNING ref", its_own
         )
         refs = [ref for (ref,) in rows]
-        self._kept.execute("DELETE FROM copy_scope WHERE source = ? AND key = ?", place)
+        self._kept.execute("DELETE FROM copy_scope WHERE source = ? AND key = ?", its_own)
         self._kept.execute(
             "DELETE FROM copy_source WHERE name = ?"
             " AND NOT EXISTS (SELECT 1 FROM copy_scope WHERE source = name)",

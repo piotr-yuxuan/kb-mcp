@@ -26,10 +26,10 @@ __all__ = ["TUNED", "Found", "Meaning", "Narrowing", "Passage", "Piece", "Search
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS search_passage (
-    id INTEGER PRIMARY KEY, text TEXT NOT NULL, title TEXT NOT NULL, heading TEXT NOT NULL,
+    id INTEGER PRIMARY KEY, ref TEXT NOT NULL, title TEXT NOT NULL, heading TEXT NOT NULL,
     words TEXT NOT NULL, start INTEGER NOT NULL, digest TEXT NOT NULL, cut_by TEXT NOT NULL
 ) STRICT;
-CREATE INDEX IF NOT EXISTS search_passage_text ON search_passage (text);
+CREATE INDEX IF NOT EXISTS search_passage_ref ON search_passage (ref);
 CREATE INDEX IF NOT EXISTS search_passage_digest ON search_passage (digest);
 CREATE VIRTUAL TABLE IF NOT EXISTS search_words USING fts5 (
     title, heading, words, content = 'search_passage', content_rowid = 'id',
@@ -126,9 +126,9 @@ class Narrowing:
         conditions = []
         values: list[str] = []
         for key, wanted in self.tags:
-            marks = ", ".join("?" * len(wanted))
+            fitting = ", ".join("?" * len(wanted))
             conditions.append(
-                f"id IN (SELECT piece FROM search_tag WHERE key = ? AND value IN ({marks}))"  # noqa: S608
+                f"id IN (SELECT piece FROM search_tag WHERE key = ? AND value IN ({fitting}))"  # noqa: S608
             )
             values.extend((key, *sorted(wanted)))
         for sign, moment in ((">=", self.since), ("<", self.until)):
@@ -147,7 +147,7 @@ class Passage:
     `also` are those of other texts that say the same, in the same words.
     """
 
-    text: str
+    ref: str
     title: str
     heading: str
     words: str
@@ -161,13 +161,13 @@ class Passage:
 class Found:
     """The passages that a question found, the best first, and what its search left out.
 
-    `not_learnt` counts the passages that could not be found by their meaning. `cut` says that
-    there were more than the search goes deep.
+    `not_learnt` counts the passages that could not be found by their meaning. `deeper` says that
+    there may be more, deeper than the search goes.
     """
 
     passages: tuple[Passage, ...]
     not_learnt: int
-    cut: bool
+    deeper: bool
 
 
 class Search:
@@ -178,19 +178,19 @@ class Search:
         self._kept = kept
         kept.executescript(TABLES)
 
-    def put(self, text: str, title: str, pieces: Sequence[Piece], between: str = "") -> None:
+    def put(self, ref: str, title: str, pieces: Sequence[Piece], between: str = "") -> None:
         """Cut a text into passages, which take the place of those that it had.
 
         `between` is what stands in the text between two of its pieces.
         """
-        self.take_out(text)
+        self.take_out(ref)
         for passage in cut(pieces, between):
             read = f"{title}\n{passage.heading}\n{passage.words}"
             digest = hashlib.sha256(read.encode()).hexdigest()
             row = self._kept.execute(
-                "INSERT INTO search_passage (text, title, heading, words, start, digest, cut_by)"
+                "INSERT INTO search_passage (ref, title, heading, words, start, digest, cut_by)"
                 " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (text, title, passage.heading, passage.words, passage.start, digest, CUT_BY),
+                (ref, title, passage.heading, passage.words, passage.start, digest, CUT_BY),
             ).lastrowid
             for number in passage.pieces:
                 piece = self._kept.execute(
@@ -209,13 +209,13 @@ class Search:
     def cut_otherwise(self) -> list[str]:
         """Give the texts whose passages were cut otherwise than now."""
         rows = self._kept.execute(
-            "SELECT DISTINCT text FROM search_passage WHERE cut_by != ?", (CUT_BY,)
+            "SELECT DISTINCT ref FROM search_passage WHERE cut_by != ?", (CUT_BY,)
         )
-        return [text for (text,) in rows]
+        return [ref for (ref,) in rows]
 
-    def take_out(self, text: str) -> None:
+    def take_out(self, ref: str) -> None:
         """Find none of the passages of this text any more."""
-        self._kept.execute("DELETE FROM search_passage WHERE text = ?", (text,))
+        self._kept.execute("DELETE FROM search_passage WHERE ref = ?", (ref,))
 
     def to_learn(self, made_by: str) -> list[tuple[str, str]]:
         """Give the passages of which this model has not said the meaning, each by its digest."""
@@ -240,10 +240,10 @@ class Search:
             "DELETE FROM search_meaning WHERE digest NOT IN (SELECT digest FROM search_passage)"
         )
 
-    def passages(self, text: str) -> list[str]:
+    def passages(self, ref: str) -> list[str]:
         """Give the words of each passage of a text, in their order."""
         rows = self._kept.execute(
-            "SELECT words FROM search_passage WHERE text = ? ORDER BY start", (text,)
+            "SELECT words FROM search_passage WHERE ref = ? ORDER BY start", (ref,)
         )
         return [words for (words,) in rows]
 
@@ -302,7 +302,7 @@ class Search:
     ) -> Found:
         """Find the passages of a question by its words and, where it is known, its meaning.
 
-        What several texts say in the same words is given once, for the first of them.
+        What several texts say at some length in the same words is given once, for all of them.
         """
         if len(question) > LONGEST:
             message = f"A question has {LONGEST} characters at most: ask for what you want to know."
@@ -314,10 +314,10 @@ class Search:
             by_meaning, not_learnt = self.by_meaning(meaning, narrowing)
         worth: dict[int, float] = {}
         for way in (by_words, by_meaning):
-            for place, row in enumerate(way, 1):
-                worth[row] = worth.get(row, 0) + 1 / (FLAT + place)
+            for rank, row in enumerate(way, 1):
+                worth[row] = worth.get(row, 0) + 1 / (FLAT + rank)
         rows = self._kept.execute(
-            "SELECT id, text, title, heading, words, start FROM search_passage"  # noqa: S608
+            "SELECT id, ref, title, heading, words, start FROM search_passage"  # noqa: S608
             f" WHERE id IN ({', '.join('?' * len(worth))})",
             list(worth),
         )
@@ -330,16 +330,16 @@ class Search:
             for row, *said in rows
         }
         passages: list[Passage] = []
-        places: dict[str, int] = {}
+        given: dict[str, int] = {}
         for row in sorted(worth, key=lambda row: (-worth[row], row)):
             one = found[row]
-            at = places.setdefault(one.words, len(passages))
+            at = given.setdefault(one.words, len(passages))
             if at == len(passages) or len(one.words) < ALIKE:
                 passages.append(one)
-            elif one.text not in {same.text for same in (passages[at], *passages[at].also)}:
+            elif one.ref not in {same.ref for same in (passages[at], *passages[at].also)}:
                 passages[at] = replace(passages[at], also=(*passages[at].also, one))
         return Found(
             tuple(passages),
             not_learnt,
-            cut=DEEP in (len(by_words), len(by_meaning)),
+            deeper=DEEP in (len(by_words), len(by_meaning)),
         )

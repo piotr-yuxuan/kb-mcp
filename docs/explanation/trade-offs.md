@@ -87,13 +87,13 @@ place: each list gives a passage 1 / (20 + its place).
 ### One cut, that can be changed
 
 Passages are about 1,200 characters, cut between paragraphs, each with its heading and the end
-of the one before it.
+of the one before it. A heading is never parted from what stands below it.
 
 - **Why.** Of the four cuts that the program before this one compared, windows with an overlap
   ranked best. A single one leaves nothing to set.
 - **Cost.** Which size is best for real questions is not known. It is one number of
-  `src/kb_mcp/search/passages.py`; to change it changes no concept, and `kb-mcp evaluate` says
-  whether it helped.
+  `src/kb_mcp/search/passages.py`; to change it changes no concept, the next refresh cuts again
+  what was cut otherwise, and `kb-mcp evaluate` says whether it helped.
 
 ### Persons are never guessed
 

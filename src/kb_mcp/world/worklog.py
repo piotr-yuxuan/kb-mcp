@@ -67,10 +67,10 @@ class WorkLog:
     kind = "worklog"
     made_by = "worklog 1"
 
-    def __init__(self, name: str, place: str) -> None:
+    def __init__(self, name: str, folder: str) -> None:
         """Take the name that begins every ref, and the folder."""
         self._name = name
-        self._root = Path(place)
+        self._root = Path(folder)
         self._found: dict[str, bytes] = {}
         self._transcripts: dict[str, Path] = {}
 

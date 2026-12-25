@@ -49,14 +49,14 @@ options:
 
 ```text
 usage: kb-mcp follow [-h] [--data-dir FOLDER] [--name NAME] [-y]
-                     {confluence,jira,worklog,chat} place [scope ...]
+                     {confluence,jira,worklog,chat} location [scope ...]
 
 Follow the scopes of a source; the first refresh reads them.
 
 positional arguments:
   {confluence,jira,worklog,chat}
                         what kind of source it is
-  place                 its site, such as example.atlassian.net, or its folder
+  location              its site, such as example.atlassian.net, or its folder
   scope                 what to follow: spaces, projects; in a folder, all of it
 
 options:
