@@ -171,4 +171,4 @@ def _learn(run: Run) -> None:
         if refused:
             run.tell(f"{refused} passages are found by their words alone: {made_by} refuses them")
     except RefusedError as error:
-        run.tell(f"New passages can be found by their words alone. {error}")
+        run.tell(f"New passages can be found by their words alone: {error}")

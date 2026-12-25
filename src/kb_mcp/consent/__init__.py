@@ -37,7 +37,7 @@ class HeldBackError(RefusedError):
     def __init__(self, server: str, why: str) -> None:
         """Say what was held back, and how I would say yes."""
         super().__init__(
-            f"No text was sent to {server}: {why}. Say yes to it for one run with"
+            f"no text was sent to {server}: {why}. Say yes to it for one run with"
             f" --send-text-to {server}, or set a model that runs on this machine."
         )
 
@@ -55,7 +55,7 @@ class Consent:
         where it cannot say. A server elsewhere is not even asked that.
         """
         if not is_here(server) and not server.startswith("https://"):
-            message = f"No text is ever sent to {server}: others on its way could read it by http."
+            message = f"no text is ever sent to {server}: others on its way could read it by http."
             raise RefusedError(message)
         if server in self.yes:
             return

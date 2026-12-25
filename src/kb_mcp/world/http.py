@@ -111,7 +111,8 @@ def patiently(
             pause = min(2.0**turn if asked is None else asked, LONGEST_WAIT_S)
             LOG.info("%s: asking again in %.0f s", why, pause)
             wait(pause)
-    message = f"no answer from {request.url.host} ({why}, asked {tries} times)"
+    often = f", asked {tries} times" if tries > 1 else ""
+    message = f"no answer from {request.url.host} ({why}{often})"
     raise UnreachableError(message)
 
 

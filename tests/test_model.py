@@ -77,7 +77,7 @@ def test_whoever_asks_does_not_wait_for_a_busy_model(office: Office) -> None:
         httpx.Response(503) if "embeddings" in one.url.path else known(one)
     )
 
-    assert "HTTP 503, asked 1 times" in office.run("ask", "invoice").out
+    assert "(HTTP 503): start the model's server" in office.run("ask", "invoice").out
     assert office.waited == []
 
 
@@ -117,5 +117,5 @@ def test_no_text_goes_elsewhere_in_clear(office: Office) -> None:
 
     said = office.run("refresh", "--yes", "--send-text-to", server)
 
-    assert f"No text is ever sent to {server}" in said.aside
+    assert f"no text is ever sent to {server}" in said.aside
     assert not [one for one in office.requests if one.url.host == "models.example.invalid"]

@@ -38,7 +38,7 @@ def ask(run: Run, question: Question) -> str:
     try:
         known = meaning(run, question.words)
     except RefusedError as error:
-        notes.append(f"Only passages that share words with the question were looked for. {error}")
+        notes.append(f"Only passages that share words with the question were looked for: {error}")
     with run.still():
         answer = _begin(run, question.within, question.skip)
         narrowing, open_names = _narrow(run, question, answer.places)

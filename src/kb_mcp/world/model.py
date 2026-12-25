@@ -6,7 +6,14 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from kb_mcp.world.http import TRIES, Reply, UnansweredError, patiently, understood
+from kb_mcp.world.http import (
+    TRIES,
+    Reply,
+    UnansweredError,
+    UnreachableError,
+    patiently,
+    understood,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -112,4 +119,8 @@ class Model:
     ) -> Reply:
         headers = {"Authorization": f"Bearer {self.key}"} if self.key else {}
         request = self.client.build_request(method, self.server + path, json=asked, headers=headers)
-        return patiently(self.client, request, self.wait, tries)
+        try:
+            return patiently(self.client, request, self.wait, tries)
+        except UnreachableError as error:
+            message = f"{error}: start the model's server, such as with `ollama serve`"
+            raise UnreachableError(message) from None
