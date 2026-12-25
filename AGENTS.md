@@ -84,14 +84,21 @@ project](#the-words-of-this-project), below, say how it is read and changed.
 
 The top-level folders; [the map](docs/README.md) lists the pages. In the package, each
 concept has a folder of its own, what ties concepts together is in `syncs/`, and names and
-values without meaning are in `shared/`; the folders that hold no entry are the old
-program's.
+values without meaning are in `shared/`. Three more places have no entry, since they mean
+nothing by themselves:
+
+- `world/` holds whatever touches the world: the disk, the sites, the model's server, the
+  settings. It decides nothing that a concept decides. Its readers of a source know the types
+  of Copy, which they hand documents over to, and no other concept.
+- `command.py` and `server.py` are the two ways in: what I type, and what an agent asks.
+
+A concept is given what it needs, such as an open database, and opens nothing itself. The
+contracts of import-linter in `pyproject.toml` hold all of this.
 
 ```
 src/kb_mcp/  the package
 tests/       the tests and their fixtures
 sandbox/     the fictional company seeded into the sandbox site, and its tests
-spikes/      the proof test of reading Atlassian Cloud through a browser session
 scripts/     release.py, which CD runs to release the commit that CI checked;
              evaluate.command, which Finder opens to run evaluate.py's evaluations
 deploy/      Grafana's LGTM container, to observe runs on this machine
