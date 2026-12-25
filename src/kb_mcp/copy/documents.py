@@ -232,4 +232,4 @@ class Age:
         """Say as of when it is known whole, or that it never was."""
         if self.as_of is None:
             return "never read whole"
-        return f"known whole as of {moments.told(self.as_of)}"
+        return f"known whole as of {moments.told(self.as_of)} UTC"

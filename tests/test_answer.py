@@ -25,7 +25,7 @@ def test_no_silence_for_proof() -> None:
     missed.miss("wiki/HR", "never read whole", "the site is closed")
 
     assert looked.give() == (
-        "Nothing was found in wiki/ENG, known whole as of 2026-12-01 00:00 or later."
+        "Nothing was found in wiki/ENG, known whole as of 2026-12-01 00:00 UTC or later."
     )
     assert "Could not look at all of wiki/HR, never read whole." in missed.give()
     assert "Why, for wiki/HR: the site is closed" in missed.give().partition("<<<")[2]

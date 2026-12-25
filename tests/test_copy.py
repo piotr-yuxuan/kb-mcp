@@ -80,7 +80,7 @@ def test_a_broken_reading_ages_nothing(office: Office) -> None:
     office.run("refresh", "--yes")
     said = office.run("ask", "invoice")
 
-    assert "all of wiki/ENG, known whole as of 2026-12-01 09:00." in said.out
+    assert "all of wiki/ENG, known whole as of 2026-12-01 09:00 UTC." in said.out
     assert "We keep each invoice for ten years." in said.out
     assert "gone" not in said.out
 
@@ -518,6 +518,6 @@ def test_the_status_says_how_old_and_why(office: Office) -> None:
 
     said = office.run("status").out
 
-    assert "wiki/ENG: 2 documents, known whole as of 2026-12-01 09:00. Its last reading" in said
+    assert "wiki/ENG: 2 documents, known whole as of 2026-12-01 09:00 UTC. Its last reading" in said
     assert "did not end." in said
     assert "Why, for wiki/ENG: HTTP 500 for /wiki/api/v2/spaces/101/pages" in said

@@ -3,9 +3,10 @@
 What each command says with `--help`. The program writes this page of itself: after a change to a
 command, run `uv run python -m tests.reference_pages`.
 
-A command ends with status 0 when all was done; with 1 when something was refused or could not be
-read, which it says on the standard error; with 2 when it was mistyped; with 130 when you stopped
-it. What you asked for goes to the standard output, and all else to the standard error.
+A command ends with status 0 when all was done, also when a question found nothing; with 1 when
+something was refused or could not be read, which it says on the standard error; with 2 when it was
+mistyped; with 130 when you stopped it. What you asked for goes to the standard output, and all
+else to the standard error.
 
 ## kb-mcp
 
@@ -63,7 +64,7 @@ options:
   -h, --help            show this help message and exit
   --data-dir FOLDER     where the copy is kept
   --name NAME           what to call this source; its kind, unless you say
-  -y, --yes             write without asking me first
+  -y, --yes             write without asking you first
 ```
 
 ## kb-mcp refresh
@@ -76,7 +77,7 @@ Read every scope that is followed, and say which could not be read whole.
 options:
   -h, --help            show this help message and exit
   --data-dir FOLDER     where the copy is kept
-  -y, --yes             write without asking me first
+  -y, --yes             write without asking you first
   --send-text-to SERVER
                         let text go to this model's server, which is elsewhere, during
                         this run alone
@@ -103,8 +104,9 @@ options:
   --who WHO             what this person wrote, said or took part in
   --as {author,editor,assignee,commenter,participant,speaker}
                         what WHO is to the text
-  --since WHEN          2026-10-19, 2026-10 or 2026
-  --until WHEN          the last day, month or year
+  --since WHEN          from the beginning of a day, a month or a year in UTC: 2026-10-19,
+                        2026-10 or 2026
+  --until WHEN          to the end of such a day, month or year
   --having FACT         a fact that a document has, such as status=Done or label=api
   --skip SKIP           what an answer said, such as 16-ab12cd34
   --send-text-to SERVER
@@ -169,7 +171,7 @@ positional arguments:
 options:
   -h, --help         show this help message and exit
   --data-dir FOLDER  where the copy is kept
-  -y, --yes          write without asking me first
+  -y, --yes          write without asking you first
 ```
 
 ## kb-mcp forget
@@ -180,12 +182,12 @@ usage: kb-mcp forget [-h] [--data-dir FOLDER] [-y] place
 Remove a scope with all its documents, or one document, from the copy.
 
 positional arguments:
-  place              a scope, or the ref of a document
+  place              a scope, such as wiki/ENG, or the ref of a document
 
 options:
   -h, --help         show this help message and exit
   --data-dir FOLDER  where the copy is kept
-  -y, --yes          write without asking me first
+  -y, --yes          write without asking you first
 ```
 
 ## kb-mcp person
@@ -217,7 +219,7 @@ positional arguments:
 options:
   -h, --help         show this help message and exit
   --data-dir FOLDER  where the copy is kept
-  -y, --yes          write without asking me first
+  -y, --yes          write without asking you first
 ```
 
 ## kb-mcp mean
@@ -234,7 +236,7 @@ positional arguments:
 options:
   -h, --help         show this help message and exit
   --data-dir FOLDER  where the copy is kept
-  -y, --yes          write without asking me first
+  -y, --yes          write without asking you first
 ```
 
 ## kb-mcp take-back
@@ -251,7 +253,7 @@ positional arguments:
 options:
   -h, --help         show this help message and exit
   --data-dir FOLDER  where the copy is kept
-  -y, --yes          write without asking me first
+  -y, --yes          write without asking you first
 ```
 
 ## kb-mcp questions
@@ -283,7 +285,7 @@ options:
   --data-dir FOLDER   where the copy is kept
   --nothing           say that nothing answers it
   --file FILE         take the questions of this YAML file instead
-  -y, --yes           write without asking me first
+  -y, --yes           write without asking you first
 ```
 
 ## kb-mcp evaluate
@@ -298,11 +300,11 @@ options:
   -h, --help            show this help message and exit
   --data-dir FOLDER     where the copy is kept
   --way {words,meaning,both}
-                        how to search; by words, then by both, unless you say
+                        how to search; words and then both, unless you say
   --against TRIAL       compare with this earlier trial
   --figures FILE        write a new file, in JSON, of what each question was given; it
                         holds no word of them
-  -y, --yes             write without asking me first
+  -y, --yes             write without asking you first
   --send-text-to SERVER
                         let text go to this model's server, which is elsewhere, during
                         this run alone
@@ -321,7 +323,7 @@ positional arguments:
 options:
   -h, --help         show this help message and exit
   --data-dir FOLDER  where the copy is kept
-  -y, --yes          write without asking me first
+  -y, --yes          write without asking you first
 ```
 
 ## kb-mcp sign-out
@@ -337,7 +339,7 @@ positional arguments:
 options:
   -h, --help         show this help message and exit
   --data-dir FOLDER  where the copy is kept
-  -y, --yes          write without asking me first
+  -y, --yes          write without asking you first
 ```
 
 ## kb-mcp serve

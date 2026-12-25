@@ -21,6 +21,13 @@ if TYPE_CHECKING:
     from kb_mcp.syncs import Run
 
 
+# What may be said to ask, for whoever types it and for an agent alike.
+REF = "the ref of a document, its address, or its name, such as ENG-12"
+PLACE = "a scope, such as wiki/ENG, or the ref of a document"
+FACT = "a fact that a document has, such as status=Done or label=api"
+WHEN = "a day, a month or a year in UTC: 2026-10-19, 2026-10 or 2026"
+
+
 @dataclass(frozen=True, slots=True)
 class Narrowed:
     """What I narrow a question to, as I say it: places, somebody, in one role, a time, facts."""

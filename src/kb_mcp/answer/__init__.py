@@ -199,7 +199,9 @@ class Answer:
             lines.append("Nothing was found, which does not prove that there is nothing.")
         elif not self.quoted and not beyond:
             places = ", ".join(self.places) or "the copy, which holds nothing yet"
-            known = f", known whole as of {moments.told(self.as_of)} or later" if self.as_of else ""
+            known = (
+                f", known whole as of {moments.told(self.as_of)} UTC or later" if self.as_of else ""
+            )
             lines.append(f"Nothing {'more ' if self.already else ''}was found in {places}{known}.")
         if self.over:
             lines.append(f"There is more than fits here. {more}".rstrip())

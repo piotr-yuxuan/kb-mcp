@@ -29,9 +29,10 @@ COMMANDS_HEAD = """\
 What each command says with `--help`. The program writes this page of itself: after a change to a
 command, run `uv run python -m tests.reference_pages`.
 
-A command ends with status 0 when all was done; with 1 when something was refused or could not be
-read, which it says on the standard error; with 2 when it was mistyped; with 130 when you stopped
-it. What you asked for goes to the standard output, and all else to the standard error.
+A command ends with status 0 when all was done, also when a question found nothing; with 1 when
+something was refused or could not be read, which it says on the standard error; with 2 when it was
+mistyped; with 130 when you stopped it. What you asked for goes to the standard output, and all
+else to the standard error.
 """
 TOOLS_HEAD = f"""\
 # The tools of the server

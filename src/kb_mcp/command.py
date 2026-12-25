@@ -246,7 +246,7 @@ def _option(*names: str, **how: object) -> tuple[tuple[str, ...], dict[str, Any]
 
 DATA_DIR = _option("--data-dir", metavar="FOLDER", help="where the copy is kept")
 YES = _option(
-    "-y", "--yes", action="store_true", default=False, help="write without asking me first"
+    "-y", "--yes", action="store_true", default=False, help="write without asking you first"
 )
 SENDS = _option(
     "--send-text-to",
@@ -285,28 +285,30 @@ COMMANDS = {
             "--who", default="", metavar="WHO", help="what this person wrote, said or took part in"
         ),
         _option("--as", dest="role", default="", choices=ROLES, help="what WHO is to the text"),
-        _option("--since", default="", metavar="WHEN", help="2026-10-19, 2026-10 or 2026"),
-        _option("--until", default="", metavar="WHEN", help="the last day, month or year"),
+        _option("--since", default="", metavar="WHEN", help=f"from the beginning of {asking.WHEN}"),
+        _option(
+            "--until", default="", metavar="WHEN", help="to the end of such a day, month or year"
+        ),
         _option(
             "--having",
             action="append",
             default=[],
             metavar="FACT",
-            help="a fact that a document has, such as status=Done or label=api",
+            help=asking.FACT,
         ),
         SKIP,
         SENDS,
     ),
     read: (
-        _option("ref", help="the ref of a document, its address, or its name, such as ENG-12"),
+        _option("ref", help=asking.REF),
         _option(
             "--start", type=behind, default=START, help="what an answer said, such as 9000-ab12cd34"
         ),
     ),
-    browse: (_option("place", help="a scope, such as wiki/ENG, or the ref of a document"), SKIP),
+    browse: (_option("place", help=asking.PLACE), SKIP),
     status: (),
     unfollow: (_option("scope", help="such as wiki/ENG"), YES),
-    forget: (_option("place", help="a scope, or the ref of a document"), YES),
+    forget: (_option("place", help=asking.PLACE), YES),
     person: (_option("name", nargs="?", help="a name or an identity"),),
     join: (
         _option("one", help="an identity, as `kb-mcp person NAME` gives it"),
@@ -340,7 +342,7 @@ COMMANDS = {
             "--way",
             action="append",
             choices=evaluating.WAYS,
-            help="how to search; by words, then by both, unless you say",
+            help=f"how to search; {' and then '.join(evaluating.USUAL)}, unless you say",
         ),
         _option("--against", type=int, metavar="TRIAL", help="compare with this earlier trial"),
         _option(
@@ -369,7 +371,8 @@ def _parser() -> argparse.ArgumentParser:
         command = commands.add_parser(
             do.__name__.replace("_", "-"), help=said, description=said, allow_abbrev=False
         )
-        # A command that writes nothing has nothing to ask me; one that sends no text, no server.
+        # Nobody is asked before a command that changes nothing of theirs: `ask` alone writes, and
+        # keeps the question. One that sends no text has no server to name.
         command.set_defaults(do=do, yes=True, send_text_to=[], figures=None)
         for names, how in options if do is completion else (DATA_DIR, *options):
             command.add_argument(*names, **how)
