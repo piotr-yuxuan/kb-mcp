@@ -35,12 +35,12 @@ def read(office: Office, ref: str) -> str:
 
 def test_the_folder_is_never_written_to(office: Office, log: Path) -> None:
     """The program never writes to a source: not one byte nor time of the log changes."""
-    before = {path: path.stat().st_mtime_ns for path in log.rglob("*")}
+    before = {path: path.stat().st_mtime_ns for path in (log, *log.rglob("*"))}
 
     office.run("refresh", "--yes")
     read(office, "t-20261027-1")
 
-    assert {path: path.stat().st_mtime_ns for path in log.rglob("*")} == before
+    assert {path: path.stat().st_mtime_ns for path in (log, *log.rglob("*"))} == before
 
 
 @pytest.mark.usefixtures("log")
@@ -181,6 +181,19 @@ def test_a_sentence_with_a_colon_is_no_speaker(office: Office, log: Path) -> Non
     assert "[Jan van der Berg]\nAgreed." in said
     assert "[Maria dos Santos]\nNot me." in said
     assert "[Jean d'Ormesson]\nNor me.\n\n[not said by whom]\nAda of York: Why not?" in said
+
+
+def test_code_that_holds_a_fence_stays_in_its_own(office: Office, log: Path) -> None:
+    """ReadAsItStood: nothing in a block of code can close it, and one without an end has all."""
+    said = (
+        "* Snippets\n#+begin_src md\n```sh\nls\n```\n#+end_src\nAfter.\n#+begin_example\n# last\n"
+    )
+    (log / "todo.org").write_text((log / "todo.org").read_text() + said)
+
+    office.run("refresh", "--yes")
+    shown = office.run("ask", "snippets").out
+
+    assert "````md\n```sh\nls\n```\n````\nAfter.\n```\n# last\n```" in shown
 
 
 def test_an_entry_without_a_date_has_none(office: Office, log: Path) -> None:

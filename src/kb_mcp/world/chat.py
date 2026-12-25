@@ -17,7 +17,7 @@ from kb_mcp.copy import Document, Named, Part, Shown
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.world import files
-from kb_mcp.world.http import understood
+from kb_mcp.world.sent import an_object, understood
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -141,7 +141,7 @@ class Chat:
             )
 
     def _know_the_format(self) -> None:
-        said = _json(files.read(self._root, self._root / "source.json"), "source.json")
+        said = an_object(files.read(self._root, self._root / "source.json"), "source.json")
         # True and "1" are no number, though Python would call the first of them one.
         if type(said.get("format")) is not int or said["format"] != FORMAT:
             message = f"source.json: the format is not {FORMAT}, the only one that I can read"
@@ -149,7 +149,7 @@ class Chat:
 
     def _object(self, path: Path, rules: dict[str, tuple[bool, str]]) -> dict[str, Any]:
         where = str(path.relative_to(self._root))
-        said = _json(files.read(self._root, path), where)
+        said = an_object(files.read(self._root, path), where)
         _hold(said, rules, where)
         return said
 
@@ -166,7 +166,7 @@ class Chat:
         found = []
         for number, line in enumerate(text[:-1].split("\n"), 1):
             at = f"{where}, line {number}"
-            message = _json(line, at)
+            message = an_object(line, at)
             _hold(message, MESSAGE, at)
             if message["type"] == "Note":
                 _hold(message, NOTE, at)
@@ -206,28 +206,17 @@ def _part(message: dict[str, Any], answered: dict[str, Any]) -> Part:
     said = []
     if first := answered.get(message.get("inReplyTo") or message.get("thread")):
         whom = (first["attributedTo"] or {}).get("name", "somebody")
-        said.append(f"(To {whom}, {first['published'][:16].replace('T', ' ')})")
+        said.append(f"(To {whom}, {moments.told(_published(first))})")
     said.append(message["content"] if message["type"] == "Note" else "(This message was deleted.)")
     if edited := message.get("updated"):
-        said.append(f"(Edited {edited[:16].replace('T', ' ')})")
+        said.append(f"(Edited {moments.told(moments.read(edited))})")
     return Part("\n".join(said), by or None, _published(message))
-
-
-def _json(said: str, where: str) -> dict[str, Any]:
-    try:
-        found = json.loads(said)
-    except ValueError, RecursionError:
-        found = None
-    if not isinstance(found, dict):
-        message = f"{where}: this is not a JSON object"
-        raise RefusedError(message)
-    return found
 
 
 def _hold(said: object, rules: dict[str, tuple[bool, str]], where: str) -> None:
     """Refuse an object of which a field that I know is missing, or off its rule."""
     if not isinstance(said, dict):
-        message = f"{where}: this is not a JSON object"
+        message = f"{where} is not a JSON object"
         raise RefusedError(message)
     for name, (required, rule) in rules.items():
         if name not in said:

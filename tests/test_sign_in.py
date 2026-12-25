@@ -133,7 +133,9 @@ def test_a_renewed_cookie_serves_the_next_run(office: Office) -> None:
     office.environ.clear()
     office.run("sign-in", SITE, "--yes")
     given = httpx.Response(
-        200, json={"type": "known"}, headers={"Set-Cookie": "tenant.session.token=second; Path=/"}
+        200,
+        json={"type": "known", "accountId": "acc-1"},
+        headers={"Set-Cookie": "tenant.session.token=second; Path=/"},
     )
     office.site.fail = lambda path: given if path.endswith("/user/current") else None
     office.run("refresh", "--yes")
@@ -170,7 +172,7 @@ class Page:
     def wait_for_timeout(self, _: float) -> None:
         """Let some time pass."""
 
-    def evaluate(self, _: str) -> bool:
+    def evaluate(self, *_: object) -> bool:
         """Say whether the site knows me, unless the page is on its way to another."""
         self.asked += 1
         if self.asked == 1:

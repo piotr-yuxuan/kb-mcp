@@ -4,7 +4,10 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from itertools import takewhile
 from typing import TYPE_CHECKING
+
+from kb_mcp.world import marks
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -14,7 +17,9 @@ TAGS = re.compile(r"(?:^|\s+):([\w@#%:]+):\s*$")
 COOKIE = re.compile(r"\s*\[(?:\d*/\d*|\d*%)\]")
 LEAD = re.compile(r"(?:\[#\w\]|COMMENT)(?:\s+|$)")
 PROPERTY = re.compile(r"\s*:([\w-]+):\s*(.*?)\s*$")
-PLANNED = re.compile(r"\s*(?:SCHEDULED|DEADLINE|CLOSED):")
+# The words of org itself that stand before a date, below a heading.
+DATES = ("SCHEDULED", "DEADLINE", "CLOSED")
+PLANNED = re.compile(rf"\s*(?:{'|'.join(DATES)}):")
 WORDS_OF_STATE = re.compile(r"#\+(?:SEQ_|TYP_)?TODO:(.*)", re.IGNORECASE)
 SETTING = re.compile(r"#\+(\w+):\s*(.*)")
 CODE = re.compile(r"\s*#\+begin_(?:src|example)\b\s*([\w+#-]*)", re.IGNORECASE)
@@ -93,7 +98,7 @@ def is_heading(line: str) -> bool:
 
 def markdown(heading: Heading, level: int = 1) -> str:
     """Write a heading, and all below it, with its words as they stand."""
-    said = [f"{'#' * min(level, 6)} {heading.written}", words(heading.lines)]
+    said = [marks.heading(level, heading.written), words(heading.lines)]
     said += [markdown(one, level + 1) for one in heading.below]
     return "\n\n".join(filter(None, said))
 
@@ -101,20 +106,14 @@ def markdown(heading: Heading, level: int = 1) -> str:
 def words(lines: list[str]) -> str:
     """Write lines that hold no heading; only what Markdown would misread is written otherwise."""
     written = []
-    coded = False
-    for line in lines:
-        if not coded and (found := CODE.match(line)):
-            coded = True
-            written.append(f"```{found[1]}")
-        elif coded and CODE_END.match(line):
-            coded = False
-            written.append("```")
-        elif not coded and line.startswith("# "):
-            written.append(f"\\{line}")
+    rest = iter(lines)
+    for line in rest:
+        if found := CODE.match(line):
+            # A block that nothing ends goes on to the last line.
+            code = takewhile(lambda one: not CODE_END.match(one), rest)
+            written.append(marks.fenced("\n".join(code), found[1]))
         else:
-            written.append(line)
-    if coded:
-        written.append("```")
+            written.append(f"\\{line}" if line.startswith("# ") else line)
     return "\n".join(written).strip("\n")
 
 

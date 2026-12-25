@@ -11,8 +11,8 @@ from kb_mcp.copy import Document, Named, Part, Shown
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.world.html import markdown
-from kb_mcp.world.http import understood
-from kb_mcp.world.site import NotShownError
+from kb_mcp.world.sent import understood
+from kb_mcp.world.site import NotShownError, identity
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -49,20 +49,12 @@ class Confluence:
 
     def list(self, key: str, held: Collection[str]) -> Shown:
         """List a space whole: the revision of each document that it shows, by its ref."""
-        with understood(f"the list of {key}"):
-            self._be_known()
+        with understood(f"the list of {key}"), self._site.knowing_me(self.kind):
             listed = self._list(key)
             self._add_folders(key, held)
-            # A sign-in that ended meanwhile would have made the list shorter, and in silence.
-            self._be_known()
-            return Shown(
-                {ref: _revision(entry) for ref, entry in listed.items() if entry["key"] == key}
-            )
-
-    def _be_known(self) -> None:
-        """See that the site knows me: it answers a stranger too, with less and with no error."""
-        if self._site.get("/wiki/rest/api/user/current").get("type") != "known":
-            self._site.refuse()
+        return Shown(
+            {ref: _revision(entry) for ref, entry in listed.items() if entry["key"] == key}
+        )
 
     def _list(self, key: str) -> dict[str, dict[str, Any]]:
         spaces = list(self._site.pages("/wiki/api/v2/spaces", keys=key))
@@ -108,7 +100,7 @@ class Confluence:
         changed = version.get("createdAt") or page.get("createdAt")
         at = moments.read(changed)
         named = tuple(
-            Named(page["names"][account], f"atlassian:{account}", role)
+            Named(page["names"][account], identity(account), role)
             for account, role in (
                 (page.get("authorId"), "author"),
                 (version.get("authorId"), "editor"),
@@ -173,14 +165,14 @@ class Confluence:
 
     def _link(self, address: str) -> str:
         """Write a link to a document of this source as its ref, and any other whole."""
-        address = self._site.at + address if address.startswith("/") else address
+        address = self._site.whole(address)
         if not address.startswith(self._site.at + "/"):
             return address
         split = urlsplit(address)
         number = PAGE.match(split.path)
         old = parse_qs(split.query).get("pageId", [""])[0]
         if number or old.isdecimal():
-            return f"{self._name}:{number[1] if number else old}"
+            return self._ref(number[1] if number else old)
         return address.partition("?")[0]
 
 

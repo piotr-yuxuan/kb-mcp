@@ -125,6 +125,16 @@ def test_an_address_that_is_none_is_named(office: Office, said: str) -> None:
     assert "KB_MCP_MODEL_URL is not an address" in office.run("status").aside
 
 
+def test_the_home_of_the_machine_is_meant(office: Office) -> None:
+    """A folder is typed the same way for a source as for the copy: ~ is my home."""
+    (office.home / "log").mkdir()
+
+    said = office.run("follow", "worklog", "~/log", "--yes")
+
+    assert said.status == 0, said.aside
+    assert "Following worklog/notes, worklog/transcripts: kb-mcp refresh reads it." in said.aside
+
+
 def test_a_folder_that_cannot_be_made_is_refused(office: Office) -> None:
     """The system's own reason is given, with what to do."""
     office.home.joinpath("file").write_text("")

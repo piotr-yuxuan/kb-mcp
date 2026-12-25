@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import argcomplete
 
-from kb_mcp.copy import ROLES, Source
+from kb_mcp.copy import ROLES, Scope, Source
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking, evaluating, forgetting, opened, refreshing, signing_in
 from kb_mcp.world import golden, site, sources
@@ -61,15 +61,14 @@ class Terminal:
 
 def follow(given: argparse.Namespace, run: Run, _: Terminal) -> None:
     """Follow the scopes of a source; the first refresh reads them."""
-    place = sources.place(given.kind, given.place)
+    place = sources.place(given.kind, given.place, run.machine.home)
     source = Source(given.name or given.kind, given.kind, place)
     keys = sources.keys(given.kind, place, given.scope)
     with run.together():
         for key in keys:
             run.copy.follow(source, key)
-    run.tell(
-        f"Following {', '.join(f'{source.name}/{key}' for key in keys)}: kb-mcp refresh reads it."
-    )
+    followed = ", ".join(str(Scope(source.name, key)) for key in keys)
+    run.tell(f"Following {followed}: kb-mcp refresh reads it.")
 
 
 def serve(_: argparse.Namespace, run: Run, __: Terminal) -> None:

@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from kb_mcp.shared.refused import RefusedError
-from kb_mcp.world import site
+from kb_mcp.world import files, site
 from kb_mcp.world.chat import Chat
 from kb_mcp.world.confluence import Confluence
 from kb_mcp.world.jira import Jira
@@ -14,6 +13,7 @@ from kb_mcp.world.worklog import WorkLog
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
+    from pathlib import Path
 
     from kb_mcp.copy import Document, Shown, Source
     from kb_mcp.world.site import Site
@@ -43,11 +43,11 @@ FOLDERS = {reader.kind: reader for reader in (WorkLog, Chat)}
 KINDS = SITES | FOLDERS
 
 
-def place(kind: str, said: str) -> str:
+def place(kind: str, said: str, home: Path) -> str:
     """Give the place of a source as it is kept, from what I typed."""
     if kind in SITES:
         return site.address(said)
-    folder = Path(said).expanduser().absolute()
+    folder = files.folder(said, home)
     if not folder.is_dir():
         message = f"{folder} is no folder: give the one that holds the source."
         raise RefusedError(message)

@@ -18,9 +18,9 @@ from typing import TYPE_CHECKING, Any
 from kb_mcp.copy import Document, Named, Part, Shown
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
-from kb_mcp.world import files, org
-from kb_mcp.world.http import understood
+from kb_mcp.world import files, marks, org
 from kb_mcp.world.org import Heading
+from kb_mcp.world.sent import understood
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator
@@ -41,7 +41,7 @@ QUOTE = re.compile(r"\s*#\+begin_quote\b", re.IGNORECASE)
 QUOTE_END = re.compile(r"\s*#\+end_quote\b", re.IGNORECASE)
 # Who speaks: a time perhaps, then a name of a few words, a colon, and what they say.
 TURN = re.compile(r"\s*(\[[^\]]*\]\s+)?([^\W\d_][^:\[\]]{0,63}?)\s*:\s+(.*)")
-NO_NAMES = frozenset({"SCHEDULED", "DEADLINE", "CLOSED", "CLOCK"})
+NO_NAMES = frozenset({*org.DATES, "CLOCK"})
 # What stands in small between the words of a name, in the languages that have it.
 PARTICLES = re.compile(
     "abu|a[flv]|bint?|d[aeio]|d[ao]s|de[lnr]|du|el?|ibn|l[aeo]s?|te[nr]|v[ao]n|y|zu[mr]?"
@@ -280,7 +280,7 @@ def _sent(kind: str, headings: list[Heading], joined: list[Heading]) -> dict[str
         meetings = [below for below in heading.below if kind == "day" and _is_meeting(below)]
         others = [below for below in heading.below if below not in meetings]
         texts.append(org.markdown(replace(heading, below=others)))
-        texts.extend(f"## {meeting.written}" for meeting in meetings)
+        texts.extend(marks.heading(2, meeting.written) for meeting in meetings)
     texts.extend(org.markdown(piece, 2) for piece in joined)
     return {
         "kind": kind,
@@ -316,7 +316,7 @@ def _transcript(sent: dict[str, Any]) -> dict[str, Any]:
     text = org.parse(sent["text"])
     lines = list(text.lines)
     for heading in (one for top in text.top for one in top.whole()):
-        lines += ["", f"{'#' * min(heading.level + 1, 6)} {heading.written}", *heading.lines]
+        lines += ["", marks.heading(heading.level + 1, heading.written), *heading.lines]
     parts = tuple(_turns(lines))
     first = text.top[0].title if text.top else ""
     title = text.settings.get("TITLE") or first or f"Transcript {sent['file']}"

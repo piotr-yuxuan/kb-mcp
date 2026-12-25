@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import time
+from contextlib import contextmanager
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
@@ -11,7 +12,8 @@ from urllib.parse import urlsplit
 import httpx
 
 from kb_mcp.shared.refused import RefusedError
-from kb_mcp.world.http import UnansweredError, patiently, understood
+from kb_mcp.world.http import patiently
+from kb_mcp.world.sent import understood
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Mapping
@@ -20,10 +22,13 @@ if TYPE_CHECKING:
 MOST_PAGES = 10_000
 # What a site answers to somebody whom it does not know: a refusal, or the way to its door.
 NOT_ME = frozenset({301, 302, 303, 307, 308, 401})
+# Where each product says who I am: an account may have one of the two alone. A stranger is refused,
+# or is given an answer without an accountId.
+WHO_I_AM = {"confluence": "/wiki/rest/api/user/current", "jira": "/rest/api/3/myself"}
 ADDRESS = re.compile(r"https://[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?")
 
 
-class NotShownError(UnansweredError):
+class NotShownError(RefusedError):
     """The site shows this to nobody, or not to me: it does not say which."""
 
 
@@ -36,6 +41,11 @@ def address(said: str) -> str:
         )
         raise RefusedError(message)
     return found
+
+
+def identity(account: str) -> str:
+    """Give the identity that an account is: one person has the same in both products."""
+    return f"atlassian:{account}"
 
 
 class Proof(httpx.Auth):
@@ -95,7 +105,7 @@ class Site:
         url = self.at + path
         if urlsplit(url).netloc != urlsplit(self.at).netloc:
             message = f"{self.at} sent me elsewhere for a part of its answer, and I did not go"
-            raise UnansweredError(message)
+            raise RefusedError(message)
         request = self._client.build_request(
             "GET", url, params=asked or None, headers={"Accept": "application/json"}
         )
@@ -108,15 +118,33 @@ class Site:
             raise NotShownError(message)
         if reply.status != 200:  # noqa: PLR2004
             message = f"HTTP {reply.status} for {where}"
-            raise UnansweredError(message)
+            raise RefusedError(message)
         return reply.read(where)
+
+    @contextmanager
+    def knowing_me(self, product: str) -> Iterator[None]:
+        """List something only if the site knows me both before it and after it.
+
+        It lists less to a stranger, and with no error: also to me, once a sign-in has ended.
+        """
+        self._be_known(product)
+        yield
+        self._be_known(product)
+
+    def _be_known(self, product: str) -> None:
+        if not self.get(WHO_I_AM[product]).get("accountId"):
+            self.refuse()
+
+    def whole(self, address: str) -> str:
+        """Give an address whole: one that begins with a slash leads to this site."""
+        return self.at + address if address.startswith("/") else address
 
     def refuse(self) -> None:
         """Take note that the site does not know me any more, and say what I must do."""
         self._proof.expire()
         self._proof.headers()
         message = f"{self.at} does not take my sign-in"
-        raise UnansweredError(message)
+        raise RefusedError(message)
 
     def pages(self, path: str, **asked: str | int) -> Iterator[dict[str, Any]]:
         """Give each result of a list, whose every page says where the next one is."""
@@ -131,4 +159,4 @@ class Site:
             # The address of the next page is whole: anything added to it would lose its place.
             path, asked = following, {}
         message = f"the list at {path.partition('?')[0]} never ends"
-        raise UnansweredError(message)
+        raise RefusedError(message)

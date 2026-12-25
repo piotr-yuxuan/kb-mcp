@@ -10,8 +10,8 @@ from kb_mcp.copy import Document, Named, Part, Shown
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.world.html import markdown
-from kb_mcp.world.http import UnansweredError, understood
-from kb_mcp.world.site import MOST_PAGES
+from kb_mcp.world.sent import understood
+from kb_mcp.world.site import MOST_PAGES, identity
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
@@ -50,14 +50,10 @@ class Jira:
 
     def list(self, key: str, _: Collection[str] = ()) -> Shown:
         """List a project whole: when each issue was last changed, by its ref."""
-        # A search answers a stranger with what a stranger may see, and an unknown project with
-        # no word of which: these two say what is wrong.
-        self._site.get("/rest/api/3/myself")
-        self._site.get(f"/rest/api/3/project/{key}")
-        with understood(f"the list of {key}"):
+        with understood(f"the list of {key}"), self._site.knowing_me(self.kind):
+            # A search answers an unknown project with no word of which: this says what is wrong.
+            self._site.get(f"/rest/api/3/project/{key}")
             shown = {self._ref(issue["key"]): _revision(issue) for issue in self._search(key)}
-        # A sign-in that ended meanwhile would have made the list shorter, and in silence.
-        self._site.get("/rest/api/3/myself")
         return Shown(shown)
 
     def _ref(self, key: str) -> str:
@@ -110,7 +106,7 @@ class Jira:
             revision=_revision(issue),
             parts=(description, *parts),
             above=self._ref(parent["key"]) if parent else None,
-            address=f"{self._site.at}/browse/{issue['key']}",
+            address=f"{self._site.at}{BROWSED}{issue['key']}",
             changed=moments.read(fields["updated"]),
             facts=tuple(self._facts(fields)),
             named=tuple(filter(None, (author, *others))),
@@ -133,7 +129,7 @@ class Jira:
                 return
             asked["nextPageToken"] = following
         message = f"the list of {key} never ends"
-        raise UnansweredError(message)
+        raise RefusedError(message)
 
     def _comments(self, path: str) -> Iterator[dict[str, Any]]:
         """Give every comment, from where the last answer stopped, however few it gave."""
@@ -150,9 +146,9 @@ class Jira:
 
     def _link(self, address: str) -> str:
         """Write a link to an issue of this source as its ref, and any other whole."""
-        address = self._site.at + address if address.startswith("/") else address
+        address = self._site.whole(address)
         path = address.removeprefix(self._site.at + BROWSED).partition("?")[0]
-        return f"{self._name}:{path}" if ISSUE_KEY.fullmatch(path) else address
+        return self._ref(path) if ISSUE_KEY.fullmatch(path) else address
 
     def _facts(self, fields: dict[str, Any]) -> Iterator[tuple[str, str]]:
         for name, field in ONE.items():
@@ -166,7 +162,7 @@ class Jira:
         for link in fields.get("issuelinks", ()):
             way = "inward" if "inwardIssue" in link else "outward"
             other = link[f"{way}Issue"]["key"]
-            yield "link", f"{link['type'][way]} {self._name}:{other}"
+            yield "link", f"{link['type'][way]} {self._ref(other)}"
 
 
 def _revision(issue: dict[str, Any]) -> str:
@@ -177,4 +173,4 @@ def _revision(issue: dict[str, Any]) -> str:
 def _named(person: dict[str, Any] | None, role: str) -> Named | None:
     if not person or not person.get("displayName"):
         return None
-    return Named(person["displayName"], f"atlassian:{person['accountId']}", role)
+    return Named(person["displayName"], identity(person["accountId"]), role)

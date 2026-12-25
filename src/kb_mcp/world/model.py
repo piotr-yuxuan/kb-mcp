@@ -6,14 +6,9 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from kb_mcp.world.http import (
-    TRIES,
-    Reply,
-    UnansweredError,
-    UnreachableError,
-    patiently,
-    understood,
-)
+from kb_mcp.shared.refused import RefusedError
+from kb_mcp.world.http import TRIES, Reply, UnreachableError, patiently
+from kb_mcp.world.sent import understood
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -63,7 +58,7 @@ class Model:
             return None
         if reply.status != 200:  # noqa: PLR2004
             message = f"{self.server} answered HTTP {reply.status} for its list of models"
-            raise UnansweredError(message)
+            raise RefusedError(message)
         with understood("the server's list of models"):
             for model in reply.read("the server's list of models")["models"]:
                 if model["name"].removesuffix(":latest") == self.name.removesuffix(":latest"):
@@ -71,7 +66,7 @@ class Model:
         message = (
             f"{self.server} does not have the model {self.name}: run `ollama pull {self.name}`"
         )
-        raise UnansweredError(message)
+        raise RefusedError(message)
 
     def meanings(self, texts: Sequence[str]) -> list[list[float] | None]:
         """Ask what each of these passages means; nothing for one that the model cannot take."""
@@ -82,7 +77,7 @@ class Model:
             found = [one[0] if one else None for one in each]
             if not any(found):
                 message = f"{self.server} refuses every text for the model {self.name}"
-                raise UnansweredError(message)
+                raise RefusedError(message)
         return found or [None]
 
     def meaning_of_question(self, question: str) -> list[float]:
@@ -91,7 +86,7 @@ class Model:
         found = self._meanings([self._taught()[0] + question], tries=1)
         if found is None:
             message = f"{self.server} does not take this question for the model {self.name}"
-            raise UnansweredError(message)
+            raise RefusedError(message)
         return found[0]
 
     def _taught(self) -> tuple[str, str]:
@@ -106,10 +101,10 @@ class Model:
             return None
         if reply.status in {401, 403}:
             message = f"{self.server} refuses the key: check KB_MCP_MODEL_KEY"
-            raise UnansweredError(message)
+            raise RefusedError(message)
         if reply.status != 200:  # noqa: PLR2004
             message = f"{self.server} answered HTTP {reply.status} for the model {self.name}"
-            raise UnansweredError(message)
+            raise RefusedError(message)
         with understood("the meanings"):
             said = {one["index"]: one["embedding"] for one in reply.read("the meanings")["data"]}
             return [[float(number) for number in said[at]] for at in range(len(texts))]

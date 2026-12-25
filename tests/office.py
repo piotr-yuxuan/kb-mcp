@@ -119,7 +119,10 @@ class FakeSite:
                 return httpx.Response(401)
             return _object({"type": "anonymous"}) if "current" in split.path else _gone()
         for path, answer in (
-            (r"/wiki/rest/api/user/current", lambda: _object({"type": "known"})),
+            (
+                r"/wiki/rest/api/user/current",
+                lambda: _object({"type": "known", "accountId": "acc-1"}),
+            ),
             (r"/wiki/rest/api/user/bulk", lambda: self._people(asked["accountId"])),
             (r"/wiki/api/v2/spaces", lambda: self._spaces(asked["keys"])),
             (r"/wiki/api/v2/spaces/(\d+)/(\w+)", lambda *found: self._list(*found, asked)),

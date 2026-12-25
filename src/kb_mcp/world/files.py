@@ -1,16 +1,21 @@
-"""Files of a folder that is read in place, and never written to."""
+"""Folders that I name, and the files of one that is read in place, and never written to."""
 
 from __future__ import annotations
 
 import hashlib
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 from kb_mcp.shared.refused import RefusedError
 
-if TYPE_CHECKING:
-    from pathlib import Path
-
 MOST_BYTES = 32 * 2**20
+
+
+def folder(said: str, home: Path) -> Path:
+    """Give the folder that I typed, where ~ is my home."""
+    path = Path(said)
+    if path.parts and path.parts[0] == "~":
+        path = home.joinpath(*path.parts[1:])
+    return path.absolute()
 
 
 def read(root: Path, path: Path) -> str:

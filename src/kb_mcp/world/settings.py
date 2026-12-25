@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 import platformdirs
 
 from kb_mcp.shared.refused import RefusedError
-from kb_mcp.world import browser, site
+from kb_mcp.world import browser, files, site
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -62,7 +62,7 @@ def load(machine: Machine, data_dir: str | None = None) -> Settings:
         said["data_dir"] = data_dir
     folder = said.get("data_dir")
     return Settings(
-        folder=_folder(folder, machine.home) if folder else _own_folder(machine),
+        folder=files.folder(folder, machine.home) if folder else _own_folder(machine),
         model=said.get("model", MODEL),
         model_url=_server(said.get("model_url", MODEL_URL)),
         model_key=said.get("model_key"),
@@ -88,13 +88,6 @@ def _file(machine: Machine) -> dict[str, str]:
             )
             raise RefusedError(message)
     return said
-
-
-def _folder(said: str, home: Path) -> Path:
-    path = Path(said)
-    if path.parts and path.parts[0] == "~":
-        path = home.joinpath(*path.parts[1:])
-    return path.absolute()
 
 
 def _own_folder(machine: Machine) -> Path:

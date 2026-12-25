@@ -9,7 +9,9 @@ from typing import TYPE_CHECKING
 import httpx
 import pytest
 
-from tests.office import MODEL_SERVER, SECRETS, SITE, TOKEN
+from kb_mcp.shared.refused import RefusedError
+from kb_mcp.world.site import Proof, Site
+from tests.office import COOKIE, MODEL_SERVER, SECRETS, SITE
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -95,9 +97,11 @@ def test_a_server_that_cannot_say_counts_as_elsewhere(office: Office) -> None:
 def test_no_credential_is_said_or_left_for_others(office: Office) -> None:
     """The token is in no message and no file, and nobody else can read what is kept."""
     said = everything(office)
-    office.site.fail = lambda _: httpx.Response(401, text=TOKEN)
-    office.site.write("1", "Invoices", "<p>Changed.</p>")
-    said += everything(office)
+    # A proxy, or a page of faults, may send back all that it was shown.
+    shown = "\n".join(SECRETS)
+    for status in (200, 302, 400, 403, 404, 500, 401):
+        office.site.fail = lambda _, status=status: httpx.Response(status, text=shown)
+        said += everything(office)
 
     assert not [secret for secret in SECRETS for one in said if secret in one]
     kept = [path for path in office.folder.rglob("*") if path.is_file()]
@@ -106,6 +110,18 @@ def test_no_credential_is_said_or_left_for_others(office: Office) -> None:
     assert not [secret for secret in SECRETS if secret.encode() in held]
     assert {stat.S_IMODE(path.stat().st_mode) for path in kept} == {0o600}
     assert stat.S_IMODE(office.folder.stat().st_mode) == 0o700
+
+
+def test_a_refused_sign_in_is_not_said() -> None:
+    """Somebody may sign in anew while a request is under way: the refusal still tells nothing."""
+    proof = Proof(headers=lambda: {"Cookie": COOKIE}, renew=lambda _: None, expire=lambda: None)
+    stranger = httpx.MockTransport(lambda _: httpx.Response(401, text=COOKIE))
+    site = Site(f"https://{SITE}", httpx.Client(transport=stranger), proof)
+
+    with pytest.raises(RefusedError) as refused:
+        site.get("/wiki/api/v2/spaces")
+
+    assert str(refused.value) == f"https://{SITE} does not take my sign-in"
 
 
 def test_no_cookie_is_said_or_left_for_others(office: Office) -> None:

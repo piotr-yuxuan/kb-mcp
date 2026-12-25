@@ -28,6 +28,16 @@ def archive(office: Office) -> Path:
     return folder
 
 
+def test_the_archive_is_never_written_to(office: Office, archive: Path) -> None:
+    """The program never writes to a source: not one byte nor time of the archive changes."""
+    before = {path: path.stat().st_mtime_ns for path in (archive, *archive.rglob("*"))}
+
+    office.run("refresh", "--yes")
+    office.run("read", "chat:orchard-rota-2024-W50")
+
+    assert {path: path.stat().st_mtime_ns for path in (archive, *archive.rglob("*"))} == before
+
+
 @pytest.mark.usefixtures("archive")
 def test_a_message_is_read_under_who_wrote_it(office: Office) -> None:
     """ReadAsItStood: each message, who wrote it and when, what it answers, and that it changed."""

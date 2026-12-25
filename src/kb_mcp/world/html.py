@@ -12,13 +12,14 @@ from urllib.parse import unquote, urlsplit
 from lxml import html
 
 from kb_mcp.copy import shown
+from kb_mcp.world import marks
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
     from lxml.html import HtmlElement
 
-HEADINGS = {f"h{level}": "#" * level for level in range(1, 7)}
+HEADINGS = frozenset(f"h{level}" for level in range(1, marks.DEEPEST + 1))
 LISTS = frozenset({"ul", "ol"})
 BLOCKS = frozenset(
     {*HEADINGS, *LISTS, "p", "div", "table", "pre", "blockquote", "hr", "section", "details", "dl"}
@@ -133,12 +134,12 @@ class _Writer:
         if not said:
             return []
         self.level = int(element.tag[1])
-        return [f"{HEADINGS[element.tag]} {said}"]
+        return [marks.heading(self.level, said)]
 
     def fold(self, element: HtmlElement) -> list[str]:
         """Write what the site folds away under a title: the title is a heading one level down."""
         above = self.level
-        self.level = min(above + 1, 6)
+        self.level = above + 1
         title = " ".join(
             _tidy(self.within(one)) for one in element.find_class("expand-control")[:1]
         )
@@ -148,7 +149,7 @@ class _Writer:
             if "expand-control" not in _kinds(child)
             for block in self.block(child)
         ]
-        written = [f"{'#' * self.level} {title or 'Folded'}", *inside]
+        written = [marks.heading(self.level, title or "Folded"), *inside]
         self.level = above
         return written
 
@@ -167,9 +168,9 @@ class _Writer:
         return [_quoted([f"**{name}:** {inside[0]}", *inside[1:]])] if inside else []
 
     def code(self, element: HtmlElement) -> list[str]:
-        """Write a block of code in a fence that nothing in it can close."""
+        """Write a block of code, with the language that the site says it is in."""
         pre = element if element.tag == "pre" else next(element.iter("pre"), element)
-        said = pre.text_content().strip("\n")
+        said = pre.text_content()
         looked = (
             LANGUAGE.search(pre.get("data-syntaxhighlighter-params", "")),
             LANGUAGE_CLASS.search(pre.get("class", "")),
@@ -177,9 +178,7 @@ class _Writer:
         )
         language = next((found[1] for found in looked if found), "")
         language = "" if language in NO_LANGUAGE else language
-        ticks = max((len(run) for run in re.findall(r"`+", said)), default=0)
-        fence = "`" * max(3, ticks + 1)
-        return [f"{fence}{language}\n{said}\n{fence}"] if said else []
+        return [marks.fenced(said, language)] if said.strip("\n") else []
 
     def items(self, element: HtmlElement) -> Iterator[str]:
         """Write the lines of a list, what an item holds being set in under its mark."""

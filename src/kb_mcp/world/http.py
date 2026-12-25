@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import ssl
 import time
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -16,9 +14,10 @@ import httpx
 import truststore
 
 from kb_mcp.shared.refused import RefusedError
+from kb_mcp.world.sent import an_object
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Mapping
+    from collections.abc import Callable, Mapping
 
 LOG = logging.getLogger(__name__)
 
@@ -33,11 +32,7 @@ MOST_BYTES = 32 * 2**20
 LONGEST_ANSWER_S = 300
 
 
-class UnansweredError(RefusedError):
-    """A server that gave no answer of use, said without the words that it sent."""
-
-
-class UnreachableError(UnansweredError):
+class UnreachableError(RefusedError):
     """A server that gives no answer at all, however often it is asked."""
 
 
@@ -51,33 +46,13 @@ class Reply:
 
     def read(self, what: str) -> dict[str, Any]:
         """Give the JSON object that it holds; a proxy may put a page of its own in its place."""
-        try:
-            found = json.loads(self.body)
-        except ValueError, RecursionError:
-            found = None
-        if not isinstance(found, dict):
-            message = f"what came for {what} is not the JSON that I expect"
-            raise UnansweredError(message)
-        return found
+        return an_object(self.body, f"what came for {what}")
 
 
 def client(*, here: bool = False, transport: httpx.BaseTransport | None = None) -> httpx.Client:
     """Open a client that trusts whom this machine trusts; one of this machine goes by no proxy."""
     trusted = truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     return httpx.Client(timeout=TIMEOUT, verify=trusted, trust_env=not here, transport=transport)
-
-
-@contextmanager
-def understood(what: str) -> Iterator[None]:
-    """Refuse an answer that has not the shape I know, by the name of a field and no value."""
-    try:
-        yield
-    except KeyError as error:
-        message = f"what came for {what} has no field {error}"
-        raise UnansweredError(message) from None
-    except (TypeError, ValueError, IndexError, AttributeError) as error:
-        message = f"what came for {what} has not the shape that I know ({type(error).__name__})"
-        raise UnansweredError(message) from None
 
 
 def patiently(
@@ -98,7 +73,7 @@ def patiently(
             reply = _ask(asking, request, proof)
         except httpx.DecodingError:
             message = "what came cannot be unpacked"
-            raise UnansweredError(message) from None
+            raise RefusedError(message) from None
         except httpx.TransportError as error:
             # Its message may hold the address, with what stands in it: its kind is enough.
             why = type(error).__name__
@@ -125,10 +100,10 @@ def _ask(asking: httpx.Client, request: httpx.Request, proof: httpx.Auth | None)
             body += some
             if len(body) > MOST_BYTES:
                 message = f"what came is longer than {MOST_BYTES // 2**20} MiB"
-                raise UnansweredError(message)
+                raise RefusedError(message)
             if time.monotonic() - began > LONGEST_ANSWER_S:
                 message = f"what came was not whole after {LONGEST_ANSWER_S} s"
-                raise UnansweredError(message)
+                raise RefusedError(message)
         return Reply(answer.status_code, answer.headers, bytes(body))
     finally:
         answer.close()
