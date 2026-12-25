@@ -88,7 +88,8 @@ src/kb_mcp/  the package
 tests/       the tests and their fixtures
 sandbox/     the fictional company seeded into the sandbox site, and its tests
 scripts/     release.py, which CD runs to release the commit that CI checked;
-             evaluate.command, which Finder opens to run evaluate.py's evaluations
+             evaluate.command, which Finder opens to run evaluate.py's evaluations;
+             bring_old_copy.py, which leaves once the owner has run it, with its test
 docs/        the pages, a folder for each Diataxis kind
 docs/work/   plans, their checks and notes, and the roadmap; not tracked
 .claude/     the hook, the skills and the agents of four-loops

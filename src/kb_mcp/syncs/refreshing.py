@@ -98,7 +98,7 @@ def _make_again(run: Run, reader: Reader, source: str) -> None:
         with contextlib.suppress(RefusedError):
             made = reader.make(ref, received)
             with run.together():
-                _put(run, stood, run.copy.make_again(made))
+                put(run, stood, run.copy.make_again(made))
 
 
 def _bring(run: Run, reader: Reader, reading: Reading) -> None:
@@ -107,7 +107,7 @@ def _bring(run: Run, reader: Reader, reading: Reading) -> None:
         try:
             sent = coming.result()
             with run.together():
-                _put(run, reading.scope, run.copy.bring(reading, sent))
+                put(run, reading.scope, run.copy.bring(reading, sent))
         except SignInNeededError, http.UnreachableError:
             # This concerns the whole scope, and no single document: nothing more is asked.
             raise
@@ -132,10 +132,10 @@ def _fetched(reader: Reader, refs: list[str]) -> Iterator[tuple[str, Future[Docu
 
 def _put_again(run: Run, ref: str) -> None:
     held = run.copy.open(ref)
-    _put(run, held.scope, held.document)
+    put(run, held.scope, held.document)
 
 
-def _put(run: Run, scope: Scope, document: Document) -> None:
+def put(run: Run, scope: Scope, document: Document) -> None:
     """Make a document searchable, each part under who wrote or said it, when, and what it is."""
     facts: dict[str, tuple[str, ...]] = defaultdict(tuple)
     for name, value in document.facts:
