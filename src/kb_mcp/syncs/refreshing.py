@@ -10,9 +10,11 @@ from itertools import batched
 from typing import TYPE_CHECKING
 
 from kb_mcp import person
+from kb_mcp.copy import BETWEEN
 from kb_mcp.search import Meaning, Piece
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.sign_in import SignInNeededError, SignIns
+from kb_mcp.syncs import tag_who
 from kb_mcp.world import database, http, sources
 from kb_mcp.world.site import Proof, Site
 
@@ -142,9 +144,9 @@ def _put(run: Run, scope: Scope, document: Document) -> None:
         who = set()
         for one in document.concerned(part):
             mark = person.mark(one.name, one.identity)
-            who |= {mark, f"{one.role} {mark}"}
+            who |= {tag_who(mark), tag_who(mark, one.role)}
         pieces.append(Piece(said, tags | {"who": tuple(who)}, part.at or document.changed))
-    run.search.put(document.ref, document.title, pieces)
+    run.search.put(document.ref, document.title, pieces, BETWEEN)
     everybody = (*document.named, *(part.by for part in document.parts if part.by))
     run.persons.meet(document.ref, [(one.name, one.identity) for one in everybody])
 

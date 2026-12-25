@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from kb_mcp.copy.shown import line, words
+from kb_mcp.shared import moments
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -111,7 +112,7 @@ class Document:
             return tuple(DATED.sub(r"\\\g<0>", part.text) for part in self.parts)
         return tuple(
             f"[{part.by.name if part.by else 'not said by whom'}"
-            f"{f', {part.at:%Y-%m-%d %H:%M}' if part.at else ''}]\n"
+            f"{f', {moments.told(part.at)}' if part.at else ''}]\n"
             + SPEAKER.sub(r"\\\g<0>", part.text)
             for part in self.parts
         )
@@ -181,3 +182,10 @@ class Age:
     as_of: datetime | None
     broken: str | None
     documents: int
+
+    @property
+    def whole(self) -> str:
+        """Say as of when it is known whole, or that it never was."""
+        if self.as_of is None:
+            return "never read whole"
+        return f"known whole as of {moments.told(self.as_of)}"

@@ -6,9 +6,11 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from kb_mcp.answer import Answer, Item, marked
+from kb_mcp.copy import Scope
 from kb_mcp.search import Meaning, Narrowing
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
+from kb_mcp.syncs import tag_who
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -98,10 +100,10 @@ def read(run: Run, ref: str, start: int = 0) -> str:
 
 def browse(run: Run, place: str, skip: int = 0) -> str:
     """Name what stands at the top of a scope, or right below a document."""
-    below = ":" in place
     with run.still():
-        scope = run.copy.open(place).scope if below else run.copy.scope(place)
-        listed = run.copy.list(place if below else scope)
+        above = run.copy.place(place)
+        scope = above if isinstance(above, Scope) else run.copy.open(above).scope
+        listed = run.copy.list(above)
         answer = _begin(run, (str(scope),), skip, place)
     for one in listed[skip:]:
         kind = f"{one.kind}, {one.below} below" if one.below else one.kind
@@ -111,14 +113,12 @@ def browse(run: Run, place: str, skip: int = 0) -> str:
 
 def status(run: Run) -> str:
     """Say how old each scope is, and what a refresh would still have to do."""
-    lines = []
-    for age in run.copy.ages():
-        whole = f"known whole as of {age.as_of:%Y-%m-%d %H:%M}" if age.as_of else "never read whole"
-        lines.append(
-            f"{age.scope}: {age.documents} documents, {whole}"
-            + ("" if age.followed else ", no longer followed")
-            + (f". Its last reading broke off: {age.broken}" if age.broken else "")
-        )
+    lines = [
+        f"{age.scope}: {age.documents} documents, {age.whole}"
+        + ("" if age.followed else ", no longer followed")
+        + (f". Its last reading broke off: {age.broken}" if age.broken else "")
+        for age in run.copy.ages()
+    ]
     return "\n".join(lines) or "The copy is empty: follow a source, then refresh."
 
 
@@ -136,8 +136,7 @@ def _narrow(run: Run, question: Question, places: Sequence[str]) -> tuple[Narrow
         raise RefusedError(message)
     if question.who:
         somebody = run.persons.one(question.who)
-        role = f"{question.role} " if question.role else ""
-        tags["who"] = frozenset(f"{role}{mark}" for mark in somebody.marks)
+        tags["who"] = frozenset(tag_who(mark, question.role) for mark in somebody.marks)
         if somebody.open:
             notes.append(
                 f"Left out: what is said under {len(somebody.open)} names that may be"
@@ -150,19 +149,11 @@ def _narrow(run: Run, question: Question, places: Sequence[str]) -> tuple[Narrow
 
 def _begin(run: Run, within: Sequence[str], already: int, place: str = "") -> Answer:
     """Begin an answer about the scopes that were asked for, or all, and say what they lack."""
-    ages = run.copy.ages()
-    wanted = [age for age in ages if {str(age.scope), age.scope.source}.intersection(within)]
-    known = sorted({name for age in ages for name in (str(age.scope), age.scope.source)})
-    if unknown := sorted(set(within).difference(known)):
-        message = f"The copy has no {', '.join(unknown)}; it has {', '.join(known) or 'nothing'}."
-        raise RefusedError(message)
-    ages = wanted if within else ages
+    ages = run.copy.ages(within)
     answer = Answer((place,) if place else tuple(str(age.scope) for age in ages), already)
     for age in ages:
         if age.broken or age.as_of is None:
-            whole = f"known whole as of {age.as_of:%Y-%m-%d}" if age.as_of else "never read whole"
-            why = age.broken or "Refresh the copy"
-            answer.miss(str(age.scope), f"it was {whole}. {why}")
+            answer.miss(str(age.scope), f"it was {age.whole}. {age.broken or 'Refresh the copy'}")
     return answer
 
 

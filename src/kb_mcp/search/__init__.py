@@ -170,10 +170,13 @@ class Search:
         self._kept = kept
         kept.executescript(TABLES)
 
-    def put(self, text: str, title: str, pieces: Sequence[Piece]) -> None:
-        """Cut a text into passages, which take the place of those that it had."""
+    def put(self, text: str, title: str, pieces: Sequence[Piece], between: str = "") -> None:
+        """Cut a text into passages, which take the place of those that it had.
+
+        `between` is what stands in the text between two of its pieces.
+        """
         self.take_out(text)
-        for passage in cut(pieces):
+        for passage in cut(pieces, between):
             read = f"{title}\n{passage.heading}\n{passage.words}"
             digest = hashlib.sha256(read.encode()).hexdigest()
             row = self._kept.execute(

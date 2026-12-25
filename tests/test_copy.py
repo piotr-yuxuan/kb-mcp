@@ -329,7 +329,7 @@ def test_a_scope_is_browsed_from_its_top(office: Office) -> None:
     assert "[wiki:2] Payout rollback (as of 2026-12-01)\npage, 1 below" in top
     assert "Night rota" not in top
     assert "[wiki:3] Night rota" in below
-    assert "has no scope wiki/HR; it has wiki/ENG" in office.run("browse", "wiki/HR").aside
+    assert "The copy has no wiki/HR; it has wiki/ENG." in office.run("browse", "wiki/HR").aside
 
 
 def test_the_status_says_how_old_and_why(office: Office) -> None:

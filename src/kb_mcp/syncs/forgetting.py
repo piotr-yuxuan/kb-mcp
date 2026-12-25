@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from kb_mcp.copy import Scope
+
 if TYPE_CHECKING:
     from kb_mcp.syncs import Run
 
@@ -11,10 +13,11 @@ if TYPE_CHECKING:
 def forget(run: Run, place: str) -> int:
     """Remove a scope with all its documents, or one document, and say how many went."""
     with run.together():
-        if ":" in place:
-            refs = [run.copy.forget_document(place)]
+        removed = run.copy.place(place)
+        if isinstance(removed, Scope):
+            refs = run.copy.forget_scope(removed)
         else:
-            refs = run.copy.forget_scope(run.copy.scope(place))
+            refs = [run.copy.forget_document(removed)]
         for ref in refs:
             run.search.take_out(ref)
             run.persons.meet(ref, ())

@@ -27,6 +27,11 @@ if TYPE_CHECKING:
 LOG = logging.getLogger(__name__)
 
 
+def tag_who(mark: str, role: str = "") -> str:
+    """Write who somebody is, in one role or in any, for a passage and for a question alike."""
+    return f"{role} {mark}" if role else mark
+
+
 @dataclass(frozen=True, slots=True)
 class Run:
     """One start of the program, and the concepts that it works on, all kept in one file.

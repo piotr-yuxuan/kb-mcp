@@ -50,7 +50,7 @@ class _Block:
     piece: int
 
 
-def cut(pieces: Sequence[Piece], between: str = "\n\n") -> list[Cut]:
+def cut(pieces: Sequence[Piece], between: str) -> list[Cut]:
     """Cut a text, whose pieces stand with this between them, into passages in their order.
 
     Every text has one at least, though it may hold no words.

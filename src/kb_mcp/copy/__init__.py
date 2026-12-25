@@ -10,6 +10,7 @@ import re
 from typing import TYPE_CHECKING
 
 from kb_mcp.copy.documents import (
+    BETWEEN,
     ROLES,
     Age,
     Document,
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
 __all__ = [
+    "BETWEEN",
     "ROLES",
     "Age",
     "Copy",
@@ -133,17 +135,24 @@ class Copy:
         row = self._kept.execute("SELECT * FROM copy_source WHERE name = ?", (name,)).fetchone()
         return None if row is None else Source(*row)
 
-    def ages(self) -> list[Age]:
-        """Say how old each scope is, in the order of their names."""
+    def ages(self, within: Collection[str] = ()) -> list[Age]:
+        """Say how old each scope is, in the order of their names.
+
+        `within` names those that are wanted, each by its own name or by that of its source.
+        """
         rows = self._kept.execute(
             "SELECT s.source, s.key, s.followed, s.as_of, s.broken, count(d.ref)"
             " FROM copy_scope s"
             " LEFT JOIN copy_document d ON d.source = s.source AND d.scope = s.key"
             " GROUP BY s.source, s.key ORDER BY s.source, s.key"
         )
-        return [
+        ages = [
             Age(Scope(source, key), bool(followed), moments.read(as_of), broken, documents)
             for source, key, followed, as_of, broken, documents in rows
+        ]
+        _see_known(within, {name for age in ages for name in (str(age.scope), age.scope.source)})
+        return [
+            age for age in ages if not within or {str(age.scope), age.scope.source} & set(within)
         ]
 
     def begin(self, scope: Scope) -> None:
@@ -201,8 +210,8 @@ class Copy:
         known = next(age.as_of for age in self.ages() if age.scope == scope)
         if known is not None and at < known:
             message = (
-                f"its source shows it as of {at:%Y-%m-%d %H:%M}, and the copy already had it as of"
-                f" {known:%Y-%m-%d %H:%M}: see whether it was put back to an earlier state. To"
+                f"its source shows it as of {moments.told(at)}, and the copy already had it as of"
+                f" {moments.told(known)}: see whether it was put back to an earlier state. To"
                 f" take it as it is now, forget {scope} and follow it again"
             )
             raise RefusedError(message)
@@ -340,6 +349,13 @@ class Copy:
         )
         return [ref for (ref,) in rows]
 
+    def place(self, said: str) -> Scope | str:
+        """Give the scope that I call so, or the ref of the document.
+
+        A colon tells the two apart: a ref and an address have one, and the name of no scope.
+        """
+        return self.ref(said) if ":" in said else self.scope(said)
+
     def scope(self, said: str) -> Scope:
         """Give the scope that I call so, such as wiki/ENG."""
         source, _, key = said.partition("/")
@@ -347,7 +363,12 @@ class Copy:
         return Scope(source, key)
 
     def _known(self, scope: Scope) -> None:
-        names = [str(age.scope) for age in self.ages()]
-        if str(scope) not in names:
-            message = f"The copy has no scope {scope}; it has {', '.join(names) or 'none'}."
-            raise RefusedError(message)
+        _see_known([str(scope)], {str(age.scope) for age in self.ages()})
+
+
+def _see_known(asked: Collection[str], known: Collection[str]) -> None:
+    """Refuse a name that is not among those known, and give these."""
+    if unknown := sorted(set(asked).difference(known)):
+        there = ", ".join(sorted(known)) or "nothing"
+        message = f"The copy has no {', '.join(unknown)}; it has {there}."
+        raise RefusedError(message)

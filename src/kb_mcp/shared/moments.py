@@ -1,4 +1,4 @@
-"""Moments, written as text that sorts in their order."""
+"""Moments: written as text that sorts in their order, and told as somebody reads them."""
 
 from __future__ import annotations
 
@@ -15,6 +15,11 @@ def written(moment: datetime | None) -> str | None:
     if moment is None:
         return None
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def told(moment: datetime) -> str:
+    """Give a moment as a person reads it, to the minute, such as 2026-12-24 18:30."""
+    return f"{moment:%Y-%m-%d %H:%M}"
 
 
 def read(text: str | None) -> datetime | None:
