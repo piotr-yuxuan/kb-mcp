@@ -14,8 +14,8 @@ from typing import TYPE_CHECKING
 from kb_mcp import server
 from kb_mcp.copy import Source
 from kb_mcp.shared.refused import RefusedError
-from kb_mcp.syncs import asking, opened, refreshing
-from kb_mcp.world import sources
+from kb_mcp.syncs import asking, forgetting, opened, refreshing, signing_in
+from kb_mcp.world import site, sources
 from kb_mcp.world.settings import Machine, load
 
 if TYPE_CHECKING:
@@ -100,6 +100,73 @@ def read(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     terminal.print(asking.read(run, given.ref, given.start))
 
 
+def browse(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
+    """Name the documents at the top of a scope, or right below a document."""
+    terminal.print(asking.browse(run, given.place, given.skip))
+
+
+def status(_: argparse.Namespace, run: Run, terminal: Terminal) -> None:
+    """Say how old each scope is, and why one could not be read to its end."""
+    terminal.print(asking.status(run))
+
+
+def unfollow(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
+    """Read a scope no more; its documents stay, and grow old."""
+    run.copy.unfollow(run.copy.scope(given.scope))
+    terminal.tell(f"{given.scope} is read no more. To remove it: kb-mcp forget {given.scope}")
+
+
+def forget(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
+    """Remove a scope with all its documents, or one document, from the copy."""
+    terminal.tell(f"Removed: {forgetting.forget(run, given.place)} documents.")
+
+
+def person(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
+    """Say who a name is; without one, what you said of names, and whom you may join."""
+    if given.name:
+        for one in run.persons.ask(given.name) or [run.persons.one(given.name)]:
+            also = f"; perhaps also {', '.join(one.open)}" if one.open else ""
+            terminal.print(f"{one}: {', '.join(one.names)}{also}")
+        return
+    joined, meant = run.persons.said()
+    for one, other in joined:
+        terminal.print(f"{one} and {other} are one person")
+    for name, whom in meant:
+        terminal.print(f"{name} means {whom}")
+    for some in run.persons.propose():
+        terminal.print(f"Perhaps one person: {' and '.join(map(str, some))}. If so: kb-mcp join")
+
+
+def join(given: argparse.Namespace, run: Run, _: Terminal) -> None:
+    """Say that two identities are one person."""
+    run.persons.join(given.one, given.other)
+
+
+def mean(given: argparse.Namespace, run: Run, _: Terminal) -> None:
+    """Say whom a name means where a source gives nothing but the name."""
+    run.persons.mean(given.name, given.whom)
+
+
+def take_back(given: argparse.Namespace, run: Run, _: Terminal) -> None:
+    """Take back what you said of a name, or of two identities."""
+    run.persons.take_back(given.name, given.other)
+
+
+def sign_in(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
+    """Sign in to a site yourself, in a window of your browser that opens there."""
+    place = site.address(given.site)
+    terminal.tell(f"Sign in to {place} in the window that opens; it closes by itself.")
+    signing_in.sign_in(run, place)
+    terminal.tell(f"Signed in to {place}.")
+
+
+def sign_out(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
+    """Remove the sign-in that is kept for a site; your browser stays as it is."""
+    place = site.address(given.site)
+    was = signing_in.sign_out(run, place)
+    terminal.tell(f"Signed out of {place}." if was else f"No sign-in was kept for {place}.")
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="kb-mcp", description=metadata("kb-mcp")["Summary"])
     parser.add_argument("--version", action="version", version=f"kb-mcp {version('kb-mcp')}")
@@ -162,6 +229,24 @@ def _parser() -> argparse.ArgumentParser:
     made = command(read)
     made.add_argument("ref", help="the ref of a document, as answers give it between brackets")
     made.add_argument("--start", type=int, default=0, help="the character to go on from")
+    made = command(browse)
+    made.add_argument("place", help="a scope, such as wiki/ENG, or the ref of a document")
+    made.add_argument("--skip", type=int, default=0, help="how many documents you were given")
+    command(status)
+    command(unfollow, asks).add_argument("scope", help="such as wiki/ENG")
+    command(forget, asks).add_argument("place", help="a scope, or the ref of a document")
+    command(person).add_argument("name", nargs="?", help="a name or an identity")
+    made = command(join, asks)
+    made.add_argument("one", help="an identity, as `kb-mcp person NAME` gives it")
+    made.add_argument("other", help="another one of the same person")
+    made = command(mean, asks)
+    made.add_argument("name", help="a name as a source writes it")
+    made.add_argument("whom", help="the identity, or the full name, of who it is")
+    made = command(take_back, asks)
+    made.add_argument("name", help="the name, or one of the two identities")
+    made.add_argument("other", nargs="?", help="the other identity")
+    command(sign_in, asks).add_argument("site", help="its address, such as example.atlassian.net")
+    command(sign_out, asks).add_argument("site", help="its address")
     command(serve)
     return parser
 

@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 import platformdirs
 
 from kb_mcp.shared.refused import RefusedError
-from kb_mcp.world import site
+from kb_mcp.world import browser, site
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -38,6 +38,7 @@ class Machine:
     now: Callable[[], datetime] = lambda: datetime.now(UTC)
     wait: Callable[[float], None] = time.sleep
     transport: httpx.BaseTransport | None = None
+    browser: Callable[[str], Mapping[str, str]] = browser.signed_in
 
 
 @dataclass(frozen=True, slots=True)

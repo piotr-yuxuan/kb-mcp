@@ -128,7 +128,11 @@ class Confluence:
             address=f"{self._site.at}/wiki/spaces/{page['key']}/{PLURALS[kind]}/{number}",
             changed=at,
             facts=(
-                ("status", page.get("status", "current")),
+                *(
+                    [("status", page["status"])]
+                    if page.get("status", "current") != "current"
+                    else []
+                ),
                 *(("label", label["name"]) for label in labels),
             ),
             named=named,

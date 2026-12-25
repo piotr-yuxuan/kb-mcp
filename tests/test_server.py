@@ -58,6 +58,28 @@ def test_an_agent_is_told_why_it_is_refused(office: Office) -> None:
     assert "it has wiki, wiki/ENG" in asked.content[0].text
 
 
+def test_an_agent_narrows_its_question(office: Office) -> None:
+    """EveryPassageFits: by person, by time, by fact, together."""
+    office.site.pages["1"]["labels"] = ["finance"]
+    office.run("refresh", "--yes")
+    asked = {"question": "invoice or queue", "since": "2026-10", "until": "2026-10"}
+
+    found = call(office, "ask", **asked, who="Ada Example", having=["label=finance"])
+    none = call(office, "ask", question="invoice or queue", until="2025")
+
+    assert "[wiki:1]" in found.content[0].text
+    assert "[wiki:2]" not in found.content[0].text
+    assert none.content[0].text == "Nothing was found in wiki/ENG."
+
+
+def test_an_agent_finds_its_way(office: Office) -> None:
+    """The tools status and browse: which scopes there are, and what each holds."""
+    office.run("refresh", "--yes")
+
+    assert "wiki/ENG: 2 documents" in call(office, "status").content[0].text
+    assert "[wiki:1] Invoices" in call(office, "browse", place="wiki/ENG").content[0].text
+
+
 def test_an_agent_asks_no_source_and_says_no_yes(office: Office) -> None:
     """OnlySayingYesIsAYes: no question of an agent says it for me, and none reaches a site."""
     office.run("refresh", "--yes")

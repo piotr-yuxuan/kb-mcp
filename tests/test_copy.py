@@ -255,3 +255,70 @@ def test_a_name_means_one_source(office: Office) -> None:
 
     assert said.status == 1
     assert "choose another name" in said.aside
+
+
+def test_unfollowed_is_kept_and_not_read(office: Office) -> None:
+    """The action unfollow: its documents stay, and grow old, and nobody is alarmed by it."""
+    office.run("refresh", "--yes")
+    assert office.run("unfollow", "wiki/ENG", "--yes").status == 0
+    office.pass_days(9)
+    office.requests.clear()
+
+    assert office.run("refresh", "--yes").status == 0
+
+    assert not [one for one in office.requests if one.url.host == SITE]
+    assert "as of 2026-12-01" in office.run("ask", "invoice").out
+    assert "no longer followed" in office.run("status").out
+
+
+def test_forgotten_is_removed_everywhere(office: Office) -> None:
+    """The action forget: neither its words, nor its title, nor whom it named are kept."""
+    office.run("refresh", "--yes")
+    assert "Ada Example" in office.run("person", "Ada Example").out
+
+    assert "2 documents" in office.run("forget", "wiki/ENG", "--yes").aside
+
+    assert "holds nothing yet" in office.run("ask", "invoice").out
+    assert "No source has mentioned Ada Example" in office.run("person", "Ada Example").aside
+    assert "holds no document wiki:1" in office.run("read", "wiki:1").aside
+    assert "The copy is empty" in office.run("status").out
+
+
+def test_a_forgotten_document_comes_back_with_its_scope(office: Office) -> None:
+    """The action forget: a scope that still shows it brings it back."""
+    office.run("refresh", "--yes")
+    office.run("forget", "wiki:1", "--yes")
+    assert office.run("read", "wiki:1").status == 1
+
+    office.run("refresh", "--yes")
+
+    assert office.run("read", "wiki:1").status == 0
+
+
+def test_a_scope_is_browsed_from_its_top(office: Office) -> None:
+    """The action list: what stands at the top, how much is below, and that only."""
+    office.site.write("3", "Night rota", "<p>Call.</p>", parentId="2", parentType="page")
+    office.run("refresh", "--yes")
+
+    top = office.run("browse", "wiki/ENG").out
+    below = office.run("browse", "wiki:2").out
+
+    assert "[wiki:1] Invoices" in top
+    assert "[wiki:2] Payout rollback (as of 2026-12-01)\npage, 1 below" in top
+    assert "Night rota" not in top
+    assert "[wiki:3] Night rota" in below
+    assert "has no scope wiki/HR; it has wiki/ENG" in office.run("browse", "wiki/HR").aside
+
+
+def test_the_status_says_how_old_and_why(office: Office) -> None:
+    """The purpose: how old each part is, and why one could not be read to its end."""
+    assert "wiki/ENG: 0 documents, never read whole" in office.run("status").out
+    office.run("refresh", "--yes")
+    office.site.fail = lambda path: httpx.Response(500) if path.endswith("/pages") else None
+    office.pass_days(1)
+    office.run("refresh", "--yes")
+
+    said = office.run("status").out
+
+    assert "wiki/ENG: 2 documents, known whole as of 2026-12-01 09:00. Its last reading" in said
+    assert "broke off: HTTP 500 for /wiki/api/v2/spaces/101/pages" in said

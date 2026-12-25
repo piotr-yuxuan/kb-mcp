@@ -14,7 +14,7 @@ from kb_mcp.search import Meaning, Piece
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.sign_in import SignInNeededError, SignIns
 from kb_mcp.world import database, http, sources
-from kb_mcp.world.site import Site
+from kb_mcp.world.site import Proof, Site
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
@@ -44,13 +44,12 @@ def refresh(run: Run) -> None:
         sign_ins = SignIns(proofs, run.settings.lent)
 
         def at(address: str) -> Site:
-            return Site(
-                address,
-                asking,
-                proof=lambda: sign_ins.credential(address).headers,
-                refused=lambda: sign_ins.expire(sign_ins.credential(address)),
-                wait=run.machine.wait,
+            proof = Proof(
+                headers=lambda: sign_ins.credential(address).headers,
+                renew=lambda headers: sign_ins.renew(sign_ins.credential(address), headers),
+                expire=lambda: sign_ins.expire(sign_ins.credential(address)),
             )
+            return Site(address, asking, proof, run.machine.wait)
 
         for age in run.copy.ages():
             if age.followed:
@@ -64,8 +63,7 @@ def _read(run: Run, reader: Reader, scope: Scope) -> None:
     run.copy.begin(scope)
     try:
         _make_again(run, reader, scope.source)
-        there = [line.ref for line in run.copy.list(scope) if line.gone is None]
-        shown = reader.list(scope.key, there)
+        shown = reader.list(scope.key, run.copy.refs(scope))
         with run.together():
             wanted, at = run.copy.show(scope, shown, reader.made_by, now)
         run.tell(f"{scope}: {len(shown.revisions)} documents, {len(wanted)} of them new or changed")

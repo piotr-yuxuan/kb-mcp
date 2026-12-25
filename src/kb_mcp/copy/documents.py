@@ -137,14 +137,14 @@ class Held:
 
 @dataclass(frozen=True, slots=True)
 class Listed:
-    """A line of the list of a scope."""
+    """A document as a list names it, with how many others stand right below it."""
 
     ref: str
     title: str
     kind: str
-    above: str | None
-    changed: datetime | None
+    as_of: datetime
     gone: datetime | None
+    below: int
 
 
 @dataclass(frozen=True, slots=True)

@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import sqlite3
+from typing import TYPE_CHECKING
 
 import pytest
 
 from kb_mcp.person import Persons
 from kb_mcp.shared.refused import RefusedError
+
+if TYPE_CHECKING:
+    from tests.office import Office
 
 ADA_WIKI, ADA_CHAT, BO, ADA_TOO = "wiki:ada", "chat:u1", "wiki:bo", "wiki:ada2"
 
@@ -151,3 +155,37 @@ def test_a_place_that_mentions_nobody_any_more(persons: Persons) -> None:
     persons.meet("talk", [])
 
     assert identities(persons, "Ada Example") == [(ADA_WIKI,)]
+
+
+def test_joined_by_a_command_i_am_asked_about_as_one(office: Office) -> None:
+    """The operational principle: what is written under two names reaches whoever asks about one."""
+    office.site.people |= {"acc-9": "A. Example"}
+    office.site.write("3", "Refunds", "<p>A refund takes two days.</p>", authorId="acc-9")
+    office.run("refresh", "--yes")
+    assert "Refunds" not in office.run("ask", "refund", "--who", "Ada Example").out
+
+    assert office.run("join", "atlassian:acc-1", "atlassian:acc-9", "--yes").status == 0
+
+    assert "[wiki:3] Refunds" in office.run("ask", "refund", "--who", "Ada Example").out
+    assert "atlassian:acc-1 and atlassian:acc-9 are one person" in office.run("person").out
+    office.run("take-back", "atlassian:acc-9", "atlassian:acc-1", "--yes")
+    assert "Refunds" not in office.run("ask", "refund", "--who", "Ada Example").out
+
+
+def test_an_accent_is_not_a_letter_of_another_script(persons: Persons) -> None:
+    """Two that differ only in case, accents or spaces are one name; two letters are not."""
+    persons.meet("a", [("Hélène  Example", "x:1"), ("ガ", "x:2")])
+
+    assert persons.one("helene example").identities == ("x:1",)
+    with pytest.raises(RefusedError, match="No source has mentioned カ"):
+        persons.one("カ")
+
+
+def test_whoever_asks_is_told_whom_to_ask_about(persons: Persons) -> None:
+    """Nobody is chosen: the refusal says who it could be, or who bears a part of the name."""
+    persons.meet("a", [("Sam Sample", "x:1"), ("Sam Sample", "x:2"), ("Sam Other", "x:3")])
+
+    with pytest.raises(RefusedError, match=r"may be Sam Sample \(x:1\) or Sam Sample \(x:2\)"):
+        persons.one("Sam Sample")
+    with pytest.raises(RefusedError, match="there is Sam Other, Sam Sample"):
+        persons.one("Sam")

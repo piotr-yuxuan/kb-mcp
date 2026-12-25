@@ -108,6 +108,20 @@ def test_no_credential_is_said_or_left_for_others(office: Office) -> None:
     assert stat.S_IMODE(office.folder.stat().st_mode) == 0o700
 
 
+def test_no_cookie_is_said_or_left_for_others(office: Office) -> None:
+    """A cookie is me too: it lies in one file, that I alone can read, and is said nowhere."""
+    office.environ.clear()
+    said = office.run("sign-in", SITE, "--yes")
+    told = [said.out + said.aside, *everything(office)]
+    office.site.signed_in = False
+    told += everything(office)
+
+    assert not [one for one in told if "first-cookie" in one]
+    files = [path for path in office.folder.iterdir() if b"first-cookie" in path.read_bytes()]
+    assert {path.name.partition("-wal")[0] for path in files} == {"sign-in.sqlite"}
+    assert {stat.S_IMODE(path.stat().st_mode) for path in files} == {0o600}
+
+
 def test_the_credential_goes_to_its_site_alone(office: Office) -> None:
     """ShownToItsSiteAlone: neither a redirect nor a list that goes on elsewhere carries it."""
     moved = httpx.Response(302, headers={"Location": "https://thief.example.invalid/"})

@@ -46,6 +46,7 @@ class Reply:
     status: int
     headers: Mapping[str, str]
     body: bytes
+    cookies: Mapping[str, str]
 
     def read(self, what: str) -> dict[str, Any]:
         """Give the JSON object that it holds; a proxy may put a page of its own in its place."""
@@ -120,7 +121,12 @@ def _ask(asking: httpx.Client, request: httpx.Request) -> Reply:
             if len(body) > MOST_BYTES:
                 message = f"what came is longer than {MOST_BYTES // 2**20} MiB"
                 raise UnansweredError(message)
-        return Reply(answer.status_code, answer.headers, bytes(body))
+        return Reply(
+            answer.status_code,
+            answer.headers,
+            bytes(body),
+            {one.name: one.value or "" for one in answer.cookies.jar},
+        )
     finally:
         answer.close()
 

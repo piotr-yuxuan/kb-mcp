@@ -67,6 +67,29 @@ def read(run: Run, ref: str, start: int = 0) -> str:
     return answer.give(more=f"Read {held.document.ref} again with start {start}.")
 
 
+def browse(run: Run, place: str, skip: int = 0) -> str:
+    """Name what stands at the top of a scope, or right below a document."""
+    listed = run.copy.list(place if ":" in place else run.copy.scope(place))
+    answer = Answer((place,), already=skip)
+    for one in listed[skip:]:
+        below = f"{one.kind}, {one.below} below" if one.below else one.kind
+        answer.quote(Item(one.ref, one.title, "", one.as_of, one.gone, (below,)))
+    return answer.give(more=f"Ask again with skip {skip + len(answer.quoted)}.")
+
+
+def status(run: Run) -> str:
+    """Say how old each scope is, and what a refresh would still have to do."""
+    lines = []
+    for age in run.copy.ages():
+        whole = f"known whole as of {age.as_of:%Y-%m-%d %H:%M}" if age.as_of else "never read whole"
+        lines.append(
+            f"{age.scope}: {age.documents} documents, {whole}"
+            + ("" if age.followed else ", no longer followed")
+            + (f". Its last reading broke off: {age.broken}" if age.broken else "")
+        )
+    return "\n".join(lines) or "The copy is empty: follow a source, then refresh."
+
+
 def _narrow(run: Run, question: Question, places: Sequence[str]) -> tuple[Narrowing, list[str]]:
     """Say what every passage must fit, and note whose words that cannot tell."""
     tags = {}

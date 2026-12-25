@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import sqlite3
+from typing import TYPE_CHECKING
 
+import httpx
 import pytest
 
 from kb_mcp.sign_in import SignInNeededError, SignIns
+from kb_mcp.world.browser import proof
+from tests.office import COOKIE, SITE
+
+if TYPE_CHECKING:
+    from tests.office import Office
 
 WIKI = "https://wiki.example.invalid"
 OTHER = "https://other.example.invalid"
@@ -98,3 +105,65 @@ def test_a_credential_does_not_show_itself(kept: sqlite3.Connection) -> None:
     sign_ins = SignIns(kept, {WIKI: LENT})
 
     assert "lent'" not in repr(sign_ins.credential(WIKI))
+
+
+def test_i_sign_in_once_and_am_read_as_me(office: Office) -> None:
+    """The operational principle: the site is read as me until it no longer takes my sign-in."""
+    office.environ.clear()
+    said = office.run("refresh", "--yes")
+    assert f"run `kb-mcp sign-in https://{SITE}`" in said.aside
+    assert not [one for one in office.requests if one.url.host == SITE]
+
+    assert office.run("sign-in", SITE, "--yes").status == 0
+    assert office.run("refresh", "--yes").status == 0
+    assert {one.headers.get("cookie") for one in office.requests if one.url.host == SITE} == {
+        COOKIE
+    }
+
+    office.site.signed_in = False
+    said = office.run("refresh", "--yes")
+    assert f"no longer takes my sign-in: run `kb-mcp sign-in https://{SITE}`" in said.aside
+
+
+def test_a_renewed_cookie_serves_the_next_run(office: Office) -> None:
+    """The action renew: a cookie that the site gives takes the place of the one before."""
+    office.environ.clear()
+    office.run("sign-in", SITE, "--yes")
+    given = httpx.Response(
+        200, json={"type": "known"}, headers={"Set-Cookie": "tenant.session.token=second; Path=/"}
+    )
+    office.site.fail = lambda path: given if path.endswith("/user/current") else None
+    office.run("refresh", "--yes")
+    office.requests.clear()
+
+    office.run("refresh", "--yes")
+
+    sent = [one.headers["cookie"] for one in office.requests if one.url.host == SITE]
+    assert set(sent) == {"tenant.session.token=second; seen=1"}
+
+
+def test_signed_out_is_nobody(office: Office) -> None:
+    """The action sign out: nothing that proves who I am is left, and the copy stays."""
+    office.environ.clear()
+    office.run("sign-in", SITE, "--yes")
+    office.run("refresh", "--yes")
+
+    assert "Signed out of" in office.run("sign-out", SITE, "--yes").aside
+
+    assert "I am not signed in to" in office.run("refresh", "--yes").aside
+    assert office.run("read", "wiki:1").status == 0
+    assert "No sign-in was kept" in office.run("sign-out", SITE, "--yes").aside
+
+
+def test_the_cookies_of_others_are_not_taken() -> None:
+    """ShownToItsSiteAlone: those of whoever checks my identity would sign in to far more."""
+    cookies = [
+        {"name": "a", "value": "1", "domain": ".example.invalid"},
+        {"name": "b", "value": "2", "domain": "wiki.example.invalid"},
+        {"name": "c", "value": "3", "domain": "id.example.invalid"},
+        {"name": "d", "value": "4", "domain": ".other.invalid"},
+        {"name": "e", "value": "5", "domain": "iki.example.invalid"},
+        {"name": "f", "value": "", "domain": "wiki.example.invalid"},
+    ]
+
+    assert proof(cookies, WIKI) == "a=1; b=2"

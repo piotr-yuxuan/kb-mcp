@@ -96,9 +96,11 @@ class Copy:
     def forget_scope(self, scope: Scope) -> list[str]:
         """Remove the scope with all its documents, and give the refs of these."""
         self._known(scope)
-        refs = [line.ref for line in self.list(scope)]
         place = (scope.source, scope.key)
-        self._kept.execute("DELETE FROM copy_document WHERE source = ? AND scope = ?", place)
+        rows = self._kept.execute(
+            "DELETE FROM copy_document WHERE source = ? AND scope = ? RETURNING ref", place
+        )
+        refs = [ref for (ref,) in rows]
         self._kept.execute("DELETE FROM copy_scope WHERE source = ? AND key = ?", place)
         self._kept.execute(
             "DELETE FROM copy_source WHERE name = ?"
@@ -208,11 +210,7 @@ class Copy:
 
     def read_whole(self, scope: Scope, shown: Collection[str], at: datetime) -> None:
         """End a reading that showed these documents and no other."""
-        absent = [
-            (moments.written(at), line.ref)
-            for line in self.list(scope)
-            if line.gone is None and line.ref not in shown
-        ]
+        absent = [(moments.written(at), ref) for ref in self.refs(scope) if ref not in shown]
         # Another refresh may meanwhile have brought what this one could not know of.
         self._kept.executemany(
             "UPDATE copy_document SET gone = ?1 WHERE ref = ?2 AND as_of <= ?1", absent
@@ -277,18 +275,41 @@ class Copy:
         )
         return Held(document, Scope(row[12], row[13]), moments.read(row[14]), moments.read(row[15]))
 
-    def list(self, scope: Scope) -> list[Listed]:
-        """Name the documents of a scope, by their titles."""
-        self._known(scope)
+    def list(self, place: Scope | str) -> list[Listed]:
+        """Name the documents right below this one or, in a scope, those that stand below none."""
+        if isinstance(place, Scope):
+            self._known(place)
+            where = (
+                "d.source = ? AND d.scope = ? AND NOT EXISTS (SELECT 1 FROM copy_document a"
+                " WHERE a.ref = d.above AND a.source = d.source AND a.scope = d.scope)"
+            )
+            values = (place.source, place.key)
+        else:
+            where, values = "d.above = ?", (self.open(place).document.ref,)
         rows = self._kept.execute(
-            "SELECT ref, title, kind, above, changed, gone FROM copy_document"
-            " WHERE source = ? AND scope = ? ORDER BY title, ref",
-            (scope.source, scope.key),
+            "SELECT ref, title, kind, as_of, gone,"  # noqa: S608
+            " (SELECT count(*) FROM copy_document b WHERE b.above = d.ref)"
+            f" FROM copy_document d WHERE {where} ORDER BY title, ref",
+            values,
         )
         return [
-            Listed(ref, title, kind, above, moments.read(changed), moments.read(gone))
-            for ref, title, kind, above, changed, gone in rows
+            Listed(ref, title, kind, moments.read(as_of), moments.read(gone), below)
+            for ref, title, kind, as_of, gone, below in rows
         ]
+
+    def refs(self, scope: Scope) -> list[str]:
+        """Give the refs of the documents that a scope showed at its last reading."""
+        rows = self._kept.execute(
+            "SELECT ref FROM copy_document WHERE source = ? AND scope = ? AND gone IS NULL",
+            (scope.source, scope.key),
+        )
+        return [ref for (ref,) in rows]
+
+    def scope(self, said: str) -> Scope:
+        """Give the scope that I call so, such as wiki/ENG."""
+        source, _, key = said.partition("/")
+        self._known(Scope(source, key))
+        return Scope(source, key)
 
     def _known(self, scope: Scope) -> None:
         names = [str(age.scope) for age in self.ages()]

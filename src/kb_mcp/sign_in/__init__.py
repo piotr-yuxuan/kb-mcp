@@ -66,8 +66,8 @@ class SignIns:
         ).fetchone()
         if row is None:
             message = (
-                f"I am not signed in to {site}: lend a token for this run, with KB_MCP_SITE,"
-                " KB_MCP_SITE_EMAIL and KB_MCP_SITE_TOKEN."
+                f"I am not signed in to {site}: run `kb-mcp sign-in {site}`, or lend a token for"
+                " this run with KB_MCP_SITE, KB_MCP_SITE_EMAIL and KB_MCP_SITE_TOKEN."
             )
             raise SignInNeededError(message)
         if row[1]:

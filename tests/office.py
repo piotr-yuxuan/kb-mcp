@@ -25,6 +25,7 @@ TOKEN = "lent-token-of-the-tests"  # noqa: S105 - invented, and good for nothing
 EMAIL = "me@example.invalid"
 # All that must be said and kept nowhere: the token as I give it, and as a request carries it.
 SECRETS = (TOKEN, base64.b64encode(f"{EMAIL}:{TOKEN}".encode()).decode())
+COOKIE = "tenant.session.token=first-cookie-of-the-tests; seen=1"
 MODEL_SERVER = "127.0.0.1:11434"
 # What the invented model knows: words that mean the same lie on one axis.
 MEANINGS = (
@@ -65,7 +66,7 @@ class FakeSite:
             "version": {
                 "number": version,
                 "createdAt": "2026-10-20T21:27:34.188Z",
-                "authorId": "acc-1",
+                "authorId": more.get("authorId", "acc-1"),
             },
             "body": body,
             **more,
@@ -230,6 +231,7 @@ class Office:
     today: datetime = datetime(2026, 12, 1, 9, tzinfo=UTC)
     requests: list[httpx.Request] = field(default_factory=list)
     waited: list[float] = field(default_factory=list)
+    browser: Callable[[str], dict[str, str]] = field(default=lambda _: {"Cookie": COOKIE})
 
     @property
     def folder(self) -> Path:
@@ -256,6 +258,7 @@ class Office:
             now=lambda: self.today,
             wait=self.waited.append,
             transport=httpx.MockTransport(self._answer),
+            browser=self.browser,
         )
 
     def run(self, *said: str, typed: str = "") -> Said:
