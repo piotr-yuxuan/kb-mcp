@@ -1,11 +1,8 @@
 # Concepts
 
-Each entry's "In the code" paragraph names the code that implements it. Definitions are
-timeless: where a sentence here and the code differ, the code is what runs, and
-[the differences](differences.md) record it, each with its class.
-
-[The entity-relationship views](concepts-er.html) draw the core concepts with their
-relationships and cardinalities.
+**This page describes the program before this one**, which stands at the tag `before-rewrite`; the
+files that it names are there. What the words mean now stands in the `CONCEPT.proposed.md` of each
+folder of `src/kb_mcp/`. This page goes once the owner has accepted those.
 
 The program brings knowledge from many origins, keeps it current, and serves it to
 agents with its provenance. Three concepts say where knowledge comes from: a

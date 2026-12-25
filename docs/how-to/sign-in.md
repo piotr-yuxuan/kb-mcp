@@ -71,7 +71,7 @@ Never type a token in a command: the shell writes it in its history. Have a pass
 it in the environment, or a file encrypted with [sops](https://getsops.io), as here:
 
 ```bash
-sops exec-env ~/secrets/atlassian.sops.json 'kb-mcp refresh --yes'
+sops exec-env ~/credentials/atlassian.sops.json 'kb-mcp refresh --yes'
 ```
 
 where the file holds the three names above, each with its value. A token that is lent goes
@@ -87,5 +87,5 @@ before a sign-in that is kept.
 | `… refused the token that was lent for this run` | see whether it was revoked, has ended, or has scopes, and whether the address is its account's |
 | `the site does not show me …` | open the space or the project in your browser: if it is closed to you there, ask whoever keeps it |
 
-[What leaves this machine](../explanation/what-leaves-this-machine.md) says where each secret
-stands.
+[What leaves this machine](../explanation/what-leaves-this-machine.md) says where each
+credential stands.

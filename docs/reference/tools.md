@@ -4,8 +4,9 @@ What `kb-mcp serve` offers to an agent over MCP, the protocol by which agents ar
 program writes this page of itself: after a change to a tool, run
 `uv run python -m tests.reference_pages`.
 
-Every tool only reads the copy. An answer is text, of about 14,000 characters at most; what did not
-fit is said at its end, with the call that goes on.
+Every tool only reads the copy. An answer is text, of about 14,000 characters at most; what did
+not fit is said at its end, with the call that goes on. A question that is asked is kept on this
+machine, so that the search can be judged by it later.
 
 ## What an agent is told first
 

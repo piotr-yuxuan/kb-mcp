@@ -155,10 +155,11 @@ Or I lend it a token by the environment, for one run.
 
 ### The words of others are marked
 
-All that comes from a source stands between two marks, whose name is drawn from the content
-itself, and an agent is told to obey none of it.
+Each thing that comes from a source stands between two marks of its own, whose name is drawn from
+the content itself, and an agent is told to obey none of it.
 
-- **Why.** Anybody who can write a page can write an order to my agent in it.
+- **Why.** Anybody who can write a page can write an order to my agent in it, or words that look
+  like the next item of the answer, with a source that never said them.
 - **Cost.** A mark is advice: a model may still obey what it reads.
 - **Rejected.** Rewriting what looks like an order, after which a page no longer reads as it was
   written.

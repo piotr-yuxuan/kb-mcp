@@ -16,6 +16,7 @@ from unittest import mock
 from mcp import Client
 
 from kb_mcp import server
+from kb_mcp.answer import ROOM
 from kb_mcp.command import COMMANDS, main
 from kb_mcp.syncs import opened
 from kb_mcp.world.settings import Machine, load
@@ -32,15 +33,16 @@ A command ends with status 0 when all was done; with 1 when something was refuse
 read, which it says on the standard error; with 2 when it was mistyped; with 130 when you stopped
 it. What you asked for goes to the standard output, and all else to the standard error.
 """
-TOOLS_HEAD = """\
+TOOLS_HEAD = f"""\
 # The tools of the server
 
 What `kb-mcp serve` offers to an agent over MCP, the protocol by which agents are given tools. The
 program writes this page of itself: after a change to a tool, run
 `uv run python -m tests.reference_pages`.
 
-Every tool only reads the copy. An answer is text, of about 14,000 characters at most; what did not
-fit is said at its end, with the call that goes on.
+Every tool only reads the copy. An answer is text, of about {ROOM:,} characters at most; what did
+not fit is said at its end, with the call that goes on. A question that is asked is kept on this
+machine, so that the search can be judged by it later.
 """
 
 

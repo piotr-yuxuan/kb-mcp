@@ -1,6 +1,6 @@
 # Say who is who
 
-How to ask about a colleague whom each source knows by another name or account. The program
+How to ask about a colleague whom each source knows by another name or identity. The program
 joins nobody by itself: two colleagues may bear one name, and a quote given to the wrong one
 misleads.
 
@@ -15,10 +15,10 @@ Ada Example (atlassian:acc-1): Ada Example; perhaps also who is only called Ada 
 Ada Example (entra-1:a77): Ada Example; perhaps also who is only called Ada Example
 ```
 
-What stands between the brackets are **identities**: the accounts by which a source tells people
-apart. Here Confluence knows one, and the conversations another. A work log gives names alone.
+What stands between the brackets are **identities**: the marks by which a source tells persons
+apart, whatever they are called. Here Confluence knows one, and the conversations another. A work log gives names alone.
 
-## Join two accounts of one colleague
+## Join two identities of one colleague
 
 ```bash
 kb-mcp person
@@ -47,8 +47,7 @@ Your notes may say "Ada" where you mean Ada Example:
 kb-mcp mean "Ada" "Ada Example"
 ```
 
-This holds wherever a source gives the name without an account. Case, accents and spaces do not
-count: `ada` is the same name.
+This holds wherever a source gives the name without an identity. Case and accents do not count: `ada` is the same name.
 
 ## Take it back
 

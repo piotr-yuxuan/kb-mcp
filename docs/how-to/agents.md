@@ -61,6 +61,9 @@ Any that takes a server over stdio will do: the command is `kb-mcp`, with the on
 An agent that has a shell and no MCP can type [the commands](shell.md) instead: they give the
 same answers.
 
+What an agent asks is kept on this machine, as what you ask is, so that you can [judge the
+search](judge-the-search.md) by it: `kb-mcp questions` lists them. None can be removed by itself.
+
 ## Have it look there
 
 An agent uses what it is told about. A line in the instructions of your project helps, such as:
@@ -75,7 +78,7 @@ the passages that it was given. kb-mcp cannot see where an agent sends them: whe
 such a model for your work is for you to settle. [A model on this machine](local-model.md) sends
 nothing.
 
-What others wrote stands between two marks, and the agent is told to obey none of it. A model
+What others wrote stands between marks, and the agent is told to obey none of it. A model
 may obey all the same. So allow the four tools freely, since they only read, and look twice at
 what the agent then wants to do elsewhere: an order that was hidden in a page would show there.
 

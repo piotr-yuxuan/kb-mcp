@@ -32,9 +32,9 @@ that day.
 
 ## Say who is who
 
-A colleague has one account in the conversations and another in Confluence, which are two people
-until you say otherwise: `kb-mcp person` lists those that bear one name, with what to type. See
-[who is who](who-is-who.md).
+A colleague has one identity in the conversations and another in Confluence, which are two
+persons until you say otherwise: `kb-mcp person` lists those that bear one name, with what to
+type. See [who is who](who-is-who.md).
 
 ## Ask
 

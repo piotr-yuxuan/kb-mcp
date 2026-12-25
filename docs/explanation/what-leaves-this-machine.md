@@ -1,8 +1,8 @@
 # What leaves this machine
 
 The copy holds what you may read at work, most of which is not yours to give away. This page
-says which other machine is asked for what, where the secrets stand, and what the program cannot
-guard you against. Why each rule is as it is, and what it costs, stands in [the
+says which other machine is asked for what, where the credentials stand, and what the program
+cannot guard you against. Why each rule is as it is, and what it costs, stands in [the
 trade-offs](trade-offs.md#what-must-never-happen).
 
 ## Who is asked for what
@@ -21,9 +21,9 @@ Any other server learns nothing of you from an address, since what you look for 
 one: only the site itself is asked, for its own pages, and it sees what it would see of your
 browser.
 
-## Where the secrets stand
+## Where the credentials stand
 
-| Secret | Where |
+| Credential | Where |
 |---|---|
 | the cookies of a site | `sign-in.sqlite`, in the folder of the copy, readable by you alone; until `kb-mcp sign-out`, or a new sign-in |
 | a token of yours | the environment of one run; never in a file, nor in a command |
@@ -32,6 +32,8 @@ browser.
 
 No message holds one of them. An error of a server is told by its kind and its number, and never
 by its words, which may repeat what was sent.
+
+What you and your agents ask is kept in the copy, in clear, until you delete its folder.
 
 An agent's server never opens `sign-in.sqlite`, and none of its tools can reach a site.
 
@@ -52,4 +54,6 @@ An agent's server never opens `sign-in.sqlite`, and none of its tools can reach 
 - **A proxy of your company** reads what goes to a site if it can open the traffic of your
   browser, since it is trusted here as it is there.
 - **What you keep longer than you may.** What a source deletes or closes to you stays in the
-  copy, and is said to be gone. If you must not keep it, `kb-mcp forget` removes it.
+  copy, and is said to be gone. If you must not keep it, `kb-mcp forget` removes it, and writes
+  over the place where it stood in the files. A backup may hold it still, and so may the disk
+  itself, as a deleted file can stay on it.

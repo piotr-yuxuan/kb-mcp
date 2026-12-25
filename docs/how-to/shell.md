@@ -24,10 +24,10 @@ kb-mcp: No text has a colour: ask by kind, label, scope, source, status, transcr
 ```
 
 An answer holds about four pages. When there is more, its last line says how to go on, such as
-`Ask again with skip 8`:
+`Ask again with skip 8-ab12cd34`:
 
 ```bash
-kb-mcp ask "How do we roll back a release?" --skip 8
+kb-mcp ask "How do we roll back a release?" --skip 8-ab12cd34
 ```
 
 ## Read, and look around
