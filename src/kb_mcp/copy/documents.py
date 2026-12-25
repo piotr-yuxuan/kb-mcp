@@ -43,7 +43,7 @@ class Scope:
 
 
 # What somebody can be to a text, whichever its source.
-ROLES = ("author", "editor", "creator", "assignee", "commenter", "participant", "speaker")
+ROLES = ("author", "editor", "assignee", "commenter", "participant", "speaker")
 
 
 @dataclass(frozen=True, slots=True)

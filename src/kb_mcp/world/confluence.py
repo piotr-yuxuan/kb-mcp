@@ -107,6 +107,8 @@ class Confluence:
             )
             if account
         )
+        # A page that somebody else has edited since is by several, and the site says no more.
+        alone = named[0] if len({one.identity for one in named}) == 1 else None
         text = markdown(page.get("body", {}).get("view", {}).get("value", ""), self._link)
         labels = page.get("labels", {}).get("results", [])
         above = page.get("parentId")
@@ -115,7 +117,7 @@ class Confluence:
             title=page["title"],
             kind=kind,
             revision=page["revision"],
-            parts=(Part(text, named[0] if named else None, at),),
+            parts=(Part(text, alone, at if alone else None),),
             above=self._ref(above) if above else None,
             address=f"{self._site.at}/wiki/spaces/{page['key']}/{PLURALS[kind]}/{number}",
             changed=at,

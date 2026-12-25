@@ -81,10 +81,7 @@ class Jira:
     ) -> Document:
         fields = issue["fields"]
         author = _named(fields.get("reporter"), "author")
-        others = (
-            _named(fields.get("creator"), "creator"),
-            _named(fields.get("assignee"), "assignee"),
-        )
+        assignee = _named(fields.get("assignee"), "assignee")
         parent = fields.get("parent")
         description = Part(
             self._text(issue["renderedFields"]["description"]),
@@ -109,7 +106,7 @@ class Jira:
             address=f"{self._site.at}{BROWSED}{issue['key']}",
             changed=moments.read(fields["updated"]),
             facts=tuple(self._facts(fields)),
-            named=tuple(filter(None, (author, *others))),
+            named=tuple(filter(None, (author, assignee))),
             received=received,
             made_by=self.made_by,
         )

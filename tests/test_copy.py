@@ -148,6 +148,20 @@ def test_what_is_listed_again_is_not_gone_though_it_does_not_come(office: Office
     assert "as of 2026-12-01" in said
 
 
+def test_a_page_by_several_is_said_to_be_by_none_alone(office: Office) -> None:
+    """The state, who wrote each part and when: the site does not say who wrote which words."""
+    office.site.people["acc-2"] = "Bo Example"
+    mine = office.run("refresh", "--yes") and office.run("read", "wiki:1").out
+    office.site.write("1", "Invoices", "<p>Now for nine years.</p>", authorId="acc-1")
+    office.site.pages["1"]["version"]["authorId"] = "acc-2"
+
+    office.run("refresh", "--yes")
+
+    assert "by Ada Example | changed" in mine
+    ours = office.run("read", "wiki:1").out
+    assert "author Ada Example | editor Bo Example | changed" in ours
+
+
 def test_a_folder_that_is_empty_now_is_not_gone(office: Office) -> None:
     """GoneFromTheFirstReadingWithoutIt: a site lists no folder itself, so it is asked for."""
     office.site.write("9", "Runbooks", "", kind="folders")

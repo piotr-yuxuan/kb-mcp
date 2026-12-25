@@ -93,7 +93,6 @@ class FakeSite:
                 "priority": None,
                 "labels": [],
                 "reporter": self.account("acc-1"),
-                "creator": self.account("acc-1"),
                 "assignee": None,
                 "parent": None,
                 "issuelinks": [],

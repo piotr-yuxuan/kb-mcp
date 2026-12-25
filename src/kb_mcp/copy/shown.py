@@ -9,6 +9,11 @@ import unicodedata
 HALVES = re.compile(r"\\u([dD][89abAB][0-9a-fA-F]{2})\\u([dD][c-fC-F][0-9a-fA-F]{2})")
 # What shows nothing, or changes the order of what is shown: an order to an agent hides there.
 UNSEEN = frozenset({"Cc", "Cf", "Cs", "Co", "Cn"})
+# These join two signs, or keep them apart, as in an emoji or in Persian. One between two such signs
+# is seen; a row of them could spell out what nobody sees.
+JOINER = re.compile(
+    r"(?<=[^\x00-\xa0\u2000-\u206f\ufeff])[\u200c\u200d](?=[^\x00-\xa0\u2000-\u206f\ufeff])"
+)
 
 
 def words(said: str) -> str:
@@ -17,7 +22,12 @@ def words(said: str) -> str:
         lambda half: (bytes.fromhex(half[1]) + bytes.fromhex(half[2])).decode("utf-16-be"), said
     )
     said = said.replace("\u2028", " ").replace("\u2029", " ")
-    return "".join(one for one in said if one in "\n\t" or unicodedata.category(one) not in UNSEEN)
+    joining = {found.start() for found in JOINER.finditer(said)}
+    return "".join(
+        one
+        for at, one in enumerate(said)
+        if one in "\n\t" or unicodedata.category(one) not in UNSEEN or at in joining
+    )
 
 
 def line(said: str) -> str:

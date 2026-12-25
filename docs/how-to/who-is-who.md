@@ -69,8 +69,8 @@ them.
 kb-mcp ask "retry limit" --who "Ada Example" --as speaker
 ```
 
-`--as` says what they are to the text: `author`, `editor`, `creator`, `assignee`, `commenter`,
-`participant` or `speaker`. Without it, any of these will do.
+`--as` says what they are to the text: `author`, `editor`, `assignee`, `commenter`, `participant` or
+`speaker`. Without it, any of these will do.
 
 Where a name may be of several people, the program refuses, and lists them: ask again by an
 identity. Where some words stand under a name that may be theirs or not, the answer leaves these

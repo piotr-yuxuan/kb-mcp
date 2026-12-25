@@ -86,7 +86,7 @@ options:
 
 ```text
 usage: kb-mcp ask [-h] [--data-dir FOLDER] [--in WITHIN] [--who WHO]
-                  [--as {author,editor,creator,assignee,commenter,participant,speaker}]
+                  [--as {author,editor,assignee,commenter,participant,speaker}]
                   [--since WHEN] [--until WHEN] [--having FACT] [--skip SKIP]
                   [--send-text-to SERVER]
                   question
@@ -101,7 +101,7 @@ options:
   --data-dir FOLDER     where the copy is kept
   --in WITHIN           look in this source or scope alone
   --who WHO             what this person wrote, said or took part in
-  --as {author,editor,creator,assignee,commenter,participant,speaker}
+  --as {author,editor,assignee,commenter,participant,speaker}
                         what WHO is to the text
   --since WHEN          2026-10-19, 2026-10 or 2026
   --until WHEN          the last day, month or year
