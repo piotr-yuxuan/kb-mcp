@@ -30,7 +30,6 @@ class SignInNeededError(RefusedError):
 class Credential:
     """What proves to one site that it is me: the headers of a request to it."""
 
-    site: str
     headers: Mapping[str, str] = field(repr=False)
 
 
@@ -54,7 +53,7 @@ class SignIns:
     def credential(self, site: str) -> Credential:
         """Give what a request to this site shows: what I lent, else what is kept."""
         if site in self._lent and site not in self._lent_refused:
-            return Credential(site, self._lent[site])
+            return Credential(self._lent[site])
         if site in self._lent:
             message = (
                 f"{site} refused the token that was lent for this run: check it, and its email."
@@ -72,7 +71,7 @@ class SignIns:
         if row[1]:
             message = f"{site} no longer takes your sign-in: run `kb-mcp sign-in {site}`."
             raise SignInNeededError(message)
-        return Credential(site, json.loads(row[0]))
+        return Credential(json.loads(row[0]))
 
     def renew(self, site: str, headers: Mapping[str, str]) -> None:
         """Take the new credential that a site gave, in the place of the last."""

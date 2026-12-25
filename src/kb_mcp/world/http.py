@@ -1,4 +1,4 @@
-"""Requests to a server that may be busy, the same way for a site and for a model."""
+"""Requests to whoever may be busy, the same way for a site and for a model's server."""
 
 from __future__ import annotations
 
@@ -25,21 +25,21 @@ LOG = logging.getLogger(__name__)
 TIMEOUT = httpx.Timeout(60, connect=10)
 BUSY = frozenset({429, 502, 503, 504})
 TRIES = 5
-# No server is waited for longer than this at once, whatever it asks.
+# Nobody is waited for longer than this at once, whatever they ask.
 LONGEST_WAIT_S = 120
 # More than any page or list was seen to hold; past it, what comes is not what was asked for.
 MOST_BYTES = 32 * 2**20
-# A server that sends a little at a time would else hold a run for ever.
+# One that sends a little at a time would else hold a run for ever.
 LONGEST_ANSWER_S = 300
 
 
 class UnreachableError(RefusedError):
-    """A server that gives no answer at all, however often it is asked."""
+    """A site or a server that gives no answer at all, however often it is asked."""
 
 
 @dataclass(frozen=True, slots=True)
 class Reply:
-    """What a server sent back, read to its end."""
+    """What was sent back, read to its end."""
 
     status: int
     headers: Mapping[str, str]
@@ -71,7 +71,7 @@ def patiently(
     tries: int = TRIES,
     as_me: httpx.Auth | None = None,
 ) -> Reply:
-    """Ask again while a server is busy or out of reach: as long as it says, or longer each time.
+    """Ask again while nobody answers, or a busy one does: after what it says, or longer each time.
 
     A redirect is never followed: whoever asked says where it may go. `as_me` is shown anew with
     each request.

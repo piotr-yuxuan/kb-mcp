@@ -21,7 +21,7 @@ PROPERTY = re.compile(r"\s*:([\w-]+):\s*(.*?)\s*$")
 DATES = ("SCHEDULED", "DEADLINE", "CLOSED")
 PLANNED = re.compile(rf"\s*(?:{'|'.join(DATES)}):")
 WORDS_OF_STATE = re.compile(r"#\+(?:SEQ_|TYP_)?TODO:(.*)", re.IGNORECASE)
-SETTING = re.compile(r"#\+(\w+):\s*(.*)")
+KEYWORD = re.compile(r"#\+(\w+):\s*(.*)")
 CODE = re.compile(r"\s*#\+begin_(?:src|example)\b\s*([\w+#-]*)", re.IGNORECASE)
 CODE_END = re.compile(r"\s*#\+end_(?:src|example)\b", re.IGNORECASE)
 
@@ -84,7 +84,7 @@ def parse(said: str, states: frozenset[str] = frozenset()) -> Text:
         else:
             (above[-1].lines if above else text.lines).append(line)
     for line in text.lines:
-        if found := SETTING.fullmatch(line):
+        if found := KEYWORD.fullmatch(line):
             text.keywords.setdefault(found[1].upper(), found[2].strip())
     for heading in (one for top in text.top for one in top.whole()):
         _take_drawer(heading)

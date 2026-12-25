@@ -25,8 +25,8 @@ if TYPE_CHECKING:
     from kb_mcp.syncs import Run
     from kb_mcp.world.sources import Reader
 
-# A site bears four readers at once; more would make it ask us to wait.
-READERS = 4
+# How many documents a site is asked for at once: more would make it ask us to wait.
+FETCHES_AT_ONCE = 4
 # How many texts the model is given at once.
 TEXTS_AT_ONCE = 32
 # After how many documents, or batches of passages, a long run says where it stands.
@@ -114,9 +114,9 @@ def _bring(run: Run, reader: Reader, reading: Reading) -> None:
 
 def _fetched(reader: Reader, refs: list[str]) -> Iterator[tuple[str, Future[Document]]]:
     """Fetch a few documents at once, and give each, come or not, in their order."""
-    pool = ThreadPoolExecutor(READERS)
+    pool = ThreadPoolExecutor(FETCHES_AT_ONCE)
     try:
-        for some in batched(refs, READERS, strict=False):
+        for some in batched(refs, FETCHES_AT_ONCE, strict=False):
             coming = {ref: pool.submit(reader.fetch, ref) for ref in some}
             wait(coming.values())
             yield from coming.items()

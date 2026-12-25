@@ -353,7 +353,7 @@ def _turns(lines: list[str]) -> Iterator[Part]:
     by: Mention | None = None
     said: list[str] = []
     for at, line in enumerate(lines):
-        turn = TURN.fullmatch(line) if speech and not org.SETTING.fullmatch(line) else None
+        turn = TURN.fullmatch(line) if speech and not org.KEYWORD.fullmatch(line) else None
         begins, ends_here = at in closed, bool(closed and QUOTE_END.match(line))
         begun, who = _speaker(turn[2]) if turn else (False, None)
         if begun or begins or ends_here or (speech and org.is_heading(line)):
@@ -365,7 +365,7 @@ def _turns(lines: list[str]) -> Iterator[Part]:
             line = f"{turn[1] or ''}{turn[3]}"  # noqa: PLW2901 - the name goes before the words
         if begins or ends_here:
             speech = begins
-        elif not org.SETTING.fullmatch(line):
+        elif not org.KEYWORD.fullmatch(line):
             said.append(line)
     if words := org.words(said):
         yield Part(words, by)

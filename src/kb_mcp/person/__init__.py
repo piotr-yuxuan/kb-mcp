@@ -71,7 +71,7 @@ class Persons:
     """The mentions of the sources and what I said of them, kept in the tables of a database."""
 
     def __init__(self, kept: sqlite3.Connection) -> None:
-        """Take the database, which the caller opens, and commits to."""
+        """Take the database, which the caller opens."""
         self._kept = kept
         kept.executescript(TABLES)
 

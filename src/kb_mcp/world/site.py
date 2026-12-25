@@ -24,8 +24,9 @@ MOST_PAGES = 10_000
 # What a site answers to somebody whom it does not know: a refusal, or the way to its door.
 NOT_ME = frozenset({301, 302, 303, 307, 308, 401})
 # Where each product says who I am: an account may have one of the two alone. A stranger is refused,
-# or is given an answer without an accountId.
+# or is given an answer without an account.
 WHO_I_AM = {"confluence": "/wiki/rest/api/user/current", "jira": "/rest/api/3/myself"}
+ACCOUNT = "accountId"
 ADDRESS = re.compile(r"https://[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?")
 
 
@@ -145,7 +146,7 @@ class Site:
 
     def _be_known(self, product: str) -> None:
         found, shown = self._ask(WHO_I_AM[product], {})
-        if not found.get("accountId"):
+        if not found.get(ACCOUNT):
             self._refuse(shown)
 
     def whole(self, address: str) -> str:
