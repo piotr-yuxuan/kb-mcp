@@ -10,6 +10,7 @@ import json
 import re
 from typing import TYPE_CHECKING
 
+from kb_mcp.copy import seen
 from kb_mcp.copy.documents import (
     BETWEEN,
     ROLES,
@@ -52,6 +53,8 @@ __all__ = [
 
 # A name begins every ref of its source, and is typed in commands.
 NAME = re.compile(r"[a-z][a-z0-9-]{0,30}")
+# The key of a scope goes after it, and stands among the words of the program.
+KEY = re.compile(r"[^\s:]{1,255}")
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS copy_source (
@@ -90,6 +93,11 @@ class Copy:
         if not NAME.fullmatch(source.name):
             message = (
                 f"{source.name} cannot name a source: use a to z, digits and dashes, as my-wiki."
+            )
+            raise RefusedError(message)
+        if not KEY.fullmatch(key):
+            message = (
+                f"{seen.line(key)} cannot name a scope: it has a blank, a colon or nothing in it."
             )
             raise RefusedError(message)
         known = self.source(source.name)

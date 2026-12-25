@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from kb_mcp.copy import Document, Mention, Part, Shown
+from kb_mcp.copy import Document, Mention, Part, Shown, seen
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.shared.whole_name import whole_name
@@ -67,7 +67,7 @@ class Chat:
     def key(said: str) -> str:
         """Give the key of a conversation, which is the name of its folder."""
         if not re.fullmatch(ID, said):
-            message = f"{said} is not the id of a conversation, such as orchard-rota."
+            message = f"{seen.line(said)} is not the id of a conversation, such as orchard-rota."
             raise RefusedError(message)
         return said
 
@@ -75,8 +75,8 @@ class Chat:
     def keys(folder: str) -> list[str]:
         """Give the keys of all the conversations that an archive holds."""
         found = files.under(Path(folder), (".",), "conversation.json")
-        if keys := sorted(one.parent.name for one in found if one.parent.parent == Path(folder)):
-            return keys
+        if names := sorted(one.parent.name for one in found if one.parent.parent == Path(folder)):
+            return [Chat.key(name) for name in names]
         message = (
             f"{folder} holds no conversation: give the folder in which source.json stands, once"
             " there is one beside it."
