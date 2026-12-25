@@ -68,8 +68,9 @@ DEEP = 200
 FLAT = 20
 # All that decides here which passages come first, for whoever compares two ways of searching.
 TUNED = (
-    f"passages of {SIZE} characters, {SAID_AGAIN} of them said again; title, heading and words"
-    f" weigh {WEIGHTS}; words and meaning joined at {FLAT}"
+    f"passages of {SIZE} characters, {SAID_AGAIN} of them said again",
+    f"weights of {WEIGHTS} for title, heading and words",
+    f"words and meaning joined at {FLAT}",
 )
 # How many values are told to somebody who asked for one that no text has.
 SOME = 20
@@ -246,6 +247,12 @@ class Search:
             "SELECT words FROM search_passage WHERE ref = ? ORDER BY start", (ref,)
         )
         return [words for (words,) in rows]
+
+    def texts(self) -> str:
+        """Say how many passages there are, with a mark that changes when one of them does."""
+        digests = [one for (one,) in self._kept.execute("SELECT digest FROM search_passage")]
+        mark = hashlib.sha256("".join(sorted(digests)).encode()).hexdigest()[:8]
+        return f"{len(digests)} passages to search ({mark})"
 
     def tagged(self, key: str, value: str) -> frozenset[str]:
         """Give each way in which texts write the value of a tag, or refuse one that none has."""

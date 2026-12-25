@@ -16,9 +16,10 @@ evaluation changes no setting: I do.
 ## State
 
 - The questions that were asked, in the words of whoever asked them, which are kept for good.
-- For each question that I have judged: the words that answer it, each with the document that holds them, or that
-  nothing does.
-- For each trial: the way of searching that was tried and, for each question that it asked, what came.
+- For each question that I have judged: the words that answer it, a sentence or several, each with the document that
+  holds it, or that nothing does.
+- For each trial: the way of searching that was tried and, for each question that it asked, what came: what the first
+  answer to it quoted, before anybody asked for more.
 
 ## Actions
 
@@ -27,10 +28,11 @@ evaluation changes no setting: I do.
 - try (way of searching): each golden question whose documents all hold its words still is asked in this way, and what
   comes is kept.
 - compare (trial, trial): what came to the questions that both asked, and that are golden still, is measured by what I
-  said last of each. A question counts by the share of its words that came, and each as much as another. I am told
-  which one gave more, whether that can be chance, and what else than what I chose differed between the two ways.
-- take out (document): I want this document kept nowhere: what came of it leaves every trial, and a question that it
-  answered is judged no more, until I judge it again.
+  said last of each. A question counts by the share of its sentences that came, each whole or not at all, and one
+  question counts as much as another. I am told which one gave more, whether that can be chance, and what else
+  differed between the two ways than what I chose to try.
+- take out (document): I want this document kept nowhere. What came of it leaves every trial, which then counts as
+  never having asked that question. A question that it answered is judged no more, until I judge it again.
 
 ## Words to use
 
@@ -38,7 +40,8 @@ evaluation changes no setting: I do.
 - golden question: a question of which I have said what answers it; one that nothing answers is not golden
 - trial: golden questions asked once, in one way
 - way of searching: all that decides what the first answer to a question quotes: whether words find it, or meaning, or
-  both, which model says what a text means, how texts are cut, and how much an answer holds
+  both, which model says what a text means, how texts are cut, how much an answer holds, and which texts there are to
+  search
 
 ## Words to avoid
 

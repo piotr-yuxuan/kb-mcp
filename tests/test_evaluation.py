@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 KEPT = "How long are bills retained?"
 TEN_YEARS = "each invoice for ten years"
-TUNED = "passages of 3 words"
+TUNED = ("passages of 3 words", "2 passages to search")
 
 
 @pytest.fixture
@@ -65,22 +65,23 @@ def test_a_trial_is_measured_by_what_i_said_last(evaluation: Evaluation) -> None
 
 
 def test_what_is_taken_out_is_kept_nowhere(evaluation: Evaluation) -> None:
-    """TakenOutIsKeptNowhere: the words of one document go, and those of the others stay."""
+    """TakenOutIsKeptNowhere, and NoTrialCountsWhatItLost: it found that, and cannot say so."""
     first, second = evaluation.keep("Who pays?"), evaluation.keep("Who else?")
     evaluation.judge(first, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
     evaluation.judge(second, [("wiki:2", "Bo pays")])
-    came = [(["wiki:1"], "Ada pays"), (["wiki:2"], "Bo pays")]
-    trial = evaluation.tried("words", TUNED, NOW, {first: came, second: came})
+    bo = (["wiki:2"], "Bo pays")
+    trial = evaluation.tried(
+        "words", TUNED, NOW, {first: [(["wiki:1"], "Ada pays"), bo], second: [bo]}
+    )
 
     evaluation.take_out("wiki:1")
 
     assert [one.expected for one in evaluation.questions()] == [None, (("wiki:2", "Bo pays"),)]
     assert evaluation.trial(trial.number).shares == {second: 1.0}
     evaluation.judge(first, [("wiki:1", "Ada pays")])
-    assert evaluation.trial(trial.number).shares == {first: 0.0, second: 1.0}
-    evaluation.take_out("wiki:1")
+    assert evaluation.trial(trial.number).shares == {second: 1.0}
     evaluation.take_out("wiki:2")
-    assert "none of its questions is judged any more" in str(evaluation.trial(trial.number))
+    assert "none of its questions can be measured now" in str(evaluation.trial(trial.number))
 
 
 @pytest.mark.parametrize(
@@ -126,7 +127,7 @@ def test_chance_is_told_from_a_gain() -> None:
 def test_i_am_told_what_else_differed() -> None:
     """The state, the way that was tried: a new version of the program may search otherwise."""
     comparison = trials([1, 1], [0, 1])
-    other = replace(comparison.other, tuned="passages of 4 words")
+    other = replace(comparison.other, tuned=("passages of 4 words", "2 passages to search"))
 
     assert "passages of" not in str(comparison)
     told = str(replace(comparison, other=other))
@@ -191,6 +192,22 @@ def test_a_page_that_changed_leaves_its_question_out(office: Office) -> None:
 
     assert "over 1 questions" in said
     assert "Left out, as their documents no longer hold your words: 1." in said
+
+
+def test_i_am_told_that_the_texts_changed(office: Office) -> None:
+    """The action compare: what one trial found may be there for the other alone."""
+    office.run("refresh", "--yes")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    office.run("evaluate", "--way", "words", "--yes")
+    again = ("evaluate", "--way", "both", "--against", "1", "--yes")
+    alike = office.run(*again).out
+    office.site.write("3", "Bills", "<p>Bills are kept in a drawer.</p>")
+    office.run("refresh", "--yes")
+
+    said = office.run(*again).out
+
+    assert "to search" not in alike
+    assert re.search(r"Trial 1 had 2 passages to search \(\w+\)\. Trial 3 had 3 passages", said)
 
 
 def test_a_cut_that_parts_an_answer_is_counted_against_it(office: Office) -> None:

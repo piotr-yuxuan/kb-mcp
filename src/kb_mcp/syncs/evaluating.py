@@ -85,5 +85,5 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
         if number % 10 == 0:
             run.tell(f"{way}: {number} of {len(asked)} questions asked")
     with run.together():
-        tuned = f"{TUNED}; {ROOM} characters to an answer"
+        tuned = (*TUNED, f"{ROOM} characters to an answer", run.search.texts())
         return run.evaluation.tried(chosen, tuned, run.machine.now(), came)

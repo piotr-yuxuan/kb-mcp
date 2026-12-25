@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -44,7 +45,7 @@ CREATE TABLE IF NOT EXISTS evaluation_came (
     trial INTEGER NOT NULL, question INTEGER NOT NULL, rank INTEGER NOT NULL,
     digest TEXT NOT NULL REFERENCES evaluation_words ON DELETE CASCADE,
     PRIMARY KEY (trial, question, rank, digest),
-    FOREIGN KEY (trial, question) REFERENCES evaluation_asked
+    FOREIGN KEY (trial, question) REFERENCES evaluation_asked ON DELETE CASCADE
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS evaluation_came_digest ON evaluation_came (digest);
 """
@@ -96,13 +97,13 @@ class Question:
 class Trial:
     """What one way of searching gave: of each question, the share of the words that I expected.
 
-    Its way of searching is `chosen`, what I asked for, and `tuned`, all else that decides what
-    comes.
+    Its way of searching is `chosen`, what I asked for, and `tuned`, each other thing that decides
+    what comes.
     """
 
     number: int
     chosen: str
-    tuned: str
+    tuned: tuple[str, ...]
     at: datetime
     shares: Mapping[int, float]
     first: Mapping[int, int]
@@ -110,7 +111,7 @@ class Trial:
     def __str__(self) -> str:
         """Say how much came, and how early."""
         if not self.shares:
-            return f"Trial {self.number}, {self.chosen}: none of its questions is judged any more."
+            return f"Trial {self.number}, {self.chosen}: none of its questions can be measured now."
         early = sum(1 for rank in self.first.values() if rank == 1)
         return (
             f"Trial {self.number}, {self.chosen}: {np.mean(list(self.shares.values())):.3f} of the"
@@ -157,12 +158,15 @@ class Comparison:
             f"Between {names}: trial {winner.number} gave {abs(apart.mean()):.3f} more, {told}"
             f" (p = {chance:.3f}). Of {apart.size} questions, trial {self.other.number} gave more"
             f" to {more}, less to {less}, and as much to {apart.size - more - less}."
-            + "".join(
-                f" Trial {trial.number} had {trial.tuned}."
-                for trial in (self.one, self.other)
-                if self.one.tuned != self.other.tuned
-            )
+            + _apart(self.one, self.other)
+            + _apart(self.other, self.one)
         )
+
+
+def _apart(trial: Trial, other: Trial) -> str:
+    """Say what decided one trial and not the other, but for what I chose."""
+    had = [one for one in trial.tuned if one not in other.tuned]
+    return f" Trial {trial.number} had {', '.join(had)}." if had else ""
 
 
 class Evaluation:
@@ -211,7 +215,7 @@ class Evaluation:
     def tried(
         self,
         chosen: str,
-        tuned: str,
+        tuned: Sequence[str],
         at: datetime,
         came: Mapping[int, Sequence[tuple[Sequence[str], str]]],
     ) -> Trial:
@@ -221,7 +225,7 @@ class Evaluation:
         """
         trial = self._kept.execute(
             "INSERT INTO evaluation_trial (chosen, tuned, at) VALUES (?, ?, ?)",
-            (chosen, tuned, moments.written(at)),
+            (chosen, json.dumps(tuned), moments.written(at)),
         ).lastrowid
         for question, quoted in came.items():
             self._kept.execute("INSERT INTO evaluation_asked VALUES (?, ?)", (trial, question))
@@ -279,10 +283,18 @@ class Evaluation:
                 ]
                 shares[question.number] = sum(map(bool, ranks)) / len(ranks)
                 first[question.number] = min(filter(None, ranks), default=0)
-        return Trial(number, row[0], row[1], moments.read(row[2]), shares, first)
+        return Trial(number, row[0], tuple(json.loads(row[1])), moments.read(row[2]), shares, first)
 
     def take_out(self, ref: str) -> None:
-        """Keep no word of this document: neither what came of it, nor what I judged by it."""
+        """Keep no word of this document: neither what came of it, nor what I judged by it.
+
+        A trial forgets each question that it came to: what is left would say that less was found.
+        """
+        self._kept.execute(
+            "DELETE FROM evaluation_asked WHERE (trial, question) IN (SELECT trial, question"
+            " FROM evaluation_came JOIN evaluation_words USING (digest) WHERE ref = ?)",
+            (ref,),
+        )
         self._kept.execute("DELETE FROM evaluation_words WHERE ref = ?", (ref,))
         self._kept.execute(
             "UPDATE evaluation_question SET judged = 0 WHERE number IN"

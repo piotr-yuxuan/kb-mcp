@@ -40,8 +40,11 @@ pred takeOut[pre, post: State, d: Document] {
     post.expected = pre.expected - answered -> Words
     post.judged = pre.judged - answered
   }
-  post.done = pre.done
-  post.came = pre.came - Trial -> Question -> of.d
+  -- Each trial forgets the questions that the document came to, with all that came to them.
+  let lost = { t: Trial, q: Question | some pre.came[t][q] & of.d } {
+    post.done = pre.done - lost
+    post.came = { t: Trial, q: Question, w: pre.came[t][q] | t -> q not in lost }
+  }
 }
 pred step[pre, post: State] {
   (some q: Question | keep[pre, post, q]) or
@@ -91,7 +94,14 @@ assert TakenOutIsKeptNowhere {
 }
 check TakenOutIsKeptNowhere for 4
 
--- "a question that it answered is judged no more"
+-- "which then counts as never having asked that question"
+assert NoTrialCountsWhatItLost {
+  all pre, post: State, d: Document, t: Trial, q: Question |
+    takeOut[pre, post, d] and q in post.done[t] implies post.came[t][q] = pre.came[t][q]
+}
+check NoTrialCountsWhatItLost for 4
+
+-- "A question that it answered is judged no more"
 assert WhatItAnsweredIsNotTriedAgain {
   all a, b, c: State, d: Document, q: Question, t: Trial |
     takeOut[a, b, d] and some a.expected[q] & of.d and try[b, c, t] implies q not in c.done[t]
