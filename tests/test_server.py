@@ -97,6 +97,46 @@ def test_what_is_asked_at_once_is_answered_apart(office: Office) -> None:
     assert [ref for ref, said in asyncio.run(called()) if f"1. [{ref}]" not in said] == []
 
 
+def test_what_is_forgotten_meanwhile_stops_no_answer(office: Office) -> None:
+    """A question is answered from the copy as it is at one moment, whatever goes from it then."""
+    office.run("refresh", "--yes")
+    machine = office.machine()
+    with opened(machine, load(machine)) as run, run.still():
+        before = run.search.ask("invoice").passages
+        office.run("forget", "wiki:1", "--yes")
+        assert run.search.ask("invoice").passages == before
+        assert run.copy.open("wiki:1")
+
+    assert "[wiki:1]" not in office.call("ask", question="invoice").content[0].text
+
+
+def test_an_agent_is_told_why_the_copy_cannot_be_used(office: Office) -> None:
+    """What to do is said to agents too, where another program holds the file or it is damaged."""
+    office.run("refresh", "--yes")
+    asyncio.run(damaged_while_served(office))
+
+
+async def damaged_while_served(office: Office) -> None:
+    """Damage the copy while a server has it open."""
+    machine = office.machine()
+    with opened(machine, load(machine)) as run:
+        async with Client(server.made(run)) as client:
+            (office.folder / "kb.sqlite").write_bytes(b"no database" * 1000)
+            said = await client.call_tool("status", {})
+
+    assert said.is_error
+    assert "cannot be used: it is" in said.content[0].text
+
+
+def test_a_role_without_a_person_is_refused(office: Office) -> None:
+    """EveryPassageFits: what cannot narrow a question is said, and never passed over."""
+    office.run("refresh", "--yes")
+
+    said = office.call("ask", question="invoice", role="assignee")
+
+    assert "Say who is the assignee" in said.content[0].text
+
+
 def test_an_agent_asks_no_source_and_says_no_yes(office: Office) -> None:
     """OnlySayingYesIsAYes: no question of an agent says it for me, and none reaches a site."""
     office.run("refresh", "--yes")

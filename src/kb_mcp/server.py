@@ -42,10 +42,15 @@ Having = Annotated[
 Within = Annotated[
     list[str], Field(description="sources or scopes to look in, such as wiki or wiki/ENG")
 ]
+# What is done for a question, once the copy is open for it.
+type Answering = Callable[[Run], str]
 
 
 def made(run: Run) -> MCPServer:
-    """Make the server, whose every answer comes from the copy that this run has open."""
+    """Make the server, whose every answer comes from the copy that this run has open.
+
+    Several agents may ask at once: each question has the copy open for itself.
+    """
     server = MCPServer(
         "kb-mcp", "Knowledge at work", instructions=INSTRUCTIONS, version=version("kb-mcp")
     )
@@ -53,11 +58,12 @@ def made(run: Run) -> MCPServer:
     def tool(name: str, title: str) -> Callable:
         """Offer a tool that reads the copy, and whose refusals reach the agent in full."""
 
-        def offered(answer: Callable[..., str]) -> Callable[..., str]:
-            @wraps(answer)
+        def offered(asked: Callable[..., Answering]) -> Callable[..., str]:
+            @wraps(asked)
             def told(*given: object, **named: object) -> str:
                 try:
-                    return answer(*given, **named)
+                    with run.apart() as own:
+                        return asked(*given, **named)(own)
                 except RefusedError as error:
                     raise ToolError(asking.refused(error)) from None
 
@@ -78,23 +84,24 @@ def made(run: Run) -> MCPServer:
         until: When = "",
         having: Having = [],  # noqa: B006
         skip: Skip = 0,
-    ) -> str:
+    ) -> Answering:
         """Find the passages that answer a question, by its words and by its meaning."""
-        return asking.ask(run, Question(question, within, who, role, since, until, having, skip))
+        whole = Question(question, within, who, role, since, until, having, skip)
+        return lambda run: asking.ask(run, whole)
 
     @tool("read", "Read a document")
-    def read(ref: str, start: Start = 0) -> str:
+    def read(ref: str, start: Start = 0) -> Answering:
         """Read one document whole, by its ref; a long one comes in several answers."""
-        return asking.read(run, ref, start)
+        return lambda run: asking.read(run, ref, start)
 
     @tool("browse", "List documents")
-    def browse(place: str, skip: Skip = 0) -> str:
+    def browse(place: str, skip: Skip = 0) -> Answering:
         """Name the documents at the top of a scope, such as wiki/ENG, or right below a document."""
-        return asking.browse(run, place, skip)
+        return lambda run: asking.browse(run, place, skip)
 
     @tool("status", "See how old the copy is")
-    def status() -> str:
+    def status() -> Answering:
         """Say which scopes there are, how old each is, and which could not be read to its end."""
-        return asking.status(run)
+        return asking.status
 
     return server

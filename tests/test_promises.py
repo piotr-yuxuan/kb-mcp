@@ -243,7 +243,7 @@ def test_a_meaning_that_is_none_ends_no_run(office: Office, sent: list[float]) -
 def test_an_answer_never_takes_silence_for_proof(office: Office) -> None:
     """NoSilenceForProof: what was never read is not said to hold nothing."""
     said = office.run("ask", "How long is an invoice kept?").out
-    assert "Could not look at all of wiki/ENG: known whole never" in said
+    assert "Could not look at all of wiki/ENG: it was never read whole" in said
     assert "Nothing was found in" not in said
 
     office.run("refresh", "--yes")
@@ -252,6 +252,20 @@ def test_an_answer_never_takes_silence_for_proof(office: Office) -> None:
     said = office.run("ask", "zebra").out
     assert "Only passages that share words with the question were looked for" in said
     assert office.waited == []
+
+
+@pytest.mark.parametrize("place", ["wiki/ENG", "wiki:1"])
+def test_a_list_never_takes_silence_for_proof(office: Office, place: str) -> None:
+    """NothingIsProof: a list of what was never read whole says so, above a document too."""
+    if ":" in place:
+        office.run("refresh", "--yes")
+        office.site.fail = lambda _: httpx.Response(500)
+        office.run("refresh", "--yes")
+
+    said = office.run("browse", place).out
+
+    assert "Could not look at all of wiki/ENG" in said
+    assert "Nothing was found, which does not prove that there is nothing." in said
 
 
 def test_going_on_reaches_all_that_was_found(office: Office) -> None:

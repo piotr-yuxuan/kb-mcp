@@ -105,7 +105,7 @@ class Answer:
             )
             lines.append(marked(said))
         elif self.missed:
-            lines.append("Nothing was found elsewhere, which does not prove that there is nothing.")
+            lines.append("Nothing was found, which does not prove that there is nothing.")
         elif not beyond:
             places = ", ".join(self.places) or "the copy, which holds nothing yet"
             lines.append(f"Nothing {'more ' if self.already else ''}was found in {places}.")

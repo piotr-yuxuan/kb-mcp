@@ -27,6 +27,12 @@ def judge(run: Run, question: str, expected: Sequence[tuple[str, str]]) -> None:
         if not holds(document.text, words):
             message = f"{document.ref} does not hold the words that you gave for it."
             raise RefusedError(message)
+        if not any(holds(passage, words) for passage in run.search.passages(document.ref)):
+            message = (
+                f"No passage of {document.ref} holds all the words that you gave for it, so none"
+                " could ever answer: give fewer of them."
+            )
+            raise RefusedError(message)
         found.append((document.ref, words))
     with run.together():
         run.evaluation.judge(run.evaluation.keep(question), found)
@@ -67,7 +73,8 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
     came = {}
     for number, question in enumerate(asked, 1):
         meaning = asking.meaning(run, question.words) if by_meaning else None
-        found = run.search.ask(question.words if by_words else "", meaning)
+        answer = Answer(())
+        found = asking.quote(run, answer, question.words if by_words else "", meaning)
         if meaning:
             if not any(one.by_meaning for one in found.passages):
                 message = f"{meaning.made_by} has learnt nothing yet: run `kb-mcp refresh` first."
@@ -75,8 +82,6 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
             name = f"{way}, by {meaning.made_by}"
             if found.not_learnt:
                 name += f", which does not know what {found.not_learnt} passages mean"
-        answer = Answer(())
-        asking.quote(run, answer, found.passages)
         came[question.number] = [((item.ref, *item.also), item.words) for item in answer.quoted]
         if number % 10 == 0:
             run.tell(f"{way}: {number} of {len(asked)} questions asked")

@@ -77,7 +77,7 @@ def test_a_broken_reading_ages_nothing(office: Office) -> None:
     office.run("refresh", "--yes")
     said = office.run("ask", "invoice")
 
-    assert "wiki/ENG: known whole as of 2026-12-01" in said.out
+    assert "wiki/ENG: it was known whole as of 2026-12-01" in said.out
     assert "We keep each invoice for ten years." in said.out
     assert "gone" not in said.out
 

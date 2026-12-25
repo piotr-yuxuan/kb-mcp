@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import logging
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from kb_mcp.consent import Consent, is_here, keep
 from kb_mcp.copy import Copy
@@ -19,6 +19,7 @@ from kb_mcp.world.model import Model
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from contextlib import AbstractContextManager
+    from pathlib import Path
 
     from kb_mcp.world.settings import Machine, Settings
 
@@ -30,12 +31,14 @@ LOG = logging.getLogger(__name__)
 class Run:
     """One start of the program, and the concepts that it works on, all kept in one file.
 
-    `together` has what is written within it be whole, or not be.
+    `together` has what is written within it be whole, or not be; `still` has what is read within
+    it be as at one moment.
     """
 
     machine: Machine
     settings: Settings
     together: Callable[[], AbstractContextManager[None]]
+    still: Callable[[], AbstractContextManager[None]]
     copy: Copy
     search: Search
     persons: Persons
@@ -43,6 +46,26 @@ class Run:
     model: Model
     consent: Consent
     tell: Callable[[str], None]
+
+    @contextmanager
+    def apart(self) -> Iterator[Run]:
+        """Open the same file once more, for one of several who ask at the same time."""
+        with _kept(self.settings.folder.resolve()) as kept:
+            yield replace(self, **kept)
+
+
+@contextmanager
+def _kept(folder: Path) -> Iterator[dict[str, Any]]:
+    """Open the file, and give the concepts that keep their state there."""
+    with database.opened(folder, database.KNOWLEDGE) as kept:
+        yield {
+            "together": partial(database.together, kept),
+            "still": partial(database.still, kept),
+            "copy": Copy(kept),
+            "search": Search(kept),
+            "persons": Persons(kept),
+            "evaluation": Evaluation(kept),
+        }
 
 
 @contextmanager
@@ -57,17 +80,13 @@ def opened(
     keep(folder, machine.home.resolve(), database.followed_by_git(folder))
     here = is_here(settings.model_url)
     with (
-        database.opened(folder, database.KNOWLEDGE) as kept,
+        _kept(folder) as kept,
         http.client(here=here, transport=machine.transport) as asking,
     ):
         yield Run(
             machine=machine,
             settings=settings,
-            together=partial(database.together, kept),
-            copy=Copy(kept),
-            search=Search(kept),
-            persons=Persons(kept),
-            evaluation=Evaluation(kept),
+            **kept,
             model=Model(
                 settings.model_url, settings.model, asking, settings.model_key, machine.wait
             ),

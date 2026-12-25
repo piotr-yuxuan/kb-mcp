@@ -16,6 +16,7 @@ from kb_mcp.shared.refused import RefusedError
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from contextlib import AbstractContextManager
     from pathlib import Path
 
 KNOWLEDGE = "kb.sqlite"
@@ -74,8 +75,8 @@ def opened(folder: Path, name: str) -> Iterator[sqlite3.Connection]:
         timeout=WAIT_S,
         autocommit=True,
         check_same_thread=False,
-        # Several threads ask at once: a statement kept for the next one would be given to two,
-        # and each would take rows that are the other's.
+        # Those who read a site at once share its sign-in: a statement kept for the next one would
+        # be given to two of them, and each would take rows that are the other's.
         cached_statements=0,
     )
     try:
@@ -104,12 +105,19 @@ def opened(folder: Path, name: str) -> Iterator[sqlite3.Connection]:
 
 
 @contextmanager
-def together(kept: sqlite3.Connection) -> Iterator[None]:
+def together(kept: sqlite3.Connection, begin: str = "BEGIN IMMEDIATE") -> Iterator[None]:
     """Have all that is written in here be kept, or none of it: no server is waited for in it."""
-    kept.execute("BEGIN IMMEDIATE")
+    kept.execute(begin)
     try:
         yield
     except BaseException:
-        kept.execute("ROLLBACK")
+        # A disk that is full has made SQLite undo it all by itself.
+        if kept.in_transaction:
+            kept.execute("ROLLBACK")
         raise
     kept.execute("COMMIT")
+
+
+def still(kept: sqlite3.Connection) -> AbstractContextManager[None]:
+    """Have all that is read in here be as at one moment, whatever another run writes meanwhile."""
+    return together(kept, "BEGIN")

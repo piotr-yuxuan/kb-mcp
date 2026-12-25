@@ -68,6 +68,20 @@ def test_only_the_moment_of_the_archive_moved(office: Office, archive: Path) -> 
     assert "as of 2024-12-15" in office.run("ask", "loader failed").out
 
 
+def test_a_passage_says_who_goes_on_speaking(office: Office, archive: Path) -> None:
+    """The operational principle: a passage is given with who says it, wherever it begins."""
+    path = archive / ROTA / "messages" / "2024-W50.jsonl"
+    first, _, rest = path.read_text().partition("\n")
+    long = "\n\n".join(f"Step {number} of the plan is long." for number in range(120))
+    message = json.loads(first) | {"content": f"{long}\n\nThe parrot sleeps."}
+    path.write_text(json.dumps(message) + "\n" + rest)
+    office.run("refresh", "--yes")
+
+    said = office.run("ask", "parrot").out
+
+    assert "| Ada Example is speaking |" in said.partition("The parrot sleeps.")[0]
+
+
 def test_a_file_that_the_archive_lost_is_no_deletion(office: Office, archive: Path) -> None:
     """BrokenReadingAgesNothing: the archive takes nothing away, so the archive is at fault."""
     (archive / ROTA / "messages" / "2024-W49.jsonl").unlink()
