@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from kb_mcp.consent import Consent, is_here, keep
 from kb_mcp.copy import Copy
+from kb_mcp.evaluation import Evaluation
 from kb_mcp.person import Persons
 from kb_mcp.search import Search
 from kb_mcp.world import database, http
@@ -38,6 +39,7 @@ class Run:
     copy: Copy
     search: Search
     persons: Persons
+    evaluation: Evaluation
     model: Model
     consent: Consent
     tell: Callable[[str], None]
@@ -65,6 +67,7 @@ def opened(
             copy=Copy(kept),
             search=Search(kept),
             persons=Persons(kept),
+            evaluation=Evaluation(kept),
             model=Model(
                 settings.model_url, settings.model, asking, settings.model_key, machine.wait
             ),

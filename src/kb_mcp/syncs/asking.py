@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from kb_mcp.copy import Held
+    from kb_mcp.search import Passage
     from kb_mcp.syncs import Run
 
 
@@ -34,27 +35,38 @@ def ask(run: Run, question: Question) -> str:
     """Quote the passages that answer a question, the best first, but for the first few."""
     answer = _begin(run, question.within, question.skip)
     narrowing, notes = _narrow(run, question, answer.places)
-    meaning = None
+    run.evaluation.keep(question.words)
     try:
-        run.consent.ask(run.model.server, run.model.hands_on_to)
-        meaning = Meaning(run.model.made_by(), run.model.meaning_of_question(question.words))
+        known = meaning(run, question.words)
     except RefusedError as error:
+        known = None
         notes.append(f"Only passages that share words with the question were looked for. {error}")
-    found = run.search.ask(question.words, meaning, narrowing)
+    found = run.search.ask(question.words, known, narrowing)
     if found.not_learnt:
         notes.append(
             f"{found.not_learnt} passages were looked for by their words alone: what they mean"
             " is not learnt yet, which `kb-mcp refresh` does."
         )
-    for passage in found.passages[question.skip :]:
-        answer.quote(_item(run.copy.open(passage.text), passage.words, passage.heading))
-        if answer.over:
-            break
+    quote(run, answer, found.passages[question.skip :])
     return answer.give(
         notes,
         more=f"Ask again with skip {question.skip + len(answer.quoted)}.",
         beyond="A search goes no deeper than this: ask something narrower." if found.cut else "",
     )
+
+
+def meaning(run: Run, question: str) -> Meaning:
+    """Have the model say what a question means, as far as I let its words go to the server."""
+    run.consent.ask(run.model.server, run.model.hands_on_to)
+    return Meaning(run.model.made_by(), run.model.meaning_of_question(question))
+
+
+def quote(run: Run, answer: Answer, passages: Sequence[Passage]) -> None:
+    """Quote passages, the best first, until the answer is full."""
+    for passage in passages:
+        answer.quote(_item(run.copy.open(passage.text), passage.words, passage.heading))
+        if answer.over:
+            break
 
 
 def read(run: Run, ref: str, start: int = 0) -> str:

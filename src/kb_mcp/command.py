@@ -3,23 +3,25 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from importlib.metadata import metadata, version
+from itertools import batched
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from kb_mcp import server
 from kb_mcp.copy import Source
 from kb_mcp.shared.refused import RefusedError
-from kb_mcp.syncs import asking, forgetting, opened, refreshing, signing_in
-from kb_mcp.world import site, sources
+from kb_mcp.syncs import asking, evaluating, forgetting, opened, refreshing, signing_in
+from kb_mcp.world import golden, site, sources
 from kb_mcp.world.settings import Machine, load
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
     from typing import TextIO
 
     from kb_mcp.syncs import Run
@@ -152,6 +154,50 @@ def take_back(given: argparse.Namespace, run: Run, _: Terminal) -> None:
     run.persons.take_back(given.name, given.other)
 
 
+def questions(_: argparse.Namespace, run: Run, terminal: Terminal) -> None:
+    """List the questions that were asked, and what you said answers each."""
+    for one in run.evaluation.questions():
+        said = "; ".join(f"{ref} says: {words}" for ref, words in one.expected or ())
+        judged = "not judged" if one.expected is None else said or "nothing answers it"
+        terminal.print(f"{one.number}. {one.words}\n   {judged}")
+
+
+def judge(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
+    """Say which words of which documents answer a question, or that nothing does."""
+    if given.file:
+        kept = 0
+        for one in golden.read(given.file):
+            try:
+                evaluating.judge(run, one.question, list(one.words.items()))
+                kept += 1
+            except RefusedError as error:
+                terminal.tell(f"Left out: {one.place}: {error}")
+        terminal.tell(f"{kept} questions judged.")
+        return
+    question, *said = given.said or [""]
+    if not question or len(said) % 2 or bool(said) == given.nothing:
+        message = "Give a question, then for each document that answers it REF WORDS, or --nothing."
+        raise RefusedError(message)
+    asked = {str(one.number): one.words for one in run.evaluation.questions()}
+    evaluating.judge(run, asked.get(question, question), list(batched(said, 2, strict=True)))
+
+
+def evaluate(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
+    """Try ways of searching on the questions that you judged, and say which gives more."""
+    against = run.evaluation.trial(given.against) if given.against else None
+    trials, left_out = evaluating.evaluate(run, given.way or ["words", "both"])
+    comparisons = evaluating.compare(against or trials[0], trials)
+    if given.json:
+        tried = [against, *trials] if against else trials
+        terminal.print(json.dumps([asdict(one) for one in tried], default=str))
+        return
+    for one in (*trials, *comparisons):
+        terminal.print(str(one))
+    if left_out:
+        numbers = ", ".join(str(one.number) for one in left_out)
+        terminal.print(f"Left out, as their documents no longer hold your words: {numbers}.")
+
+
 def sign_in(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Sign in to a site yourself, in a window of your browser that opens there."""
     place = site.address(given.site)
@@ -167,87 +213,123 @@ def sign_out(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     terminal.tell(f"Signed out of {place}." if was else f"No sign-in was kept for {place}.")
 
 
+def _option(*names: str, **how: object) -> tuple[tuple[str, ...], dict[str, Any]]:
+    return names, how
+
+
+DATA_DIR = _option("--data-dir", metavar="FOLDER", help="where the copy is kept")
+YES = _option("--yes", action="store_true", default=False, help="write without asking me first")
+SENDS = _option(
+    "--send-text-to",
+    metavar="SERVER",
+    action="append",
+    default=[],
+    help="let text go to this model's server, which is elsewhere, during this run alone",
+)
+SITE = _option("site", help="its address, such as example.atlassian.net")
+SKIP = _option("--skip", type=int, default=0, help="how many of them you were given before")
+
+# Each command with its options; its first line says what it does.
+COMMANDS = {
+    follow: (
+        _option("kind", choices=sources.KINDS, help="what kind of source it is"),
+        _option("place", help="its site, such as example.atlassian.net, or its folder"),
+        _option(
+            "scope", nargs="*", help="what to follow: spaces, projects; in a folder, all of it"
+        ),
+        _option("--name", help="what to call this source; its kind, unless you say"),
+        YES,
+    ),
+    refresh: (YES, SENDS),
+    ask: (
+        _option("question"),
+        _option(
+            "--in",
+            dest="within",
+            action="append",
+            default=[],
+            help="look in this source or scope alone",
+        ),
+        _option("--who", default="", help="what this person wrote, said or took part in"),
+        _option("--since", default="", metavar="WHEN", help="2026-10-19, 2026-10 or 2026"),
+        _option("--until", default="", metavar="WHEN", help="the last day, month or year"),
+        _option(
+            "--having",
+            action="append",
+            default=[],
+            metavar="FACT",
+            help="a fact that a document has, such as status=Done or label=api",
+        ),
+        SKIP,
+        SENDS,
+    ),
+    read: (
+        _option("ref", help="the ref of a document, its address, or its name, such as ENG-12"),
+        _option("--start", type=int, default=0, help="the character to go on from"),
+    ),
+    browse: (_option("place", help="a scope, such as wiki/ENG, or the ref of a document"), SKIP),
+    status: (),
+    unfollow: (_option("scope", help="such as wiki/ENG"), YES),
+    forget: (_option("place", help="a scope, or the ref of a document"), YES),
+    person: (_option("name", nargs="?", help="a name or an identity"),),
+    join: (
+        _option("one", help="an identity, as `kb-mcp person NAME` gives it"),
+        _option("other", help="another one of the same person"),
+        YES,
+    ),
+    mean: (
+        _option("name", help="a name as a source writes it"),
+        _option("whom", help="the identity, or the full name, of who it is"),
+        YES,
+    ),
+    take_back: (
+        _option("name", help="the name, or one of the two identities"),
+        _option("other", nargs="?", help="the other identity"),
+        YES,
+    ),
+    questions: (),
+    judge: (
+        _option(
+            "said",
+            nargs="*",
+            metavar="QUESTION REF WORDS",
+            help="the question, or its number, then each document with the words that answer",
+        ),
+        _option("--nothing", action="store_true", help="say that nothing answers it"),
+        _option("--file", type=Path, help="take the questions of this YAML file instead"),
+        YES,
+    ),
+    evaluate: (
+        _option(
+            "--way",
+            action="append",
+            choices=evaluating.WAYS,
+            help="how to search; by words, then by both, unless you say",
+        ),
+        _option("--against", type=int, metavar="TRIAL", help="compare with this earlier trial"),
+        _option("--json", action="store_true", help="give the figures of each question"),
+        YES,
+        SENDS,
+    ),
+    sign_in: (SITE, YES),
+    sign_out: (SITE, YES),
+    serve: (),
+}
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="kb-mcp", description=metadata("kb-mcp")["Summary"])
     parser.add_argument("--version", action="version", version=f"kb-mcp {version('kb-mcp')}")
-    common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--data-dir", metavar="FOLDER", help="where the copy is kept")
-    # A command that writes nothing has nothing to ask me, and one that sends no text, no server.
-    common.set_defaults(yes=True, send_text_to=[])
-    asks = argparse.ArgumentParser(add_help=False)
-    asks.add_argument(
-        "--yes", action="store_true", default=False, help="write without asking me first"
-    )
-    sends = argparse.ArgumentParser(add_help=False)
-    sends.add_argument(
-        "--send-text-to",
-        metavar="SERVER",
-        action="append",
-        default=[],
-        help="let text go to this model's server, which is elsewhere, during this run alone",
-    )
     commands = parser.add_subparsers(required=True, metavar="COMMAND")
-
-    def command(
-        do: Callable[..., None], *parents: argparse.ArgumentParser
-    ) -> argparse.ArgumentParser:
+    for do, options in COMMANDS.items():
         said = (do.__doc__ or "").strip()
-        made = commands.add_parser(
-            do.__name__.replace("_", "-"), parents=[common, *parents], help=said, description=said
+        command = commands.add_parser(
+            do.__name__.replace("_", "-"), help=said, description=said, allow_abbrev=False
         )
-        made.set_defaults(do=do)
-        return made
-
-    made = command(follow, asks)
-    made.add_argument("kind", choices=sources.KINDS, help="what kind of source it is")
-    made.add_argument("place", help="its site, such as example.atlassian.net, or its folder")
-    made.add_argument(
-        "scope", nargs="*", help="what to follow there: spaces, projects; in a folder, all of it"
-    )
-    made.add_argument("--name", help="what to call this source; its kind, unless you say")
-    command(refresh, asks, sends)
-    made = command(ask, sends)
-    made.add_argument("question")
-    made.add_argument(
-        "--in",
-        dest="within",
-        action="append",
-        default=[],
-        help="look in this source or scope alone",
-    )
-    made.add_argument("--who", default="", help="what this person wrote, said or took part in")
-    made.add_argument("--since", default="", metavar="WHEN", help="2026-10-19, 2026-10 or 2026")
-    made.add_argument("--until", default="", metavar="WHEN", help="the last day, month or year")
-    made.add_argument(
-        "--having",
-        action="append",
-        default=[],
-        metavar="FACT",
-        help="a fact that a document has, such as status=Done or label=api",
-    )
-    made.add_argument("--skip", type=int, default=0, help="how many passages you were given before")
-    made = command(read)
-    made.add_argument("ref", help="the ref of a document, as answers give it between brackets")
-    made.add_argument("--start", type=int, default=0, help="the character to go on from")
-    made = command(browse)
-    made.add_argument("place", help="a scope, such as wiki/ENG, or the ref of a document")
-    made.add_argument("--skip", type=int, default=0, help="how many documents you were given")
-    command(status)
-    command(unfollow, asks).add_argument("scope", help="such as wiki/ENG")
-    command(forget, asks).add_argument("place", help="a scope, or the ref of a document")
-    command(person).add_argument("name", nargs="?", help="a name or an identity")
-    made = command(join, asks)
-    made.add_argument("one", help="an identity, as `kb-mcp person NAME` gives it")
-    made.add_argument("other", help="another one of the same person")
-    made = command(mean, asks)
-    made.add_argument("name", help="a name as a source writes it")
-    made.add_argument("whom", help="the identity, or the full name, of who it is")
-    made = command(take_back, asks)
-    made.add_argument("name", help="the name, or one of the two identities")
-    made.add_argument("other", nargs="?", help="the other identity")
-    command(sign_in, asks).add_argument("site", help="its address, such as example.atlassian.net")
-    command(sign_out, asks).add_argument("site", help="its address")
-    command(serve)
+        # A command that writes nothing has nothing to ask me; one that sends no text, no server.
+        command.set_defaults(do=do, yes=True, send_text_to=[])
+        for names, how in (DATA_DIR, *options):
+            command.add_argument(*names, **how)
     return parser
 
 

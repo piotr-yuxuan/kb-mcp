@@ -54,7 +54,7 @@ layers = [
   "server",
   "syncs",
   "world",
-  "answer | consent | copy | (evaluation) | person | search | sign_in",
+  "answer | consent | copy | evaluation | person | search | sign_in",
   "shared",
 ]
 exhaustive = true
@@ -67,6 +67,7 @@ source_modules = ["kb_mcp.world"]
 forbidden_modules = [
   "kb_mcp.answer",
   "kb_mcp.consent",
+  "kb_mcp.evaluation",
   "kb_mcp.person",
   "kb_mcp.search",
   "kb_mcp.sign_in",
@@ -80,6 +81,7 @@ source_modules = [
   "kb_mcp.answer",
   "kb_mcp.consent",
   "kb_mcp.copy",
+  "kb_mcp.evaluation",
   "kb_mcp.person",
   "kb_mcp.search",
   "kb_mcp.shared",

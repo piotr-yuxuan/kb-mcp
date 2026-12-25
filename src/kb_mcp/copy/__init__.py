@@ -109,10 +109,11 @@ class Copy:
         )
         return refs
 
-    def forget_document(self, ref: str) -> None:
-        """Remove one document; a scope that still shows it brings it back."""
-        if self._kept.execute("DELETE FROM copy_document WHERE ref = ?", (ref,)).rowcount == 0:
-            raise RefusedError(self._no_such(ref))
+    def forget_document(self, called: str) -> str:
+        """Remove one document, and give its ref; a scope that still shows it brings it back."""
+        ref = self.ref(called)
+        self._kept.execute("DELETE FROM copy_document WHERE ref = ?", (ref,))
+        return ref
 
     def source(self, name: str) -> Source | None:
         """Give the source that I call so."""
@@ -247,15 +248,36 @@ class Copy:
         )
         return document
 
-    def open(self, ref: str) -> Held:
+    def ref(self, called: str) -> str:
+        """Give the ref of a document called by its ref, its address or its name in its source."""
+        known = self._kept.execute("SELECT ref FROM copy_document WHERE ref = ?", (called,))
+        # An address may go on, after what stands for the document, with its title or a comment.
+        address = re.split(r"[?#]", called)[0].rstrip("/") + "/"
+        found = known.fetchall() or self._kept.execute(
+            "SELECT ref FROM copy_document WHERE substr(ref, instr(ref, ':') + 1) = ?"
+            " OR instr(?, rtrim(address, '/') || '/') = 1 ORDER BY ref",
+            (called, address),
+        )
+        refs = [ref for (ref,) in found]
+        if len(refs) == 1:
+            return refs[0]
+        if refs:
+            message = f"{called} may be any of {', '.join(refs)}: name one of these."
+            raise RefusedError(message)
+        names = [row[0] for row in self._kept.execute("SELECT name FROM copy_source ORDER BY name")]
+        message = (
+            f"The copy holds no document {called}. A ref is the name of a source, a colon and the"
+            f" document's own name there; the sources are {', '.join(names) or 'none yet'}."
+        )
+        raise RefusedError(message)
+
+    def open(self, called: str) -> Held:
         """Give a document as the copy has it."""
         row = self._kept.execute(
             "SELECT ref, title, kind, revision, parts, above, address, changed, facts, named,"
             " received, made_by, source, scope, as_of, gone FROM copy_document WHERE ref = ?",
-            (ref,),
+            (self.ref(called),),
         ).fetchone()
-        if row is None:
-            raise RefusedError(self._no_such(ref))
         document = Document(
             ref=row[0],
             title=row[1],
@@ -285,7 +307,7 @@ class Copy:
             )
             values = (place.source, place.key)
         else:
-            where, values = "d.above = ?", (self.open(place).document.ref,)
+            where, values = "d.above = ?", (self.ref(place),)
         rows = self._kept.execute(
             "SELECT ref, title, kind, as_of, gone,"  # noqa: S608
             " (SELECT count(*) FROM copy_document b WHERE b.above = d.ref)"
@@ -316,10 +338,3 @@ class Copy:
         if str(scope) not in names:
             message = f"The copy has no scope {scope}; it has {', '.join(names) or 'none'}."
             raise RefusedError(message)
-
-    def _no_such(self, ref: str) -> str:
-        names = [row[0] for row in self._kept.execute("SELECT name FROM copy_source ORDER BY name")]
-        return (
-            f"The copy holds no document {ref}. A ref is the name of a source, a colon and the "
-            f"document's own name there; the sources are {', '.join(names) or 'none yet'}."
-        )

@@ -28,6 +28,7 @@ changes no setting: I do.
   is kept.
 - compare (trial, trial): what came to the questions that both asked, and that are golden still, is measured by what I
   said last of each, and I am told which one gave more, and whether that can be chance.
+- take out (document): I want this document kept nowhere, and what came of it leaves every trial.
 
 ## Words to use
 

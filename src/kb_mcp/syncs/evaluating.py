@@ -1,0 +1,85 @@
+"""Evaluating: my own questions are asked in several ways, and it is said which gives more."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from kb_mcp.answer import Answer
+from kb_mcp.evaluation import Comparison, holds
+from kb_mcp.shared.refused import RefusedError
+from kb_mcp.syncs import asking
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from kb_mcp.evaluation import Question, Trial
+    from kb_mcp.syncs import Run
+
+# The ways that can be tried, and which of its two ways of finding a search then takes.
+WAYS = {"words": (True, False), "meaning": (False, True), "both": (True, True)}
+
+
+def judge(run: Run, question: str, expected: Sequence[tuple[str, str]]) -> None:
+    """Keep what answers a question, once each document was seen to hold the words."""
+    found = []
+    for said, words in expected:
+        document = run.copy.open(said).document
+        if not holds(document.text, words):
+            message = f"{document.ref} does not hold the words that you gave for it."
+            raise RefusedError(message)
+        found.append((document.ref, words))
+    with run.together():
+        run.evaluation.judge(run.evaluation.keep(question), found)
+
+
+def evaluate(run: Run, ways: Sequence[str]) -> tuple[list[Trial], list[Question]]:
+    """Ask every golden question in each way, and give the trials and what was left out."""
+    golden = [question for question in run.evaluation.questions() if question.golden]
+    asked = [question for question in golden if _stands(run, question)]
+    if not asked:
+        message = (
+            "There is no question of which you said what answers it, in words that its document"
+            " still holds: see `kb-mcp questions`, then `kb-mcp judge`."
+        )
+        raise RefusedError(message)
+    left_out = [question for question in golden if question not in asked]
+    return [_try(run, way, asked) for way in ways], left_out
+
+
+def compare(one: Trial, others: Sequence[Trial]) -> list[Comparison]:
+    """Compare one trial with each of the others."""
+    return [Comparison(one, other) for other in others if other.number != one.number]
+
+
+def _stands(run: Run, question: Question) -> bool:
+    try:
+        return all(
+            holds(run.copy.open(ref).document.text, words) for ref, words in question.expected
+        )
+    except RefusedError:
+        return False
+
+
+def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
+    """Ask in one way, and keep of each question what the first answer to it quotes."""
+    by_words, by_meaning = WAYS[way]
+    name = way
+    came = {}
+    for number, question in enumerate(asked, 1):
+        meaning = asking.meaning(run, question.words) if by_meaning else None
+        found = run.search.ask(question.words if by_words else "", meaning)
+        if found.not_learnt:
+            message = (
+                f"The meaning of {found.not_learnt} passages is not learnt by {meaning.made_by}:"
+                " run `kb-mcp refresh`, else this way would be judged by a part of the copy."
+            )
+            raise RefusedError(message)
+        if meaning:
+            name = f"{way}, by {meaning.made_by}"
+        answer = Answer(())
+        asking.quote(run, answer, found.passages)
+        came[question.number] = [(item.ref, item.words) for item in answer.quoted]
+        if number % 10 == 0:
+            run.tell(f"{way}: {number} of {len(asked)} questions asked")
+    with run.together():
+        return run.evaluation.tried(name, run.machine.now(), came)

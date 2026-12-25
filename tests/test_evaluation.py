@@ -1,0 +1,237 @@
+"""What Evaluation claims, by its interface and by the commands that I type."""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING
+
+import pytest
+
+from kb_mcp.evaluation import Comparison, Evaluation, Trial, holds
+from kb_mcp.shared.refused import RefusedError
+
+if TYPE_CHECKING:
+    from tests.office import Office
+
+NOW = datetime(2026, 12, 1, tzinfo=UTC)
+KEPT = "How long are bills retained?"
+TEN_YEARS = "each invoice for ten years"
+
+
+@pytest.fixture
+def evaluation() -> Evaluation:
+    """Give an evaluation of which nothing is known yet."""
+    kept = sqlite3.connect(":memory:", autocommit=True)
+    kept.execute("PRAGMA foreign_keys = ON")
+    return Evaluation(kept)
+
+
+def test_a_question_is_kept_for_good(evaluation: Evaluation) -> None:
+    """QuestionsAreKeptForGood: in the words of whoever asked, once, judged or not."""
+    first = evaluation.keep("Who pays?")
+    assert evaluation.keep("Who pays?") == first
+    assert [(one.words, one.expected) for one in evaluation.questions()] == [("Who pays?", None)]
+
+    evaluation.judge(first, [("wiki:1", "Ada pays")])
+    evaluation.judge(first, [])
+
+    (one,) = evaluation.questions()
+    assert one.expected == ()
+    assert not one.golden
+
+
+def test_a_trial_is_measured_by_what_i_said_last(evaluation: Evaluation) -> None:
+    """JudgingAgainChangesNoTrial: what came stays, and is measured anew."""
+    number = evaluation.keep("Who pays?")
+    evaluation.judge(number, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
+    came = [("wiki:9", "Ada pays, it says here."), ("wiki:1", "In the end **Ada** pays.")]
+    trial = evaluation.tried("words", NOW, {number: came})
+    assert (trial.given, trial.first) == ({number: 0.5}, {number: 2})
+
+    evaluation.judge(number, [("wiki:9", "it says here")])
+    assert evaluation.trial(trial.number).first == {number: 1}
+
+    # NothingToExpectIsNotTried: of a question that nothing answers, no trial tells anything.
+    evaluation.judge(number, [])
+    assert evaluation.trial(trial.number).given == {}
+
+
+def test_what_is_taken_out_leaves_every_trial(evaluation: Evaluation) -> None:
+    """TakenOutLeavesEveryTrial: the words of one document go, and the others stay."""
+    number = evaluation.keep("Who pays?")
+    evaluation.judge(number, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
+    trial = evaluation.tried(
+        "words", NOW, {number: [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")]}
+    )
+
+    evaluation.take_out("wiki:1")
+
+    assert evaluation.trial(trial.number).given == {number: 0.5}
+
+
+@pytest.mark.parametrize(
+    ("text", "words", "held"),
+    [
+        ("Keep it for **ten  years**,\nthen [burn](x:1) it.", "ten years, then burn it", True),
+        ("Restart it", "art", False),
+        ("It costs $50.", "$5", False),
+        ("Straße 1", "STRASSE 1", True),
+        (r"Use a \* here", "a * here", True),
+        ("Anything", "**", False),
+    ],
+)
+def test_words_are_found_however_they_are_set(text: str, words: str, *, held: bool) -> None:
+    """The purpose: what is judged is the words, whole, and neither their stars nor their case."""
+    assert holds(text, words) is held
+
+
+def trials(one: list[float], other: list[float]) -> Comparison:
+    """Compare two trials that gave these shares to the same questions."""
+    made = [
+        Trial(number, "words", NOW, dict(enumerate(given)), dict.fromkeys(range(len(given)), 1))
+        for number, given in enumerate((one, other), 1)
+    ]
+    return Comparison(*made)
+
+
+def test_chance_is_told_from_a_gain() -> None:
+    """The operational principle: whether the difference is larger than chance would make it."""
+    # Of six coins that all fall alike, 2 of 64 do: under one time in twenty. Of five, 2 of 32.
+    six, five = trials([0] * 6, [1] * 6), trials([0] * 5, [1] * 5)
+
+    assert six.chance() == pytest.approx(2 / 64, abs=0.01)
+    assert five.chance() == pytest.approx(2 / 32, abs=0.01)
+    assert "trial 2 gave 1.000 more, too much to be chance" in str(six)
+    assert "which can be chance" in str(five)
+    assert "trial 1 gave" in str(trials([1] * 6, [0] * 6))
+    assert "no difference, over 3 questions" in str(trials([1, 0, 1], [1, 0, 1]))
+
+
+def test_only_what_both_asked_is_compared() -> None:
+    """The action compare: a question that one trial left out says nothing of either."""
+    comparison = trials([1, 1, 0], [1, 1])
+
+    assert "no difference, over 2 questions" in str(comparison)
+
+
+def test_a_trial_that_is_not_there_is_refused(evaluation: Evaluation) -> None:
+    """The refusal names those that there are."""
+    evaluation.tried("words", NOW, {})
+
+    with pytest.raises(RefusedError, match="no trial 7; there is 1, words, on 2026-12-01"):
+        evaluation.trial(7)
+
+
+def test_i_am_told_which_way_gives_more(office: Office) -> None:
+    """The operational principle: a question that shares no word with its answer needs meaning."""
+    office.run("refresh", "--yes")
+    office.run("ask", KEPT)
+    assert f"1. {KEPT}\n   not judged" in office.run("questions").out
+
+    assert office.run("judge", "1", "wiki:1", TEN_YEARS, "--yes").status == 0
+    said = office.run("evaluate", "--yes").out
+
+    assert f"wiki:1 says: {TEN_YEARS}" in office.run("questions").out
+    assert "Trial 1, words: 0.000 of the words that you expected came, over 1 questions" in said
+    assert re.search(r"Trial 2, both, by qwen3-embedding:0.6b@\w+: 1.000 of the words", said)
+    assert "trial 2 gave 1.000 more, which can be chance" in said
+    again = office.run("evaluate", "--way", "both", "--against", "1", "--yes").out
+    assert "Between trial 3 and trial 1: trial 3 gave 1.000 more" in again
+
+
+def test_the_figures_hold_no_question(office: Office) -> None:
+    """What I may hand on to somebody holds numbers, and no words of mine nor of a page."""
+    office.run("refresh", "--yes")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+
+    said = office.run("evaluate", "--json", "--yes")
+
+    assert [one["given"] for one in json.loads(said.out)] == [{"1": 0.0}, {"1": 1.0}]
+    assert "bills" not in said.out + said.aside
+    assert "invoice" not in said.out + said.aside
+
+
+def test_a_page_that_changed_leaves_its_question_out(office: Office) -> None:
+    """The operational principle: one whose document no longer holds the words is told, not lost."""
+    office.run("refresh", "--yes")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    office.run("judge", "What is a rollback?", "wiki:2", "queue", "--yes")
+    office.site.write("1", "Invoices", "<p>We keep each invoice for nine years.</p>")
+    office.run("refresh", "--yes")
+
+    said = office.run("evaluate", "--way", "words", "--yes").out
+
+    assert "over 1 questions" in said
+    assert "Left out, as their documents no longer hold your words: 1." in said
+
+
+def test_words_that_no_document_holds_are_refused(office: Office) -> None:
+    """The action judge: a slip of my hand would make every trial wrong in silence."""
+    office.run("refresh", "--yes")
+
+    said = office.run("judge", KEPT, "wiki:1", "for ever", "--yes")
+
+    assert "wiki:1 does not hold the words that you gave" in said.aside
+    assert "or --nothing" in office.run("judge", KEPT, "--yes").aside
+    assert "or --nothing" in office.run("judge", KEPT, "wiki:1", "--yes").aside
+    assert "no question of which you said" in office.run("evaluate", "--yes").aside
+
+
+def test_a_part_of_the_copy_judges_no_way(office: Office) -> None:
+    """A model that was pulled again has learnt nothing yet: to try it now would slander it."""
+    office.run("refresh", "--yes")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    office.model.digest = "another-one-under-the-same-name"
+
+    said = office.run("evaluate", "--way", "both", "--yes")
+
+    assert said.status == 1
+    assert "is not learnt by qwen3-embedding:0.6b@another-one-" in said.aside
+    office.model.up = False
+    assert "Trial" not in office.run("evaluate", "--way", "both", "--yes").out
+
+
+def test_a_file_of_questions_is_taken_in(office: Office) -> None:
+    """A bank from before names a document by its own name, and says more than is needed."""
+    office.run("refresh", "--yes")
+    path = office.home / "golden.yaml"
+    path.write_text(
+        f"- {{id: a, question: '{KEPT}', groups: [x],"
+        f" expected: ['1'], evidence: {{1: {TEN_YEARS}}}}}"
+        "\n- {id: b, question: 'Who won?', expected: []}"
+        "\n- {id: c, question: 'Where?', expected: ['77'], evidence: {'77': s3cr3t}}\n"
+    )
+
+    said = office.run("judge", "--file", str(path), "--yes")
+
+    assert "2 questions judged" in said.aside
+    assert "Left out: question 3: The copy holds no document 77" in said.aside
+    assert "s3cr3t" not in said.aside
+    listed = office.run("questions").out
+    assert f"wiki:1 says: {TEN_YEARS}" in listed
+    assert "Who won?\n   nothing answers it" in listed
+
+
+@pytest.mark.parametrize(
+    ("written", "told"),
+    [
+        ("- question: s3cr3t\n  - x: [", "is not in YAML, from line 2 on"),
+        ("question: s3cr3t", "is not a list of questions"),
+        ("- s3cr3t", "question 1 needs question, a text; expected, a list"),
+        ("- {question: s3cr3t, expected: ['1']}", "question 1 names what answers it, and not"),
+        ("- {question: a, expected: [], evidence: s3cr3t}", "needs evidence, words by ref"),
+    ],
+)
+def test_a_file_that_is_wrong_is_told_by_its_place(office: Office, written: str, told: str) -> None:
+    """What stands in it is mine alone, and is never said back."""
+    path = office.home / "golden.yaml"
+    path.write_text(written)
+
+    said = office.run("judge", "--file", str(path), "--yes")
+
+    assert said.status == 1
+    assert told in said.aside
+    assert "s3cr3t" not in said.aside
