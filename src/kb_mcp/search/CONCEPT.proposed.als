@@ -4,8 +4,9 @@ sig Text {}
 sig Tag {}
 sig Word {}
 sig Meaning {}
+sig Moment {}
 -- A part of a text, such as one message, with what is known of it.
-sig Part { tags: set Tag }
+sig Part { tags: set Tag, at: lone Moment }
 sig Passage { from: one Text, says: set Word, parts: some Part }
 -- Those that are too long to be alike by chance.
 sig Long in Passage {}
@@ -15,11 +16,12 @@ pred alike[p, x: Passage] { p = x or (p + x in Long and p.says = x.says) }
 sig Cut { of: one Text, into: set Passage }
 fact { all k: Cut | k.into.from in k.of }
 
--- A question: its words, what it means, where a model could say so, and what it is narrowed to.
-sig Question { asks: set Word, means: lone Meaning, narrowed: set Tag }
+-- A question: its words, what it means, where a model could say so, and what it is narrowed to. One that is narrowed
+-- to some time takes the moments of it.
+sig Question { asks: set Word, means: lone Meaning, narrowed: set Tag, within: set Moment }
 
--- The passages that a question was given. Their order needs no claim.
-sig Reply { given: set Passage }
+-- The passages that a question was given, and those that it is told were left out. Their order needs no claim.
+sig Reply { given: set Passage, undated: set Passage }
 
 sig State { cut: Text -> Passage, learnt: Passage -> lone Meaning }
 
@@ -39,13 +41,17 @@ pred take_out[pre, post: State, t: Text] {
 }
 -- Two meanings are close when they are one: how close is close enough does not matter here.
 -- A passage fits a narrowing when one of its parts does, whole.
-pred fits[p: Passage, q: Question] { some x: p.parts | q.narrowed in x.tags }
+pred fits[p: Passage, q: Question] {
+  some x: p.parts | q.narrowed in x.tags and (some q.within implies some x.at & q.within)
+}
 pred ask[pre, post: State, q: Question, r: Reply] {
   let found = { p: Text.(pre.cut) |
     fits[p, q] and (some p.says & q.asks or some pre.learnt[p] & q.means) } {
       r.given in found
       all p: found | one g: r.given | alike[g, p]
     }
+  r.undated = { p: Text.(pre.cut) |
+    some q.within and not fits[p, q] and some x: p.parts | q.narrowed in x.tags and no x.at }
   post.cut = pre.cut
   post.learnt = pre.learnt
 }
@@ -83,12 +89,21 @@ assert TakenOutIsNotFound {
 }
 check TakenOutIsNotFound for 4
 
--- "every passage that is given holds a part that fits"
+-- "every passage that is given, or whose text is named with it, holds a part that fits"
 assert EveryPassageFits {
   all a, b: State, q: Question, r: Reply, p: Passage |
     ask[a, b, q, r] and p in r.given implies not (all x: p.parts | some q.narrowed - x.tags)
 }
 check EveryPassageFits for 4
+
+-- "leaves out the passages of which nothing
+-- says when they are, and is told how many there are in all"
+assert TheUndatedAreCounted {
+  all a, b: State, q: Question, r: Reply, p: Passage |
+    ask[a, b, q, r] and some q.within and p in Text.(a.cut) and q.narrowed in p.parts.tags and
+    no p.parts.at and one p.parts implies p in r.undated - r.given
+}
+check TheUndatedAreCounted for 4
 
 -- "Where the meaning of the question is not known, or that
 -- of some passages, only words can find them"
@@ -100,15 +115,14 @@ assert WordsAloneStillFind {
 }
 check WordsAloneStillFind for 4
 
--- "One of several sentences that more than one text holds in
--- the same words is given once"
+-- "A passage that more than one text holds in the same words is given once"
 assert TheSameWordsAreGivenOnce {
   all a, b: State, q: Question, r: Reply, disj x, y: Passage |
     ask[a, b, q, r] and x + y in r.given & Long implies x.says != y.says
 }
 check TheSameWordsAreGivenOnce for 4
 
--- "those that share its words, and those that share its meaning"
+-- "those that share its words, and those that a model finds the nearest to its meaning"
 run Story {
   some disj a, b, c: State, k: Cut, q: Question, r: Reply, disj p1, p2: Passage, m: Meaning |
     no a.cut and no a.learnt and put[a, b, k] and k.into = p1 + p2 and learn[b, c, p2, m] and

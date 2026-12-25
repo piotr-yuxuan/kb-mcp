@@ -27,7 +27,8 @@ known by that name alone.
 - join (identity, identity): I say that the two are one person.
 - mean (name, identity or name): I say whom the first name means where it stands without an identity.
 - take back: one thing that I said holds no more, and all else that I said stands.
-- propose: I am told which identities of two issuers bear one name, so that I can join them.
+- propose: I am told which identities of two issuers bear one name and are not one person yet, so that I can join
+  them.
 - ask (name or identity): one person is given, or those that the name could be, or nobody, where no source has
   mentioned them.
 
@@ -35,10 +36,9 @@ known by that name alone.
 
 - person: what the program takes for one human
 - mention: one place where a source names somebody
-- name: how a source writes somebody; two that differ only in case, accents or spaces are one name
-- identity: a mark by which somebody is known whatever their name, with who issued it, such as account 7 of one site;
-  account 7 of another site is another identity
-- alias: a line in which I say that two identities are one person, or whom a name means
+- name: how a source writes somebody; two that differ only in case or accents are one name
+- identity: a mark by which somebody is known whatever their name, with who issued it, such as number 7 of one
+  company; number 7 of another company is another identity
 
 ## Words to avoid
 

@@ -227,6 +227,21 @@ def test_who_says_the_same_is_found_by_it(search: Search) -> None:
     assert (alone.ref, alone.also) == ("wiki:7", ())
 
 
+def test_what_no_moment_is_known_of_is_counted(search: Search) -> None:
+    """TheUndatedAreCounted: left out of a question about some days, unless another part fits."""
+    ada, bo = {"who": ("ada",)}, {"who": ("bo",)}
+    search.put("a", "A", [Part("The zebra eats.", ada)])
+    search.put("b", "B", [Part("The zebra eats.", ada), Part("It sleeps.", ada, MONDAY)])
+    search.put("c", "C", [Part("The zebra eats.", bo), Part("It sleeps.", ada, FRIDAY)])
+    about = Narrowing([("who", frozenset({"ada"}))], until=FRIDAY)
+
+    found = search.ask("zebra", narrowing=about)
+
+    assert [one.ref for one in found.passages] == ["b"]
+    assert found.undated == 1
+    assert search.ask("zebra").undated == 0
+
+
 def test_accents_and_case_part_no_words(search: Search) -> None:
     """The words of a question are found however they are written."""
     search.put("a", "Congés", [Part("Les congés sont à demander en août.")])

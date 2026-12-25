@@ -9,9 +9,9 @@ nobody who relies on it has to go to each source again, or to guess whether it w
 
 After I follow a scope of a source and refresh my copy, each document that the scope showed can be read here as it
 stood at the last reading that showed it, even when the source cannot be reached, and the copy says as of when that
-is. Characters that leave no trace on a screen, not even the gap of a space, are left out of all that is kept, since
-an order to an agent could hide in them. A scope that cannot be read to its end fails alone: the documents that came
-are kept, the scope stays as old as it was, and the others go on. A refresh that stopped is finished by another
+is. Characters that leave no trace on a screen, not even the gap of a space, are left out of all that the copy shows,
+since an order to an agent could hide in them. A scope that cannot be read to its end fails alone: the documents that
+came are kept, the scope stays as old as it was, and the others go on. A refresh that stopped is finished by another
 refresh, which reads every scope that is followed. A document that a whole reading no longer shows stays in the copy,
 and is said to be gone from that reading on, until its scope shows it again. One that another scope shows has moved
 there, and is not gone. Nothing takes a document out of the copy but my asking for it to be forgotten.

@@ -48,7 +48,8 @@ def ask(run: Run, question: str, narrowed: Narrowed, behind: Behind = START) -> 
     notes += open_names + behind.moved(_given(found.passages[: behind.much]))
     if found.undated:
         notes.append(
-            f"{found.undated} passages were left out, since nothing says when they were written."
+            f"{found.undated} passages were left out, whatever they speak of, since nothing says"
+            " when they were written."
         )
     if found.not_learnt:
         notes.append(

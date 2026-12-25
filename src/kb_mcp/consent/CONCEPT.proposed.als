@@ -69,7 +69,7 @@ assert YesEndsWithTheRun {
 check YesEndsWithTheRun for 4
 
 -- "A folder that something else
--- may send away, such as one that is synchronised or one that git follows, never gets text, whatever I say."
+-- may send away, such as one that is synchronised or one that git follows, never gets text, whatever I say"
 assert NoFolderCarriesItAway {
   all pre, post: State, f: Folder |
     step[pre, post] and f in post.written - pre.written implies f.ends_up != Elsewhere

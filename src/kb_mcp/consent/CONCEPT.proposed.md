@@ -12,7 +12,8 @@ Before text goes from the program to a server, the program finds out where the t
 on this machine, the server gets it. Where it would leave, because the server is elsewhere or hands it on to one that
 is, the server gets it only in a run for which I have said yes to that server, and my yes ends with that run: no
 setting says yes for me. Where the program cannot find out, the text counts as leaving. A folder that something else
-may send away, such as one that is synchronised or one that git follows, never gets text, whatever I say.
+may send away, such as one that is synchronised or one that git follows, never gets text, whatever I say, as far as
+the program can tell that it is one.
 
 ## State
 

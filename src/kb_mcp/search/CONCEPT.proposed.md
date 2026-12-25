@@ -8,12 +8,14 @@ in other words than theirs.
 ## Operational principle
 
 After texts are put in, whoever asks a question is given passages of them, the best first: those that share its words,
-and those that share its meaning. A passage is given word for word, with the text that it comes from, where it stands
-there, and who says it and when, where that is known. One of several sentences that more than one text holds in the
-same words is given once, with the names of them all; a short one, such as a word of thanks, may be alike by chance,
-and is given for each. When the question is narrowed, to a person, to some months, to one scope, or to several of
-these, every passage that is given holds a part that fits it whole. Where the meaning of the question is not known, or
-that of some passages, only words can find them, and the search says so.
+and those that a model finds the nearest to its meaning. A passage is given word for word, with the text that it comes
+from, where it stands there, and who says it and when, where that is known. A passage that more than one text holds in
+the same words is given once, with the name of each of these texts; a short one, such as a word of thanks, may be
+alike by chance, and is given for each. When the question is narrowed, to a person, to some months, to one scope, or
+to several of these, every passage that is given, or whose text is named with it, holds a part that fits it whole. A
+question that is narrowed to some time leaves out the passages of which nothing says when they are, and is told how
+many there are in all, whatever they speak of. Where the meaning of the question is not known, or that of some
+passages, only words can find them, and the search says so.
 
 ## State
 
@@ -24,16 +26,16 @@ that of some passages, only words can find them, and the search says so.
 ## Actions
 
 - put (text, tags): the text comes in parts, each with its tags, such as one message with its author, and is cut into
-  passages, which may each hold several short parts, or a piece of a long one. They take the place of the passages
+  passages, which may each hold several short parts, or a stretch of a long one. They take the place of the passages
   that it had.
 - learn (passage, meaning): a model has said what the passage means, and it can be found by that too.
 - take out (text): none of its passages is found any more.
 - ask (question, meaning, narrowing): the question comes with its meaning, where a model could say it, and passages
-  are given, the best first, with how each was found.
+  are given, the best first, with how each was found, and how many were left out because nothing says when they are.
 
 ## Words to use
 
-- passage: a piece of one text, short enough to quote whole and long enough to be understood alone
+- passage: a stretch of one text, short enough to quote whole and long enough to be understood alone
 - question
 - tag: something short that is known of a part of a text, such as who says it, or when, that a question may be
   narrowed by

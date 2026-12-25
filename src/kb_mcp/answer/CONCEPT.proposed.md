@@ -9,10 +9,10 @@ from where it comes and how old it is, take no order from it, and take no silenc
 
 After something is quoted in an answer, it stands there between marks that its own words cannot close, with the ref by
 which its document is opened, and as of when it is known. An item that several documents hold in the same words is
-quoted once, from one that its source still shows where there is one, and the others are named beside it. What does
-not fit is not dropped in silence: the answer says that there is more, and how to ask for it. An answer names each
-place that was asked about and could not be looked at, and says that nothing was found only when there is no such
-place.
+quoted once, from one that its source still shows where there is one, and the others are named beside it; where they
+are many, the first of them are named, and of the rest it is told only how many they are. What does not fit is not
+dropped in silence: the answer says that there is more, and how to ask for it. An answer names each place that was
+asked about and could not be looked at, and says that nothing was found only when there is no such place.
 
 ## State
 
@@ -26,7 +26,9 @@ place.
   room for it, and the rest is left over.
 - miss (place, reason): one of these places could not be looked at.
 - give: the answer is written, and changes no more.
-- go on (answer): a new answer takes up what this one left over, and names each place that cannot be looked at now.
+- go on (answer): a new answer takes up what this one left over, looks at each place that this one missed and that can
+  be looked at now, and names each that cannot. Where what the earlier answers gave has changed meanwhile, it says so,
+  since something may be missing or come twice.
 
 ## Words to use
 
@@ -35,7 +37,8 @@ place.
 - place: what a question is asked about, and may fail to be looked at, such as one scope
 - room: how much one answer may hold, so that it leaves an agent the space to think
 - left over: what was found, and did not fit
-- as of: when a document was last known to hold these words, however long ago they were written
+- as of: how old a quote is, which is when its document was last known to hold these words, however long ago they were
+  written
 
 ## Words to avoid
 

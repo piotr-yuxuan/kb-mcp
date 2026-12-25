@@ -124,8 +124,11 @@ class Narrowing:
     since: datetime | None = None
     until: datetime | None = None
 
-    def fitting(self) -> tuple[str, list[str]]:
-        """Write the query of the passages that hold a part that fits, with its values."""
+    def fitting(self, *, undated: bool = False) -> tuple[str, list[str]]:
+        """Write the query of the passages that hold a part that fits, with its values.
+
+        Those that are undated have one that fits as far as is known: nothing says when it is of.
+        """
         conditions = []
         values: list[str] = []
         for name, wanted in self.tags:
@@ -134,8 +137,10 @@ class Narrowing:
                 f"id IN (SELECT part FROM search_tag WHERE name = ? AND value IN ({fitting}))"  # noqa: S608
             )
             values.extend((name, *sorted(wanted)))
+        if undated:
+            conditions.append("at IS NULL")
         for sign, moment in ((">=", self.since), ("<", self.until)):
-            if moment is not None:
+            if moment is not None and not undated:
                 conditions.append(f"at {sign} ?")
                 values.append(moments.written(moment))
         if not conditions:
@@ -391,11 +396,11 @@ class Search:
         """Count the passages that a narrowing to some time leaves out because they have none."""
         if narrowing.since is None and narrowing.until is None:
             return 0
-        fits, values = replace(narrowing, since=None, until=None).fitting()
+        undated, values = narrowing.fitting(undated=True)
+        fits, others = narrowing.fitting()
         return self._kept.execute(
-            "SELECT count(DISTINCT passage) FROM search_part"  # noqa: S608
-            f" WHERE at IS NULL AND passage IN ({fits})",
-            values,
+            f"SELECT count(DISTINCT passage) FROM ({undated}) WHERE passage NOT IN ({fits})",  # noqa: S608
+            (*values, *others),
         ).fetchone()[0]
 
 

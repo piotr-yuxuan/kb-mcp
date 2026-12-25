@@ -42,7 +42,9 @@ pred go_on[pre, post: State, a, b: Answer] {
   no pre.says[b] and no pre.quoted[b] and no pre.over[b] and no pre.missed[b]
   -- What the first left over is offered to the second, which quotes some of it.
   some post.quoted[b]
-  post.quoted[b] + post.over[b] = pre.over[a]
+  pre.over[a] in post.quoted[b] + post.over[b]
+  -- More may come only of a place that the first missed, and that can be looked at now.
+  no pre.missed[a] - post.missed[b] implies post.quoted[b] + post.over[b] = pre.over[a]
   no post.quoted[b] & post.over[b]
   post.quoted - b -> Item = pre.quoted
   post.over - b -> Item = pre.over
@@ -83,12 +85,14 @@ check GivenIsFinal for 4
 
 -- "a new answer takes up what this one left over"
 assert GoingOnLosesNothingAndEnds {
-  all a, b: State, x, y: Answer | go_on[a, b, x, y] implies
-    (b.quoted[y] + b.over[y] = a.over[x] and b.over[y] != a.over[x])
+  all a, b: State, x, y: Answer | go_on[a, b, x, y] implies {
+    a.over[x] in b.quoted[y] + b.over[y]
+    a.missed[x] in b.missed[y] implies b.over[y] in a.over[x] and b.over[y] != a.over[x]
+  }
 }
 check GoingOnLosesNothingAndEnds for 4
 
--- "names each place that cannot be looked at now"
+-- "looks at each place that this one missed and that can be looked at now, and names each that cannot"
 assert WhatIsMissedNowIsTold {
   all a, b, c: State, disj x, y: Answer |
     go_on[a, b, x, y] and some b.missed[y] and give[b, c, y] implies c.says[y] = NotAllLookedAt

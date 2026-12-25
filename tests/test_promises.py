@@ -412,6 +412,25 @@ def test_going_on_says_that_the_copy_has_changed(office: Office) -> None:
     assert "What the earlier answers gave has changed since" in ask_from(office, skip)
 
 
+def test_going_on_looks_at_what_was_missed(office: Office) -> None:
+    """The action go on: a place that could not be looked at then, and can be now, is looked at."""
+    for number in range(100, 180):
+        office.site.write(str(number), f"Invoice {number}", f"<p>Invoice {number} is paid.</p>")
+    office.site.fail = lambda path: httpx.Response(500) if path.endswith("/pages/179") else None
+    office.run("refresh", "--yes")
+    first = office.run("ask", "invoice").out
+    office.site.fail = lambda _: None
+    office.run("refresh", "--yes")
+
+    said, came = first, ""
+    while more := re.search(r"Ask again with skip ([\w-]+)", said):
+        came += (said := ask_from(office, more[1]))
+
+    assert "Could not look at all of wiki/ENG" in first
+    assert "Could not look at all of wiki/ENG" not in came
+    assert "[wiki:179]" in came
+
+
 @pytest.mark.parametrize(
     "asked",
     [
@@ -442,7 +461,7 @@ def test_what_has_no_date_is_said_to_be_left_out(office: Office) -> None:
 
     said = office.run("ask", "zebra", "--since", "2026").out
 
-    assert "1 passages were left out, since nothing says when they were written." in said
+    assert "1 passages were left out, whatever they speak of, since nothing says when" in said
     assert "were left out" not in office.run("ask", "zebra").out
 
 
