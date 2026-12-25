@@ -1,0 +1,93 @@
+"""Consent: no text leaves this machine unless I have said yes in the same run.
+
+`CONCEPT.md`, beside this file, says what the words mean.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
+
+from kb_mcp.shared.refused import RefusedError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+# Folders whose name says that a program sends away what they hold, in any case.
+SENT_AWAY = (
+    "dropbox",
+    "onedrive",
+    "google drive",
+    "googledrive",
+    "icloud",
+    "nextcloud",
+    "box sync",
+)
+# macOS keeps synchronised folders under Library; whether it sends the two others is a setting of
+# its own, which nothing here can tell.
+MAYBE_SENT_AWAY = ("Desktop", "Documents", "Library/CloudStorage", "Library/Mobile Documents")
+
+
+class HeldBackError(RefusedError):
+    """No text went to a server, which would need my yes."""
+
+    def __init__(self, server: str, why: str) -> None:
+        """Say what was held back, and how I would say yes."""
+        super().__init__(
+            f"No text was sent to {server}: {why}. Say yes to it for one run with"
+            f" --send-text-to {server}, or set a model that runs on this machine."
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Consent:
+    """The servers to which I have said yes, in the run under way."""
+
+    yes: frozenset[str] = frozenset()
+
+    def ask(self, server: str, hands_on_to: Callable[[], str | None]) -> None:
+        """Hold text back from a server that it would leave this machine by, but for my yes.
+
+        `hands_on_to` finds out whom the server hands text on to: empty for nobody, and nothing
+        where it cannot say. A server elsewhere is not even asked that.
+        """
+        if server in self.yes:
+            return
+        if not is_here(server):
+            raise HeldBackError(server, "it is not on this machine")
+        whom = hands_on_to()
+        if whom is None:
+            raise HeldBackError(
+                server, "it does not say whether it hands text on to another machine"
+            )
+        if whom:
+            raise HeldBackError(server, f"it hands text on to {whom}")
+
+
+def is_here(server: str) -> bool:
+    """Say whether an address is one of this machine: a name may lead anywhere, a number cannot."""
+    try:
+        return ipaddress.ip_address(urlsplit(server).hostname or "").is_loopback
+    except ValueError:
+        return False
+
+
+def keep(folder: Path, home: Path, followed_by_git: Path | None) -> None:
+    """Refuse a folder that something else may send away: it never gets text, whatever I say."""
+    names = [part for part in folder.parts if part.casefold().startswith(SENT_AWAY)]
+    why = ""
+    if followed_by_git is not None:
+        why = f"git follows {followed_by_git}, and could push what it holds"
+    elif names:
+        why = f"{names[0]} is synchronised"
+    elif any(folder.is_relative_to(home / name) for name in MAYBE_SENT_AWAY):
+        why = "macOS may synchronise it with iCloud"
+    if why:
+        message = (
+            f"{folder} never gets a copy of what you can read: {why}. Name another folder with"
+            " --data-dir or KB_MCP_DATA_DIR."
+        )
+        raise RefusedError(message)
