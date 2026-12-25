@@ -32,6 +32,16 @@ def see_new(path: Path) -> None:
         raise RefusedError(message)
 
 
+def write_new(path: Path, said: str) -> None:
+    """Write a file that was not there, or say that it cannot be written."""
+    try:
+        with path.open("x", encoding="utf-8") as written:
+            written.write(said)
+    except OSError as error:
+        message = f"{path} cannot be written ({type(error).__name__})."
+        raise RefusedError(message) from None
+
+
 def read(root: Path, path: Path) -> str:
     """Give the text of a file, or say by its path, and with none of its words, what is wrong."""
     named = path.relative_to(root)

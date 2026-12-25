@@ -193,6 +193,39 @@ def test_i_am_told_which_way_gives_more(office: Office) -> None:
     assert "Between trial 3 and trial 1: trial 3 gave 1.000 more" in again
 
 
+def test_trials_are_compared_by_what_i_said_last(office: Office) -> None:
+    """TwoTrialsInARowAskTheSame: also when I judge meanwhile, and what I said last counts."""
+    office.run("refresh", "--yes")
+    office.run("judge", KEPT, "wiki:2", "Undo", "--yes")
+    means = office.model.meaning
+
+    def judges(text: str) -> list[float]:
+        office.model.meaning = means
+        office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+        return means(text)
+
+    office.model.meaning = judges
+
+    said = office.run("evaluate", "--yes").out
+
+    assert said.count("over 1 questions") == 2
+    assert "trial 2 gave 1.000 more" in said
+
+
+def test_figures_that_cannot_be_written_cost_no_answer(office: Office) -> None:
+    """The action compare: hours of trials are told, whatever becomes of the file."""
+    office.run("refresh", "--yes")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    closed = office.home / "closed"
+    closed.mkdir(mode=0o500)
+
+    said = office.run("evaluate", "--figures", str(closed / "new.json"), "--yes")
+
+    assert said.status == 1
+    assert "Between trial 2 and trial 1" in said.out
+    assert "cannot be written (PermissionError)" in said.aside
+
+
 def test_the_figures_hold_no_question(office: Office) -> None:
     """What I may hand on to somebody holds numbers, and no words of mine nor of a page."""
     office.run("refresh", "--yes")

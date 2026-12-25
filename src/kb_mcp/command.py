@@ -194,22 +194,22 @@ def evaluate(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     if given.figures:
         sources.never_written_to(given.figures, run.copy.sources())
         files.see_new(given.figures)
-    against = run.evaluation.trial(given.against) if given.against else None
+    if given.against:
+        run.evaluation.trial(given.against)
     coming, left_out = evaluating.evaluate(run, given.way or evaluating.USUAL)
     trials = []
     for trial in coming:
         # At once: the next one may be refused, such as by a model that is not there.
         terminal.print(str(trial))
         trials.append(trial)
-    comparisons = evaluating.compare(against or trials[0], trials)
-    if given.figures:
-        with given.figures.open("x", encoding="utf-8") as written:
-            json.dump([asdict(one) for one in trials], written, default=str)
-    for one in comparisons:
+    numbers = [trial.number for trial in trials]
+    for one in evaluating.compare(run, given.against or numbers[0], numbers):
         terminal.print(str(one))
     if left_out:
         numbers = ", ".join(str(one.number) for one in left_out)
         terminal.print(f"Left out, as their documents no longer hold your words: {numbers}.")
+    if given.figures:
+        files.write_new(given.figures, json.dumps([asdict(one) for one in trials], default=str))
 
 
 def sign_in(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:

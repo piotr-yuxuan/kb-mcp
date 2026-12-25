@@ -39,9 +39,11 @@ def evaluate(run: Run, ways: Sequence[str]) -> tuple[Iterator[Trial], list[Quest
     return (_try(run, way, asked) for way in ways), left_out
 
 
-def compare(one: Trial, others: Sequence[Trial]) -> list[Comparison]:
-    """Compare one trial with each of the others."""
-    return [Comparison(one, other) for other in others if other.number != one.number]
+def compare(run: Run, number: int, others: Sequence[int]) -> list[Comparison]:
+    """Compare one trial with others, all by what I said last: I may judge while they are tried."""
+    with run.still():
+        one = run.evaluation.trial(number)
+        return [Comparison(one, run.evaluation.trial(other)) for other in others if other != number]
 
 
 def _try(run: Run, way: str, asked: Sequence[Question]) -> Trial:
