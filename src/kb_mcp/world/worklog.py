@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from kb_mcp.copy import Document, Named, Part, Shown
+from kb_mcp.copy import Document, Mention, Part, Shown
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.world import files, marks, org
@@ -320,7 +320,7 @@ def _note(sent: dict[str, Any]) -> dict[str, Any]:
         "title": sent["title"],
         "parts": (Part(sent["text"]),),
         "facts": tuple(facts),
-        "named": tuple(Named(name, role="participant") for name in sent["participants"]),
+        "mentions": tuple(Mention(name, role="participant") for name in sent["participants"]),
     }
 
 
@@ -349,7 +349,7 @@ def _turns(lines: list[str]) -> Iterator[Part]:
     ends = [at for at, line in enumerate(lines) if QUOTE_END.match(line)]
     closed = {at for at, line in enumerate(lines) if QUOTE.match(line) and ends and at < ends[-1]}
     speech = not closed
-    by: Named | None = None
+    by: Mention | None = None
     said: list[str] = []
     for at, line in enumerate(lines):
         turn = TURN.fullmatch(line) if speech and not org.SETTING.fullmatch(line) else None
@@ -370,7 +370,7 @@ def _turns(lines: list[str]) -> Iterator[Part]:
         yield Part(words, by)
 
 
-def _speaker(said: str) -> tuple[bool, Named | None]:
+def _speaker(said: str) -> tuple[bool, Mention | None]:
     """Say whether what stands before a colon begins what somebody says, and who that is.
 
     A name has few words, each with a capital but for such as `de`; or is one or two in small. What
@@ -382,7 +382,7 @@ def _speaker(said: str) -> tuple[bool, Named | None]:
     if said in NO_NAMES or not words:
         return False, None
     if len(words) <= few and small in ([], words):
-        return True, Named(said, role="speaker")
+        return True, Mention(said, role="speaker")
     return words[0] not in small and words[-1] not in small, None
 
 

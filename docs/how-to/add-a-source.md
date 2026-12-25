@@ -35,7 +35,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from kb_mcp.copy import Document, Named, Part, Shown
+from kb_mcp.copy import Document, Mention, Part, Shown
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.world import files
 from kb_mcp.world.sent import understood
@@ -91,7 +91,7 @@ class Memos:
         with understood(ref):
             sent = json.loads(received)
             first, _, rest = sent["text"].partition("\n")
-            by = Named(first.removeprefix("From: ")) if first.startswith("From: ") else None
+            by = Mention(first.removeprefix("From: ")) if first.startswith("From: ") else None
             return Document(
                 ref=ref,
                 title=sent["title"],

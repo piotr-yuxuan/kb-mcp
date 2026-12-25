@@ -6,7 +6,7 @@ import json
 import re
 from typing import TYPE_CHECKING, Any
 
-from kb_mcp.copy import Document, Named, Part, Shown
+from kb_mcp.copy import Document, Mention, Part, Shown
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.world.html import markdown
@@ -80,8 +80,8 @@ class Jira:
         self, ref: str, issue: dict[str, Any], comments: list[dict[str, Any]], received: bytes
     ) -> Document:
         fields = issue["fields"]
-        author = _named(fields.get("reporter"), "author")
-        assignee = _named(fields.get("assignee"), "assignee")
+        author = _mention(fields.get("reporter"), "author")
+        assignee = _mention(fields.get("assignee"), "assignee")
         parent = fields.get("parent")
         description = Part(
             self._text(issue["renderedFields"]["description"]),
@@ -91,7 +91,7 @@ class Jira:
         parts = [
             Part(
                 self._text(comment["renderedBody"]),
-                _named(comment.get("author"), "commenter"),
+                _mention(comment.get("author"), "commenter"),
                 moments.read(comment["created"]),
             )
             for comment in comments
@@ -106,7 +106,7 @@ class Jira:
             address=f"{self._site.address}{BROWSED}{issue['key']}",
             changed=moments.read(fields["updated"]),
             facts=tuple(self._facts(fields)),
-            named=tuple(filter(None, (author, assignee))),
+            mentions=tuple(filter(None, (author, assignee))),
             received=received,
             made_by=self.made_by,
         )
@@ -167,7 +167,7 @@ def _revision(issue: dict[str, Any]) -> str:
     return f"{issue['key']} {issue['fields']['updated']}"
 
 
-def _named(person: dict[str, Any] | None, role: str) -> Named | None:
+def _mention(person: dict[str, Any] | None, role: str) -> Mention | None:
     if not person or not person.get("displayName"):
         return None
-    return Named(person["displayName"], identity(person["accountId"]), role)
+    return Mention(person["displayName"], identity(person["accountId"]), role)

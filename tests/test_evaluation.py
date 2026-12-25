@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from kb_mcp.evaluation import Comparison, Evaluation, Trial, holds
-from kb_mcp.search import Piece
+from kb_mcp.search import Part
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import opened
 from kb_mcp.world.settings import load
@@ -250,7 +250,7 @@ def test_a_cut_that_parts_an_answer_is_counted_against_it(office: Office) -> Non
     office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
     machine = office.machine()
     with opened(machine, load(machine)) as run:
-        run.search.put("wiki:1", "Invoices", [Piece("We keep bills " * 80), Piece(TEN_YEARS[5:])])
+        run.search.put("wiki:1", "Invoices", [Part("We keep bills " * 80), Part(TEN_YEARS[5:])])
 
     said = office.run("evaluate", "--way", "words", "--yes").out
 

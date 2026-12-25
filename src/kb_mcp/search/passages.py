@@ -22,7 +22,7 @@ SENTENCE_END = re.compile(r"[.!?\n]\s+|\s")
 
 
 @dataclass(frozen=True, slots=True)
-class Piece:
+class Part:
     """A part of a text, with the tags that a question may be narrowed by."""
 
     words: str
@@ -32,12 +32,12 @@ class Piece:
 
 @dataclass(frozen=True, slots=True)
 class Cut:
-    """A passage as it is cut: its words, where they begin, their heading and their pieces."""
+    """A passage as it is cut: its words, where they begin, their heading and their parts."""
 
     words: str
     start: int
     heading: str
-    pieces: tuple[int, ...]
+    parts: tuple[int, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,23 +47,23 @@ class _Block:
     start: int
     end: int
     heading: str
-    piece: int
+    part: int
 
 
-def cut(pieces: Sequence[Piece], between: str) -> list[Cut]:
-    """Cut a text, whose pieces stand with this between them, into passages in their order.
+def cut(parts: Sequence[Part], between: str) -> list[Cut]:
+    """Cut a text, whose parts stand with this between them, into passages in their order.
 
     Every text has one at least, though it may hold no words.
     """
-    text = between.join(piece.words for piece in pieces)
+    text = between.join(part.words for part in parts)
     blocks = []
     start = 0
-    for number, piece in enumerate(pieces):
-        blocks.extend(_blocks(piece.words, start, number))
-        start += len(piece.words) + len(between)
+    for number, part in enumerate(parts):
+        blocks.extend(_blocks(part.words, start, number))
+        start += len(part.words) + len(between)
     if not blocks:
         # Such as an issue that is all in its title, by which it is to be found.
-        return [Cut("", 0, "", tuple(range(len(pieces))))]
+        return [Cut("", 0, "", tuple(range(len(parts))))]
     cuts = []
     first = 0
     while first < len(blocks):
@@ -76,7 +76,7 @@ def cut(pieces: Sequence[Piece], between: str) -> list[Cut]:
                 words=text[taken[0].start : taken[-1].end],
                 start=taken[0].start,
                 heading=taken[0].heading,
-                pieces=tuple(dict.fromkeys(block.piece for block in taken)),
+                parts=tuple(dict.fromkeys(block.part for block in taken)),
             )
         )
         if last + 1 == len(blocks):
@@ -88,15 +88,15 @@ def cut(pieces: Sequence[Piece], between: str) -> list[Cut]:
     return cuts
 
 
-def _blocks(words: str, offset: int, piece: int) -> Iterator[_Block]:
+def _blocks(words: str, offset: int, part: int) -> Iterator[_Block]:
     for start, end, heading in _headed(words):
         rest = start
         while end - rest > SIZE:
             ends = [found.end() for found in SENTENCE_END.finditer(words, rest, rest + SIZE)]
             sentence = max((at for at in ends if at > rest + SIZE // 2), default=rest + SIZE)
-            yield _Block(offset + rest, offset + sentence, heading, piece)
+            yield _Block(offset + rest, offset + sentence, heading, part)
             rest = sentence
-        yield _Block(offset + rest, offset + end, heading, piece)
+        yield _Block(offset + rest, offset + end, heading, part)
 
 
 def _headed(words: str) -> Iterator[tuple[int, int, str]]:

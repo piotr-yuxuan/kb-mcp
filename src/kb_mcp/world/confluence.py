@@ -7,7 +7,7 @@ import re
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlsplit
 
-from kb_mcp.copy import Document, Named, Part, Shown
+from kb_mcp.copy import Document, Mention, Part, Shown
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.world.html import markdown
@@ -98,8 +98,8 @@ class Confluence:
         version = page.get("version", {})
         changed = version.get("createdAt") or page.get("createdAt")
         at = moments.read(changed)
-        named = tuple(
-            Named(page["names"][account], identity(account), role)
+        mentions = tuple(
+            Mention(page["names"][account], identity(account), role)
             for account, role in (
                 (page.get("authorId"), "author"),
                 (version.get("authorId"), "editor"),
@@ -107,7 +107,7 @@ class Confluence:
             if account
         )
         # A page that somebody else has edited since is by several, and the site says no more.
-        alone = named[0] if len({one.identity for one in named}) == 1 else None
+        alone = mentions[0] if len({one.identity for one in mentions}) == 1 else None
         text = markdown(page.get("body", {}).get("view", {}).get("value", ""), self._link)
         labels = page.get("labels", {}).get("results", [])
         above = page.get("parentId")
@@ -128,7 +128,7 @@ class Confluence:
                 ),
                 *(("label", label["name"]) for label in labels),
             ),
-            named=named,
+            mentions=mentions,
             received=json.dumps(page).encode(),
             made_by=self.made_by,
         )

@@ -19,7 +19,7 @@ from kb_mcp.answer import START, Behind
 from kb_mcp.copy import ROLES, Scope, Source
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking, evaluating, forgetting, opened, refreshing, signing_in
-from kb_mcp.world import files, golden, site, sources
+from kb_mcp.world import files, judgements, site, sources
 from kb_mcp.world.settings import Machine, load
 
 if TYPE_CHECKING:
@@ -169,11 +169,11 @@ def questions(_: argparse.Namespace, run: Run, terminal: Terminal) -> None:
 def judge(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Say which words of which documents answer a question, or that nothing does."""
     if given.file:
-        written = golden.read(given.file)
+        written = judgements.read(given.file)
         left_out = 0
         for number, one in enumerate(written, 1):
             try:
-                evaluating.judge(run, *golden.question(one))
+                evaluating.judge(run, *judgements.question(one))
             except RefusedError as error:
                 left_out += 1
                 terminal.tell(f"Left out: question {number}: {error}")

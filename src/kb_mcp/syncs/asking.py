@@ -213,7 +213,7 @@ def _item(
     roles: dict[str, list[str]] = {}
     if len(document.parts) == 1 and (author := document.parts[0].by):
         roles["by"] = [author.name]
-    for one in document.named:
+    for one in document.mentions:
         if one.name not in roles.get("by", ()):
             roles.setdefault(one.role, []).append(one.name)
     told: dict[str, list[str]] = {}

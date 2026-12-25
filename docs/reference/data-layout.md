@@ -49,7 +49,7 @@ in UTC.
 | `copy_document` | document | below |
 | `search_passage` | passage | `ref`, of its document; `words`; `start`, the character that it begins at; `cut_by`, the way of cutting that made it |
 | `search_words` | passage | the index of words, by SQLite's FTS5 |
-| `search_piece`, `search_tag` | part of a passage that one person wrote | `at`, when; `name` and `value`, what a question may be narrowed by |
+| `search_part`, `search_tag` | part of a passage that one person wrote | `at`, when; `name` and `value`, what a question may be narrowed by |
 | `search_meaning` | passage and model | `made_by`, the model; `meaning`, its numbers, 16 bits each |
 | `person_mention` | name in a document | `ref`, of the document; `identity`, empty where the source gives none |
 | `person_joined`, `person_meant` | thing that you said | two identities; a name and whom it means |
@@ -66,7 +66,7 @@ in UTC.
 | `above` | the ref of the document that it stands below |
 | `revision` | what the source changes whenever the document changes |
 | `parts` | the text, in JSON: for each part its Markdown, who wrote it, and when |
-| `named` | who has to do with the whole, in JSON: name, identity, role |
+| `mentions` | who has to do with the whole, in JSON: name, identity, role |
 | `facts` | pairs of a name and a value, in JSON |
 | `received`, `made_by` | what the source sent, and the version of the reader that made this row of it |
 | `changed` | when the source says that it last changed |

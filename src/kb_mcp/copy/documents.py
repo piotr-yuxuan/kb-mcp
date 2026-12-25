@@ -48,7 +48,7 @@ ROLES = ("author", "editor", "assignee", "commenter", "participant", "speaker")
 
 
 @dataclass(frozen=True, slots=True)
-class Named:
+class Mention:
     """Somebody as the source names them there, and which of these roles they have in the text."""
 
     name: str
@@ -58,10 +58,10 @@ class Named:
 
 @dataclass(frozen=True, slots=True)
 class Part:
-    """A piece of a text that one person wrote or said at one moment, as far as is known."""
+    """A part of a text, which one person wrote or said at one moment, as far as is known."""
 
     text: str
-    by: Named | None = None
+    by: Mention | None = None
     at: datetime | None = None
 
 
@@ -78,14 +78,14 @@ class Document:
     address: str | None = None
     changed: datetime | None = None
     facts: tuple[tuple[str, str], ...] = ()
-    named: tuple[Named, ...] = ()
+    mentions: tuple[Mention, ...] = ()
     received: bytes | None = field(default=None, repr=False)
     made_by: str = ""
 
     def as_seen(self) -> Document:
         """Give it as somebody sees it at its source: with nothing hidden in it, or forged by it."""
 
-        def named(one: Named) -> Named:
+        def mention(one: Mention) -> Mention:
             identity = one.identity and line(one.identity)
             return replace(one, name=line(one.name), identity=identity)
 
@@ -93,13 +93,13 @@ class Document:
             self,
             title=line(self.title),
             parts=tuple(
-                replace(part, text=words(part.text), by=part.by and named(part.by))
+                replace(part, text=words(part.text), by=part.by and mention(part.by))
                 for part in self.parts
             ),
             above=self.above and line(self.above),
             address=self.address and line(self.address),
             facts=tuple((name, line(value)) for name, value in self.facts),
-            named=tuple(map(named, self.named)),
+            mentions=tuple(map(mention, self.mentions)),
         )
 
     @property
@@ -131,14 +131,14 @@ class Document:
             character -= len(said) + len(BETWEEN)
         return None
 
-    def concerned(self, part: Part) -> tuple[Named, ...]:
+    def concerned(self, part: Part) -> tuple[Mention, ...]:
         """Name who has to do with a part: who wrote or said it, and who with the whole document.
 
         Its author is no author of what somebody else says there.
         """
         if part.by is None:
-            return self.named
-        return (part.by, *(one for one in self.named if one.role != "author"))
+            return self.mentions
+        return (part.by, *(one for one in self.mentions if one.role != "author"))
 
 
 @dataclass(frozen=True, slots=True)

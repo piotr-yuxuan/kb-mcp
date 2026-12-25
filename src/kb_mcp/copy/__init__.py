@@ -17,7 +17,7 @@ from kb_mcp.copy.documents import (
     Document,
     Held,
     Listed,
-    Named,
+    Mention,
     Part,
     Reading,
     Scope,
@@ -41,7 +41,7 @@ __all__ = [
     "ForgottenError",
     "Held",
     "Listed",
-    "Named",
+    "Mention",
     "Part",
     "Reading",
     "Scope",
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS copy_scope (
 CREATE TABLE IF NOT EXISTS copy_document (
     ref TEXT PRIMARY KEY, source TEXT NOT NULL, scope TEXT NOT NULL,
     title TEXT NOT NULL, kind TEXT NOT NULL, revision TEXT NOT NULL,
-    above TEXT, address TEXT, changed TEXT, facts TEXT NOT NULL, named TEXT NOT NULL,
+    above TEXT, address TEXT, changed TEXT, facts TEXT NOT NULL, mentions TEXT NOT NULL,
     parts TEXT NOT NULL, received BLOB, made_by TEXT NOT NULL, as_of TEXT NOT NULL, gone TEXT
 ) STRICT;
 CREATE INDEX IF NOT EXISTS copy_document_scope ON copy_document (source, scope);
@@ -203,7 +203,7 @@ class Copy:
                 document.address,
                 moments.written(document.changed),
                 json.dumps(document.facts),
-                json.dumps([(one.name, one.identity, one.role) for one in document.named]),
+                json.dumps([(one.name, one.identity, one.role) for one in document.mentions]),
                 json.dumps(
                     [
                         (
@@ -326,7 +326,7 @@ class Copy:
     def open(self, called: str) -> Held:
         """Give a document as the copy has it."""
         row = self._kept.execute(
-            "SELECT ref, title, kind, revision, parts, above, address, changed, facts, named,"
+            "SELECT ref, title, kind, revision, parts, above, address, changed, facts, mentions,"
             " received, made_by, source, scope, as_of, gone FROM copy_document WHERE ref = ?",
             (self.ref(called),),
         ).fetchone()
@@ -336,14 +336,14 @@ class Copy:
             kind=row[2],
             revision=row[3],
             parts=tuple(
-                Part(text, Named(*by) if by else None, moments.read(at))
+                Part(text, Mention(*by) if by else None, moments.read(at))
                 for text, by, at in json.loads(row[4])
             ),
             above=row[5],
             address=row[6],
             changed=moments.read(row[7]),
             facts=tuple((name, value) for name, value in json.loads(row[8])),
-            named=tuple(Named(*one) for one in json.loads(row[9])),
+            mentions=tuple(Mention(*one) for one in json.loads(row[9])),
             received=row[10],
             made_by=row[11],
         )

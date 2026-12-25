@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from kb_mcp.copy import Document, Named, Part, Shown
+from kb_mcp.copy import Document, Mention, Part, Shown
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.world import files
@@ -202,7 +202,7 @@ def _published(message: dict[str, Any]) -> datetime:
 def _part(message: dict[str, Any], answered: dict[str, Any]) -> Part:
     who = message.get("attributedTo")
     identity = who and who.get("identity")
-    by = who and Named(who["name"], identity and f"{identity['issuer']}:{identity['value']}")
+    by = who and Mention(who["name"], identity and f"{identity['issuer']}:{identity['value']}")
     said = []
     if first := answered.get(message.get("inReplyTo") or message.get("thread")):
         whom = (first["attributedTo"] or {}).get("name", "somebody")

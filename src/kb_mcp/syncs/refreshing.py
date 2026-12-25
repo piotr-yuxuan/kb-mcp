@@ -9,9 +9,8 @@ from functools import partial
 from itertools import batched
 from typing import TYPE_CHECKING
 
-from kb_mcp import person
+from kb_mcp import person, search
 from kb_mcp.copy import BETWEEN, ForgottenError
-from kb_mcp.search import Meaning, Piece
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.sign_in import SignInNeededError, SignIns
 from kb_mcp.syncs import tag_who
@@ -131,15 +130,15 @@ def _put(run: Run, scope: Scope, document: Document) -> None:
     tags |= {"source": (scope.source,), "scope": (str(scope),), "kind": (document.kind,)}
     for name, value in document.facts:
         tags[name] = (*tags[name], value)
-    pieces = []
+    parts = []
     for part, said in zip(document.parts, document.said, strict=True):
         who = set()
         for one in document.concerned(part):
             known_by = person.known_by(one.name, one.identity)
             who |= {tag_who(known_by), tag_who(known_by, one.role)}
-        pieces.append(Piece(said, tags | {"who": tuple(who)}, part.at or document.changed))
-    run.search.put(document.ref, document.title, pieces, BETWEEN)
-    everybody = (*document.named, *(part.by for part in document.parts if part.by))
+        parts.append(search.Part(said, tags | {"who": tuple(who)}, part.at or document.changed))
+    run.search.put(document.ref, document.title, parts, BETWEEN)
+    everybody = (*document.mentions, *(part.by for part in document.parts if part.by))
     run.persons.meet(document.ref, [(one.name, one.identity) for one in everybody])
 
 
@@ -159,7 +158,7 @@ def _learn(run: Run) -> None:
             with run.together():
                 for (digest, _), direction in zip(some, meanings, strict=True):
                     if direction is not None:
-                        run.search.learn(digest, Meaning(made_by, direction))
+                        run.search.learn(digest, search.Meaning(made_by, direction))
             if number % SAID_EVERY == 0:
                 run.tell(f"{number * TEXTS_AT_ONCE} of {len(waiting)} learnt")
         if refused:

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from kb_mcp.search.passages import CUT_BY, SAID_AGAIN, SIZE, Piece, cut
+from kb_mcp.search.passages import CUT_BY, SAID_AGAIN, SIZE, Part, cut
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
     from datetime import datetime
 
-__all__ = ["TUNED", "Found", "Meaning", "Narrowing", "Passage", "Piece", "Search", "see_askable"]
+__all__ = ["TUNED", "Found", "Meaning", "Narrowing", "Part", "Passage", "Search", "see_askable"]
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS search_passage (
@@ -45,17 +45,17 @@ CREATE TRIGGER IF NOT EXISTS search_words_out AFTER DELETE ON search_passage BEG
     INSERT INTO search_words (search_words, rowid, title, heading, words)
     VALUES ('delete', old.id, old.title, old.heading, old.words);
 END;
-CREATE TABLE IF NOT EXISTS search_piece (
+CREATE TABLE IF NOT EXISTS search_part (
     id INTEGER PRIMARY KEY, passage INTEGER NOT NULL REFERENCES search_passage ON DELETE CASCADE,
     at TEXT
 ) STRICT;
-CREATE INDEX IF NOT EXISTS search_piece_passage ON search_piece (passage);
+CREATE INDEX IF NOT EXISTS search_part_passage ON search_part (passage);
 CREATE TABLE IF NOT EXISTS search_tag (
     name TEXT NOT NULL, value TEXT NOT NULL,
-    piece INTEGER NOT NULL REFERENCES search_piece ON DELETE CASCADE,
-    PRIMARY KEY (name, value, piece)
+    part INTEGER NOT NULL REFERENCES search_part ON DELETE CASCADE,
+    PRIMARY KEY (name, value, part)
 ) STRICT, WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS search_tag_piece ON search_tag (piece);
+CREATE INDEX IF NOT EXISTS search_tag_part ON search_tag (part);
 CREATE TABLE IF NOT EXISTS search_meaning (
     digest TEXT NOT NULL, made_by TEXT NOT NULL, meaning BLOB NOT NULL,
     PRIMARY KEY (digest, made_by)
@@ -131,7 +131,7 @@ class Narrowing:
         for name, wanted in self.tags:
             fitting = ", ".join("?" * len(wanted))
             conditions.append(
-                f"id IN (SELECT piece FROM search_tag WHERE name = ? AND value IN ({fitting}))"  # noqa: S608
+                f"id IN (SELECT part FROM search_tag WHERE name = ? AND value IN ({fitting}))"  # noqa: S608
             )
             values.extend((name, *sorted(wanted)))
         for sign, moment in ((">=", self.since), ("<", self.until)):
@@ -140,7 +140,7 @@ class Narrowing:
                 values.append(moments.written(moment))
         if not conditions:
             return "SELECT id FROM search_passage", values
-        return f"SELECT passage FROM search_piece WHERE {' AND '.join(conditions)}", values  # noqa: S608
+        return f"SELECT passage FROM search_part WHERE {' AND '.join(conditions)}", values  # noqa: S608
 
 
 @dataclass(frozen=True, slots=True)
@@ -191,13 +191,13 @@ class Search:
                 "INSERT INTO search_words (search_words, rank) VALUES ('secure-delete', 1)"
             )
 
-    def put(self, ref: str, title: str, pieces: Sequence[Piece], between: str = "") -> None:
+    def put(self, ref: str, title: str, parts: Sequence[Part], between: str = "") -> None:
         """Cut a text into passages, which take the place of those that it had.
 
-        `between` is what stands in the text between two of its pieces.
+        `between` is what stands in the text between two of its parts.
         """
         self.take_out(ref)
-        for passage in cut(pieces, between):
+        for passage in cut(parts, between):
             read = f"{title}\n{passage.heading}\n{passage.words}"
             alike = _digest(passage.words) if len(passage.words) >= ALIKE else None
             row = self._kept.execute(
@@ -215,16 +215,16 @@ class Search:
                     CUT_BY,
                 ),
             ).lastrowid
-            for number in passage.pieces:
-                piece = self._kept.execute(
-                    "INSERT INTO search_piece (passage, at) VALUES (?, ?)",
-                    (row, moments.written(pieces[number].at)),
+            for number in passage.parts:
+                part = self._kept.execute(
+                    "INSERT INTO search_part (passage, at) VALUES (?, ?)",
+                    (row, moments.written(parts[number].at)),
                 ).lastrowid
                 self._kept.executemany(
                     "INSERT OR IGNORE INTO search_tag VALUES (?, ?, ?)",
                     [
-                        (name, value, piece)
-                        for name, values in pieces[number].tags.items()
+                        (name, value, part)
+                        for name, values in parts[number].tags.items()
                         for value in values
                     ],
                 )
@@ -393,7 +393,7 @@ class Search:
             return 0
         fits, values = replace(narrowing, since=None, until=None).fitting()
         return self._kept.execute(
-            "SELECT count(DISTINCT passage) FROM search_piece"  # noqa: S608
+            "SELECT count(DISTINCT passage) FROM search_part"  # noqa: S608
             f" WHERE at IS NULL AND passage IN ({fits})",
             values,
         ).fetchone()[0]

@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from kb_mcp.search import Meaning, Narrowing, Piece, Search
+from kb_mcp.search import Meaning, Narrowing, Part, Search
 from kb_mcp.shared.refused import RefusedError
 
 MONDAY = datetime(2026, 10, 19, tzinfo=UTC)
@@ -32,15 +32,15 @@ def words(search: Search, question: str, **how: object) -> list[str]:
 
 def test_nothing_old_is_given(search: Search) -> None:
     """NothingOldIsGiven: new passages take the place of the old."""
-    search.put("a", "Invoices", [Piece("We keep each invoice for ten years.")])
-    search.put("a", "Invoices", [Piece("We keep each invoice for six years.")])
+    search.put("a", "Invoices", [Part("We keep each invoice for ten years.")])
+    search.put("a", "Invoices", [Part("We keep each invoice for six years.")])
 
     assert words(search, "invoice") == ["We keep each invoice for six years."]
 
 
 def test_taken_out_is_not_found(search: Search) -> None:
     """TakenOutIsNotFound: neither by its words nor by its meaning."""
-    search.put("a", "Invoices", [Piece("We keep each invoice.")])
+    search.put("a", "Invoices", [Part("We keep each invoice.")])
     ((digest, _),) = search.to_learn("a model")
     search.learn(digest, meaning(1, 0))
 
@@ -55,8 +55,8 @@ def test_every_passage_fits_whole(search: Search) -> None:
         "talk",
         "A talk",
         [
-            Piece("The payout is late.", {"who": ("ada",)}, MONDAY),
-            Piece("The payout came.", {"who": ("bo",)}, FRIDAY),
+            Part("The payout is late.", {"who": ("ada",)}, MONDAY),
+            Part("The payout came.", {"who": ("bo",)}, FRIDAY),
         ],
     )
 
@@ -69,8 +69,8 @@ def test_every_passage_fits_whole(search: Search) -> None:
 
 def test_a_value_is_found_however_it_is_typed(search: Search) -> None:
     """EveryPassageFits: a value is that of the texts in any case; an identity is as it stands."""
-    search.put("a", "A", [Piece("zebra", {"status": ("À faire",), "who": ("x:AB",)})])
-    search.put("b", "B", [Piece("zebra", {"status": ("Done",), "who": ("x:ab",)})])
+    search.put("a", "A", [Part("zebra", {"status": ("À faire",), "who": ("x:AB",)})])
+    search.put("b", "B", [Part("zebra", {"status": ("Done",), "who": ("x:ab",)})])
 
     def found(key: str, values: frozenset[str]) -> list[str]:
         fits = Narrowing([(key, values)])
@@ -82,8 +82,8 @@ def test_a_value_is_found_however_it_is_typed(search: Search) -> None:
 
 def test_words_alone_still_find(search: Search) -> None:
     """WordsAloneStillFind: a passage of unknown meaning is found, and counted as unknown."""
-    search.put("a", "Invoices", [Piece("We keep each invoice.")])
-    search.put("b", "Leave", [Piece("Ask for leave a week before.")])
+    search.put("a", "Invoices", [Part("We keep each invoice.")])
+    search.put("b", "Leave", [Part("Ask for leave a week before.")])
 
     found = search.ask("invoice", meaning=meaning(1, 0))
 
@@ -95,8 +95,8 @@ def test_words_alone_still_find(search: Search) -> None:
 
 def test_what_shares_only_the_meaning_is_found(search: Search) -> None:
     """The operational principle: a question asked in other words than the passage's."""
-    search.put("a", "Invoices", [Piece("We keep each invoice.")])
-    search.put("b", "Leave", [Piece("Ask for leave a week before.")])
+    search.put("a", "Invoices", [Part("We keep each invoice.")])
+    search.put("b", "Leave", [Part("Ask for leave a week before.")])
     for digest, text in search.to_learn("a model"):
         search.learn(digest, meaning(1, 0) if "invoice" in text else meaning(0, 1))
 
@@ -106,7 +106,7 @@ def test_what_shares_only_the_meaning_is_found(search: Search) -> None:
 @pytest.mark.parametrize("asked", [meaning(1, 0, made_by="a newer one"), meaning(1, 0, 0)])
 def test_two_models_are_not_compared(search: Search, asked: Meaning) -> None:
     """WordsAloneStillFind: what another model learnt counts as not learnt, and breaks nothing."""
-    search.put("a", "Invoices", [Piece("We keep each invoice.")])
+    search.put("a", "Invoices", [Part("We keep each invoice.")])
     ((digest, _),) = search.to_learn("a model")
     search.learn(digest, meaning(1, 0))
 
@@ -120,7 +120,7 @@ def test_two_models_are_not_compared(search: Search, asked: Meaning) -> None:
 def test_a_search_says_how_deep_it_went(search: Search) -> None:
     """What was left out because there were too many is not passed over in silence."""
     for number in range(201):
-        search.put(str(number), "Invoices", [Piece(f"Invoice number {number}.")])
+        search.put(str(number), "Invoices", [Part(f"Invoice number {number}.")])
 
     assert search.ask("invoice").deeper
     assert not search.ask("number 7", narrowing=Narrowing([("none", frozenset({"x"}))])).deeper
@@ -130,7 +130,7 @@ def test_a_passage_stands_where_it_is_said_to(search: Search) -> None:
     """PassagesAreOfTheirText: word for word, at its place, under its heading, and none missing."""
     paragraphs = [f"Step {number}. " + "Pause the queue and look. " * 12 for number in range(20)]
     text = "# Rollback\n\nBefore.\n\n## Steps\n\n" + "\n\n".join(paragraphs)
-    search.put("a", "Runbook", [Piece(text)])
+    search.put("a", "Runbook", [Part(text)])
 
     found = search.ask("queue look rollback").passages
 
@@ -143,8 +143,8 @@ def test_a_passage_stands_where_it_is_said_to(search: Search) -> None:
 def test_no_passage_is_a_heading_alone(search: Search) -> None:
     """The purpose, passages that answer: a heading goes with what stands below it."""
     long = "The queue was full. " * 58
-    search.put("a", "A", [Piece(f"# Talk\n\nShort words.\n\n## Details\n\n### Morning\n\n{long}")])
-    search.put("b", "B", [Piece("## To do\n\n### Water it\n\n### Sell it\n\n")])
+    search.put("a", "A", [Part(f"# Talk\n\nShort words.\n\n## Details\n\n### Morning\n\n{long}")])
+    search.put("b", "B", [Part("## To do\n\n### Water it\n\n### Sell it\n\n")])
 
     assert [one[:25] for one in search.passages("a")] == [
         "# Talk\n\nShort words.",
@@ -155,7 +155,7 @@ def test_no_passage_is_a_heading_alone(search: Search) -> None:
 
 def test_a_long_block_is_cut_and_a_fence_is_not_a_heading(search: Search) -> None:
     """PassagesAreOfTheirText: a paragraph without an end is cut, and a comment is no heading."""
-    search.put("a", "Notes", [Piece("```sh\n# not a heading\n\nls\n```\n\n" + "word " * 2000)])
+    search.put("a", "Notes", [Part("```sh\n# not a heading\n\nls\n```\n\n" + "word " * 2000)])
 
     found = search.ask("word heading").passages
 
@@ -166,21 +166,21 @@ def test_a_long_block_is_cut_and_a_fence_is_not_a_heading(search: Search) -> Non
 @pytest.mark.parametrize("question", ['"', "a AND (", "NEAR(", "*", "the of", "-", "col:umn", ""])
 def test_a_question_is_words_and_no_query(search: Search, question: str) -> None:
     """Whatever is typed is looked for as it stands, and breaks nothing."""
-    search.put("a", "Invoices", [Piece("We keep each invoice.")])
+    search.put("a", "Invoices", [Part("We keep each invoice.")])
 
     assert words(search, question) == []
 
 
 def test_a_question_of_small_words_is_asked_too(search: Search) -> None:
     """ReadAsItStood: words that any text holds are left out only when others are left."""
-    search.put("wiki:9", "Who we are", [Piece("Who are we?")])
+    search.put("wiki:9", "Who we are", [Part("Who are we?")])
 
     assert [one.ref for one in search.ask("Who are we?").passages] == ["wiki:9"]
 
 
 def test_every_word_of_a_question_is_looked_for(search: Search) -> None:
     """The operational principle: a long question may hold the word that counts at its end."""
-    search.put("wiki:9", "Rare", [Piece("The zyzzyva sleeps.")])
+    search.put("wiki:9", "Rare", [Part("The zyzzyva sleeps.")])
     asked = " ".join(f"word{number}" for number in range(100))
 
     assert [one.ref for one in search.ask(f"{asked} zyzzyva").passages] == ["wiki:9"]
@@ -190,8 +190,8 @@ def test_every_word_of_a_question_is_looked_for(search: Search) -> None:
 
 def test_two_values_of_one_tag_are_both_asked_for(search: Search) -> None:
     """EveryPassageFits: neither of two labels takes the place of the other."""
-    search.put("a", "A", [Piece("zebra", {"label": ("api", "late")})])
-    search.put("b", "B", [Piece("zebra", {"label": ("late",)})])
+    search.put("a", "A", [Part("zebra", {"label": ("api", "late")})])
+    search.put("b", "B", [Part("zebra", {"label": ("late",)})])
     both = Narrowing([("label", frozenset({"api"})), ("label", frozenset({"late"}))])
 
     assert [one.ref for one in search.ask("zebra", narrowing=both).passages] == ["a"]
@@ -200,10 +200,10 @@ def test_two_values_of_one_tag_are_both_asked_for(search: Search) -> None:
 def test_copies_of_one_text_take_one_place(search: Search) -> None:
     """TheSameWordsAreGivenOnce: what others say in the same words is named, and not repeated."""
     said = "The parrot protocol says that nobody feeds the bird after noon. " * 5
-    search.put("wiki:7", "Parrot", [Piece(said)])
-    search.put("wiki:8", "Copy of Parrot", [Piece(said)])
-    search.put("chat:1", "Monday", [Piece("Parrot, yes.")])
-    search.put("chat:2", "Tuesday", [Piece("Parrot, yes.")])
+    search.put("wiki:7", "Parrot", [Part(said)])
+    search.put("wiki:8", "Copy of Parrot", [Part(said)])
+    search.put("chat:1", "Monday", [Part("Parrot, yes.")])
+    search.put("chat:2", "Tuesday", [Part("Parrot, yes.")])
 
     found = {one.ref: [same.ref for same in one.also] for one in search.ask("parrot").passages}
 
@@ -216,8 +216,8 @@ def test_copies_of_one_text_take_one_place(search: Search) -> None:
 def test_who_says_the_same_is_found_by_it(search: Search) -> None:
     """TheSameWordsAreGivenOnce: one whose title the question does not share is named as well."""
     said = "The parrot protocol says that nobody feeds the bird after noon. " * 5
-    search.put("wiki:7", "Zebra", [Piece(said, {"scope": ("wiki/ENG",)})])
-    search.put("wiki:8", "Parrots", [Piece(said, {"scope": ("wiki/HR",)})])
+    search.put("wiki:7", "Zebra", [Part(said, {"scope": ("wiki/ENG",)})])
+    search.put("wiki:8", "Parrots", [Part(said, {"scope": ("wiki/HR",)})])
     within = Narrowing([("scope", frozenset({"wiki/ENG"}))])
 
     (one,) = search.ask("zebra").passages
@@ -229,7 +229,7 @@ def test_who_says_the_same_is_found_by_it(search: Search) -> None:
 
 def test_accents_and_case_part_no_words(search: Search) -> None:
     """The words of a question are found however they are written."""
-    search.put("a", "Congés", [Piece("Les congés sont à demander en août.")])
+    search.put("a", "Congés", [Part("Les congés sont à demander en août.")])
 
     assert words(search, "AOUT conges") == ["Les congés sont à demander en août."]
 
