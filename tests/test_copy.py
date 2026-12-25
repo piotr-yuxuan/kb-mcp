@@ -9,8 +9,7 @@ from typing import TYPE_CHECKING
 import httpx
 import pytest
 
-from kb_mcp.syncs import asking, opened
-from kb_mcp.world.settings import load
+from kb_mcp.syncs import asking
 from tests.office import SITE
 
 if TYPE_CHECKING:
@@ -408,8 +407,7 @@ def test_what_is_forgotten_while_it_is_learnt_stays_so(office: Office) -> None:
     office.model.meaning = forgets
     office.run("refresh", "--yes")
 
-    machine = office.machine()
-    with opened(machine, load(machine)) as run, run.still():
+    with office.opened() as run, run.still():
         known = run.search.to_learn(run.model.made_by())
         left = run.search.ask("rollback", asking.meaning(run, "rollback")).passages
     assert (known, [one.ref for one in left if one.by_meaning]) == ([], ["wiki:2"])
@@ -467,8 +465,7 @@ def test_what_is_forgotten_leaves_the_disk(office: Office) -> None:
     """The action forget: no byte of it stays, though an agent's server has the copy open."""
     office.site.write("9", "Zyzzyva", "<p>The zyzzyva sleeps.</p>", labels=["zyzzyva"])
     office.run("refresh", "--yes")
-    machine = office.machine()
-    with opened(machine, load(machine)) as server:
+    with office.opened() as server:
         asking.status(server)
         assert office.on_disk("zyzzyva")
 

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import partial
@@ -24,7 +23,8 @@ if TYPE_CHECKING:
     from kb_mcp.world.settings import Machine, Settings
 
 
-LOG = logging.getLogger(__name__)
+# The tags of a passage that say where it stands and whom it concerns, and no fact of its source.
+SCOPE, WHO = "scope", "who"
 
 
 def tag_who(known_by: str, role: str = "") -> str:
@@ -79,8 +79,8 @@ def _kept(folder: Path) -> Iterator[dict[str, Any]]:
 def opened(
     machine: Machine,
     settings: Settings,
-    yes: frozenset[str] = frozenset(),
-    tell: Callable[[str], None] = LOG.info,
+    yes: frozenset[str],
+    tell: Callable[[str], None],
 ) -> Iterator[Run]:
     """Open what a run works on; `yes` names the servers to which I let text go during it."""
     folder = settings.folder.resolve()

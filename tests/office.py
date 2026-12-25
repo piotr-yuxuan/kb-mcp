@@ -22,9 +22,12 @@ from kb_mcp.world.settings import Machine, load
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from contextlib import AbstractContextManager
     from pathlib import Path
 
     from mcp.types import CallToolResult
+
+    from kb_mcp.syncs import Run
 
 SITE = "office.example.invalid"
 TOKEN = "lent-token-of-the-tests"  # noqa: S105 - invented, and good for nothing
@@ -288,6 +291,11 @@ class Office:
             browser=self.browser,
         )
 
+    def opened(self) -> AbstractContextManager[Run]:
+        """Open what a run works on, for whoever looks at one concept of it."""
+        machine = self.machine()
+        return opened(machine, load(machine), frozenset(), lambda _: None)
+
     def run(self, *said: str, typed: str = "") -> Said:
         """Type a command, and what it asks for."""
         out, aside = io.StringIO(), io.StringIO()
@@ -298,8 +306,7 @@ class Office:
         """Call one tool of the server, as an agent does."""
 
         async def called() -> CallToolResult:
-            machine = self.machine()
-            with opened(machine, load(machine)) as run:
+            with self.opened() as run:
                 async with Client(server.made(run)) as client:
                     return await client.call_tool(tool, asked)
 

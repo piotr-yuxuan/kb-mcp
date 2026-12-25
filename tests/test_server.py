@@ -18,9 +18,8 @@ from mcp.client import Client
 from kb_mcp import server
 from kb_mcp.copy import Copy
 from kb_mcp.search import Search
-from kb_mcp.syncs import asking, opened
+from kb_mcp.syncs import asking
 from kb_mcp.world import database
-from kb_mcp.world.settings import load
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -100,8 +99,7 @@ def test_what_is_asked_at_once_is_answered_apart(office: Office) -> None:
         return ref, (await client.call_tool("read", {"ref": ref})).content[0].text
 
     async def called() -> list[tuple[str, str]]:
-        machine = office.machine()
-        with opened(machine, load(machine)) as run:
+        with office.opened() as run:
             async with Client(server.made(run)) as client:
                 asked = (read(client, f"wiki:{number % 2 + 1}") for number in range(200))
                 return await asyncio.gather(*asked)
@@ -122,7 +120,6 @@ def test_what_is_forgotten_meanwhile_stops_no_answer(
 ) -> None:
     """ReadAsItStood: an answer is of one moment, though I forget all of it before it is given."""
     office.run("refresh", "--yes")
-    machine = office.machine()
     begun = count()
 
     def meanwhile(said: str) -> None:
@@ -130,7 +127,7 @@ def test_what_is_forgotten_meanwhile_stops_no_answer(
             office.run("forget", "wiki/ENG", "--yes")
 
     with (
-        opened(machine, load(machine)) as run,
+        office.opened() as run,
         database.opened(office.folder, database.KNOWLEDGE) as kept,
     ):
         own = replace(
@@ -151,8 +148,7 @@ def test_an_agent_is_told_why_the_copy_cannot_be_used(office: Office) -> None:
 
 async def damaged_while_served(office: Office) -> None:
     """Damage the copy while a server has it open."""
-    machine = office.machine()
-    with opened(machine, load(machine)) as run:
+    with office.opened() as run:
         async with Client(server.made(run)) as client:
             (office.folder / "kb.sqlite").write_bytes(b"no database" * 1000)
             said = await client.call_tool("status", {})

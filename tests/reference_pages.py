@@ -80,7 +80,7 @@ def tools() -> str:
     async def asked() -> str:
         with tempfile.TemporaryDirectory(prefix="kb-") as home:
             machine = Machine({"KB_MCP_DATA_DIR": f"{home}/copy"}, Path(home))
-            with opened(machine, load(machine)) as run:
+            with opened(machine, load(machine), frozenset(), print) as run:
                 async with Client(server.made(run)) as client:
                     return await told(client)
 
