@@ -146,12 +146,14 @@ def test_the_figures_hold_no_question(office: Office) -> None:
     """What I may hand on to somebody holds numbers, and no words of mine nor of a page."""
     office.run("refresh", "--yes")
     office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    figures = office.home / "figures.json"
 
-    said = office.run("evaluate", "--json", "--yes")
+    said = office.run("evaluate", "--figures", str(figures), "--yes")
 
-    assert [one["given"] for one in json.loads(said.out)] == [{"1": 0.0}, {"1": 1.0}]
-    assert "bills" not in said.out + said.aside
-    assert "invoice" not in said.out + said.aside
+    assert [one["given"] for one in json.loads(figures.read_text())] == [{"1": 0.0}, {"1": 1.0}]
+    for told in (said.out, said.aside, figures.read_text()):
+        assert "bills" not in told
+        assert "invoice" not in told
 
 
 def test_a_page_that_changed_leaves_its_question_out(office: Office) -> None:
@@ -220,9 +222,10 @@ def test_a_file_of_questions_is_taken_in(office: Office) -> None:
     [
         ("- question: s3cr3t\n  - x: [", "is not in YAML, from line 2 on"),
         ("question: s3cr3t", "is not a list of questions"),
-        ("- s3cr3t", "question 1 needs question, a text; expected, a list"),
-        ("- {question: s3cr3t, expected: ['1']}", "question 1 names what answers it, and not"),
-        ("- {question: a, expected: [], evidence: s3cr3t}", "needs evidence, words by ref"),
+        ("- s3cr3t", "question 1: it needs question, a text; expected, a list"),
+        ("- {question: s3cr3t, expected: ['1']}", "question 1: it needs evidence, words by ref"),
+        ("- {question: s3cr3t, expected: [], evidence: {'1': x}}", "it needs evidence"),
+        ("- {question: a, expected: ['1'], evidence: s3cr3t}", "it needs evidence"),
     ],
 )
 def test_a_file_that_is_wrong_is_told_by_its_place(office: Office, written: str, told: str) -> None:

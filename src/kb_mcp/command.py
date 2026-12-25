@@ -169,14 +169,18 @@ def questions(_: argparse.Namespace, run: Run, terminal: Terminal) -> None:
 def judge(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Say which words of which documents answer a question, or that nothing does."""
     if given.file:
-        kept = 0
-        for one in golden.read(given.file):
+        written = golden.read(given.file)
+        left_out = 0
+        for number, one in enumerate(written, 1):
             try:
-                evaluating.judge(run, one.question, list(one.words.items()))
-                kept += 1
+                evaluating.judge(run, *golden.understood(one))
             except RefusedError as error:
-                terminal.tell(f"Left out: {one.place}: {error}")
-        terminal.tell(f"{kept} questions judged.")
+                left_out += 1
+                terminal.tell(f"Left out: question {number}: {error}")
+        terminal.tell(f"{len(written) - left_out} questions judged.")
+        if left_out:
+            message = f"{left_out} questions were left out. The same command takes them up again."
+            raise RefusedError(message)
         return
     question, *said = given.said or [""]
     if not question or len(said) % 2 or bool(said) == given.nothing:
@@ -191,10 +195,9 @@ def evaluate(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     against = run.evaluation.trial(given.against) if given.against else None
     trials, left_out = evaluating.evaluate(run, given.way or ["words", "both"])
     comparisons = evaluating.compare(against or trials[0], trials)
-    if given.json:
-        tried = [against, *trials] if against else trials
-        terminal.print(json.dumps([asdict(one) for one in tried], default=str))
-        return
+    if given.figures:
+        figures = [asdict(one) for one in trials]
+        given.figures.write_text(json.dumps(figures, default=str), encoding="utf-8")
     for one in (*trials, *comparisons):
         terminal.print(str(one))
     if left_out:
@@ -316,7 +319,12 @@ COMMANDS = {
             help="how to search; by words, then by both, unless you say",
         ),
         _option("--against", type=int, metavar="TRIAL", help="compare with this earlier trial"),
-        _option("--json", action="store_true", help="give the figures of each question"),
+        _option(
+            "--figures",
+            type=Path,
+            metavar="FILE",
+            help="write there, in JSON, what each question was given; it holds no word of them",
+        ),
         YES,
         SENDS,
     ),

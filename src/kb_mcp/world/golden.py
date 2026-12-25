@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import yaml
@@ -13,16 +12,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@dataclass(frozen=True, slots=True)
-class Written:
-    """One question of the file: `words` says what answers it, by the document that holds it."""
-
-    place: str
-    question: str
-    words: dict[str, str]
-
-
-def read(path: Path) -> list[Written]:
+def read(path: Path) -> list[object]:
     """Read the questions of a file, or say where it goes wrong, and never what stands there."""
     try:
         said = yaml.safe_load(path.read_bytes())
@@ -36,10 +26,11 @@ def read(path: Path) -> list[Written]:
     if not isinstance(said, list):
         message = f"{path} is not a list of questions."
         raise RefusedError(message)
-    return [_one(path, f"question {number}", one) for number, one in enumerate(said, 1)]
+    return said
 
 
-def _one(path: Path, place: str, said: object) -> Written:
+def understood(said: object) -> tuple[str, list[tuple[str, str]]]:
+    """Give a question of the file, and the words that answer it, each with its document."""
     fields = said if isinstance(said, dict) else {}
     question = fields.get("question")
     expected = fields.get("expected")
@@ -48,14 +39,10 @@ def _one(path: Path, place: str, said: object) -> Written:
         "question, a text": isinstance(question, str) and question.strip(),
         "expected, a list of refs, empty where nothing answers": isinstance(expected, list),
         "evidence, words by ref": isinstance(words, dict)
-        and all(isinstance(one, str) for one in words.values()),
+        and all(isinstance(one, str) for one in words.values())
+        and bool(words) == bool(expected),
     }
     if wrong := [name for name, is_right in right.items() if not is_right]:
-        message = f"{path}: {place} needs {'; '.join(wrong)}."
+        message = f"it needs {'; '.join(wrong)}."
         raise RefusedError(message)
-    if expected and not words:
-        message = (
-            f"{path}: {place} names what answers it, and not in which words: add its evidence."
-        )
-        raise RefusedError(message)
-    return Written(place, question, {str(ref): said for ref, said in words.items()})
+    return question, [(str(ref), one) for ref, one in words.items()]
