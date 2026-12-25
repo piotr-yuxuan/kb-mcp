@@ -21,7 +21,7 @@ from kb_mcp.shared.refused import RefusedError
 from kb_mcp.shared.whole_name import whole_name
 from kb_mcp.world import files, marks, org
 from kb_mcp.world.org import Heading
-from kb_mcp.world.sent import understood
+from kb_mcp.world.received import understood
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator
@@ -50,7 +50,7 @@ PARTICLES = re.compile(
 SMALL_WORDS, CAPITAL_WORDS = 2, 5
 BETWEEN_NAMES = re.compile(r",(?![^(\[]*[)\]])")
 ELIDED = re.compile(r"^[dl]['\u2019](?=\w)")
-NUMBER = re.compile(r"[A-Za-z0-9_-]{1,64}")
+OWN_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 @dataclass(slots=True)
@@ -96,8 +96,8 @@ class WorkLog:
         if key == "transcripts":
             return Shown({ref: self._touched(path) for ref, path in self._transcripts.items()})
         self._found = {
-            whole_name(self._name, number): json.dumps(sent).encode()
-            for number, sent in self._notes(journal)
+            whole_name(self._name, name): json.dumps(sent).encode()
+            for name, sent in self._notes(journal)
         }
         return Shown({ref: files.digest(sent) for ref, sent in self._found.items()})
 
@@ -146,14 +146,14 @@ class WorkLog:
         paths = files.under(self._root, FOLDERS, ".org")
         for path in sorted(paths, key=lambda path: (path.parent.name, path.name, path)):
             within = path.relative_to(self._root)
-            ref = whole_name(self._name, _number(within))
+            ref = whole_name(self._name, _own_name(within))
             if ref in found:
                 ref = whole_name(self._name, f"t-{files.digest(str(within).encode())}")
             found[ref] = path
         return found
 
     def _notes(self, said: str) -> Iterator[tuple[str, dict[str, Any]]]:
-        """Cut the journal and its archive into entries, days and meetings, each with its number."""
+        """Cut the journal and its archive into entries, days and meetings, each under its name."""
         journal = org.parse(said)
         # As the clock on the wall said, which is what org writes.
         saved = datetime.fromtimestamp(  # noqa: DTZ006
@@ -167,15 +167,15 @@ class WorkLog:
         days: dict[str, _Day] = defaultdict(_Day)
         entries = [entry for text in texts for entry in _sort(text.top, days)]
         known = [(f"e-{files.digest(_lasting(entry).encode())}", entry) for entry in entries]
-        for number, entry in _apart(known):
-            yield number, {**_sent("entry", [entry], []), "changed": _latest(entry, saved)}
+        for name, entry in _apart(known):
+            yield name, {**_sent("entry", [entry], []), "changed": _latest(entry, saved)}
         for day, held in sorted(days.items()):
             above = f"d-{day.replace('-', '')}"
             yield above, {**_sent("day", held.headings, held.pieces), "day": day}
             titled = [(f"m{above[1:]}-{_slug(first.title)}", first) for first, *_ in held.meetings]
-            for (number, _), meeting in zip(_apart(titled), held.meetings, strict=True):
+            for (name, _), meeting in zip(_apart(titled), held.meetings, strict=True):
                 sent = {**_sent("meeting", meeting[:1], meeting[1:]), "day": day, "above": above}
-                yield number, {**sent, "transcript": self._transcript_of(meeting[0])}
+                yield name, {**sent, "transcript": self._transcript_of(meeting[0])}
 
     def _transcript_of(self, meeting: Heading) -> str | None:
         """Give the ref of the transcript that a meeting names, wherever its file is by now."""
@@ -183,24 +183,24 @@ class WorkLog:
         link = FILE_LINK.search(meeting.properties.get("MEETING", ""))
         if link is None:
             return None
-        ref = whole_name(self._name, _number(Path(link[1])))
+        ref = whole_name(self._name, _own_name(Path(link[1])))
         return ref if ref in self._transcripts else None
 
 
 def _apart(known: Iterable[tuple[str, Heading]]) -> list[tuple[str, Heading]]:
-    """Tell headings of one number apart by their drawers, and those of one drawer by their words.
+    """Tell headings of one name apart by their drawers, and those of one drawer by their words.
 
     Their order would not do: archiving one changes it, and its ref would then open another. Two
     that are alike in all are one.
     """
     known = list(known)
     for told in (_drawer, _words):
-        alike = Counter(number for number, _ in known)
+        alike = Counter(name for name, _ in known)
         known = [
-            (f"{number}--{files.digest(said.encode())[:8]}", one)
-            if alike[number] > 1 and (said := told(one))
-            else (number, one)
-            for number, one in known
+            (f"{name}--{files.digest(said.encode())[:8]}", one)
+            if alike[name] > 1 and (said := told(one))
+            else (name, one)
+            for name, one in known
         ]
     return known
 
@@ -387,13 +387,13 @@ def _speaker(said: str) -> tuple[bool, Mention | None]:
     return words[0] not in small and words[-1] not in small, None
 
 
-def _number(within: Path) -> str:
-    """Give the number of a transcript from where its file is, whichever archive that is in."""
+def _own_name(within: Path) -> str:
+    """Give the name of a transcript from where its file is, whichever archive that is in."""
     day = (_day_of(within) or "").replace("-", "")
     name = f"{'meeting-' if 'meetings' in within.parts[:-1] else ''}{within.stem}"
     if not day:
         return f"t-{files.digest(within.name.encode())}"
-    fits = name if NUMBER.fullmatch(name) else _slug(name)
+    fits = name if OWN_NAME.fullmatch(name) else _slug(name)
     return f"t-{day}-{fits}"
 
 

@@ -12,7 +12,7 @@ from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.shared.whole_name import whole_name
 from kb_mcp.world.html import markdown
-from kb_mcp.world.sent import understood
+from kb_mcp.world.received import understood
 from kb_mcp.world.site import NotShownError, identity
 
 if TYPE_CHECKING:

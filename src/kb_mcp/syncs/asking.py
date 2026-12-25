@@ -170,7 +170,7 @@ def browse(run: Run, place: str, behind: Behind = START) -> str:
 
 
 def status(run: Run) -> str:
-    """Say how old each scope is, and what a refresh would still have to do."""
+    """Say how old each scope is, and why one could not be read to its end."""
     ages = run.copy.ages()
     lines = [
         f"{age.scope}: {age.documents} documents, {age.whole}"

@@ -33,7 +33,7 @@ class Source:
     location: str
 
 
-@dataclass(frozen=True, slots=True, order=True)
+@dataclass(frozen=True, slots=True)
 class Scope:
     """A part of one source that is read, and grows old, as one."""
 

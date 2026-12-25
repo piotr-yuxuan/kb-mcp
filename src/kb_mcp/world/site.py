@@ -14,7 +14,7 @@ import httpx
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.shared.whole_name import whole_name
 from kb_mcp.world.http import patiently
-from kb_mcp.world.sent import understood
+from kb_mcp.world.received import understood
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterator, Mapping

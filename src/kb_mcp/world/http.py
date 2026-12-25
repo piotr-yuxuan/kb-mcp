@@ -15,7 +15,7 @@ import httpx
 import truststore
 
 from kb_mcp.shared.refused import RefusedError
-from kb_mcp.world.sent import an_object
+from kb_mcp.world.received import an_object
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

@@ -29,8 +29,9 @@ if TYPE_CHECKING:
 FETCHES_AT_ONCE = 4
 # How many texts the model is given at once.
 TEXTS_AT_ONCE = 32
-# After how many documents, or batches of passages, a long run says where it stands.
-SAID_EVERY = 100
+# After how many documents, and how many batches of texts, a long run says where it stands.
+READ_BETWEEN_WORDS = 100
+LEARNT_BETWEEN_WORDS = 10
 
 
 def refresh(run: Run) -> list[Scope]:
@@ -108,7 +109,7 @@ def _bring(run: Run, reader: Reader, reading: Reading) -> None:
             raise
         except RefusedError as error:
             reading.fail(ref, str(error))
-        if number % SAID_EVERY == 0:
+        if number % READ_BETWEEN_WORDS == 0:
             run.tell(f"{reading.scope}: {number} of {len(reading.wanted)} read")
 
 
@@ -165,7 +166,7 @@ def _learn(run: Run) -> None:
                 for (digest, _), direction in zip(some, meanings, strict=True):
                     if direction is not None:
                         run.search.learn(digest, search.Meaning(made_by, direction))
-            if number % SAID_EVERY == 0:
+            if number % LEARNT_BETWEEN_WORDS == 0:
                 run.tell(f"{number * TEXTS_AT_ONCE} of {len(waiting)} learnt")
         if refused:
             run.tell(f"{refused} passages are found by their words alone: {made_by} refuses them")

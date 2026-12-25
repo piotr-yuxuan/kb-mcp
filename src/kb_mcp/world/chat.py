@@ -18,7 +18,7 @@ from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.shared.whole_name import whole_name
 from kb_mcp.world import files
-from kb_mcp.world.sent import an_object, understood
+from kb_mcp.world.received import an_object, understood
 
 if TYPE_CHECKING:
     from collections.abc import Collection

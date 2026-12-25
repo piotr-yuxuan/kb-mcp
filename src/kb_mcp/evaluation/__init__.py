@@ -140,7 +140,7 @@ class Comparison:
     one: Trial
     other: Trial
 
-    def _both(self) -> np.ndarray:
+    def _differences(self) -> np.ndarray:
         both = sorted(self.one.shares.keys() & self.other.shares.keys())
         return np.array([self.other.shares[number] - self.one.shares[number] for number in both])
 
@@ -150,32 +150,32 @@ class Comparison:
         Were they alike, each question could as well have gone the other way: so the signs of the
         differences are drawn again and again, and those draws are counted that part them as far.
         """
-        apart = self._both()
+        apart = self._differences()
         signs = np.random.default_rng(SEED).choice((-1, 1), (DRAWN, apart.size))
         as_far = np.abs(signs @ apart) >= abs(apart.sum()) * (1 - 1e-12)
         return float((as_far.sum() + 1) / (DRAWN + 1))
 
     def __str__(self) -> str:
         """Say which one gave more, on how many questions, and whether that can be chance."""
-        apart = self._both()
+        apart = self._differences()
         names = f"trial {self.other.number} and trial {self.one.number}"
         if not apart.size:
             return f"Between {names}: no question that both asked."
-        differed = _apart(self.one, self.other) + _apart(self.other, self.one)
+        had = _had_alone(self.one, self.other) + _had_alone(self.other, self.one)
         more, less = int((apart > 0).sum()), int((apart < 0).sum())
         if abs(apart.sum()) < NOTHING:
-            return f"Between {names}: neither gave more, over {apart.size} questions." + differed
+            return f"Between {names}: neither gave more, over {apart.size} questions." + had
         winner = self.other if apart.sum() > 0 else self.one
         chance = self.chance()
         told = "too much to be chance" if chance <= RARE else "which can be chance"
         return (
             f"Between {names}: trial {winner.number} gave {abs(apart.mean()):.3f} more, {told}"
             f" (p = {chance:.3f}). Of {apart.size} questions, trial {self.other.number} gave more"
-            f" to {more}, less to {less}, and as much to {apart.size - more - less}.{differed}"
+            f" to {more}, less to {less}, and as much to {apart.size - more - less}.{had}"
         )
 
 
-def _apart(trial: Trial, other: Trial) -> str:
+def _had_alone(trial: Trial, other: Trial) -> str:
     """Say what decided one trial and not the other, but for what I chose."""
     had = [one for one in trial.tuned if one not in other.tuned]
     return f" Trial {trial.number} had {', '.join(had)}." if had else ""
