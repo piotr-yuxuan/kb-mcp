@@ -49,13 +49,19 @@ class _Block:
 
 
 def cut(pieces: Sequence[Piece], between: str = "\n\n") -> list[Cut]:
-    """Cut a text, whose pieces stand with this between them, into passages in their order."""
+    """Cut a text, whose pieces stand with this between them, into passages in their order.
+
+    Every text has one at least, though it may hold no words.
+    """
     text = between.join(piece.words for piece in pieces)
     blocks = []
     start = 0
     for number, piece in enumerate(pieces):
         blocks.extend(_blocks(piece.words, start, number))
         start += len(piece.words) + len(between)
+    if not blocks:
+        # Such as an issue that is all in its title, by which it is to be found.
+        return [Cut("", 0, "", tuple(range(len(pieces))))]
     cuts = []
     first = 0
     while first < len(blocks):

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -15,6 +16,10 @@ from kb_mcp.shared.refused import RefusedError
 if TYPE_CHECKING:
     import sqlite3
     from collections.abc import Iterable
+
+ACCENTS = re.compile("[\u0300-\u036f]")
+# How many names are told to somebody who asked for one that nobody bears.
+NEAR = 10
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS person_mention (
@@ -33,7 +38,8 @@ CREATE TABLE IF NOT EXISTS person_meant (
 def bare(name: str) -> str:
     """Give what two spellings of one name share: neither case, nor accents, nor spaces."""
     parted = unicodedata.normalize("NFKD", name.casefold())
-    return " ".join("".join(one for one in parted if not unicodedata.combining(one)).split())
+    # Of other scripts, a mark tells letters apart, and is no accent.
+    return " ".join(ACCENTS.sub("", parted).casefold().split())
 
 
 def mark(name: str, identity: str | None) -> str:
@@ -130,6 +136,20 @@ class Persons:
         else:
             holders = frozenset()
         return tuple(told.somebody(holder) for holder in _ordered(holders))
+
+    def one(self, said: str) -> Somebody:
+        """Give the one person that a name or an identity is of, or refuse and say who it may be."""
+        found = self.ask(said)
+        if len(found) == 1:
+            return found[0]
+        if found:
+            message = f"{said} may be {' or '.join(map(str, found))}: ask again by an identity."
+            raise RefusedError(message)
+        words = set(bare(said).split())
+        names = self._kept.execute("SELECT DISTINCT name, bare FROM person_mention ORDER BY name")
+        near = [name for name, key in names if words.intersection(key.split())][:NEAR]
+        message = f"No source has mentioned {said}"
+        raise RefusedError(message + (f"; there is {', '.join(near)}." if near else "."))
 
     def _known(self, identity: str) -> None:
         if not self._told().bears(identity):

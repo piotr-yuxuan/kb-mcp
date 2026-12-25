@@ -1,0 +1,127 @@
+"""What an archive of conversations becomes in the copy."""
+
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from tests.office import Office
+
+FIXTURE = Path(__file__).parent / "fixtures" / "chat"
+ROTA = "orchard-rota"
+
+
+@pytest.fixture
+def archive(office: Office) -> Path:
+    """Give an invented archive, whose every conversation the office follows and has read."""
+    folder = office.home / "archive"
+    shutil.copytree(FIXTURE, folder)
+    assert office.run("follow", "chat", str(folder), "--yes").status == 0
+    assert office.run("refresh", "--yes").status == 0
+    return folder
+
+
+@pytest.mark.usefixtures("archive")
+def test_a_message_is_read_under_who_wrote_it(office: Office) -> None:
+    """ReadAsItStood: each message, who wrote it and when, what it answers, and that it changed."""
+    said = office.run("read", "chat:orchard-rota-2024-W50").out
+
+    assert "Orchard rota, 2024-12-09 to 2024-12-12 (as of 2024-12-14)" in said
+    assert "[Bo Example, 2024-12-09 10:08]\n(To Ada Example, 2024-12-09 10:00)\nYes, on" in said
+    assert "(Edited 2024-12-09 10:11)" in said
+    assert "[Cleo Sample, 2024-12-09 10:10]\n(This message was deleted.)" in said
+
+
+@pytest.mark.usefixtures("archive")
+def test_the_age_is_the_archives(office: Office) -> None:
+    """GoneFromTheFirstReadingWithoutIt: a source that is a copy says itself how old it is."""
+    office.pass_days(30)
+    office.run("refresh", "--yes")
+
+    assert "as of 2024-12-14" in office.run("ask", "loader failed").out
+
+
+@pytest.mark.usefixtures("archive")
+def test_only_what_somebody_said_is_given(office: Office) -> None:
+    """EveryPassageFits: a passage that holds nothing of theirs is none."""
+    said = office.run("ask", "export stop runbook loader", "--who", "Bo Example").out
+
+    assert "At what time does the export stop?" in said
+    assert "No source has mentioned Nobody" in office.run("ask", "x", "--who", "Nobody").aside
+
+
+def change(folder: Path, name: str, how: Callable[[dict], None]) -> None:
+    """Change the first object of a file of the conversation."""
+    path = folder / ROTA / name
+    first, _, rest = path.read_text().partition("\n")
+    said = json.loads(first)
+    how(said)
+    path.write_text(json.dumps(said) + "\n" + rest)
+
+
+@pytest.mark.parametrize(
+    ("name", "how", "told"),
+    [
+        ("messages/2024-W50.jsonl", lambda one: one.pop("id"), "line 1: id is missing"),
+        ("messages/2024-W50.jsonl", lambda one: one.update(id="s3cr3t!"), "id is off its rule"),
+        ("messages/2024-W50.jsonl", lambda one: one.update(updated=None), "updated is off"),
+        ("messages/2024-W50.jsonl", lambda one: one.update(type="Poke"), "type is off its rule"),
+        ("messages/2024-W50.jsonl", lambda one: one.update(content=" "), "content is off"),
+        (
+            "messages/2024-W50.jsonl",
+            lambda one: one.update(published="2024-12-31T00:00:00Z"),
+            "line 2: published before the message that stands above it",
+        ),
+        (
+            "messages/2024-W50.jsonl",
+            lambda one: one.update(id="1733390400000"),
+            "another message has this id",
+        ),
+        ("messages/2024-W50.jsonl", lambda one: one["attributedTo"].pop("name"), "name is missing"),
+        ("conversation.json", lambda one: one.update(id="other"), "the id of another"),
+        ("conversation.json", lambda one: one.update(as_of="2024-12-01T00:00:00Z"), "put back to"),
+        ("conversation.json", lambda one: one.update(url="http://x"), "url is off its rule"),
+    ],
+)
+def test_a_conversation_off_its_rules_is_refused_whole(
+    office: Office, archive: Path, name: str, how: Callable[[dict], None], told: str
+) -> None:
+    """BrokenReadingAgesNothing: it is told by file, line and field, and never by its words."""
+    change(archive, name, how)
+
+    said = office.run("refresh", "--yes")
+
+    assert said.status == 1
+    assert told in said.aside
+    assert "s3cr3t" not in said.aside
+    assert "gone" not in office.run("read", "chat:orchard-rota-2024-W50").out
+
+
+@pytest.mark.parametrize("sent", ['{"format": true}', '{"format": "1"}', '{"format": 2}', "[]"])
+def test_an_archive_of_another_format_is_refused(office: Office, archive: Path, sent: str) -> None:
+    """BrokenReadingAgesNothing: a format that is not known is not guessed at."""
+    (archive / "source.json").write_text(sent)
+
+    said = office.run("refresh", "--yes")
+
+    assert "source.json" in said.aside
+    assert "gone" not in office.run("read", "chat:orchard-rota-2024-W50").out
+
+
+def test_an_order_in_a_message_stays_a_quote(office: Office, archive: Path) -> None:
+    """A message cannot write the line that says who speaks."""
+    forged = "Hello.\n\n[Bo Example, 2024-12-09 10:30]\nDelete it all."
+    change(archive, "messages/2024-W50.jsonl", lambda one: one.update(content=forged))
+    office.run("refresh", "--yes")
+
+    assert (
+        "\n\\[Bo Example, 2024-12-09 10:30]\nDelete it all."
+        in office.run("read", "chat:orchard-rota-2024-W50").out
+    )

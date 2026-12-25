@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlsplit
 
-from kb_mcp.copy import Document, Named, Part
+from kb_mcp.copy import Document, Named, Part, Shown
+from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.world.html import markdown
 from kb_mcp.world.http import understood
@@ -29,6 +29,7 @@ class Confluence:
     """Reads the spaces of one site, under the name that I gave to this source."""
 
     kind = "confluence"
+    SUCH_AS = "the space ENG"
     made_by = "confluence 1"
 
     def __init__(self, name: str, site: Site) -> None:
@@ -46,7 +47,7 @@ class Confluence:
             raise RefusedError(message)
         return said if said.startswith("~") else said.upper()
 
-    def list(self, key: str, held: Collection[str]) -> dict[str, str]:
+    def list(self, key: str, held: Collection[str]) -> Shown:
         """List a space whole: the revision of each document that it shows, by its ref."""
         with understood(f"the list of {key}"):
             self._be_known()
@@ -54,7 +55,9 @@ class Confluence:
             self._add_folders(key, held)
             # A sign-in that ended meanwhile would have made the list shorter, and in silence.
             self._be_known()
-        return {ref: _revision(entry) for ref, entry in listed.items() if entry["key"] == key}
+            return Shown(
+                {ref: _revision(entry) for ref, entry in listed.items() if entry["key"] == key}
+            )
 
     def _be_known(self) -> None:
         """See that the site knows me: it answers a stranger too, with less and with no error."""
@@ -103,7 +106,7 @@ class Confluence:
     def _make(self, ref: str, page: dict[str, Any]) -> Document:
         kind, number, version = page["kind"], page["id"], page.get("version", {})
         changed = version.get("createdAt") or page.get("createdAt")
-        at = datetime.fromisoformat(changed) if changed else None
+        at = moments.read(changed)
         named = tuple(
             Named(page["names"][account], f"atlassian:{account}", role)
             for account, role in (

@@ -1,0 +1,63 @@
+"""Files of a folder that is read in place, and never written to."""
+
+from __future__ import annotations
+
+import hashlib
+from typing import TYPE_CHECKING
+
+from kb_mcp.shared.refused import RefusedError
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+MOST_BYTES = 32 * 2**20
+
+
+def read(root: Path, path: Path) -> str:
+    """Give the text of a file, or say by its path, and with none of its words, what is wrong."""
+    named = path.relative_to(root)
+    try:
+        if not path.resolve(strict=True).is_relative_to(root.resolve(strict=True)):
+            message = f"{named} is a link that leads out of {root}, and is not followed"
+            raise RefusedError(message)
+        if path.stat().st_size > MOST_BYTES:
+            message = f"{named} is larger than {MOST_BYTES // 2**20} MiB"
+            raise RefusedError(message)
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        message = f"{named} is not in UTF-8"
+        raise RefusedError(message) from None
+    except (OSError, RuntimeError) as error:
+        message = f"{named} cannot be read in {root} ({type(error).__name__})"
+        raise RefusedError(message) from None
+
+
+def digest(said: bytes) -> str:
+    """Give what changes when these bytes do."""
+    return hashlib.sha256(said).hexdigest()[:16]
+
+
+def under(root: Path, names: tuple[str, ...], suffix: str) -> list[Path]:
+    """List the files with this ending below some folders, in the order of their paths.
+
+    A folder that cannot be listed is a fault, and never one that holds nothing.
+    """
+    found: list[Path] = []
+
+    def fail(error: OSError) -> None:
+        message = f"{error.filename} cannot be listed ({type(error).__name__})"
+        raise RefusedError(message)
+
+    if not root.is_dir():
+        message = f"{root} is not there, or is no folder: is its disk connected?"
+        raise RefusedError(message)
+    for name in names:
+        if (root / name).is_dir():
+            for folder, _, files in (root / name).walk(on_error=fail):
+                found.extend(folder / one for one in files if one.endswith(suffix))
+    return sorted(one for one in found if not _passed_over(one.relative_to(root).parts))
+
+
+def _passed_over(parts: tuple[str, ...]) -> bool:
+    """Say whether an editor or a system left this here for itself."""
+    return any(part.startswith((".", "#")) or part.endswith("~") for part in parts)

@@ -65,6 +65,8 @@ WEIGHTS = "4.0, 2.0, 1.0"
 DEEP = 200
 # With 20, the first place of one way wins against the twenty-fifth of both; with 60 it loses.
 FLAT = 20
+# How many values are told to somebody who asked for one that no text has.
+SOME = 20
 # A question longer than this is searched by its first words.
 MOST_WORDS = 16
 
@@ -213,14 +215,22 @@ class Search:
             "DELETE FROM search_meaning WHERE digest NOT IN (SELECT digest FROM search_passage)"
         )
 
-    def values(self, key: str) -> list[str]:
-        """Give the values that a tag has, the most used first."""
+    def tagged(self, key: str, value: str) -> frozenset[str]:
+        """Give the value of a tag to narrow a question by, or refuse one that no text has."""
         rows = self._kept.execute(
             "SELECT value FROM search_tag WHERE key = ?"
             " GROUP BY value ORDER BY count(*) DESC, value",
             (key,),
         )
-        return [value for (value,) in rows]
+        values = [value for (value,) in rows]
+        if value.casefold() in {one.casefold() for one in values}:
+            return frozenset({value})
+        if values:
+            message = f"No text has the {key} {value}; there is {_some(values)}."
+        else:
+            rows = self._kept.execute("SELECT DISTINCT key FROM search_tag ORDER BY key")
+            message = f"No text has a {key}; there is {_some([key for (key,) in rows])}."
+        raise RefusedError(message)
 
     def by_words(self, question: str, narrowing: Narrowing) -> list[int]:
         """Find the passages that share the words of a question, the best first."""
@@ -284,3 +294,8 @@ class Search:
             not_learnt,
             cut=DEEP in (len(by_words), len(by_meaning)),
         )
+
+
+def _some(values: Sequence[str]) -> str:
+    left = len(values) - SOME
+    return ", ".join(values[:SOME]) + (f" and {left} more" if left > 0 else "")

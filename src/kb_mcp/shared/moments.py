@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import re
+from datetime import UTC, datetime, timedelta
+
+from kb_mcp.shared.refused import RefusedError
+
+SPAN = re.compile(r"(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?")
 
 
 def written(moment: datetime | None) -> str | None:
@@ -18,3 +23,19 @@ def read(text: str | None) -> datetime | None:
         return None
     moment = datetime.fromisoformat(text)
     return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
+
+
+def span(said: str) -> tuple[datetime, datetime]:
+    """Give when a day, a month or a year begins and ends, said as 2026-10-19, 2026-10 or 2026."""
+    found = SPAN.fullmatch(said.strip())
+    groups = found.groups() if found else ("0", None, None)
+    try:
+        year, month, day = (int(one) if one else None for one in groups)
+        begins = datetime(year, month or 1, day or 1, tzinfo=UTC)
+        if day:
+            return begins, begins + timedelta(days=1)
+        months = year * 12 + (month or 12)
+        return begins, datetime(months // 12, months % 12 + 1, 1, tzinfo=UTC)
+    except ValueError, OverflowError:
+        message = f"{said} is no day, month nor year: write it as 2026-10-19, 2026-10 or 2026."
+        raise RefusedError(message) from None

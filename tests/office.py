@@ -42,6 +42,7 @@ class FakeSite:
 
     pages: dict[str, dict] = field(default_factory=dict)
     spaces: dict[str, str] = field(default_factory=lambda: {"ENG": "101", "HR": "102"})
+    projects: dict[str, dict[str, dict]] = field(default_factory=dict)
     people: dict[str, str] = field(default_factory=lambda: {"acc-1": "Ada Example"})
     signed_in: bool = True
     fail: Callable[[str], httpx.Response | None] = lambda _: None
@@ -70,6 +71,34 @@ class FakeSite:
             **more,
         }
 
+    def raise_issue(self, key: str, summary: str, body: str = "", **more: object) -> None:
+        """Have somebody raise an issue, with its comments if any."""
+        comments = more.pop("comments", [])
+        self.projects.setdefault(key.partition("-")[0], {})[key] = {
+            "key": key,
+            "fields": {
+                "summary": summary,
+                "created": "2026-10-01T09:00:00.000+0200",
+                "updated": f"2026-10-02T09:00:{len(comments):02}.000+0200",
+                "status": {"name": "To do"},
+                "issuetype": {"name": "Bug"},
+                "priority": None,
+                "labels": [],
+                "reporter": self.account("acc-1"),
+                "creator": self.account("acc-1"),
+                "assignee": None,
+                "parent": None,
+                "issuelinks": [],
+                **more,
+            },
+            "renderedFields": {"description": body},
+            "comments": comments,
+        }
+
+    def account(self, number: str) -> dict[str, str]:
+        """Give a person as Jira writes one."""
+        return {"accountId": number, "displayName": self.people[number]}
+
     def answer(self, request: httpx.Request) -> httpx.Response:
         """Answer one request as the site would."""
         split = urlsplit(str(request.url))
@@ -78,6 +107,8 @@ class FakeSite:
             return failure
         if not self.signed_in:
             # It answers a stranger, and says neither that he is one nor that he must sign in.
+            if split.path == "/rest/api/3/myself":
+                return httpx.Response(401)
             return _object({"type": "anonymous"}) if "current" in split.path else _gone()
         for path, answer in (
             (r"/wiki/rest/api/user/current", lambda: _object({"type": "known"})),
@@ -85,10 +116,40 @@ class FakeSite:
             (r"/wiki/api/v2/spaces", lambda: self._spaces(asked["keys"])),
             (r"/wiki/api/v2/spaces/(\d+)/(\w+)", lambda *found: self._list(*found, asked)),
             (r"/wiki/api/v2/(pages|blogposts|folders)/(\d+)", self._one),
+            (r"/rest/api/3/myself", lambda: _object({"accountId": "acc-1"})),
+            (r"/rest/api/3/project/(\w+)", self._project),
+            (r"/rest/api/3/search/jql", lambda: self._search(asked)),
+            (r"/rest/api/3/issue/([\w-]+)", self._issue),
+            (r"/rest/api/3/issue/([\w-]+)/comment", lambda key: self._comments(key, asked)),
         ):
             if found := re.fullmatch(path, split.path):
                 return answer(*found.groups())
         return _gone()
+
+    def _project(self, key: str) -> httpx.Response:
+        return _object({"key": key}) if key in self.projects else _gone()
+
+    def _search(self, asked: dict[str, list[str]]) -> httpx.Response:
+        issues = list(self.projects[re.search(r'"(\w+)"', asked["jql"][0])[1]].values())
+        start = int(asked.get("nextPageToken", ["0"])[0])
+        end = start + min(self.page_size, int(asked["maxResults"][0]))
+        shown = [
+            {"key": one["key"], "fields": {"updated": one["fields"]["updated"]}}
+            for one in issues[start:end]
+        ]
+        more = {"nextPageToken": str(end)} if end < len(issues) else {}
+        return _object({"issues": shown, "isLast": not more, **more})
+
+    def _issue(self, key: str) -> httpx.Response:
+        found = self.projects.get(key.partition("-")[0], {}).get(key)
+        return _object(found) if found else _gone()
+
+    def _comments(self, key: str, asked: dict[str, list[str]]) -> httpx.Response:
+        comments = self.projects[key.partition("-")[0]][key]["comments"]
+        start = int(asked["startAt"][0])
+        # The site gives fewer than it is asked for, and says no word of it.
+        shown = comments[start : start + min(self.page_size, 2)]
+        return _object({"startAt": start, "total": len(comments), "comments": shown})
 
     def _people(self, accounts: list[str]) -> httpx.Response:
         known = [self.people[one] for one in accounts if one in self.people]

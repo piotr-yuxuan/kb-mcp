@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from kb_mcp.copy.shown import line, words
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from datetime import datetime
 
 # A line that is one name between brackets, as those that say who speaks.
@@ -101,7 +102,7 @@ class Document:
         if len(self.parts) < 2:  # noqa: PLR2004 - one part needs no line to tell it from others
             return tuple(part.text for part in self.parts)
         return tuple(
-            f"[{part.by.name if part.by else 'unknown'}"
+            f"[{part.by.name if part.by else 'not said by whom'}"
             f"{f', {part.at:%Y-%m-%d %H:%M}' if part.at else ''}]\n"
             + SPEAKER.sub(r"\\\g<0>", part.text)
             for part in self.parts
@@ -111,6 +112,17 @@ class Document:
     def text(self) -> str:
         """The whole text, a blank line between two parts."""
         return "\n\n".join(self.said)
+
+
+@dataclass(frozen=True, slots=True)
+class Shown:
+    """All that a scope shows: the revision of each document, by its ref.
+
+    A source that is itself a copy says as of when it shows them so.
+    """
+
+    revisions: Mapping[str, str]
+    as_of: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

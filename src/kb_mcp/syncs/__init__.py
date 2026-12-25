@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from kb_mcp.consent import Consent, is_here, keep
 from kb_mcp.copy import Copy
+from kb_mcp.person import Persons
 from kb_mcp.search import Search
 from kb_mcp.world import database, http
 from kb_mcp.world.model import Model
@@ -36,6 +37,7 @@ class Run:
     together: Callable[[], AbstractContextManager[None]]
     copy: Copy
     search: Search
+    persons: Persons
     model: Model
     consent: Consent
     tell: Callable[[str], None]
@@ -62,6 +64,7 @@ def opened(
             together=partial(database.together, kept),
             copy=Copy(kept),
             search=Search(kept),
+            persons=Persons(kept),
             model=Model(
                 settings.model_url, settings.model, asking, settings.model_key, machine.wait
             ),

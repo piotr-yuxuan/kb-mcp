@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from kb_mcp.answer import Answer, Item
 from kb_mcp.search import Meaning, Narrowing
+from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 
 if TYPE_CHECKING:
@@ -15,30 +17,42 @@ if TYPE_CHECKING:
     from kb_mcp.syncs import Run
 
 
-def ask(run: Run, question: str, within: Sequence[str] = (), skip: int = 0) -> str:
-    """Quote the passages that answer a question, the best first, but for the first `skip`."""
-    answer = _begin(run, within, skip)
-    notes = []
+@dataclass(frozen=True, slots=True)
+class Question:
+    """A question, and what I narrow it to: places, somebody, a span of time, a fact."""
+
+    words: str
+    within: Sequence[str] = ()
+    who: str = ""
+    since: str = ""
+    until: str = ""
+    having: Sequence[str] = ()
+    skip: int = 0
+
+
+def ask(run: Run, question: Question) -> str:
+    """Quote the passages that answer a question, the best first, but for the first few."""
+    answer = _begin(run, question.within, question.skip)
+    narrowing, notes = _narrow(run, question, answer.places)
     meaning = None
     try:
         run.consent.ask(run.model.server, run.model.hands_on_to)
-        meaning = Meaning(run.model.made_by(), run.model.meaning_of_question(question))
+        meaning = Meaning(run.model.made_by(), run.model.meaning_of_question(question.words))
     except RefusedError as error:
         notes.append(f"Only passages that share words with the question were looked for. {error}")
-    narrowing = Narrowing({"scope": frozenset(answer.places)} if within else {})
-    found = run.search.ask(question, meaning, narrowing)
+    found = run.search.ask(question.words, meaning, narrowing)
     if found.not_learnt:
         notes.append(
             f"{found.not_learnt} passages were looked for by their words alone: what they mean"
             " is not learnt yet, which `kb-mcp refresh` does."
         )
-    for passage in found.passages[skip:]:
+    for passage in found.passages[question.skip :]:
         answer.quote(_item(run.copy.open(passage.text), passage.words, passage.heading))
         if answer.over:
             break
     return answer.give(
         notes,
-        more=f"Ask again with skip {skip + len(answer.quoted)}.",
+        more=f"Ask again with skip {question.skip + len(answer.quoted)}.",
         beyond="A search goes no deeper than this: ask something narrower." if found.cut else "",
     )
 
@@ -51,6 +65,28 @@ def read(run: Run, ref: str, start: int = 0) -> str:
     if text or not start:
         start += answer.quote(_item(held, text))
     return answer.give(more=f"Read {held.document.ref} again with start {start}.")
+
+
+def _narrow(run: Run, question: Question, places: Sequence[str]) -> tuple[Narrowing, list[str]]:
+    """Say what every passage must fit, and note whose words that cannot tell."""
+    tags = {}
+    notes = []
+    if question.within:
+        tags["scope"] = frozenset(places)
+    for said in question.having:
+        name, _, value = said.partition("=")
+        tags[name] = run.search.tagged(name, value)
+    if question.who:
+        somebody = run.persons.one(question.who)
+        tags["who"] = somebody.marks
+        if somebody.open:
+            notes.append(
+                f"Left out: what is said under {', '.join(somebody.open)}, which may be"
+                f" {somebody} or somebody else."
+            )
+    since = moments.span(question.since)[0] if question.since else None
+    until = moments.span(question.until)[1] if question.until else None
+    return Narrowing(tags, since, until), notes
 
 
 def _begin(run: Run, within: Sequence[str], already: int) -> Answer:
@@ -72,8 +108,13 @@ def _begin(run: Run, within: Sequence[str], already: int) -> Answer:
 
 def _item(held: Held, words: str, heading: str = "") -> Item:
     document = held.document
-    alone = document.parts[0] if len(document.parts) == 1 else None
-    by = alone.by.name if alone and alone.by else ""
+    roles: dict[str, list[str]] = {}
+    if len(document.parts) == 1 and (author := document.parts[0].by):
+        roles["by"] = [author.name]
+    for one in document.named:
+        if one.name not in roles.get("by", ()):
+            roles.setdefault(one.role, []).append(one.name)
+    status = dict(document.facts).get("status")
     changed = f"{document.changed:%Y-%m-%d}" if document.changed else ""
     return Item(
         ref=document.ref,
@@ -81,5 +122,16 @@ def _item(held: Held, words: str, heading: str = "") -> Item:
         words=words,
         as_of=held.as_of,
         gone=held.gone,
-        facts=tuple(filter(None, (by, changed, heading, document.address))),
+        facts=tuple(
+            filter(
+                None,
+                (
+                    *(f"{role} {', '.join(names)}" for role, names in roles.items()),
+                    changed and f"changed {changed}",
+                    status and f"status {status}",
+                    heading,
+                    document.address,
+                ),
+            )
+        ),
     )

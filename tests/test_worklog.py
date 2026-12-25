@@ -1,0 +1,202 @@
+"""What a work log becomes in the copy: a folder of org files, read in place."""
+
+from __future__ import annotations
+
+import os
+import shutil
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+
+if TYPE_CHECKING:
+    from tests.office import Office
+
+FIXTURE = Path(__file__).parent / "fixtures" / "worklog"
+
+
+@pytest.fixture
+def log(office: Office) -> Path:
+    """Give an invented work log, which the office follows and has read."""
+    folder = office.home / "log"
+    shutil.copytree(FIXTURE, folder)
+    assert office.run("follow", "worklog", str(folder), "--name", "log", "--yes").status == 0
+    assert office.run("refresh", "--yes").status == 0
+    return folder
+
+
+def read(office: Office, ref: str) -> str:
+    """Read a document of the log, or fail."""
+    said = office.run("read", f"log:{ref}")
+    assert said.status == 0, said.aside
+    return said.out
+
+
+def test_the_folder_is_never_written_to(office: Office, log: Path) -> None:
+    """The program never writes to a source: not one byte nor time of the log changes."""
+    before = {path: path.stat().st_mtime_ns for path in log.rglob("*")}
+
+    office.run("refresh", "--yes")
+    read(office, "t-20261027-1")
+
+    assert {path: path.stat().st_mtime_ns for path in log.rglob("*")} == before
+
+
+@pytest.mark.usefixtures("log")
+def test_a_meeting_is_a_document_and_its_day_names_it(office: Office) -> None:
+    """ReadAsItStood: nothing is served twice, and a meeting's title still finds its day."""
+    day, meeting = read(office, "d-20261027"), read(office, "m-20261027-payments-stand-up")
+
+    assert "## Payments stand-up" in day
+    assert "the retry budget stays at three" not in day
+    assert "The payout gateway rollback is done; the retry budget stays at three." in meeting
+    assert "participant Alex Example, Sam Sample | changed 2026-10-27" in meeting
+
+
+@pytest.mark.usefixtures("log")
+def test_what_was_archived_joins_what_it_stood_under(office: Office) -> None:
+    """ReadAsItStood: a task that org moved to the archive is again its meeting's."""
+    assert "a task of the stand-up: the ticket is closed." in read(
+        office, "m-20261027-payments-stand-up"
+    )
+    assert "two more nodes in November" in read(office, "m-20261027-capacity-planning")
+    assert "Archived text of the Monday" in read(office, "d-20261026")
+
+
+def test_a_task_of_two_meetings_of_one_title_is_given_to_neither(office: Office, log: Path) -> None:
+    """Nobody's words are given to somebody else: the path names both alike."""
+    with (log / "todo.org_archive").open("a") as archive:
+        archive.write(
+            "* Send the rota\n:PROPERTIES:\n"
+            ":ARCHIVE_OLPATH: Entries/<2026-10-26 Mon>/One-to-one/Actions\n:END:\nBy Friday.\n"
+        )
+    office.run("refresh", "--yes")
+
+    assert "By Friday." in read(office, "d-20261026")
+    assert "By Friday." not in read(office, "m-20261026-one-to-one")
+    assert "By Friday." not in read(office, "m-20261026-one-to-one--2")
+
+
+def test_closing_or_archiving_changes_no_ref(office: Office, log: Path) -> None:
+    """A citation holds: neither a state, a tag, a tick nor a move to the archive changes a ref."""
+    ref = "e-61fa797f97a7ef00"
+    assert "WAITING Review the ledger migration" in read(office, ref)
+    said = (log / "todo.org").read_text()
+    entry = said[said.index("* WAITING [#A]") : said.index("* TODO Tidy")]
+    (log / "todo.org").write_text(said.replace(entry, ""))
+    closed = (
+        entry.replace("WAITING [#A]", "DONE").replace("[1/3]", "[3/3]").replace(":ledger:", ":")
+    )
+    with (log / "todo.org_archive").open("a") as archive:
+        archive.write(closed)
+    folder = log / "transcripts" / "current" / "2026-10-20 Tue"
+    folder.rename(log / "transcripts" / "archive" / "2026-10-20 Tue")
+
+    office.run("refresh", "--yes")
+
+    assert "DONE Review the ledger migration (as of" in read(office, ref)
+    assert "gone" not in read(office, "t-20261020-1")
+
+
+@pytest.mark.usefixtures("log")
+def test_speech_is_given_to_who_speaks(office: Office) -> None:
+    """Words are never given to the wrong person: notes beside a quote are nobody's speech."""
+    said = read(office, "t-20261027-meeting-1")
+
+    assert "[Sam Sample]\nThe vendor's signed copy arrives next week." in said
+    assert "[not said by whom]\nCalled on <2026-10-27 Tue 15:00>, by phone.\nXQ: ask who" in said
+    assert "[XQ]" not in said
+
+
+@pytest.mark.usefixtures("log")
+def test_somebody_is_asked_about(office: Office) -> None:
+    """A question about somebody is given what they said, and the meetings that they were at."""
+    jo = office.run("ask", "vendor renewal", "--who", "jo placeholder").out
+
+    assert "[log:t-20261027-meeting-1]" in jo
+    assert "[log:m-20261026-one-to-one--2]" in jo
+    assert "[log:e-96f5058bfe0e4ae1]" not in jo
+
+
+@pytest.mark.usefixtures("log")
+def test_a_question_is_asked_about_a_time(office: Office) -> None:
+    """EveryPassageFits: a month or a day is meant whole, at both its ends."""
+
+    def refs(*when: str) -> str:
+        return office.run("ask", "ledger vendor rollback", "--in", "log", *when).out
+
+    assert "log:t-20260915-1" in refs("--until", "2026-09")
+    assert "log:t-20261027-1" not in refs("--until", "2026-10-26")
+    assert "log:t-20261027-1" in refs("--since", "2026-10-27", "--until", "2026-10-27")
+    refused = office.run("ask", "ledger", "--since", "last week")
+    assert "last week is no day, month nor year" in refused.aside
+
+
+@pytest.mark.usefixtures("log")
+def test_a_plan_is_not_a_change(office: Office) -> None:
+    """The date of an entry is the latest that is past: one in 2030 is a plan."""
+    assert "changed 2026-10-14" in read(office, "e-0f2dcb8124df818f")
+
+
+def test_a_folder_that_is_not_there_is_not_an_empty_one(office: Office, log: Path) -> None:
+    """BrokenReadingAgesNothing: a disk that is not connected deletes nothing."""
+    log.rename(office.home / "elsewhere")
+
+    said = office.run("refresh", "--yes")
+
+    assert said.status == 1
+    assert "is its disk connected?" in said.aside
+    assert "gone" not in read(office, "d-20261027")
+
+
+def test_a_file_that_cannot_be_read_fails_alone(office: Office, log: Path) -> None:
+    """It is named by its path, and nothing of what it says is told."""
+    path = log / "transcripts" / "current" / "2026-10-20 Tue" / "1.org"
+    path.write_bytes(b"Caf\xe9 secret")
+    (log / "transcripts" / "current" / "2026-10-20 Tue" / ".#1.org").write_bytes(b"\xff")
+    new = log / "transcripts" / "current" / "2026-10-22 Thu" / "1.org"
+    new.parent.mkdir()
+    new.write_text("Kim: a new one.\n")
+
+    said = office.run("refresh", "--yes")
+
+    assert (
+        "log:t-20261020-1: transcripts/current/2026-10-20 Tue/1.org is not in UTF-8" in said.aside
+    )
+    assert "secret" not in said.aside
+    assert "a new one" in read(office, "t-20261022-1")
+    assert "payout gateway rollback" in read(office, "t-20261020-1")
+
+
+def test_a_link_that_leads_out_is_not_followed(office: Office, log: Path) -> None:
+    """What stands elsewhere on this machine is no part of the log."""
+    secret = office.home / "secret.org"
+    secret.write_text("Kim: a password.\n")
+    (log / "transcripts" / "leak.org").symlink_to(secret)
+
+    said = office.run("refresh", "--yes")
+
+    assert "is a link that leads out of" in said.aside
+    assert "a password" not in office.run("ask", "password").out
+
+
+def test_the_passcode_of_a_call_is_never_told(office: Office, log: Path) -> None:
+    """What a meeting's drawer says of its call is not text of the meeting."""
+    said = (log / "todo.org").read_text()
+    link = ":MEETING: [[./transcripts/current/2026-10-27 Tue/1.org]]"
+    assert link in said
+    (log / "todo.org").write_text(said.replace(link, ":MEETING: Zoom 123 456, passcode s3cr3t"))
+
+    told = office.run("refresh", "--yes")
+
+    kept = b"".join(path.read_bytes() for path in office.folder.iterdir())
+    assert "s3cr3t" not in told.aside + read(office, "m-20261027-payments-stand-up")
+    assert b"s3cr3t" not in kept
+
+
+def test_a_touched_file_is_read_again_and_no_other(office: Office, log: Path) -> None:
+    """ReadAsItStood: a refresh with nothing new reads no transcript."""
+    assert "log/transcripts: 6 documents, 0 of them new" in office.run("refresh", "--yes").aside
+    os.utime(log / "transcripts" / "current" / "2026-10-27 Tue" / "1.org", (0, 0))
+
+    assert "log/transcripts: 6 documents, 1 of them new" in office.run("refresh", "--yes").aside

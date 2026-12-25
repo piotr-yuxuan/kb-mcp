@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
 from typing import TYPE_CHECKING
 
+from kb_mcp import person
 from kb_mcp.search import Meaning, Piece
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.sign_in import SignInNeededError, SignIns
@@ -59,26 +60,22 @@ def refresh(run: Run) -> None:
 
 def _read(run: Run, reader: Reader, scope: Scope) -> None:
     """Read one scope: list it whole, then read what changed."""
-    at = run.machine.now()
+    now = run.machine.now()
     run.copy.begin(scope)
     try:
         _make_again(run, reader, scope.source)
         there = [line.ref for line in run.copy.list(scope) if line.gone is None]
         shown = reader.list(scope.key, there)
-        held = run.copy.revisions(scope.source, reader.made_by)
-        same = {ref for ref, revision in shown.items() if held.get(ref) == revision}
         with run.together():
-            run.copy.show(scope, shown, same, at)
-        run.tell(
-            f"{scope}: {len(shown)} documents, {len(shown) - len(same)} of them new or changed"
-        )
-        _bring(run, reader, scope, shown.keys() - same, at)
+            wanted, at = run.copy.show(scope, shown, reader.made_by, now)
+        run.tell(f"{scope}: {len(shown.revisions)} documents, {len(wanted)} of them new or changed")
+        _bring(run, reader, scope, wanted, at)
     except RefusedError as error:
         run.copy.break_off(scope, str(error))
         run.tell(f"{scope}: broken off: {error}")
     else:
         with run.together():
-            run.copy.read_whole(scope, shown, at)
+            run.copy.read_whole(scope, shown.revisions, at)
 
 
 def _make_again(run: Run, reader: Reader, source: str) -> None:
@@ -127,19 +124,21 @@ def _fetched(reader: Reader, refs: list[str]) -> Iterator[tuple[str, Future[Docu
 
 
 def _put(run: Run, scope: Scope, document: Document) -> None:
-    """Make a document searchable, each part under what is known of it."""
+    """Make a document searchable, each part under who wrote or said it, when, and what it is."""
     tags: dict[str, tuple[str, ...]] = defaultdict(tuple)
     tags |= {"source": (scope.source,), "scope": (str(scope),), "kind": (document.kind,)}
     for name, value in document.facts:
         tags[name] = (*tags[name], value)
-    run.search.put(
-        document.ref,
-        document.title,
-        [
-            Piece(said, tags, part.at)
-            for part, said in zip(document.parts, document.said, strict=True)
-        ],
-    )
+    named = [(one.name, one.identity) for one in document.named]
+    mentions = list(named)
+    pieces = []
+    for part, said in zip(document.parts, document.said, strict=True):
+        by = [(part.by.name, part.by.identity)] if part.by else []
+        who = tuple({person.mark(*one) for one in (*named, *by)})
+        pieces.append(Piece(said, tags | {"who": who}, part.at or document.changed))
+        mentions.extend(by)
+    run.search.put(document.ref, document.title, pieces)
+    run.persons.meet(document.ref, mentions)
 
 
 def _learn(run: Run) -> None:

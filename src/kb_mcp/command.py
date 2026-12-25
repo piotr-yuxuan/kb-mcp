@@ -57,7 +57,7 @@ def follow(given: argparse.Namespace, run: Run, _: Terminal) -> None:
     """Follow the scopes of a source; the first refresh reads them."""
     place = sources.place(given.kind, given.place)
     source = Source(given.name or given.kind, given.kind, place)
-    keys = [sources.key(given.kind, said) for said in given.scope]
+    keys = sources.keys(given.kind, place, given.scope)
     with run.together():
         for key in keys:
             run.copy.follow(source, key)
@@ -83,7 +83,16 @@ def refresh(_: argparse.Namespace, run: Run, terminal: Terminal) -> None:
 
 def ask(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Print the passages that answer a question."""
-    terminal.print(asking.ask(run, given.question, given.within, given.skip))
+    question = asking.Question(
+        given.question,
+        given.within,
+        given.who,
+        given.since,
+        given.until,
+        given.having,
+        given.skip,
+    )
+    terminal.print(asking.ask(run, question))
 
 
 def read(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
@@ -123,9 +132,11 @@ def _parser() -> argparse.ArgumentParser:
         return made
 
     made = command(follow, asks)
-    made.add_argument("kind", choices=sources.SITES, help="what kind of source it is")
-    made.add_argument("place", help="the address of its site, such as example.atlassian.net")
-    made.add_argument("scope", nargs="+", help="what to follow there: the key of a space")
+    made.add_argument("kind", choices=sources.KINDS, help="what kind of source it is")
+    made.add_argument("place", help="its site, such as example.atlassian.net, or its folder")
+    made.add_argument(
+        "scope", nargs="*", help="what to follow there: spaces, projects; in a folder, all of it"
+    )
     made.add_argument("--name", help="what to call this source; its kind, unless you say")
     command(refresh, asks, sends)
     made = command(ask, sends)
@@ -136,6 +147,16 @@ def _parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         help="look in this source or scope alone",
+    )
+    made.add_argument("--who", default="", help="what this person wrote, said or took part in")
+    made.add_argument("--since", default="", metavar="WHEN", help="2026-10-19, 2026-10 or 2026")
+    made.add_argument("--until", default="", metavar="WHEN", help="the last day, month or year")
+    made.add_argument(
+        "--having",
+        action="append",
+        default=[],
+        metavar="FACT",
+        help="a fact that a document has, such as status=Done or label=api",
     )
     made.add_argument("--skip", type=int, default=0, help="how many passages you were given before")
     made = command(read)

@@ -2,26 +2,30 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.world import site
+from kb_mcp.world.chat import Chat
 from kb_mcp.world.confluence import Confluence
+from kb_mcp.world.jira import Jira
+from kb_mcp.world.worklog import WorkLog
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
 
-    from kb_mcp.copy import Document, Source
+    from kb_mcp.copy import Document, Shown, Source
     from kb_mcp.world.site import Site
 
 
 class Reader(Protocol):
-    """What reads one source; it lists a scope whole, or raises."""
+    """What reads one source, and never writes to it."""
 
     made_by: str
 
-    def list(self, key: str, held: Collection[str]) -> dict[str, str]:
-        """Give the revision of each document that the scope shows, by its ref.
+    def list(self, key: str, held: Collection[str]) -> Shown:
+        """Give all that the scope shows, or raise.
 
         `held` are the refs that it showed the last time, for a source whose lists leave some out.
         """
@@ -33,22 +37,35 @@ class Reader(Protocol):
         """Make a document of what the source sent for it."""
 
 
-SITES = {"confluence": Confluence}
+# Those that are read over the network, as me, and those that lie in a folder of this machine.
+SITES = {reader.kind: reader for reader in (Confluence, Jira)}
+FOLDERS = {reader.kind: reader for reader in (WorkLog, Chat)}
+KINDS = SITES | FOLDERS
 
 
 def place(kind: str, said: str) -> str:
     """Give the place of a source as it is kept, from what I typed."""
-    if kind not in SITES:
-        message = f"There is no kind of source {kind}: it is one of {', '.join(SITES)}."
+    if kind in SITES:
+        return site.address(said)
+    folder = Path(said).expanduser().absolute()
+    if not folder.is_dir():
+        message = f"{folder} is no folder: give the one that holds the source."
         raise RefusedError(message)
-    return site.address(said)
+    return str(folder)
 
 
-def key(kind: str, said: str) -> str:
-    """Give the key of a scope as it is kept, from what I typed."""
-    return SITES[kind].key(said)
+def keys(kind: str, at: str, said: Collection[str]) -> list[str]:
+    """Give the keys of scopes as they are kept, from what I typed; for a folder, all by default."""
+    if said:
+        return [KINDS[kind].key(one) for one in said]
+    if kind in SITES:
+        message = f"Name what to follow at {at}, such as {SITES[kind].SUCH_AS}."
+        raise RefusedError(message)
+    return FOLDERS[kind].keys(at)
 
 
 def reader(source: Source, at: Callable[[str], Site]) -> Reader:
     """Give what reads this source; `at` opens a site by its address."""
-    return SITES[source.kind](source.name, at(source.place))
+    if source.kind in SITES:
+        return SITES[source.kind](source.name, at(source.place))
+    return FOLDERS[source.kind](source.name, source.place)

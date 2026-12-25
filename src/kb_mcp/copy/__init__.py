@@ -9,7 +9,17 @@ import json
 import re
 from typing import TYPE_CHECKING
 
-from kb_mcp.copy.documents import Age, Document, Held, Listed, Named, Part, Scope, Source
+from kb_mcp.copy.documents import (
+    Age,
+    Document,
+    Held,
+    Listed,
+    Named,
+    Part,
+    Scope,
+    Shown,
+    Source,
+)
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 
@@ -18,7 +28,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
     from datetime import datetime
 
-__all__ = ["Age", "Copy", "Document", "Held", "Listed", "Named", "Part", "Scope", "Source"]
+__all__ = ["Age", "Copy", "Document", "Held", "Listed", "Named", "Part", "Scope", "Shown", "Source"]
 
 # A name begins every ref of its source, and is typed in commands.
 NAME = re.compile(r"[a-z][a-z0-9-]{0,30}")
@@ -120,14 +130,6 @@ class Copy:
             for source, key, followed, as_of, broken, documents in rows
         ]
 
-    def revisions(self, source: str, made_by: str) -> dict[str, str]:
-        """Give the revision of each document that this version of a source's reader made."""
-        rows = self._kept.execute(
-            "SELECT ref, revision FROM copy_document WHERE source = ? AND made_by = ?",
-            (source, made_by),
-        )
-        return dict(rows.fetchall())
-
     def begin(self, scope: Scope) -> None:
         """Count a reading of the scope as broken off until it is known to have ended."""
         self.break_off(scope, "the reading was stopped before its end")
@@ -172,20 +174,37 @@ class Copy:
         return document
 
     def show(
-        self, scope: Scope, refs: Collection[str], same: Collection[str], at: datetime
-    ) -> None:
-        """Take note that the scope shows these documents, some of them the same as they are held.
+        self, scope: Scope, shown: Shown, made_by: str, now: datetime
+    ) -> tuple[set[str], datetime]:
+        """Take note of what a scope shows, and say which documents are to be read, and as of when.
 
-        The others are not gone either, and are no younger until they are brought.
+        These are new, or changed, or were made by another version of the reader. None that is
+        shown is gone, but only those that are the same are known as of now.
         """
+        at = shown.as_of or now
+        known = next(age.as_of for age in self.ages() if age.scope == scope)
+        if known is not None and at < known:
+            message = (
+                f"its source shows it as of {at:%Y-%m-%d %H:%M}, and the copy already had it as of"
+                f" {known:%Y-%m-%d %H:%M}: see whether it was put back to an earlier state. To"
+                f" take it as it is now, forget {scope} and follow it again"
+            )
+            raise RefusedError(message)
+        rows = self._kept.execute(
+            "SELECT ref, revision FROM copy_document WHERE source = ? AND made_by = ?",
+            (scope.source, made_by),
+        )
+        held = dict(rows.fetchall())
+        same = {ref for ref, revision in shown.revisions.items() if held.get(ref) == revision}
         self._kept.executemany(
             "UPDATE copy_document SET scope = ?, gone = NULL WHERE ref = ?",
-            [(scope.key, ref) for ref in refs],
+            [(scope.key, ref) for ref in shown.revisions],
         )
         self._kept.executemany(
             "UPDATE copy_document SET as_of = ? WHERE ref = ?",
             [(moments.written(at), ref) for ref in same],
         )
+        return shown.revisions.keys() - same, at
 
     def read_whole(self, scope: Scope, shown: Collection[str], at: datetime) -> None:
         """End a reading that showed these documents and no other."""

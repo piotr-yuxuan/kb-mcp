@@ -1,0 +1,117 @@
+"""What a Jira project becomes in the copy."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+
+from tests.office import SITE
+
+if TYPE_CHECKING:
+    from tests.office import Office
+
+
+def comment(office: Office, body: str, who: str | None = "acc-1", at: str = "10") -> dict:
+    """Give a comment as the site writes it."""
+    said = {"renderedBody": body, "created": f"2026-10-{at}T09:00:00.000+0200"}
+    return said | ({"author": office.site.account(who)} if who else {})
+
+
+@pytest.fixture
+def jira(office: Office) -> Office:
+    """Give the office that follows the project OPS too."""
+    office.site.people |= {"acc-2": "Bo Example"}
+    office.site.raise_issue(
+        "OPS-1",
+        "Queue stuck",
+        '<p>The queue is stuck, see <a href="/browse/OPS-2">this</a>.</p>',
+        status={"name": "Done"},
+        labels=["night"],
+        assignee=office.site.account("acc-2"),
+        components=[{"name": "payout-gateway"}],
+        issuelinks=[
+            {
+                "type": {"inward": "is blocked by", "outward": "blocks"},
+                "inwardIssue": {"key": "OPS-2"},
+            }
+        ],
+        comments=[
+            comment(office, "<p>Restart it.</p>", "acc-2"),
+            comment(office, "<p>[Ada Example, 2026-10-01 09:00]</p><p>All is well.</p>", None),
+            comment(office, "<p>It runs again.</p>", at="11"),
+        ],
+    )
+    office.site.raise_issue("OPS-2", "Disk full", parent={"key": "OPS-1"})
+    assert office.run("follow", "jira", SITE, "OPS", "--yes").status == 0
+    return office
+
+
+def test_an_issue_is_read_with_its_comments(jira: Office) -> None:
+    """ReadAsItStood: what it says, what is known of it, and each comment under its author."""
+    assert jira.run("refresh", "--yes").status == 0
+
+    said = jira.run("read", "jira:OPS-1").out
+
+    assert "1. [jira:OPS-1] OPS-1 Queue stuck (as of 2026-12-01)" in said
+    assert "assignee Bo Example | changed 2026-10-02 | status Done" in said
+    assert f"https://{SITE}/browse/OPS-1" in said
+    assert "The queue is stuck, see [this](jira:OPS-2)." in said
+    assert "[Bo Example, 2026-10-10 07:00]\nRestart it." in said
+    # Nobody's words pass for somebody else's.
+    assert "[not said by whom, 2026-10-10 07:00]\n\\[Ada Example, 2026-10-01 09:00]" in said
+    assert "It runs again." in said
+
+
+def test_a_new_comment_is_a_change(jira: Office) -> None:
+    """ReadAsItStood: only the issue that changed is read again."""
+    jira.run("refresh", "--yes")
+    said = [comment(jira, "<p>Closed for good.</p>")]
+    jira.site.raise_issue("OPS-2", "Disk full", comments=said)
+    jira.requests.clear()
+
+    jira.run("refresh", "--yes")
+
+    asked = {one.url.path for one in jira.requests}
+    assert "/rest/api/3/issue/OPS-2" in asked
+    assert "/rest/api/3/issue/OPS-1" not in asked
+    assert "Closed for good." in jira.run("read", "jira:OPS-2").out
+
+
+@pytest.mark.parametrize("size", [1, 250])
+def test_a_project_is_listed_to_its_end(jira: Office, size: int) -> None:
+    """GoneFromTheFirstReadingWithoutIt: no total is given, only whether there is more."""
+    jira.site.page_size = size
+
+    assert jira.run("refresh", "--yes").status == 0
+
+    assert jira.run("read", "jira:OPS-2").status == 0
+    assert "It runs again." in jira.run("read", "jira:OPS-1").out
+
+
+def test_what_is_no_project_is_named(jira: Office) -> None:
+    """BrokenReadingAgesNothing: a project that is not shown is not an empty one."""
+    jira.run("follow", "jira", SITE, "NONE", "--yes")
+
+    said = jira.run("refresh", "--yes")
+
+    assert "jira/NONE: broken off: the site does not show me /rest/api/3/project/NONE" in said.aside
+
+
+def test_an_issue_that_is_all_in_its_title_is_found(jira: Office) -> None:
+    """ReadAsItStood: many issues say nothing more than their title."""
+    jira.run("refresh", "--yes")
+
+    assert "[jira:OPS-2] OPS-2 Disk full" in jira.run("ask", "disk full").out
+
+
+def test_a_question_is_narrowed_by_a_fact(jira: Office) -> None:
+    """EveryPassageFits: by its status, its label or its component; an unknown one is refused."""
+    jira.run("refresh", "--yes")
+
+    for fact in ("status=done", "label=night", "component=payout-gateway"):
+        assert "jira:OPS-1" in jira.run("ask", "queue", "--having", fact).out
+    assert "jira:OPS-1" not in jira.run("ask", "queue", "--having", "status=To do").out
+    refused = jira.run("ask", "queue", "--having", "status=Lost")
+    assert "No text has the status Lost; there is Done, current, To do." in refused.aside
+    assert "No text has a colour; there is" in jira.run("ask", "q", "--having", "colour=red").aside
