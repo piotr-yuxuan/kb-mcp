@@ -29,6 +29,8 @@ TRIES = 5
 LONGEST_WAIT_S = 120
 # More than any page or list was seen to hold; past it, what comes is not what was asked for.
 MOST_BYTES = 32 * 2**20
+# A server that sends a little at a time would else hold a run for ever.
+LONGEST_ANSWER_S = 300
 
 
 class UnansweredError(RefusedError):
@@ -52,7 +54,7 @@ class Reply:
         """Give the JSON object that it holds; a proxy may put a page of its own in its place."""
         try:
             found = json.loads(self.body)
-        except ValueError:
+        except ValueError, RecursionError:
             found = None
         if not isinstance(found, dict):
             message = f"what came for {what} is not the JSON that I expect"
@@ -113,6 +115,7 @@ def patiently(
 
 
 def _ask(asking: httpx.Client, request: httpx.Request) -> Reply:
+    began = time.monotonic()
     answer = asking.send(request, stream=True, follow_redirects=False)
     try:
         body = bytearray()
@@ -120,6 +123,9 @@ def _ask(asking: httpx.Client, request: httpx.Request) -> Reply:
             body += some
             if len(body) > MOST_BYTES:
                 message = f"what came is longer than {MOST_BYTES // 2**20} MiB"
+                raise UnansweredError(message)
+            if time.monotonic() - began > LONGEST_ANSWER_S:
+                message = f"what came was not whole after {LONGEST_ANSWER_S} s"
                 raise UnansweredError(message)
         return Reply(
             answer.status_code,

@@ -148,12 +148,17 @@ def _learn(run: Run) -> None:
         waiting = run.search.to_learn(made_by)
         if waiting:
             run.tell(f"{len(waiting)} passages to learn the meaning of")
+        refused = 0
         for number, some in enumerate(batched(waiting, TOGETHER, strict=False), 1):
             meanings = run.model.meanings([text for _, text in some])
+            refused += meanings.count(None)
             with run.together():
                 for (digest, _), direction in zip(some, meanings, strict=True):
-                    run.search.learn(digest, Meaning(made_by, direction))
+                    if direction is not None:
+                        run.search.learn(digest, Meaning(made_by, direction))
             if number % SAID_EVERY == 0:
                 run.tell(f"{number * TOGETHER} of {len(waiting)} learnt")
+        if refused:
+            run.tell(f"{refused} passages are found by their words alone: {made_by} refuses them")
     except RefusedError as error:
         run.tell(f"New passages can be found by their words alone. {error}")

@@ -15,28 +15,14 @@ from kb_mcp.syncs import opened
 from kb_mcp.world.settings import load
 
 if TYPE_CHECKING:
-    from mcp.types import CallToolResult
-
     from tests.office import Office
-
-
-def call(office: Office, tool: str, **asked: object) -> CallToolResult:
-    """Call one tool, as an agent does."""
-
-    async def called() -> CallToolResult:
-        machine = office.machine()
-        with opened(machine, load(machine)) as run:
-            async with Client(server.made(run)) as client:
-                return await client.call_tool(tool, asked)
-
-    return asyncio.run(called())
 
 
 def test_an_agent_is_given_a_quote_and_its_source(office: Office) -> None:
     """The operational principle of Answer, by the way that agents take."""
     office.run("refresh", "--yes")
 
-    result = call(office, "ask", question="How long are bills retained?")
+    result = office.call("ask", question="How long are bills retained?")
 
     said = result.content[0].text
     assert "We keep each invoice for ten years." in said
@@ -49,8 +35,8 @@ def test_an_agent_is_told_why_it_is_refused(office: Office) -> None:
     """A refusal names what is wrong and what would be right."""
     office.run("refresh", "--yes")
 
-    read = call(office, "read", ref="nope")
-    asked = call(office, "ask", question="invoice", within=["wiki/ZZZ"])
+    read = office.call("read", ref="nope")
+    asked = office.call("ask", question="invoice", within=["wiki/ZZZ"])
 
     assert read.is_error
     assert "The copy holds no document nope" in read.content[0].text
@@ -64,8 +50,8 @@ def test_an_agent_narrows_its_question(office: Office) -> None:
     office.run("refresh", "--yes")
     asked = {"question": "invoice or queue", "since": "2026-10", "until": "2026-10"}
 
-    found = call(office, "ask", **asked, who="Ada Example", having=["label=finance"])
-    none = call(office, "ask", question="invoice or queue", until="2025")
+    found = office.call("ask", **asked, who="Ada Example", having=["label=finance"])
+    none = office.call("ask", question="invoice or queue", until="2025")
 
     assert "[wiki:1]" in found.content[0].text
     assert "[wiki:2]" not in found.content[0].text
@@ -76,8 +62,8 @@ def test_an_agent_finds_its_way(office: Office) -> None:
     """The tools status and browse: which scopes there are, and what each holds."""
     office.run("refresh", "--yes")
 
-    assert "wiki/ENG: 2 documents" in call(office, "status").content[0].text
-    assert "[wiki:1] Invoices" in call(office, "browse", place="wiki/ENG").content[0].text
+    assert "wiki/ENG: 2 documents" in office.call("status").content[0].text
+    assert "[wiki:1] Invoices" in office.call("browse", place="wiki/ENG").content[0].text
 
 
 def test_what_is_asked_at_once_is_answered_apart(office: Office) -> None:
@@ -104,7 +90,7 @@ def test_an_agent_asks_no_source_and_says_no_yes(office: Office) -> None:
     office.model.texts.clear()
     office.requests.clear()
 
-    call(office, "ask", question="invoice")
+    office.call("ask", question="invoice")
 
     assert office.model.texts == []
     assert [one for one in office.requests if one.url.host != "127.0.0.1"] == []

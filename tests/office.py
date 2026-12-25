@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import io
 import json
@@ -12,13 +13,18 @@ from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+from mcp.client import Client
 
+from kb_mcp import server
 from kb_mcp.command import Terminal, main
-from kb_mcp.world.settings import Machine
+from kb_mcp.syncs import opened
+from kb_mcp.world.settings import Machine, load
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
+
+    from mcp.types import CallToolResult
 
 SITE = "office.example.invalid"
 TOKEN = "lent-token-of-the-tests"  # noqa: S105 - invented, and good for nothing
@@ -194,6 +200,8 @@ class FakeModel:
     texts: list[str] = field(default_factory=list)
     meaning: Callable[[str], list[float]] = field(default_factory=lambda: _meaning)
     digest: str = "ac6da0dfba84f3f1"
+    list_status: int = 200
+    refuses: str = "no text holds these words"
 
     def answer(self, request: httpx.Request) -> httpx.Response:
         """Answer one request as the server would."""
@@ -204,10 +212,14 @@ class FakeModel:
             model = {"name": "qwen3-embedding:0.6b", "digest": self.digest}
             if self.elsewhere:
                 model["remote_host"] = self.elsewhere
-            return httpx.Response(200, json={"models": [model]})
+            return httpx.Response(self.list_status, json={"models": [model]})
         texts = json.loads(request.content)["input"]
+        if any(self.refuses in text for text in texts):
+            return httpx.Response(500, json={"error": "failed to encode response"})
         self.texts.extend(texts)
         data = [{"index": at, "embedding": self.meaning(text)} for at, text in enumerate(texts)]
+        # No server has promised to give them in the order in which they were asked for.
+        data.reverse()
         return httpx.Response(200, content=json.dumps({"data": data}))
 
 
@@ -266,6 +278,17 @@ class Office:
         out, aside = io.StringIO(), io.StringIO()
         status = main(said, self.machine(), Terminal(io.StringIO(typed), out, aside))
         return Said(status, out.getvalue(), aside.getvalue())
+
+    def call(self, tool: str, **asked: object) -> CallToolResult:
+        """Call one tool of the server, as an agent does."""
+
+        async def called() -> CallToolResult:
+            machine = self.machine()
+            with opened(machine, load(machine)) as run:
+                async with Client(server.made(run)) as client:
+                    return await client.call_tool(tool, asked)
+
+        return asyncio.run(called())
 
     def _answer(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)

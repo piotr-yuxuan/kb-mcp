@@ -54,6 +54,9 @@ class Consent:
         `hands_on_to` finds out whom the server hands text on to: empty for nobody, and nothing
         where it cannot say. A server elsewhere is not even asked that.
         """
+        if not is_here(server) and not server.startswith("https://"):
+            message = f"No text is ever sent to {server}: others on its way could read it by http."
+            raise RefusedError(message)
         if server in self.yes:
             return
         if not is_here(server):

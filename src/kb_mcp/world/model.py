@@ -13,9 +13,19 @@ if TYPE_CHECKING:
 
     import httpx
 
-# This family was taught to be told what a question is asked for; its passages come as they are.
-TOLD = "qwen3-embedding"
-TASK = "Instruct: Given a question, find the passages that answer it\nQuery: "
+TASK = "Given a web search query, retrieve relevant passages that answer the query"
+# What each family of models was taught to read before a question, and before a passage: with
+# other words, or none, it finds worse, and says nothing of it.
+TAUGHT = {
+    "qwen3-embedding": (f"Instruct: {TASK}\nQuery:", ""),
+    "embeddinggemma": ("task: search result | query: ", "title: none | text: "),
+    "nomic-embed-text": ("search_query: ", "search_document: "),
+    "snowflake-arctic-embed2": ("query: ", ""),
+}
+# A server that is no Ollama has not this list.
+NO_LIST = frozenset({404, 405})
+# These may be the fault of one text among many, such as one that is too long for the model.
+FAULT_OF_A_TEXT = frozenset({400, 413, 422, 500})
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,8 +52,11 @@ class Model:
         """Give what Ollama says of the model; nothing where the server is no Ollama."""
         # A server that is not started is found out at once: a question does not wait for it.
         reply = self._send("GET", "/api/tags", None, tries=1)
-        if reply.status != 200:  # noqa: PLR2004
+        if reply.status in NO_LIST:
             return None
+        if reply.status != 200:  # noqa: PLR2004
+            message = f"{self.server} answered HTTP {reply.status} for its list of models"
+            raise UnansweredError(message)
         with understood("the server's list of models"):
             for model in reply.read("the server's list of models")["models"]:
                 if model["name"].removesuffix(":latest") == self.name.removesuffix(":latest"):
@@ -53,25 +66,46 @@ class Model:
         )
         raise UnansweredError(message)
 
-    def meanings(self, texts: Sequence[str]) -> list[list[float]]:
-        """Ask what each of these texts means."""
+    def meanings(self, texts: Sequence[str]) -> list[list[float] | None]:
+        """Ask what each of these passages means; nothing for one that the model cannot take."""
+        before = self._taught()[1]
+        found = self._meanings([before + text for text in texts])
+        if found is None and len(texts) > 1:
+            each = [self._meanings([before + text]) for text in texts]
+            found = [one[0] if one else None for one in each]
+            if not any(found):
+                message = f"{self.server} refuses every text for the model {self.name}"
+                raise UnansweredError(message)
+        return found or [None]
+
+    def meaning_of_question(self, question: str) -> list[float]:
+        """Ask what a question means, so that it is near to the passages that answer it."""
+        # Somebody waits for the answer: a server that is busy or stopped is not asked again.
+        found = self._meanings([self._taught()[0] + question], tries=1)
+        if found is None:
+            message = f"{self.server} does not take this question for the model {self.name}"
+            raise UnansweredError(message)
+        return found[0]
+
+    def _taught(self) -> tuple[str, str]:
+        name = self.name.removeprefix("library/")
+        return next((said for family, said in TAUGHT.items() if name.startswith(family)), ("", ""))
+
+    def _meanings(self, texts: Sequence[str], tries: int = TRIES) -> list[list[float]] | None:
+        """Ask what these texts mean, or give nothing where one of them may not be taken."""
         asked = {"model": self.name, "input": list(texts)}
-        reply = self._send("POST", "/v1/embeddings", asked)
+        reply = self._send("POST", "/v1/embeddings", asked, tries)
+        if reply.status in FAULT_OF_A_TEXT:
+            return None
+        if reply.status in {401, 403}:
+            message = f"{self.server} refuses the key: check KB_MCP_MODEL_KEY"
+            raise UnansweredError(message)
         if reply.status != 200:  # noqa: PLR2004
             message = f"{self.server} answered HTTP {reply.status} for the model {self.name}"
             raise UnansweredError(message)
         with understood("the meanings"):
-            said = sorted(reply.read("the meanings")["data"], key=lambda one: one["index"])
-            found = [[float(number) for number in one["embedding"]] for one in said]
-        if len(found) != len(texts):
-            message = f"{self.server} gave {len(found)} meanings for {len(texts)} texts"
-            raise UnansweredError(message)
-        return found
-
-    def meaning_of_question(self, question: str) -> list[float]:
-        """Ask what a question means, so that it is near to the passages that answer it."""
-        told = TASK if self.name.startswith(TOLD) else ""
-        return self.meanings([told + question])[0]
+            said = {one["index"]: one["embedding"] for one in reply.read("the meanings")["data"]}
+            return [[float(number) for number in said[at]] for at in range(len(texts))]
 
     def _send(
         self, method: str, path: str, asked: dict[str, Any] | None, tries: int = TRIES
