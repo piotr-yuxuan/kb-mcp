@@ -71,16 +71,22 @@ files to keep in step with them.
 - **Another cut of the texts, or another order of the passages**: `search/` alone.
 - **Another fact of a document**, such as a priority: the reader gives it, and a question can be
   narrowed by it at once. No other code knows its name.
+- **How long an answer is**: `ROOM`, in `answer/`. Three pages reckon with it, and are changed with
+  it: [ask from a shell](../how-to/shell.md), [a model on this machine](../how-to/local-model.md)
+  and [which model](local-models.md).
 - **What a word means**: the entry first, which only the owner of the project accepts, then the
   code of its folder.
 
 ## What holds it
 
 - `four-loops check` reads each entry, has a solver look for a case that breaks its claims, and
-  refuses an import from one concept to another.
+  refuses an import from one concept to another. four-loops is a program of the owner's that is
+  not published yet; whoever has it not goes by what is below.
 - Import Linter, by three contracts in `pyproject.toml`: the order of the folders; that a reader
-  of a source knows the documents of Copy and no other concept; that no concept touches the
-  network, the disk or the clock by itself.
+  of a source knows the documents of Copy and no other concept; that no concept imports what
+  reaches the network, the disk or another program.
+- Ruff, by the names that `ruff.toml` bans: `world/` alone opens a database or reads the clock.
+  No tool sees a concept that opens a file through a path that it was given: a review must.
 - The tests name the claim that each one holds. They call a concept by its interface, or the
   whole program from outside, with an invented office in `tests/office.py` in the place of the
   sites, the model and the machine.
