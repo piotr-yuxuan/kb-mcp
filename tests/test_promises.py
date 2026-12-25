@@ -180,6 +180,18 @@ def test_what_is_malformed_ends_no_run(office: Office, sent: dict) -> None:
     assert "what came for" in said.aside
 
 
+@pytest.mark.parametrize("sent", [{"title": None}, {"labels": [5]}, {"title": ["a"]}, {"id": "x"}])
+def test_a_malformed_document_leaves_the_others(office: Office, sent: dict) -> None:
+    """One document that has not the shape of one is named, and the others are read."""
+    office.site.pages["1"] |= sent
+
+    said = office.run("refresh", "--yes")
+
+    assert said.status == 1
+    assert "what came for" in said.aside
+    assert ("id" in sent) or "Pause the queue" in office.run("read", "wiki:2").out
+
+
 @pytest.mark.parametrize("sent", [[0.0] * 6, [float("nan")] * 6, []])
 def test_a_meaning_that_is_none_ends_no_run(office: Office, sent: list[float]) -> None:
     """What a model sends is parsed too: words alone find, and the answer says so."""

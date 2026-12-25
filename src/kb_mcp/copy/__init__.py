@@ -120,10 +120,11 @@ class Copy:
             for source, key, followed, as_of, broken, documents in rows
         ]
 
-    def revisions(self, source: str) -> dict[str, str]:
-        """Give the revision of each document held of a source, by its ref."""
+    def revisions(self, source: str, made_by: str) -> dict[str, str]:
+        """Give the revision of each document that this version of a source's reader made."""
         rows = self._kept.execute(
-            "SELECT ref, revision FROM copy_document WHERE source = ?", (source,)
+            "SELECT ref, revision FROM copy_document WHERE source = ? AND made_by = ?",
+            (source, made_by),
         )
         return dict(rows.fetchall())
 
@@ -133,7 +134,11 @@ class Copy:
 
     def bring(self, scope: Scope, sent: Document, at: datetime) -> Document:
         """Take a document that a reading of the scope showed at this moment, and give it back."""
-        document = sent.as_shown()
+        try:
+            document = sent.as_shown()
+        except TypeError:
+            message = f"what came for {sent.ref} holds something else than text where text must be"
+            raise RefusedError(message) from None
         self._kept.execute(
             "INSERT OR REPLACE INTO copy_document"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",

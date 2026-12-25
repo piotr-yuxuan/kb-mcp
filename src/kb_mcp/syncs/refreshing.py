@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -16,6 +17,7 @@ from kb_mcp.world.site import Site
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
+    from concurrent.futures import Future
     from datetime import datetime
 
     from kb_mcp.copy import Document, Scope
@@ -60,13 +62,10 @@ def _read(run: Run, reader: Reader, scope: Scope) -> None:
     at = run.machine.now()
     run.copy.begin(scope)
     try:
-        for ref, stood, received in run.copy.made_otherwise(scope.source, reader.made_by):
-            made = reader.make(ref, received)
-            with run.together():
-                _put(run, stood, run.copy.make_again(made))
+        _make_again(run, reader, scope.source)
         there = [line.ref for line in run.copy.list(scope) if line.gone is None]
         shown = reader.list(scope.key, there)
-        held = run.copy.revisions(scope.source)
+        held = run.copy.revisions(scope.source, reader.made_by)
         same = {ref for ref, revision in shown.items() if held.get(ref) == revision}
         with run.together():
             run.copy.show(scope, shown, same, at)
@@ -82,22 +81,37 @@ def _read(run: Run, reader: Reader, scope: Scope) -> None:
             run.copy.read_whole(scope, shown, at)
 
 
+def _make_again(run: Run, reader: Reader, source: str) -> None:
+    """Make the documents of a source as its reader does now, of what was received for them."""
+    for ref, stood, received in run.copy.made_otherwise(source, reader.made_by):
+        # One that cannot be made is read anew with those that changed, and named if it fails.
+        with contextlib.suppress(RefusedError):
+            made = reader.make(ref, received)
+            with run.together():
+                _put(run, stood, run.copy.make_again(made))
+
+
 def _bring(run: Run, reader: Reader, scope: Scope, refs: Collection[str], at: datetime) -> None:
     """Copy these documents; those that fail are named at the end, once the others have come."""
     failed: list[str] = []
     in_a_row = 0
     # In another order each time: else those that never come would hide the same ones behind them.
     order = sorted(refs, key=lambda ref: hashlib.sha256(f"{at} {ref}".encode()).digest())
-    for number, (ref, brought) in enumerate(_fetched(reader, order), 1):
-        if isinstance(brought, RefusedError):
-            failed.append(f"{ref}: {brought}")
+    for number, (ref, coming) in enumerate(_fetched(reader, order), 1):
+        try:
+            sent = coming.result()
+            with run.together():
+                _put(run, scope, run.copy.bring(scope, sent, at))
+        except SignInNeededError, http.UnreachableError:
+            # This concerns the whole site, and no single document: nothing more is asked.
+            raise
+        except RefusedError as error:
+            failed.append(f"{ref}: {error}")
             in_a_row += 1
             if in_a_row == MOST_FAILURES:
                 break
-            continue
-        in_a_row = 0
-        with run.together():
-            _put(run, scope, run.copy.bring(scope, brought, at))
+        else:
+            in_a_row = 0
         if number % SAID_EVERY == 0:
             run.tell(f"{scope}: {number} of {len(refs)} read")
     if failed:
@@ -105,20 +119,11 @@ def _bring(run: Run, reader: Reader, scope: Scope, refs: Collection[str], at: da
         raise RefusedError(message)
 
 
-def _fetched(reader: Reader, refs: list[str]) -> Iterator[tuple[str, Document | RefusedError]]:
-    """Fetch a few documents at once, and give each, or why it did not come, in their order.
-
-    What concerns the whole site, and no single document, ends it: nothing more is asked.
-    """
+def _fetched(reader: Reader, refs: list[str]) -> Iterator[tuple[str, Future[Document]]]:
+    """Fetch a few documents at once, and give each, come or not, in their order."""
     with ThreadPoolExecutor(AT_ONCE) as pool:
         for some in batched(refs, AT_ONCE, strict=False):
-            for ref, coming in [(ref, pool.submit(reader.fetch, ref)) for ref in some]:
-                try:
-                    yield ref, coming.result()
-                except SignInNeededError, http.UnreachableError:
-                    raise
-                except RefusedError as error:
-                    yield ref, error
+            yield from [(ref, pool.submit(reader.fetch, ref)) for ref in some]
 
 
 def _put(run: Run, scope: Scope, document: Document) -> None:
