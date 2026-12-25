@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from functools import wraps
 from importlib.metadata import version
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.mcpserver.server import MCPServer
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
+from kb_mcp.copy import ROLES
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking
 from kb_mcp.syncs.asking import Question
@@ -33,6 +34,7 @@ Start = Annotated[int, Field(ge=0, description="the character to go on from, as 
 Who = Annotated[
     str, Field(description="a person, by full name or identity: what they wrote or took part in")
 ]
+Role = Annotated[Literal["", *ROLES], Field(description="narrow who to what they are to the text")]
 When = Annotated[str, Field(description="a day, month or year: 2026-10-19, 2026-10 or 2026")]
 Having = Annotated[
     list[str], Field(description="facts that a document has, such as status=Done or label=api")
@@ -71,13 +73,14 @@ def made(run: Run) -> MCPServer:
         *,
         within: Within = [],  # noqa: B006
         who: Who = "",
+        role: Role = "",
         since: When = "",
         until: When = "",
         having: Having = [],  # noqa: B006
         skip: Skip = 0,
     ) -> str:
         """Find the passages that answer a question, by its words and by its meaning."""
-        return asking.ask(run, Question(question, within, who, since, until, having, skip))
+        return asking.ask(run, Question(question, within, who, role, since, until, having, skip))
 
     @tool("read", "Read a document")
     def read(ref: str, start: Start = 0) -> str:

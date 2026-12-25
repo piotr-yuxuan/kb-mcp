@@ -10,6 +10,7 @@ import re
 from typing import TYPE_CHECKING
 
 from kb_mcp.copy.documents import (
+    ROLES,
     Age,
     Document,
     Held,
@@ -28,7 +29,19 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
     from datetime import datetime
 
-__all__ = ["Age", "Copy", "Document", "Held", "Listed", "Named", "Part", "Scope", "Shown", "Source"]
+__all__ = [
+    "ROLES",
+    "Age",
+    "Copy",
+    "Document",
+    "Held",
+    "Listed",
+    "Named",
+    "Part",
+    "Scope",
+    "Shown",
+    "Source",
+]
 
 # A name begins every ref of its source, and is typed in commands.
 NAME = re.compile(r"[a-z][a-z0-9-]{0,30}")

@@ -20,11 +20,12 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class Question:
-    """A question, and what I narrow it to: places, somebody, a span of time, a fact."""
+    """A question, and what I narrow it to: places, somebody, in one role, a time, a fact."""
 
     words: str
     within: Sequence[str] = ()
     who: str = ""
+    role: str = ""
     since: str = ""
     until: str = ""
     having: Sequence[str] = ()
@@ -64,7 +65,7 @@ def meaning(run: Run, question: str) -> Meaning:
 def quote(run: Run, answer: Answer, passages: Sequence[Passage]) -> None:
     """Quote passages, the best first, until the answer is full."""
     for passage in passages:
-        item = _item(run.copy.open(passage.text), passage.words, passage.heading)
+        item = _item(run.copy.open(passage.text), passage.words, passage.heading, passage.start)
         answer.quote(replace(item, also=passage.also))
         if answer.over:
             break
@@ -119,7 +120,8 @@ def _narrow(run: Run, question: Question, places: Sequence[str]) -> tuple[Narrow
         tags[name] = run.search.tagged(name, value)
     if question.who:
         somebody = run.persons.one(question.who)
-        tags["who"] = somebody.marks
+        role = f"{question.role} " if question.role else ""
+        tags["who"] = frozenset(f"{role}{mark}" for mark in somebody.marks)
         if somebody.open:
             notes.append(
                 f"Left out: what is said under {len(somebody.open)} names that may be"
@@ -147,7 +149,7 @@ def _begin(run: Run, within: Sequence[str], already: int) -> Answer:
     return answer
 
 
-def _item(held: Held, words: str, heading: str = "") -> Item:
+def _item(held: Held, words: str, heading: str = "", start: int = 0) -> Item:
     document = held.document
     roles: dict[str, list[str]] = {}
     if len(document.parts) == 1 and (author := document.parts[0].by):
@@ -171,6 +173,7 @@ def _item(held: Held, words: str, heading: str = "") -> Item:
                     changed and f"changed {changed}",
                     status and f"status {status}",
                     heading,
+                    start and f"from character {start} on",
                     document.address,
                 ),
             )

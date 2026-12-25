@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 import argcomplete
 
-from kb_mcp.copy import Source
+from kb_mcp.copy import ROLES, Source
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking, evaluating, forgetting, opened, refreshing, signing_in
 from kb_mcp.world import golden, site, sources
@@ -93,6 +93,7 @@ def ask(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
         given.question,
         given.within,
         given.who,
+        given.role,
         given.since,
         given.until,
         given.having,
@@ -230,7 +231,9 @@ def _option(*names: str, **how: object) -> tuple[tuple[str, ...], dict[str, Any]
 
 
 DATA_DIR = _option("--data-dir", metavar="FOLDER", help="where the copy is kept")
-YES = _option("--yes", action="store_true", default=False, help="write without asking me first")
+YES = _option(
+    "-y", "--yes", action="store_true", default=False, help="write without asking me first"
+)
 SENDS = _option(
     "--send-text-to",
     metavar="SERVER",
@@ -262,7 +265,10 @@ COMMANDS = {
             default=[],
             help="look in this source or scope alone",
         ),
-        _option("--who", default="", help="what this person wrote, said or took part in"),
+        _option(
+            "--who", default="", metavar="WHO", help="what this person wrote, said or took part in"
+        ),
+        _option("--as", dest="role", default="", choices=ROLES, help="what WHO is to the text"),
         _option("--since", default="", metavar="WHEN", help="2026-10-19, 2026-10 or 2026"),
         _option("--until", default="", metavar="WHEN", help="the last day, month or year"),
         _option(

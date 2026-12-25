@@ -127,16 +127,16 @@ def _put(run: Run, scope: Scope, document: Document) -> None:
     tags |= {"source": (scope.source,), "scope": (str(scope),), "kind": (document.kind,)}
     for name, value in document.facts:
         tags[name] = (*tags[name], value)
-    named = [(one.name, one.identity) for one in document.named]
-    mentions = list(named)
     pieces = []
     for part, said in zip(document.parts, document.said, strict=True):
-        by = [(part.by.name, part.by.identity)] if part.by else []
-        who = tuple({person.mark(*one) for one in (*named, *by)})
-        pieces.append(Piece(said, tags | {"who": who}, part.at or document.changed))
-        mentions.extend(by)
+        who = set()
+        for one in filter(None, (*document.named, part.by)):
+            mark = person.mark(one.name, one.identity)
+            who |= {mark, f"{one.role} {mark}"}
+        pieces.append(Piece(said, tags | {"who": tuple(who)}, part.at or document.changed))
     run.search.put(document.ref, document.title, pieces)
-    run.persons.meet(document.ref, mentions)
+    everybody = (*document.named, *(part.by for part in document.parts if part.by))
+    run.persons.meet(document.ref, [(one.name, one.identity) for one in everybody])
 
 
 def _learn(run: Run) -> None:

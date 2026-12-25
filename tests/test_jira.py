@@ -98,6 +98,20 @@ def test_what_is_no_project_is_named(jira: Office) -> None:
     assert "jira/NONE: broken off: the site does not show me /rest/api/3/project/NONE" in said.aside
 
 
+def test_what_somebody_is_to_an_issue_is_asked(jira: Office) -> None:
+    """EveryPassageFits: assigned to somebody is not written by them, nor said by them."""
+    jira.run("refresh", "--yes")
+    asked = ("ask", "queue stuck disk restart", "--who", "Bo Example")
+
+    assigned = jira.run(*asked, "--as", "assignee").out
+    commented = jira.run(*asked, "--as", "commenter").out
+
+    assert "jira:OPS-1" in assigned
+    assert "[jira:OPS-2]" not in assigned
+    assert "Restart it." in commented
+    assert "Nothing was found" in jira.run(*asked, "--as", "author").out
+
+
 def test_an_issue_that_is_all_in_its_title_is_found(jira: Office) -> None:
     """ReadAsItStood: many issues say nothing more than their title."""
     jira.run("refresh", "--yes")

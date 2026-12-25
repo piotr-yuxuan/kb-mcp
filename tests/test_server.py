@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -29,6 +30,19 @@ def test_an_agent_is_given_a_quote_and_its_source(office: Office) -> None:
     assert "[wiki:1] Invoices (as of 2026-12-01)" in said
     assert not result.is_error
     assert result.structured_content is None
+
+
+def test_a_passage_says_where_to_read_on(office: Office) -> None:
+    """The purpose of Search: where it stands, so that what stands around it can be read."""
+    body = "".join(f"<p>Sentence {number} of the rota, which is long.</p>" for number in range(90))
+    office.site.write("3", "Rota", f"{body}<p>The parrot sleeps.</p>{body}")
+    office.run("refresh", "--yes")
+
+    said = office.call("ask", question="parrot").content[0].text
+    start = int(re.search(r"from character (\d+) on", said)[1])
+
+    around = office.call("read", ref="wiki:3", start=start - 200).content[0].text
+    assert "The parrot sleeps." in around[:2000]
 
 
 def test_an_agent_is_told_why_it_is_refused(office: Office) -> None:

@@ -37,9 +37,13 @@ class Scope:
         return f"{self.source}/{self.key}"
 
 
+# What somebody can be to a text, whichever its source.
+ROLES = ("author", "editor", "creator", "assignee", "commenter", "participant", "speaker")
+
+
 @dataclass(frozen=True, slots=True)
 class Named:
-    """Somebody as the source names them there, and what they are to the text."""
+    """Somebody as the source names them there, and which of these roles they have in the text."""
 
     name: str
     identity: str | None = None
