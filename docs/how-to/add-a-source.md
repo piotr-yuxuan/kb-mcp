@@ -344,12 +344,6 @@ def test_a_note_is_mirrored_found_and_gone_with_its_file(tmp_path: Path) -> None
     assert not file.exists()
 ```
 
-Two tests hold every package's size and types. In `tests/test_code_size.py`, the new context
-takes a row in `CEILINGS`, at the bound that its failure gives, and one in `TARGETS`, whose
-sums stay within `BUDGET`; the user approves both, in the plan that adds the source. Once it
-is in `CONVERGED`, or in `HOMED` of `tests/test_concepts.py`, each of its types also needs a
-**Home.** on [the concepts page](../reference/concepts.md).
-
 Some tests name the registry whole, or give every setting by its path, so they name a new
 source too: those of `tests/test_registry.py`, `tests/test_stages.py`, `tests/test_settings.py`,
 `tests/test_cli.py`, `tests/test_sources.py`, `tests/test_runs.py`, `tests/test_echo.py` and

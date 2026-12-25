@@ -10,12 +10,18 @@ company, never this project's docs.
 
 ## Workflow
 
-Follow the `workflow:plans` skill with these parameters:
+The program is being written again from its concepts, on the branch `concepts`, in the
+worktree `.worktree/concepts`; make no other worktree for it. Its plan is the owner's
+brief, `docs/work/concepts-brief.md` in the primary checkout, approved as it stands: read
+it before you change anything. It is the plan that the skill `workflow:plans` asks for,
+and that skill's invariants hold; write no other plan, critic, estimate or script of
+checks. What the brief says of features, reviews and size rules here.
 
-- Plans are `docs/work/plans/NNN-slug.md`, each beside its `NNN-checks.sh`, untracked:
-  `docs/work/` is git-ignored and never committed; parked ones are under
-  `docs/work/held/`, done ones under `docs/work/changelog/`. Records under `docs/work/`
-  are history, never a contract.
+- `docs/work/` stands in the primary checkout alone. It is git-ignored and never
+  committed, and no text of it is copied into a tracked file. Its records are history,
+  never a contract. Once this work has merged, plans are again
+  `docs/work/plans/NNN-slug.md`, each beside its `NNN-checks.sh`; parked ones are under
+  `docs/work/held/`, done ones under `docs/work/changelog/`.
 - Checks, run in full before each review and each merge:
   - `uv run ruff check` and `uv run ruff format --check`;
   - `uv run lint-imports`;
@@ -23,44 +29,19 @@ Follow the `workflow:plans` skill with these parameters:
     CI and the tutorial spread over every core;
   - `uv run --with-requirements sandbox/seed_corpus.py --with pytest pytest sandbox`,
     which needs pandoc on `PATH`.
-- The design: why each decision was taken and what it costs, in
-  [the trade-offs](docs/explanation/trade-offs.md); how the stages work together, in
-  [the internals](docs/explanation/internals.md); the formats that the stages share, in
-  [the data layout](docs/reference/data-layout.md); where code goes, in
-  [the code's layout](docs/explanation/code-layout.md), and in a converged context
-  [where the layout is going](docs/explanation/code-layout.md#where-the-layout-is-going);
-  the plans, in the roadmap, `docs/work/roadmap.md`, untracked. Only the adapter of a
-  representation reads its JSON, and only one module knows the site's HTML.
-- The budget: the goal for `src/` is 12,000 lines of code, 70 files and 160 types, with
-  no module over 700 lines of code, reached one context at a time. Meanwhile each
-  context's ceilings hold it, comment lines included, each falling as it shrinks; once a
-  plan has converged a context, or a part of one, its targets hold it too, the contexts'
-  targets summing within the goal. `tests/test_code_size.py` holds both. A plan sets
-  each ceiling that it changes at its bound; raising one needs the user's word, which the
-  approval of a draft whose expected deltas raise it gives.
-- What the program offers, its commands, options, settings, MCP tools and prompts, and
-  telemetry names, is in the manifest `tests/fixtures/parity.json`, which
-  `uv run python -m tests.parity` writes. Nothing leaves it but by a decision that the
-  user approves, in the plan that edits it.
-- Each plan states in its draft what it expects to change in lines, files, types,
-  comment lines and concept entries, per context, and in its record what it changed.
-- Each plan under the budget converges one context, or a part of one named in `PARTS`,
-  whole, one plan at a time, bottom-up in contract A's order, so that no converged
-  context or part is reopened. Its draft defines, with the user, the concepts that it
-  adds, before any code. Then three phases, each in commits of its own:
-  1. the tests of what it converges are rewritten onto its interface, against the old
-     code, with no change under `src/`, pinning every key of the JSON that its commands
-     print or serve and every stored format that it writes;
-  2. the candidates of the type audit, under `docs/work/research/`, are made as moves of
-     `principles:concept-design`, declared in *Concepts* with what each gains and costs,
-     changing no assertion; the moves are the request, so the limit of one move made
-     beside another request, in `workflow:plans`, does not bound them;
-  3. the code is rewritten to the target layout, changing no assertion: its types are
-     homed, its contracts rewritten, its ceilings set at their bounds, and it joins
-     `CONVERGED`, within its targets or back to the user.
-
-  A dependent plan is revised once its dependency starts; its branch is cut from the
-  dependency's tip once the dependency's review starts, and rebased after it merges.
+- The old program is at the tag `before-rewrite`, and is no model for the new one. Write
+  new code from the entry of its concept, the hand-written pages of `docs/reference/` and
+  [the trade-offs](docs/explanation/trade-offs.md), never from an old module.
+  [The internals](docs/explanation/internals.md), [the code's
+  layout](docs/explanation/code-layout.md) and [the
+  walkthrough](docs/explanation/code-walkthrough.md) describe the old code alone, and each
+  leaves, or is written again, with what it describes.
+- Why each decision was taken, and what it costs, is in
+  [the trade-offs](docs/explanation/trade-offs.md); the formats of what is stored, in
+  [the data layout](docs/reference/data-layout.md). Only the adapter of a representation
+  reads its JSON, and only one module knows the site's HTML.
+- `src/` aims at 12,000 lines of code, 70 files and 160 types. That is a direction, and no
+  check holds it: say where the count stands at the end of each step.
 - A new page goes in the folder of `docs/` named by its Diataxis kind, and
   [the map](docs/README.md) links it in the commit that writes it. The reference of
   commands and settings is generated from the code: after changing a command, an option
@@ -68,17 +49,13 @@ Follow the `workflow:plans` skill with these parameters:
   rewrites; else the reference test fails, naming them.
 - What runs log, trace and measure: `docs/reference/telemetry/`, changed with the code.
 - Messages: an error or a refusal says what was wrong, the value or the valid ones, and
-  what to do next; no plan shortens one to save lines; phase 1 of a convergence pins
-  each refusal of the context's commands and tools by that substance.
-- A quality plan, one that improves what agents receive or what it costs them rather
-  than converging a context, has its lines under `src/` estimated before its approval by
-  three estimators that read the plan and the documents, never the code; from the second
-  such plan on, their median is scaled by the ratio that the last one measured. Its
-  checks fail above that figure plus 20% or plus 50 lines, whichever is more; only the
-  user raises it. Its record gives the ratio of its measured lines to the median. The
-  rule is static-sql-lineage's, but for its check of the whole every three plans, which
-  the budget's absolute targets per context already hold, and its budget for `tests/`,
-  which the user's budget leaves out.
+  what to do next; none is shortened to save lines.
+- After this work has merged, a quality plan, one that improves what agents receive or
+  what it costs them, has its lines under `src/` estimated before its approval by three
+  estimators that read the plan and the documents, never the code; from the second such
+  plan on, their median is scaled by the ratio that the last one measured. Its checks fail
+  above that figure plus 20% or plus 50 lines, whichever is more; only the user raises it.
+  Its record gives the ratio of its measured lines to the median.
 - At most three review rounds.
 
 ## The concepts
@@ -104,9 +81,6 @@ code takes them, and the names of each entry's "In the code" paragraph.
 - A definition changes only in a plan whose *Concepts* declares the change, and never
   to make a check pass; the pre-merge summary shows the page's diff. An "In the code"
   paragraph follows the code in the commit that changes it.
-- The entries under *Core concepts* and *Context vocabulary* stay within the ceiling
-  that `tests/test_concepts.py` holds, itself within the budget's 35. A plan raises it
-  only by declaring the new concept in its *Concepts*, approved by the user.
 - Definitions are timeless. Where the code differs from one goes in
   [the differences](docs/reference/differences.md), classed as that page says.
 - A plan that changes a core concept rewrites its line below, and the opening paragraph

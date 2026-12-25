@@ -5,9 +5,10 @@ The package `kb_mcp` is grouped by concern: each folder under
 program knows, from its pure rules to its effects. So a change to search stays under
 `search/`, and a change to how the site answers stays under `sources/atlassian/`. Plan
 014 made this layout; Import Linter, run by `uv run lint-imports`, keeps it.
-Under the budget, each context converges to
-[where the layout is going](#where-the-layout-is-going); the sections before it describe
-the contexts that have not yet, and shrink as each does.
+
+This is the layout of the program that is being written again from its concepts. No new
+code follows it: [the instructions for coding agents](../../AGENTS.md) say where new code
+goes, and this page leaves with the code that it describes.
 
 ## The contexts, in their order
 
@@ -45,7 +46,7 @@ Some choices are not obvious:
   so pure rules may use it; still, only the adapter of a representation reads a response.
 - **`evaluation/` is a context of its own**, above `mcp`, since it measures what agents
   get through `Library.ranked`; inside `search` it would make a cycle. It holds modules,
-  as [where the layout is going](#where-the-layout-is-going) has it: `golden` and
+  and no layers: `golden` and
   `measures`, pure, which contract L keeps from every effect; `rankings`, which runs
   `eval`, by index and by depth, and `agents`, which runs `eval-agents`; and its package,
   which imports nothing and holds the figures that the declarations read. Its commands
@@ -55,8 +56,7 @@ Some choices are not obvious:
   beside its only user, the prepare of Confluence and Jira, outside B's layers and pure
   under C. It is still the one module that knows the site's HTML: a fix for the real
   site's HTML goes there.
-- **A run's units are three modules at the top of `cli`**, laid out as
-  [where the layout is going](#where-the-layout-is-going) has it, outside B's layers:
+- **A run's units are three modules at the top of `cli`**, outside B's layers:
   `cli/runs.py`, pure, a run's configuration, its units, their entries and what its
   invocations give; `cli/recorded.py`, the one module that knows the run's record,
   `runs/<run id>/`, which runs a configuration from it, one runner for every stage, each
@@ -85,7 +85,7 @@ Some choices are not obvious:
 ## The layers within a context
 
 Each context but `kernel`, `observability`, `config`, `mirror` and `evaluation`, which hold
-modules as [where the layout is going](#where-the-layout-is-going) has it, holds the same
+modules and no layers, holds the same
 layers, as sub-packages, from the top:
 
 | Layer | What it holds |
@@ -149,10 +149,10 @@ holds the layers above. Plan 029 nested them so:
   the work log: org's syntax, its folder's reader, its documents, the
   records of its copy store, `copies.py`, the store, and the use case, `fetching.py`.
 - **`prepare/`** writes documents through the mirror, from its source's store. For
-  Confluence and Jira, modules and no layers (T2): the preparer, `__init__.py`, the
+  Confluence and Jira, modules and no layers: the preparer, `__init__.py`, the
   layout of their files with the catalogue, `layout.py`, and the site's HTML,
   `site_html.py`. For the work log: the layout of its files, the files it owns, and its
-  use case, `prepare.py`. For conversations, modules and no layers (T2): the preparer,
+  use case, `prepare.py`. For conversations, modules and no layers: the preparer,
   `__init__.py`, the one reader of the archive's format, `archive.py`, and how a
   conversation is written, `conversation.py`, pure.
 
@@ -173,7 +173,7 @@ checks the ids, in their order, against this table:
 |---|---|
 | A | Contexts use those below them, never those above, and `search` and `sources`, side by side, never use each other. It is exhaustive: a new top-level package breaks it until it is placed in the order |
 | B | Within each context that holds layers, and within each stage of a source that holds them, all but the Atlassian prepare and fetch, the layers' order. It is exhaustive too: a module outside a layer breaks it, but those that its ignores name, `cli`'s `runs`, `recorded` and `planned`, laid out as modules. A module put directly in a source's package, but `declared` and `settings`, breaks J; one put directly in `sources/` is outside B and J: A still orders it with `sources`, and `declaration`, `registry` and `stages` are named under C, the first two under G too, so a new one joins their lists, or no contract checks its layer or its use of `httpx` |
-| C | Pure rules, in any context, the pure modules of `kernel`, `config`, `mirror` and `cli` named, with the declarations, the modules beside the sources' packages, the Atlassian prepare's `layout` and `site_html`, its fetch's `apis` and its settings, and the conversations' `conversation`, use no effect and no use case, nor any package of T2's list: a rule neither logs, traces nor draws, nor reaches the network, a file, a process or the environment |
+| C | Pure rules, in any context, the pure modules of `kernel`, `config`, `mirror` and `cli` named, with the declarations, the modules beside the sources' packages, the Atlassian prepare's `layout` and `site_html`, its fetch's `apis` and its settings, and the conversations' `conversation`, use no effect and no use case, nor any package that the contract lists: a rule neither logs, traces nor draws, nor reaches the network, a file, a process or the environment |
 | D | Effects, in any context, use no use case: the Atlassian fetch's effect modules, `site` and `raw_store`, named, use neither a use case nor its `fetching` |
 | E | Search, the server and the evaluation, with their commands, `index` and `embed` among them, read the mirror, never a source: the index is built from the mirror alone |
 | F | Use cases and commands, with `cli`'s `recorded` and `planned` and the Atlassian prepare and its fetch's `fetching`, reach the network through effects only (no `httpx`), and of `kernel`, `config` and `observability`, `observability.http` alone imports it |
@@ -182,14 +182,14 @@ checks the ids, in their order, against this table:
 | I | No source imports another, `sources.atlassian`, `sources.chat` and `sources.worklog`: a list that a test holds to the packages of the registry's declarations, so a new source's package joins it |
 | J | Within each source, from the top: its declaration, preparing, fetching, its settings: the declaration names the fetcher and preparers by path and imports neither, and preparing may use fetching, never the reverse. It is exhaustive: a source's package holds these alone |
 | K | Only `sources.atlassian` uses lxml and Playwright, so that an extra can hold them later: every other context, the modules beside the sources' packages, `sources.chat`, `sources.worklog` and `sources.atlassian.settings`, which every command loads by its path, import neither, as `cli` loads what uses them by the declarations' paths. It names every other context, so a new one, or a new source, joins its list, as H's does |
-| L | The evaluation's pure modules, `golden` and `measures`, use neither of its effect modules, `rankings` and `agents`, nor any effect of another context or package of T2's list: the evaluation's own contract of [where the layout is going](#where-the-layout-is-going) |
+| L | The evaluation's pure modules, `golden` and `measures`, use neither of its effect modules, `rankings` and `agents`, nor any effect of another context, nor any package that the contract lists |
 | M | Within the index's modules, flat in `search/`, each uses those below it: `indexing`, `builds`, `vectors`, `reader`, `embedding`, `index`, `persons`. It is not exhaustive, so `search`'s other modules stay under B alone, which ignores these seven |
-| N | The Atlassian fetch's root, the records that its prepare reads, uses no effect and no use case, nor any package of T2's list: the fetch's effect modules, `site`, `raw_store` and `fetching`, among them. Import-linter's `as_packages = false`, which reads a package as its `__init__` alone, belongs to a whole contract, so the root has a contract of its own |
+| N | The Atlassian fetch's root, the records that its prepare reads, uses no effect and no use case, nor any package that the contract lists: the fetch's effect modules, `site`, `raw_store` and `fetching`, among them. Import-linter's `as_packages = false`, which reads a package as its `__init__` alone, belongs to a whole contract, so the root has a contract of its own |
 
 A orders the contexts, which B, applied per context, does not; C and D carry the order
 of the layers across contexts, which B cannot; I keeps the sources apart, and J the
-stages of each in their order, which A, ordering whole contexts, cannot; L keeps a
-converged context's decisions apart from its effects, as C keeps the layers', and N the
+stages of each in their order, which A, ordering whole contexts, cannot; L keeps the
+evaluation's decisions apart from its effects, as C keeps the layers', and N the
 Atlassian fetch's records apart from its effects. All but F count
 indirect imports too. None sees an import by name, as `main` makes of the entry and the
 run, or of the run alone: a test of `tests/test_cli.py` checks, in a fresh interpreter,
@@ -257,9 +257,6 @@ would only hide. Any other value is a record.
 
 ## Where a new module goes
 
-In a context that has converged, a new module follows
-[where the layout is going](#where-the-layout-is-going); in any other:
-
 1. Find the concern it serves, and so its context. A new source of documents is a new
    package under `sources/`, with its declaration, its table and a sub-package per stage it
    takes part in, `fetch/` and `prepare/`, each with its own layers; a line of the registry; and a
@@ -270,65 +267,3 @@ In a context that has converged, a new module follows
 3. Run `uv run lint-imports`. A broken contract says which import crosses a boundary;
    move the code, or the import, rather than the boundary. A module that fits no
    context needs a split, or a new context placed in contract A's order and H's list.
-
-## Where the layout is going
-
-The code has a budget to reach, 12,000 lines of code, 70 files and 160 types;
-[the trade-offs](trade-offs.md#a-budget-of-twelve-thousand-lines) say why. One plan at a
-time converges a context, or a part of one, to the layout below, bottom-up in contract
-A's order, so that no converged context is reopened; the sections above then describe
-only the contexts that have not converged, and shrink. `tests/test_code_size.py` holds
-each context's targets in lines, files and types, and lists those that have converged,
-which their targets then hold.
-
-- **T1. The contracts keep their intent.** The plan that converges a context rewrites
-  each over its modules: A, the order of the contexts; E, the mirror's readers never
-  read a source; G, declaring the command imports none of the packages that runs need;
-  H, Rich and requests in `observability` and `cli` alone; I, no source imports another;
-  J, within a source, its declaration, preparing, fetching and its settings, over
-  modules; K, lxml and Playwright in the Atlassian package alone; and the test that
-  keeps OpenTelemetry's SDK within `observability`. F, the network through effects only,
-  becomes `httpx` imported only by the modules that its contract names. B, C and D lapse
-  with the layers, T2 taking C's purpose.
-- **T2. Modules, not layers.** A context holds no `commands`, `options`, `app`,
-  `adapters` or `domain` sub-packages: a module per concept or concern, named by it. A
-  source keeps its declaration and its settings as modules, and its fetch and its
-  prepare each as a module or a flat package, so that J holds. Decisions stay apart from
-  effects: each converged context's contract names its pure modules, every other module
-  of it being an effect. A pure module imports no effect module of any context, nor
-  `httpx`, `sqlite3`, `subprocess`, `socket`, `ssl`, `requests`, `truststore`,
-  `certifi`, `anyio`, Playwright, the MCP SDK, structlog, `logging`, OpenTelemetry,
-  Rich, `os`, `sys`, `time`, `fcntl`, `tempfile`, `shutil`, `threading`, `secrets`,
-  `uuid`, `random`, `importlib` or `platformdirs`. It may build
-  paths with `pathlib`; reading or writing through them, `open`, and the clock through
-  `datetime.now` are findings of the review.
-- **T3. A port only where it pays.** A `Protocol` only where two implementations exist,
-  or where a test needs a fake of a server that the program calls, such as a model
-  server or a site; elsewhere the concrete class.
-- **T4. A record where data crosses a boundary.** A record for data that is served,
-  stored or passed between contexts, or that holds an invariant. An internal value stays
-  in its caller's variables, or is returned as a tuple only where its elements differ in
-  type or are unpacked at the call, else as a record; never a dict standing for a
-  record. No type re-spells another: such pairs are retired or unified, as the skill
-  `principles:concept-design` names the move. [Records](#records) describes the contexts
-  not yet converged, until the last plan rewrites it.
-- **T5. A docstring states the contract.** Ruff's docstring rules stay. A docstring
-  states, in a line or two, the contract that the name and the signature do not; a
-  comment does not stand in for it, comment lines being held by their ceilings. Text
-  that the program serves or prints, such as a tool's description or a command's help,
-  is product text, and is kept.
-- **T6. No module over 700 lines of code.**
-- **T7. Parity.** What the manifest, `tests/fixtures/parity.json`, the hand-written
-  reference pages ([the MCP tools](../reference/mcp-tools.md),
-  [the data layout](../reference/data-layout.md),
-  [telemetry](../reference/telemetry/README.md)) and the tests of behaviour hold is
-  kept, unless a plan's decision, approved by the user, changes it.
-- **T8. Each type has a home.** On [the concepts page](../reference/concepts.md), an
-  entry's **Home.**, after its **In the code.** and in the same form, a paragraph in a
-  core entry and a `- **Home.**` bullet in a context entry, names its types in plain
-  backticks. A type is homed by the concept it carries, an error by the concept it
-  refuses, a port by the concept it serves. *Mechanics* is a table,
-  `| Role | Home | Why |`, its role bare in the first cell: `wiring`, `adapter`,
-  `telemetry` or `utility`. *Not yet modelled* is a table, `| Concept | Meaning | Home |`,
-  of the concepts that a later plan defines. *Kept apart* holds one bullet per pair of
-  look-alikes, `` `A` and `B`: `` then the purpose of each.
