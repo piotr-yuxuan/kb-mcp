@@ -9,7 +9,6 @@ sig Trial { way: one Way, gave: Question -> Words }
 sig State { kept: set Question, expected: Question -> Words, judged: set Question, done: Trial -> Question }
 
 pred keep[pre, post: State, q: Question] {
-  q not in pre.kept
   post.kept = pre.kept + q
   post.expected = pre.expected
   post.judged = pre.judged

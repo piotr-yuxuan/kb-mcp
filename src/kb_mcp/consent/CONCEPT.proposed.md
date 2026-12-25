@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Let no text leave this machine unless I have said yes in the same run, so that what I was given to read, and what I ask
-about it, stay with me.
+Let no text leave this machine unless I have said yes in the same run, but for what a source needs in order to answer,
+so that what I was given to read, and what I ask about it, stay with me.
 
 ## Operational principle
 
@@ -11,7 +11,7 @@ Before text goes from the program to a server, the program finds out where the t
 on this machine, the server gets it. Where it would leave, because the server is elsewhere or hands it on to one that
 is, the server gets it only in a run for which I have said yes to that server, and my yes ends with that run: no
 setting says yes for me. Where the program cannot find out, the text counts as leaving. A folder that something else
-sends away, such as one that is synchronised or one that git follows, never gets text.
+may send away, such as one that is synchronised or one that git follows, never gets text, whatever I say.
 
 ## State
 
@@ -19,7 +19,8 @@ sends away, such as one that is synchronised or one that git follows, never gets
 
 ## Actions
 
-- say yes (run, server): during this run, I allow text to go to this server, and to whomever it hands it on.
+- say yes (run, server): during this run, I allow text to go to this server, and to whomever it hands it on. No
+  question of an agent says it for me.
 - send (run, server): text goes to the server.
 - hold back (run, server): no text goes to the server, and I am told that it would need my yes.
 - keep (folder): text is written there.

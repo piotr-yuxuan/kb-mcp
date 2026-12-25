@@ -23,7 +23,6 @@ sig State {
 sig Reading { shown: Document -> lone Text, at: one Moment }
 
 pred follow[pre, post: State, s: Scope] {
-  s not in pre.followed
   post.followed = pre.followed + s
   post.holds = pre.holds
   post.text = pre.text
@@ -33,7 +32,6 @@ pred follow[pre, post: State, s: Scope] {
   post.broken = pre.broken
 }
 pred unfollow[pre, post: State, s: Scope] {
-  s in pre.followed
   post.followed = pre.followed - s
   post.holds = pre.holds
   post.text = pre.text
@@ -78,7 +76,6 @@ pred forget[pre, post: State, s: Scope] {
   post.broken = pre.broken - s
 }
 pred forget_document[pre, post: State, d: Document] {
-  d in Scope.(pre.holds)
   post.holds = pre.holds - Scope -> d
   post.text = pre.text - d -> Text
   post.stood = pre.stood - d -> Moment
@@ -145,10 +142,42 @@ assert AnotherRefreshFinishes {
 check AnotherRefreshFinishes for 4
 
 -- "which reads every scope that is followed"
-assert AStoppedScopeIsStillFollowed {
-  all pre, post: State, s: Scope, r: Reading | break_off[pre, post, s, r] implies s in post.followed
+assert OnlyWhatIFollowIsRead {
+  all pre, post: State, s: Scope, r: Reading |
+    (read_whole[pre, post, s, r] or break_off[pre, post, s, r]) implies s in pre.followed and s in post.followed
 }
-check AStoppedScopeIsStillFollowed for 4
+check OnlyWhatIFollowIsRead for 4
+
+-- "from now on, this scope is one of those that a refresh reads"
+assert IChooseWhatIsFollowed {
+  all pre, post: State, s: Scope | step[pre, post] implies
+    ((follow[pre, post, s] implies s in post.followed) and
+     (s in post.followed - pre.followed implies follow[pre, post, s]) and
+     (s in pre.followed - post.followed implies (unfollow[pre, post, s] or forget[pre, post, s])))
+}
+check IChooseWhatIsFollowed for 4
+
+-- "its documents stay, and grow old"
+assert OnlyItsOwnReadingMakesAScopeNew {
+  all pre, post: State, s: Scope | step[pre, post] and post.as_of[s] != pre.as_of[s] implies
+    (forget[pre, post, s] or some r: Reading | read_whole[pre, post, s, r])
+}
+check OnlyItsOwnReadingMakesAScopeNew for 4
+
+-- "when its last reading broke
+-- off, why"
+assert OnlyItsOwnReadingBreaksAScope {
+  all pre, post: State, s: Scope | step[pre, post] and not (s in post.broken iff s in pre.broken) implies
+    (forget[pre, post, s] or some r: Reading | read_whole[pre, post, s, r] or break_off[pre, post, s, r])
+}
+check OnlyItsOwnReadingBreaksAScope for 4
+
+-- "the scope is followed no more, and all its documents are removed"
+assert NothingOfAForgottenScopeStays {
+  all pre, post: State, s: Scope | forget[pre, post, s] implies
+    (s not in post.followed + post.broken and no post.as_of[s] and no post.holds[s])
+}
+check NothingOfAForgottenScopeStays for 4
 
 -- "the scope stays as old as it was"
 assert BrokenReadingAgesNothing {

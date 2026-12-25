@@ -81,6 +81,12 @@ assert ShownToItsSiteAlone {
 }
 check ShownToItsSiteAlone for 4
 
+-- "as me, with its own credential"
+assert NeverReadAsNobody {
+  all s: State, r: Request | read[s, r] implies some r.shown and r.shown in r.to.(s.kept + s.lent)
+}
+check NeverReadAsNobody for 4
+
 -- "From then on that site is not read, the others are"
 assert OneSiteStopsAlone {
   all a, b: State, disj s, t: Site, r, q: Request |

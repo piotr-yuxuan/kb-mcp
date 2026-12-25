@@ -8,8 +8,9 @@ sig State {
   -- The names met with an identity, and those met without one.
   bears: Identity -> Name,
   bare: set Name,
-  -- The identities that I have said are one person.
-  joined: Identity -> Identity
+  -- What I have said: which identities are one person, and whom a name without an identity means.
+  joined: Identity -> Identity,
+  means: Name -> lone Identity
 }
 
 -- The identities of one person, from one of them.
@@ -19,62 +20,108 @@ pred meet[pre, post: State, n: Name, i: Identity] {
   post.bears = pre.bears + i -> n
   post.bare = pre.bare
   post.joined = pre.joined
+  post.means = pre.means
 }
 pred meet_bare[pre, post: State, n: Name] {
   post.bears = pre.bears
   post.bare = pre.bare + n
   post.joined = pre.joined
+  post.means = pre.means
 }
 pred join[pre, post: State, i, j: Identity] {
-  i != j
   post.bears = pre.bears
   post.bare = pre.bare
   post.joined = pre.joined + i -> j
+  post.means = pre.means
 }
-pred part[pre, post: State, i, j: Identity] {
-  i -> j in pre.joined
+pred mean[pre, post: State, n: Name, i: Identity] {
+  post.bears = pre.bears
+  post.bare = pre.bare
+  post.joined = pre.joined
+  post.means = pre.means ++ n -> i
+}
+pred take_back_join[pre, post: State, i, j: Identity] {
   post.bears = pre.bears
   post.bare = pre.bare
   post.joined = pre.joined - i -> j
+  post.means = pre.means
+}
+pred take_back_mean[pre, post: State, n: Name] {
+  post.bears = pre.bears
+  post.bare = pre.bare
+  post.joined = pre.joined
+  post.means = pre.means - n -> Identity
+}
+pred step[pre, post: State] {
+  (some n: Name, i: Identity | meet[pre, post, n, i] or mean[pre, post, n, i]) or
+  (some n: Name | meet_bare[pre, post, n] or take_back_mean[pre, post, n]) or
+  (some i, j: Identity | join[pre, post, i, j] or take_back_join[pre, post, i, j])
 }
 
--- What somebody who asks about a name is told: the identities of one person, or those of several.
-sig Told { one_person: set Identity, could_be: set Identity, by_name: lone Name, undecided: set Name }
--- The names without an identity that could be theirs, and could be somebody else's.
-fun open_names[s: State, who: set Identity]: set Name {
-  { n: s.bare & who.(s.bears) | some s.bears.n - who }
+-- What somebody who asks is told: one person, by their identities, or those of several; or a name that is known alone.
+-- Then, the names whose mentions without an identity count for them, and those that could be theirs or another's.
+sig Told {
+  one_person: set Identity,
+  could_be: set Identity,
+  by_name: lone Name,
+  counted: set Name,
+  undecided: set Name
+}
+pred mentions[s: State, t: Told] {
+  t.counted = { n: s.bare |
+    s.means[n] in t.one_person and (some s.means[n] or (some s.bears.n and s.bears.n in t.one_person)) }
+  t.undecided = { n: s.bare & (t.one_person).(s.bears) | no s.means[n] and some s.bears.n - t.one_person }
 }
 pred ask_identity[s: State, i: Identity, t: Told] {
   t.one_person = same[s, i]
   no t.could_be
   no t.by_name
-  t.undecided = open_names[s, same[s, i]]
+  mentions[s, t]
 }
 pred ask[s: State, n: Name, t: Told] {
-  let who = s.bears.n |
+  let who = s.bears.n + s.means[n] |
     (some i: who | who in same[s, i])
       implies (t.one_person = { i: Identity | some j: who | i in same[s, j] } and no t.could_be)
       else (no t.one_person and t.could_be = who)
-  t.by_name = { m: n & s.bare | no s.bears.m }
-  t.undecided = open_names[s, t.one_person]
-}
-
-pred step[pre, post: State] {
-  (some n: Name, i: Identity | meet[pre, post, n, i]) or
-  (some n: Name | meet_bare[pre, post, n]) or
-  (some i, j: Identity | join[pre, post, i, j]) or
-  (some i, j: Identity | part[pre, post, i, j])
+  t.by_name = { m: n & s.bare | no s.bears.m and no s.means[m] }
+  mentions[s, t]
 }
 
 -- "Two identities are one person only when I have said so"
 assert NeverJoinedUnasked {
   all pre, post: State, i, j: Identity |
     step[pre, post] and j in same[post, i] and j not in same[pre, i] implies
-      (some disj x, y: Identity | x -> y in post.joined - pre.joined)
+      (some x, y: Identity | join[pre, post, x, y])
 }
 check NeverJoinedUnasked for 4
 
--- "where the identities that bear it are of several persons, nobody is chosen"
+-- "One identity is one person, whatever
+-- names it bears."
+assert AnIdentityIsNeverOpen {
+  all s: State, i: Identity, t: Told |
+    ask_identity[s, i, t] implies i in t.one_person and no t.could_be and no t.by_name
+}
+check AnIdentityIsNeverOpen for 4
+
+-- "where I have joined one to a second and
+-- the second to a third, the three are one"
+assert ThreeAreOne {
+  all s: State, t: Told, i, j, k: Identity |
+    i -> j in s.joined and j -> k in s.joined and ask_identity[s, i, t] implies i + j + k in t.one_person
+}
+check ThreeAreOne for 4
+
+-- "A mention without an identity is of the person that I have said its name
+-- means"
+assert WhatISaidOfANameCounts {
+  all a, b: State, n: Name, disj i, j: Identity, t, u: Told |
+    n in a.bare and mean[a, b, n, i] and j not in same[b, i] and ask_identity[b, i, t] and ask_identity[b, j, u]
+      implies n in t.counted and n not in u.counted + u.undecided
+}
+check WhatISaidOfANameCounts for 4
+
+-- "Where the identities that bear it are of several persons,
+-- nobody is chosen"
 assert NobodyIsChosen {
   all s: State, n: Name, t: Told, disj i, j: Identity |
     ask[s, n, t] and i -> n in s.bears and j -> n in s.bears and no s.joined
@@ -82,48 +129,43 @@ assert NobodyIsChosen {
 }
 check NobodyIsChosen for 4
 
--- "whoever asks about one of these names is given one person, with every name and identity that is theirs"
+-- "Such a mention counts for none
+-- of them, and whoever asks about one of them is told of it."
+assert AnOpenMentionIsTold {
+  all s: State, n: Name, disj i, j: Identity, t: Told |
+    n in s.bare and no s.means[n] and i -> n in s.bears and j -> n in s.bears and no s.joined and
+    ask_identity[s, i, t] implies n in t.undecided and n not in t.counted
+}
+check AnOpenMentionIsTold for 4
+
+-- "with every name and identity that is theirs"
 assert EveryIdentityOfTheirs {
   all s: State, n: Name, t: Told, i, j: Identity |
     ask[s, n, t] and i in t.one_person and i -> j in s.joined implies j in t.one_person
 }
 check EveryIdentityOfTheirs for 4
 
--- "A name that no identity bears is one person by itself."
+-- "Where no identity bears the name, it is of somebody who is
+-- known by that name alone."
 assert ABareNameWaitsForItsIdentity {
   all a, b, c: State, n: Name, i: Identity, t, u: Told |
-    no a.bears.n and meet_bare[a, b, n] and ask[b, n, t] and meet[b, c, n, i] and ask[c, n, u]
-      implies t.by_name = n and no t.one_person and no u.by_name and i in u.one_person
+    no a.bears.n and no a.means[n] and meet_bare[a, b, n] and ask[b, n, t] and meet[b, c, n, i] and ask[c, n, u]
+      implies t.by_name = n and no t.one_person and no u.by_name and i in u.one_person and n in u.counted
 }
 check ABareNameWaitsForItsIdentity for 4
 
--- "where I have joined one to a
--- second and the second to a third, the three are one"
-assert ThreeAreOne {
-  all s: State, t: Told, i, j, k: Identity |
-    i -> j in s.joined and j -> k in s.joined and ask_identity[s, i, t] implies i + j + k in t.one_person
+-- "one thing that I said holds no more, and all else that I said stands"
+assert TakenBackIsAsBefore {
+  all a, b, c: State, n: Name, i, j: Identity |
+    ((join[a, b, i, j] and i -> j not in a.joined and take_back_join[b, c, i, j]) or
+    (mean[a, b, n, i] and no a.means[n] and take_back_mean[b, c, n]))
+      implies c.joined = a.joined and c.means = a.means and c.bears = a.bears and c.bare = a.bare
 }
-check ThreeAreOne for 4
+check TakenBackIsAsBefore for 4
 
--- "Such a name counts for none of them, and whoever asks about one of them is
--- told of it."
-assert AnOpenNameIsTold {
-  all s: State, n: Name, disj i, j: Identity, t: Told |
-    n in s.bare and i -> n in s.bears and j -> n in s.bears and no s.joined and ask_identity[s, i, t]
-      implies n in t.undecided and j not in t.one_person
-}
-check AnOpenNameIsTold for 4
-
--- "I take back a join that I made of these two; my other joins stand."
-assert PartedIsAsBefore {
-  all a, b, c: State, i, j: Identity |
-    join[a, b, i, j] and i -> j not in a.joined and part[b, c, i, j] implies c.joined = a.joined
-}
-check PartedIsAsBefore for 4
-
--- "After the sources have named people, each by a name and, where the source gives one, an identity"
+-- "After the sources have mentioned people"
 run Story {
   some disj a, b, c, d: State, disj i, j: Identity, n: Name, disj t, u: Told |
-    no a.bears and no a.bare and no a.joined and meet[a, b, n, i] and meet[b, c, n, j] and
+    no a.bears and no a.bare and no a.joined and no a.means and meet[a, b, n, i] and meet[b, c, n, j] and
     ask[c, n, t] and t.could_be = i + j and join[c, d, i, j] and ask[d, n, u] and u.one_person = i + j
 } for 4

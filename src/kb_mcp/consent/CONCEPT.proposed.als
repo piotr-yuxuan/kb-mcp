@@ -39,6 +39,21 @@ pred step[pre, post: State] {
   (some r: Run | end[pre, post, r])
 }
 
+-- "the server gets it only in a run for which I have said yes"
+assert NothingLeavesUnasked {
+  all pre, post: State, r: Run, v: Server |
+    step[pre, post] and r -> v in post.sent - pre.sent and v.ends_up = Elsewhere implies r -> v in pre.yes
+}
+check NothingLeavesUnasked for 4
+
+-- "no
+-- setting says yes for me"
+assert OnlySayingYesIsAYes {
+  all pre, post: State, r: Run, v: Server |
+    step[pre, post] and r -> v in post.yes - pre.yes implies say_yes[pre, post, r, v]
+}
+check OnlySayingYesIsAYes for 4
+
 -- "in a run for which I have said yes to that server"
 assert YesIsForOneRunAndOneServer {
   all a, b, c: State, r, q: Run, v, w: Server |
@@ -54,7 +69,7 @@ assert YesEndsWithTheRun {
 check YesEndsWithTheRun for 4
 
 -- "A folder that something else
--- sends away, such as one that is synchronised or one that git follows, never gets text."
+-- may send away, such as one that is synchronised or one that git follows, never gets text, whatever I say."
 assert NoFolderCarriesItAway {
   all pre, post: State, f: Folder |
     step[pre, post] and f in post.written - pre.written implies f.ends_up != Elsewhere

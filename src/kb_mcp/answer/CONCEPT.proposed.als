@@ -80,6 +80,13 @@ assert GivenIsFinal {
 }
 check GivenIsFinal for 4
 
+-- "a new answer takes up what this one left over"
+assert GoingOnLosesNothingAndEnds {
+  all a, b: State, x, y: Answer | go_on[a, b, x, y] implies
+    (b.quoted[y] + b.over[y] = a.over[x] and b.over[y] != a.over[x])
+}
+check GoingOnLosesNothingAndEnds for 4
+
 -- "a new answer takes up what this one left over, and names again the places that this one missed"
 assert WhatWasMissedStaysTold {
   all a, b, c: State, disj x, y: Answer |

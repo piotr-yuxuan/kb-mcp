@@ -10,23 +10,24 @@ sounds better.
 After I say which words of which documents answer a question, that question can be asked again and again, and each
 time it is known whether the search gave those words. When two ways of searching are tried on the same questions, I am
 told which one gives more of what I expected, and whether the difference is larger than chance would make it. A trial
-leaves out each question whose words no text holds any more, and tells me which. An evaluation changes no setting: I
-do.
+leaves out each question whose document no longer holds the words that I gave, and tells me which. An evaluation
+changes no setting: I do.
 
 ## State
 
 - The questions that were asked, in the words of whoever asked them, which are kept for good.
-- For each question that I have judged: the words that answer it, and where they stand, or that nothing does.
+- For each question that I have judged: the words that answer it, each with the document that holds them, or that
+  nothing does.
 - For each trial: the way of searching that was tried and, for each question that it asked, what came.
 
 ## Actions
 
 - keep (question): a question that somebody asked is kept.
 - judge (question, words): I say what answers it, or that nothing does. What I say last counts.
-- try (way of searching): each golden question whose words some text still holds is asked in this way, and what comes
+- try (way of searching): each golden question whose document still holds its words is asked in this way, and what comes
   is kept.
-- compare (trial, trial): what came to the questions that both asked is measured by what I said last of each, and I am
-  told which one gave more, and whether that can be chance.
+- compare (trial, trial): what came to the questions that both asked, and that are golden still, is measured by what I
+  said last of each, and I am told which one gave more, and whether that can be chance.
 
 ## Words to use
 
