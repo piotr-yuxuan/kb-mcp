@@ -63,7 +63,7 @@ uv run pytest -q tests/test_worklog.py -k urgent
 It fails, and the program says why in its own words:
 
 ```text
-No text has a priority: ask by kind, label, scope, source, status, transcript, who.
+No text has a priority: ask by kind, label, status, transcript.
 ```
 
 ## 3. Find where it goes
@@ -137,7 +137,7 @@ git checkout src/kb_mcp/person
 
 ## 6. Run the checks
 
-These four pass before every commit:
+These four pass before you hand a change on:
 
 ```bash
 uv run ruff check
@@ -155,7 +155,8 @@ uv run lint-imports
 uv run pytest -q -n 4
 ```
 
-Whoever has `four-loops` also runs `four-loops check`, which reads the `CONCEPT.md` of each
+`AGENTS.md` lists all the checks, with that of the invented company. Whoever has `four-loops` also
+runs `four-loops check`, which reads the `CONCEPT.md` of each
 folder. You changed none: what a fact is stands there already, and yours is one more.
 
 ## 7. Look at what you did

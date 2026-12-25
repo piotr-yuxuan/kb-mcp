@@ -42,10 +42,11 @@ files to keep in step with them.
 1. Its reader in `world/`, such as `confluence.py` or `worklog.py`, lists what the source shows:
    for each document its ref, and a revision that changes when the document does.
 2. Copy compares that with what it holds, and says which documents to read.
-3. The reader fetches these, four at once, and makes a `Document` of each: its title, its parts,
+3. The reader fetches these, a few at once, and makes a `Document` of each: its title, its parts,
    who wrote them and when.
 4. For each, in one transaction: Copy keeps it, Search cuts it into passages, Person takes note
-   of whom it names. A document that cannot be read is named, and the others go on.
+   of whom it names. One that cannot be read is counted, and the others go on, until so many
+   fail in a row that the source itself must be at fault.
 5. When all of the scope came, Copy marks as gone what the source shows no more, and the scope
    is known whole as of now. Else it keeps its age, and says why.
 6. At the end, if Consent agrees to the model's server, the model says what each new passage
@@ -55,14 +56,16 @@ files to keep in step with them.
 
 `syncs/asking.py`:
 
-1. Copy says how old each scope is: Answer begins with what could not be looked at.
-2. What the question is narrowed to is made into tags: Person turns a name into what one
-   person is known by, Search checks that a status or a label exists.
-3. If Consent agrees, the model says what the question means; if not, the answer says that only
+1. Evaluation keeps the question, for the day when I say what answers it, also where it is then
+   refused.
+2. If Consent agrees, the model says what the question means; if not, the answer says that only
    words were looked for.
-4. Search finds passages by their words and by their meaning, and joins the two orders.
-5. Answer quotes them, the best first, until it is full, and says what is left over.
-6. Evaluation keeps the question, for the day when I say what answers it.
+3. Copy says how old each scope is: Answer begins with what could not be looked at. From here to
+   the end, all is read as at one moment.
+4. What the question is narrowed to is made into tags: Person turns a name into what one
+   person is known by, Search checks that a status or a label exists.
+5. Search finds passages by their words and by their meaning, and joins the two orders.
+6. Answer quotes them, the best first, until it is full, and says what is left over.
 
 ## Where a change goes
 
@@ -71,9 +74,9 @@ files to keep in step with them.
 - **Another cut of the texts, or another order of the passages**: `search/` alone.
 - **Another fact of a document**, such as a priority: the reader gives it, and a question can be
   narrowed by it at once. No other code knows its name.
-- **How long an answer is**: `ROOM`, in `answer/`. Three pages reckon with it, and are changed with
-  it: [ask from a shell](../how-to/shell.md), [a model on this machine](../how-to/local-model.md)
-  and [which model](local-models.md).
+- **How long an answer is**: `ROOM`, in `answer/`. Four pages reckon with it, and are changed with
+  it: [the first copy](../tutorials/first-copy.md), [ask from a shell](../how-to/shell.md), [a
+  model on this machine](../how-to/local-model.md) and [the trade-offs](trade-offs.md).
 - **What a word means**: the entry first, which only the owner of the project accepts, then the
   code of its folder.
 

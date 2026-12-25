@@ -26,8 +26,8 @@ Any other name in the file is refused, a key or a token among them.
 
 The folder of the copy may not lie in a source, nor in a folder that git follows, nor in one that
 looks synchronised by its name, such as `Dropbox`, `OneDrive`, `Google Drive`, `iCloud`,
-`Nextcloud`, `Box` or `Mega`. On macOS, `Desktop`, `Documents` and the folders of cloud storage in
-`Library` count as such.
+`Nextcloud`, `Box` or `Mega`. `Desktop`, `Documents` and the folders of cloud storage in `Library`
+count as such, on Linux too: a Mac may synchronise them.
 
 ## In the environment alone
 

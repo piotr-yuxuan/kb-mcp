@@ -5,8 +5,10 @@ The program knows none of these. Another program, which does, writes the convers
 chose into a folder, in [the format of the archive](../reference/conversation-archive.md), and
 this one reads them there. It never writes in it.
 
+Give the folder in which the archive's `source.json` stands:
+
 ```bash
-kb-mcp follow chat ~/chat-archive
+kb-mcp follow chat ~/chat-archive/teams
 ```
 
 ```bash
@@ -18,7 +20,7 @@ This follows every conversation that the archive holds now, each as a scope of i
 alone, name them:
 
 ```bash
-kb-mcp follow chat ~/chat-archive loader-room
+kb-mcp follow chat ~/chat-archive/teams loader-room
 ```
 
 One that comes to the archive later is followed when you name it, or when you type the first

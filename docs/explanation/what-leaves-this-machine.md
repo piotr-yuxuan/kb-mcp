@@ -11,7 +11,7 @@ trade-offs](trade-offs.md#what-must-never-happen).
 |---|---|---|---|
 | a site that you follow | `refresh` | the keys of your spaces and projects, the numbers of the pages, and your sign-in | your `follow` |
 | the same site | `sign-in` | what you type in its window, and whom it knows you by there | your `sign-in` |
-| a model's server on this machine | `refresh`, `ask`, `evaluate`, and an agent's `ask` | the words of passages and of questions | nothing, once it was seen that it hands them on to nobody |
+| a model's server on this machine | `refresh`, `ask`, `evaluate`, and an agent's `ask` | the words of passages and of questions | nothing, once Ollama says that it hands them on to nobody; of any other server, `--send-text-to` |
 | a model's server elsewhere | the first three alone | the same | `--send-text-to`, typed for each run |
 
 Nobody else is asked anything. The program reports to nobody, looks for no newer version of

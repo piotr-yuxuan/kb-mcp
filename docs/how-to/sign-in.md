@@ -37,7 +37,7 @@ One sign-in serves Confluence and Jira where they are the same site.
 says so, and the copy stays as it was:
 
 ```text
-wiki/ENG: broken off: https://example.atlassian.net no longer takes my sign-in: run `kb-mcp sign-in https://example.atlassian.net`.
+wiki/ENG: broken off: https://example.atlassian.net no longer takes your sign-in: run `kb-mcp sign-in https://example.atlassian.net`.
 ```
 
 Sign in again, then type the same refresh.
@@ -48,8 +48,8 @@ Sign in again, then type the same refresh.
 kb-mcp sign-out example.atlassian.net
 ```
 
-This removes the cookies from this machine. If you fear that somebody else had them, also end
-the session at the site: in your Atlassian account, under Security, Recent devices.
+This removes the cookies from this machine. If you fear that somebody else had them, also have
+the site take them no more: in your Atlassian account, under Security, Recent devices.
 
 ## With a token
 
@@ -81,11 +81,11 @@ before a sign-in that is kept.
 
 | What is said | What to do |
 |---|---|
-| `I am not signed in to …` | sign in, or set the three variables |
+| `You are not signed in to …` | sign in, or set the three variables |
 | `… did not know who you are after 5 minutes` | sign in again, and stay on the site until the window closes |
 | `Chrome could not be started` | install Google Chrome, or use a token |
 | `… refused the token that was lent for this run` | see whether it was revoked, has ended, or has scopes, and whether the address is its account's |
-| `the site does not show me …` | open the space or the project in your browser: if it is closed to you there, ask whoever keeps it |
+| `the site does not show you …`, `the site shows you no space …` | open the space or the project in your browser: if it is closed to you there, ask whoever keeps it |
 
 [What leaves this machine](../explanation/what-leaves-this-machine.md) says where each
 credential stands.

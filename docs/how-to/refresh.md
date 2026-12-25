@@ -18,18 +18,22 @@ it is.
 The refresh names it, goes on with the others, and ends with status 1:
 
 ```text
-worklog/notes: broken off: /home/you/log is no folder: is its disk there?
+worklog/notes: broken off: todo.org cannot be read in /home/you/log (FileNotFoundError): is its disk there?
 kb-mcp: worklog/notes: not read whole. The same refresh takes them up again.
 ```
 
-`kb-mcp status` says it again at any time, with the day as of which each scope is known whole:
+`kb-mcp status` says it again at any time, with the moment as of which each scope is known
+whole, in UTC:
 
 ```bash
 kb-mcp status
 ```
 
-Until it is mended, every answer that concerns the scope begins by saying that it could not be
-looked at to its end.
+Until it is mended, whatever you ask or browse there begins by saying that the scope could not be
+looked at to its end. What you read by its ref says how old it is itself.
+
+A document that cannot be read does not stop the others: how many there were is said, with one of
+them. After twenty in a row the scope is given up, since the fault is then its source's.
 
 ## What is gone from its source
 

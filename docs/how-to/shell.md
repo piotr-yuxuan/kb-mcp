@@ -1,7 +1,7 @@
 # Use it from the shell
 
-What you asked for goes to the standard output, and all else to the standard error, so that
-answers can be piped. [The commands](../reference/commands.md) lists every option.
+Answers can be piped. [The commands](../reference/commands.md) lists every option, and says what
+goes to which output and what each status means.
 
 ## Look for something
 
@@ -16,11 +16,13 @@ kb-mcp ask "How do we roll back a release?" | less
 | in a time, when it was said or, for a page, last changed | `--since 2026-10`, `--until 2026-10-19` |
 | for a fact of the documents | `--having status=Done`, `--having label=api`; both, for both |
 
+Days, and all times that an answer gives, are in UTC.
+
 These add up: a passage must fit them all. Which facts there are, a wrong one tells you:
 
 ```console
 $ kb-mcp ask "ledger" --having colour=red
-kb-mcp: No text has a colour: ask by kind, label, scope, source, status, transcript, who.
+kb-mcp: No text has a colour: ask by kind, label, status, transcript.
 ```
 
 An answer holds about four pages. When there is more, its last line says how to go on, such as
@@ -48,14 +50,9 @@ lists what stands at the top of a scope; with a ref, what stands right below tha
 
 ## In a script
 
-| Status | What it means |
-|---|---|
-| 0 | all was done; for `ask`, also when nothing was found |
-| 1 | something was refused, or could not be read; the standard error says what |
-| 2 | the command was mistyped |
-| 130 | you stopped it with Ctrl-C |
-
-A command that writes asks first, and without a terminal refuses: give it `--yes`.
+A command that changes something of yours asks first, and without a terminal refuses: give it
+`--yes`. `ask` alone writes without asking: it keeps the question, by which you can [judge the
+search](judge-the-search.md).
 
 ```bash
 kb-mcp refresh --yes 2> ~/kb-refresh.log || echo "See ~/kb-refresh.log"

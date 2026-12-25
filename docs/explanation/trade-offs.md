@@ -16,14 +16,14 @@ Every request to a site is a GET, and a folder that is a source is opened for re
 
 ### I refresh by hand
 
-The copy changes only when I type `kb-mcp refresh`. The server never asks a source.
+The copy changes only when I type `kb-mcp refresh`. What answers my agents never asks a source.
 
 - **Why.** I choose when a site is read, and I am there when it wants me to sign in again,
   which only a person can do. The command that I type is also the one thing to remember when
   it was interrupted: the same one takes up what is left.
 - **Cost.** The copy is as old as its last refresh. So every answer says as of when each thing
   is known, and which place could not be looked at.
-- **Rejected.** A schedule, or a server that refreshes itself. Records of runs with a number to
+- **Rejected.** A schedule, or a refresh by whatever answers the agents. Records of runs with a number to
   resume each by: the copy knows by itself what it lacks.
 
 ### A scope is listed whole, each time
@@ -77,7 +77,7 @@ place: each list gives a passage 1 / (20 + its place).
   words than the page's. Joining places needs no common scale for two numbers that have none.
   With 60, the usual constant, the first place in one list loses to the 25th in both; with 20,
   it wins.
-- **Cost.** A model, on a server that must be running. Without one, words alone are looked for,
+- **Cost.** A model, whose own server must be running. Without one, words alone are looked for,
   and the answer says so. `deploy` does not find `deployment` by words: a stemmer knows one
   language, and the texts are in several.
 - **Rejected.** A model that reads the question again with each passage, a reranker. Measured on
@@ -106,7 +106,7 @@ person who bears it, or of nobody where there are several.
 - **Cost.** A nickname or a first name stays apart until I say whom it means. The program
   proposes pairs of identities that bear one name, and joins none.
 - **Rejected.** Likeness of names, initials, or a first name joined to whoever was at the
-  meeting: each joins two people now and then, without a word.
+  meeting: each joins two persons now and then, without a word.
 
 ### Judging the search is part of the program
 
@@ -122,12 +122,13 @@ Questions are kept as agents ask them; I say which words answer them; `evaluate`
 
 ### No text leaves this machine without a yes for that run
 
-A model on this machine is asked freely. Any other needs `--send-text-to`, typed for each run,
-with the server's address, and https.
+Ollama on this machine is asked freely, once it says that it runs the model itself. Any other
+server of a model needs `--send-text-to`, typed for each run, with its address; one that is
+elsewhere needs https too.
 
 - **Why.** What I may read belongs to my employer, and what I ask of it says much too. A setting
   would say yes for ever after one careless line.
-- **Cost.** A script that uses a server elsewhere must hold the option. A name such as
+- **Cost.** A script that uses such a server must hold the option. A name such as
   `my-machine.local` is not trusted, since a name can lead anywhere; only a number such as
   `127.0.0.1` is. Ollama itself can hand text on to its own cloud, so it is asked first.
 
@@ -171,8 +172,8 @@ it expects, naming the field and never what stood there.
 
 - **Why.** A wrong or empty value would be quoted by an agent as true. When a site changes, the
   message says where, and the mending is in one file.
-- **Cost.** A document may be refused for a field that hardly matters. It is named, the others
-  are read, and what the site sent is kept for the documents that were read before: when a
+- **Cost.** A document may be refused for a field that hardly matters. How many were is said,
+  with one of them, the others are read, and what the site sent is kept for the documents that were read before: when a
   reader is mended, they are made again without asking the site.
 
 ## How it is built
@@ -183,7 +184,7 @@ All that is kept is in `kb.sqlite`; the sign-ins alone are in `sign-in.sqlite`.
 
 - **Why.** SQLite comes with Python, searches words, and settles by itself who writes, what
   happens when the machine stops half-way, and how several readers go on meanwhile. The sign-ins
-  stand apart so that the server, which talks to agents, never opens them.
+  stand apart so that what answers the agents never opens them.
 - **Cost.** The documents are no longer files that another tool can search.
 - **Rejected.** Markdown files beside an index, with rules that keep the two in step.
 
@@ -198,9 +199,9 @@ The meaning of a question is compared with that of every passage, in memory.
 
 ### No model runs inside the program
 
-A server is asked over the interface that OpenAI made common, Ollama by default.
+A server of models is asked, over the interface that OpenAI made common: Ollama by default.
 
-- **Why.** The server uses the graphics processor, and the choice of the model is mine.
+- **Why.** Such a server uses the graphics processor, and the choice of the model is mine.
 - **Cost.** One more program to install and keep running. When a model is pulled again under the
   same name, Ollama says so and every meaning is learnt anew; another server says nothing, and
   meanings learnt before are kept.
@@ -222,7 +223,7 @@ The command line is made with what comes with Python, and completed by argcomple
 
 ### Answers are text
 
-The server gives text and no structured data, and an answer holds about 14,000 characters at
+`kb-mcp serve` gives text and no structured data, and an answer holds about 14,000 characters at
 most.
 
 - **Why.** An agent reads text, would pay for the same answer twice, and shares its attention

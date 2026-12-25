@@ -54,12 +54,14 @@ A question that cannot be judged so is named, with the reason, and the others ar
 kb-mcp evaluate
 ```
 
+Without [a model](search-by-meaning.md), type `kb-mcp evaluate --way words`.
+
 It asks each question by words, then by words and meaning together, and looks at what the first
 answer quotes:
 
 ```text
 Trial 1, words: 0.519 of the words that you expected came, over 79 questions; for 13 of them, in the first place.
-Trial 2, both, by qwen3-embedding:0.6b@ac6da0dfba84: …
+Trial 2, both, by qwen3-embedding:0.6b@ac6da0dfba84+f8d5: …
 Between trial 2 and trial 1: trial 2 gave … more, … (p = …). Of 79 questions, trial 2 gave more to …, less to …, and as much to ….
 ```
 
@@ -96,6 +98,8 @@ them to somebody who must not see your questions:
 ```bash
 python3 scripts/evaluate.py --questions questions.yaml --compare embeddinggemma
 ```
+
+It needs Python 3.12 or later, and has Ollama download each model that `--compare` names.
 
 The archive in `~/Downloads` holds numbers, names of models and refs, and no word of a question
 or a document. On macOS, `scripts/evaluate.command` runs it with a double click, on the

@@ -18,10 +18,9 @@ An agent that asks the copy reads a question, calls `ask`, reads the passages, p
   Analysis's questions of knowledge (AA-Omniscience), Qwen3.5 9B answered 14.7% right, and among
   the questions it did not answer right, it answered wrongly rather than declining 82% of the
   time. Its value here is to read and quote, which the server's answers make possible;
-- **hold the conversation**: each tool's answer is up to about 4,000 tokens, the server's
-  instructions and tools about 900, and the host adds its own. One `ask` and two `read` calls
-  put about 12,000 tokens of the copy in the context, hence 32,768 tokens for a host with short
-  instructions, 65,536 for Codex or Claude Code.
+- **hold the conversation**: the instructions of the host and of the server, the questions, and
+  every answer of a tool. [The guide](../how-to/local-model.md#2-give-the-model-room-for-the-answers)
+  reckons what these take, and gives the context to set.
 
 ## What fits in memory
 

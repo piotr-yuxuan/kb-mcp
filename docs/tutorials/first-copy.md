@@ -135,7 +135,7 @@ kb-mcp ask "zanzibar"
 ```
 
 ```text
-Nothing was found in chat/eur-buffer, chat/ledger-migration, chat/payments-engineering, chat/payouts-team, worklog/notes, worklog/transcripts, known whole as of 2026-10-20 09:00 or later.
+Nothing was found in chat/eur-buffer, chat/ledger-migration, chat/payments-engineering, chat/payouts-team, worklog/notes, worklog/transcripts, known whole as of 2026-10-20 09:00 UTC or later.
 ```
 
 It names the places that it looked at, and how old the oldest of them is here. Had one of them
