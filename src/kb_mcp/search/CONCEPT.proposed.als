@@ -1,0 +1,95 @@
+-- Search: the sentences of its entry, each stated so that it can break.
+
+sig Text {}
+sig Tag {}
+sig Word {}
+sig Meaning {}
+sig Passage { from: one Text, says: set Word, tags: set Tag }
+
+-- One way to cut a text into passages of it.
+sig Cut { of: one Text, into: set Passage }
+fact { all k: Cut | k.into.from in k.of }
+
+-- A question: its words, what it means, where a model could say so, and what it is narrowed to.
+sig Question { asks: set Word, means: lone Meaning, narrowed: set Tag }
+
+-- The passages that a question was given. Their order needs no claim.
+sig Reply { given: set Passage }
+
+sig State { cut: Text -> Passage, learnt: Passage -> lone Meaning }
+
+pred put[pre, post: State, k: Cut] {
+  post.cut = (pre.cut - k.of -> Passage) + k.of -> k.into
+  post.learnt = pre.learnt - (pre.cut[k.of] - k.into) -> Meaning
+}
+pred learn[pre, post: State, p: Passage, m: Meaning] {
+  p in Text.(pre.cut)
+  post.cut = pre.cut
+  post.learnt = pre.learnt ++ p -> m
+}
+pred take_out[pre, post: State, t: Text] {
+  some pre.cut[t]
+  post.cut = pre.cut - t -> Passage
+  post.learnt = pre.learnt - pre.cut[t] -> Meaning
+}
+-- Two meanings are close when they are one: how close is close enough does not matter here.
+pred ask[pre, post: State, q: Question, r: Reply] {
+  r.given = { p: Text.(pre.cut) |
+    q.narrowed in p.tags and (some p.says & q.asks or some pre.learnt[p] & q.means) }
+  post.cut = pre.cut
+  post.learnt = pre.learnt
+}
+pred step[pre, post: State] {
+  (some k: Cut | put[pre, post, k]) or
+  (some p: Passage, m: Meaning | learn[pre, post, p, m]) or
+  (some t: Text | take_out[pre, post, t]) or
+  (some q: Question, r: Reply | ask[pre, post, q, r])
+}
+
+-- What is true at every moment: a passage is of the text that it stands under, and only one in force is learnt.
+pred sound[s: State] {
+  all t: Text | s.cut[t].from in t
+  s.learnt.Meaning in Text.(s.cut)
+}
+
+-- "For each text: its passages"
+assert PassagesAreOfTheirText {
+  all pre, post: State | sound[pre] and step[pre, post] implies sound[post]
+}
+check PassagesAreOfTheirText for 4
+
+-- "the text is cut into passages, which take the place of those that it had"
+assert NothingOldIsGiven {
+  all a, b, c: State, k: Cut, q: Question, r: Reply |
+    sound[a] and put[a, b, k] and ask[b, c, q, r] implies (r.given & from.(k.of)) in k.into
+}
+check NothingOldIsGiven for 4
+
+-- "none of its passages is found any more"
+assert TakenOutIsNotFound {
+  all a, b, c: State, t: Text, q: Question, r: Reply |
+    sound[a] and take_out[a, b, t] and ask[b, c, q, r] implies no r.given & from.t
+}
+check TakenOutIsNotFound for 4
+
+-- "every passage that is given fits"
+assert EveryPassageFits {
+  all a, b: State, q: Question, r: Reply, p: Passage |
+    ask[a, b, q, r] and p in r.given implies no q.narrowed - p.tags
+}
+check EveryPassageFits for 4
+
+-- "When meaning cannot be had, passages are found by words alone"
+assert WordsAloneStillFind {
+  all a, b: State, q: Question, r: Reply, p: Passage |
+    ask[a, b, q, r] and no q.means and p in Text.(a.cut) and q.narrowed in p.tags and some p.says & q.asks
+      implies p in r.given
+}
+check WordsAloneStillFind for 4
+
+-- "those that share its words, and those that share its meaning"
+run Story {
+  some disj a, b, c: State, k: Cut, q: Question, r: Reply, disj p1, p2: Passage, m: Meaning |
+    no a.cut and no a.learnt and put[a, b, k] and k.into = p1 + p2 and learn[b, c, p2, m] and
+    no p2.says & q.asks and q.means = m and some p1.says & q.asks and ask[c, c, q, r] and r.given = p1 + p2
+} for 4

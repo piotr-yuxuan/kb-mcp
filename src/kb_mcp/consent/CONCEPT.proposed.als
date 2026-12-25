@@ -1,0 +1,72 @@
+-- Consent: the sentences of its entry, each stated so that it can break.
+
+sig Run {}
+abstract sig Where {}
+one sig Here, Elsewhere extends Where {}
+sig Server { lies: one Where }
+-- A folder, and where what it holds ends up: here alone, or elsewhere too.
+sig Folder { ends_up: one Where }
+
+sig State { yes: Run -> Server, sent: Run -> Server, written: set Folder }
+
+pred say_yes[pre, post: State, r: Run, v: Server] {
+  post.yes = pre.yes + r -> v
+  post.sent = pre.sent
+  post.written = pre.written
+}
+pred send[pre, post: State, r: Run, v: Server] {
+  v.lies = Here or v in pre.yes[r]
+  post.sent = pre.sent + r -> v
+  post.yes = pre.yes
+  post.written = pre.written
+}
+pred keep[pre, post: State, f: Folder] {
+  f.ends_up = Here
+  post.written = pre.written + f
+  post.sent = pre.sent
+  post.yes = pre.yes
+}
+pred end[pre, post: State, r: Run] {
+  post.yes = pre.yes - r -> Server
+  post.sent = pre.sent
+  post.written = pre.written
+}
+pred step[pre, post: State] {
+  (some r: Run, v: Server | say_yes[pre, post, r, v]) or
+  (some r: Run, v: Server | send[pre, post, r, v]) or
+  (some f: Folder | keep[pre, post, f]) or
+  (some r: Run | end[pre, post, r])
+}
+
+-- "One elsewhere gets it only in a run for which I have said yes to that server"
+assert YesIsForOneRunAndOneServer {
+  all a, b, c: State, r, q: Run, v, w: Server |
+    no a.yes and say_yes[a, b, r, v] and w.lies = Elsewhere and send[b, c, q, w] implies q = r and w = v
+}
+check YesIsForOneRunAndOneServer for 4
+
+-- "my yes ends with that run"
+assert YesEndsWithTheRun {
+  all a, b, c: State, r: Run, v: Server |
+    v.lies = Elsewhere and end[a, b, r] implies not send[b, c, r, v]
+}
+check YesEndsWithTheRun for 4
+
+-- "A folder that something else sends away, such as one that is synchronised or one that git"
+assert NoFolderCarriesItAway {
+  all pre, post: State, f: Folder |
+    step[pre, post] and f in post.written - pre.written implies f.ends_up != Elsewhere
+}
+check NoFolderCarriesItAway for 4
+
+-- "A server on this machine gets"
+run HereNeedsNoYes {
+  some disj a, b: State, r: Run, v: Server | no a.yes and v.lies = Here and send[a, b, r, v]
+} for 4
+
+-- "Before text goes from the program to a server"
+run Story {
+  some disj a, b, c, d: State, r: Run, v: Server |
+    v.lies = Elsewhere and no a.yes and no a.sent and no a.written and
+    say_yes[a, b, r, v] and send[b, c, r, v] and end[c, d, r] and v in d.sent[r] and no d.yes
+} for 4

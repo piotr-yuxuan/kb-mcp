@@ -1,0 +1,49 @@
+# Evaluation
+
+## Purpose
+
+Know whether a change makes the answers to my own questions better before I live with it, instead of trusting that it
+sounds better.
+
+## Operational principle
+
+After I say which words of which documents answer a question, that question can be asked again and again, and each
+time it is known whether the search gave those words. When two ways of searching are tried on the same questions, I am
+told which one gives more of what I expected, and whether the difference is larger than chance would make it. An
+evaluation changes no setting: I do.
+
+## State
+
+- The questions that were asked, in the words of whoever asked them, which are kept for good.
+- For each question that I have judged: the words that answer it, and where they stand, or that nothing does.
+- For each trial: the way of searching that was tried and, for each question, how much of what I expected it gave.
+
+## Actions
+
+- keep (question): a question that somebody asked is kept.
+- judge (question, words): I say what answers it.
+- try (way of searching): each judged question is asked in this way, and what came is compared with what I expected.
+- compare (trial, trial): I am told which one gave more, and whether that can be chance.
+
+## Words to use
+
+- evaluation
+- golden question: a question that I have judged
+- trial: all the golden questions asked once, in one way
+
+## Words to avoid
+
+- benchmark: say evaluation
+- test: a test says that the program does what it promises
+
+## Generic over
+
+Ways of searching: an evaluation needs to know which one it tried, and what it gave.
+
+## What it is not
+
+A judge of what an agent makes of an answer. Nor a rule that picks a setting.
+
+## Done here and nowhere else
+
+Saying whether one way of searching answers better than another.

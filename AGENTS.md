@@ -147,4 +147,14 @@ in the owner's words what it means: read it before you write there.
   `four-loops accept <concept>`. Where such a file is there already, go on from it: it waits for the owner too.
   When an edit is refused with "File is in a directory that is denied by your permission settings", this is why.
 - Before each commit, run `four-loops check` and mend every error. What awaits the owner is no error.
+
+The concepts, each with its folder:
+
+- **Answer** (`src/kb_mcp/answer/`): only proposed. Its text waits for the owner in `CONCEPT.proposed.md`.
+- **Consent** (`src/kb_mcp/consent/`): only proposed. Its text waits for the owner in `CONCEPT.proposed.md`.
+- **Copy** (`src/kb_mcp/copy/`): only proposed. Its text waits for the owner in `CONCEPT.proposed.md`.
+- **Evaluation** (`src/kb_mcp/evaluation/`): only proposed. Its text waits for the owner in `CONCEPT.proposed.md`.
+- **Person** (`src/kb_mcp/person/`): only proposed. Its text waits for the owner in `CONCEPT.proposed.md`.
+- **Search** (`src/kb_mcp/search/`): only proposed. Its text waits for the owner in `CONCEPT.proposed.md`.
+- **Sign-in** (`src/kb_mcp/sign_in/`): only proposed. Its text waits for the owner in `CONCEPT.proposed.md`.
 <!-- /four-loops:page -->
