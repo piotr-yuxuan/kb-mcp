@@ -23,11 +23,12 @@ pred judge[pre, post: State, q: Question, w: set Words] {
   post.done = pre.done
 }
 pred try[pre, post: State, t: Trial] {
-  no pre.done[t] and some pre.judged
+  no pre.done[t] and some pre.expected
   post.kept = pre.kept
   post.expected = pre.expected
   post.judged = pre.judged
-  post.done = pre.done + t -> pre.judged
+  -- A question that nothing answers is not golden, and is not asked.
+  post.done = pre.done + t -> pre.expected.Words
 }
 pred step[pre, post: State] {
   (some q: Question | keep[pre, post, q]) or
@@ -48,6 +49,13 @@ assert OnlyJudgedQuestionsAreTried {
   all pre, post: State | sound[pre] and step[pre, post] implies sound[post]
 }
 check OnlyJudgedQuestionsAreTried for 4
+
+-- "one that nothing answers is not golden"
+assert NothingToExpectIsNotTried {
+  all a, b, c: State, q: Question, t: Trial |
+    judge[a, b, q, none] and try[b, c, t] implies q not in c.done[t]
+}
+check NothingToExpectIsNotTried for 4
 
 -- "which are kept for good"
 assert QuestionsAreKeptForGood {

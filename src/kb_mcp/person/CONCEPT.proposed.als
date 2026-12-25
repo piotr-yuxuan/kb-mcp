@@ -39,13 +39,24 @@ pred part[pre, post: State, i, j: Identity] {
 }
 
 -- What somebody who asks about a name is told: the identities of one person, or those of several.
-sig Told { one_person: set Identity, could_be: set Identity, by_name: lone Name }
+sig Told { one_person: set Identity, could_be: set Identity, by_name: lone Name, undecided: set Name }
+-- The names without an identity that could be theirs, and could be somebody else's.
+fun open_names[s: State, who: set Identity]: set Name {
+  { n: s.bare & who.(s.bears) | some s.bears.n - who }
+}
+pred ask_identity[s: State, i: Identity, t: Told] {
+  t.one_person = same[s, i]
+  no t.could_be
+  no t.by_name
+  t.undecided = open_names[s, same[s, i]]
+}
 pred ask[s: State, n: Name, t: Told] {
   let who = s.bears.n |
     (some i: who | who in same[s, i])
       implies (t.one_person = { i: Identity | some j: who | i in same[s, j] } and no t.could_be)
       else (no t.one_person and t.could_be = who)
   t.by_name = { m: n & s.bare | no s.bears.m }
+  t.undecided = open_names[s, t.one_person]
 }
 
 pred step[pre, post: State] {
@@ -55,7 +66,7 @@ pred step[pre, post: State] {
   (some i, j: Identity | part[pre, post, i, j])
 }
 
--- "Two identities are one person only when I have said so."
+-- "Two identities are one person only when I have said so"
 assert NeverJoinedUnasked {
   all pre, post: State, i, j: Identity |
     step[pre, post] and j in same[post, i] and j not in same[pre, i] implies
@@ -86,7 +97,24 @@ assert ABareNameWaitsForItsIdentity {
 }
 check ABareNameWaitsForItsIdentity for 4
 
--- "I take that back"
+-- "where I have joined one to a
+-- second and the second to a third, the three are one"
+assert ThreeAreOne {
+  all s: State, t: Told, i, j, k: Identity |
+    i -> j in s.joined and j -> k in s.joined and ask_identity[s, i, t] implies i + j + k in t.one_person
+}
+check ThreeAreOne for 4
+
+-- "Such a name counts for none of them, and whoever asks about one of them is
+-- told of it."
+assert AnOpenNameIsTold {
+  all s: State, n: Name, disj i, j: Identity, t: Told |
+    n in s.bare and i -> n in s.bears and j -> n in s.bears and no s.joined and ask_identity[s, i, t]
+      implies n in t.undecided and j not in t.one_person
+}
+check AnOpenNameIsTold for 4
+
+-- "I take back a join that I made of these two; my other joins stand."
 assert PartedIsAsBefore {
   all a, b, c: State, i, j: Identity |
     join[a, b, i, j] and i -> j not in a.joined and part[b, c, i, j] implies c.joined = a.joined

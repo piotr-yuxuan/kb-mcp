@@ -12,6 +12,8 @@ sig State {
   -- The documents of each scope, each in one scope at most.
   holds: Scope -> Document,
   text: Document -> lone Text,
+  -- As of when a document stood so, and as of when a scope is known whole.
+  stood: Document -> lone Moment,
   as_of: Scope -> lone Moment,
   gone: Document -> lone Moment,
   broken: set Scope
@@ -25,6 +27,7 @@ pred follow[pre, post: State, s: Scope] {
   post.followed = pre.followed + s
   post.holds = pre.holds
   post.text = pre.text
+  post.stood = pre.stood
   post.as_of = pre.as_of
   post.gone = pre.gone
   post.broken = pre.broken
@@ -34,6 +37,7 @@ pred unfollow[pre, post: State, s: Scope] {
   post.followed = pre.followed - s
   post.holds = pre.holds
   post.text = pre.text
+  post.stood = pre.stood
   post.as_of = pre.as_of
   post.gone = pre.gone
   post.broken = pre.broken
@@ -43,6 +47,7 @@ pred read_whole[pre, post: State, s: Scope, r: Reading] {
   let found = r.shown.Text, missing = pre.holds[s] - r.shown.Text {
     post.holds = (pre.holds - Scope -> found) + s -> found
     post.text = pre.text ++ r.shown
+    post.stood = pre.stood ++ found -> r.at
     post.gone = (pre.gone - found -> Moment) + (missing - pre.gone.Moment) -> r.at
   }
   post.followed = pre.followed
@@ -54,6 +59,7 @@ pred break_off[pre, post: State, s: Scope, r: Reading] {
   let found = r.shown.Text {
     post.holds = (pre.holds - Scope -> found) + s -> found
     post.text = pre.text ++ r.shown
+    post.stood = pre.stood ++ found -> r.at
     post.gone = pre.gone - found -> Moment
   }
   post.followed = pre.followed
@@ -64,40 +70,63 @@ pred forget[pre, post: State, s: Scope] {
   let dropped = pre.holds[s] {
     post.holds = pre.holds - s -> Document
     post.text = pre.text - dropped -> Text
+    post.stood = pre.stood - dropped -> Moment
     post.gone = pre.gone - dropped -> Moment
   }
-  post.followed = pre.followed
+  post.followed = pre.followed - s
   post.as_of = pre.as_of - s -> Moment
   post.broken = pre.broken - s
+}
+pred forget_document[pre, post: State, d: Document] {
+  d in Scope.(pre.holds)
+  post.holds = pre.holds - Scope -> d
+  post.text = pre.text - d -> Text
+  post.stood = pre.stood - d -> Moment
+  post.gone = pre.gone - d -> Moment
+  post.followed = pre.followed
+  post.as_of = pre.as_of
+  post.broken = pre.broken
 }
 pred step[pre, post: State] {
   (some s: Scope | follow[pre, post, s]) or
   (some s: Scope | unfollow[pre, post, s]) or
   (some s: Scope, r: Reading | read_whole[pre, post, s, r]) or
   (some s: Scope, r: Reading | break_off[pre, post, s, r]) or
-  (some s: Scope | forget[pre, post, s])
+  (some s: Scope | forget[pre, post, s]) or
+  (some d: Document | forget_document[pre, post, d])
 }
 
--- What is true at every moment: a document is in one scope, and what is held has a text.
+-- What is true at every moment: a document is in one scope, and what is held has a text and a date.
 pred sound[s: State] {
   all d: Document | lone s.holds.d
   Scope.(s.holds) = s.text.Text
+  Scope.(s.holds) = s.stood.Moment
   s.gone.Moment in Scope.(s.holds)
 }
 
--- "For each scope: its documents"
+-- "in one scope of its source at a time"
 assert EachInOneScope {
   all pre, post: State | sound[pre] and step[pre, post] implies sound[post]
 }
 check EachInOneScope for 4
 
--- "each document that the scope showed can be read here as it stood then"
+-- "as it
+-- stood at the last reading that showed it"
 assert ReadAsItStood {
   all pre, post: State, s: Scope, r: Reading |
-    read_whole[pre, post, s, r] implies
-      (all d: r.shown.Text | d in post.holds[s] and post.text[d] = r.shown[d] and no post.gone[d])
+    (read_whole[pre, post, s, r] or break_off[pre, post, s, r]) implies
+      (all d: r.shown.Text |
+        d in post.holds[s] and post.text[d] = r.shown[d] and post.stood[d] = r.at and no post.gone[d])
 }
 check ReadAsItStood for 4
+
+-- "the copy says as of when that"
+assert NoOtherDateMoves {
+  all pre, post: State, s: Scope, r: Reading, d: Document |
+    (read_whole[pre, post, s, r] or break_off[pre, post, s, r]) and no r.shown[d] implies
+      post.stood[d] = pre.stood[d] and post.text[d] = pre.text[d]
+}
+check NoOtherDateMoves for 4
 
 -- "A scope that cannot be read to its end fails alone"
 assert OthersGoOn {
@@ -121,7 +150,7 @@ assert AStoppedScopeIsStillFollowed {
 }
 check AStoppedScopeIsStillFollowed for 4
 
--- "it keeps the documents that came, and stays as old as it was"
+-- "the scope stays as old as it was"
 assert BrokenReadingAgesNothing {
   all pre, post: State, s: Scope, r: Reading |
     sound[pre] and break_off[pre, post, s, r] implies
@@ -129,13 +158,31 @@ assert BrokenReadingAgesNothing {
 }
 check BrokenReadingAgesNothing for 4
 
--- "A document that a whole reading no longer shows stays in the copy"
+-- "One that another scope shows has moved there, and is not gone."
+assert MovedIsNotGone {
+  all a, b, c: State, disj s, o: Scope, d: Document, r, q: Reading |
+    sound[a] and d in a.holds[s] and
+    ((some r.shown[d] and no q.shown[d] and read_whole[a, b, o, r] and read_whole[b, c, s, q]) or
+     (no q.shown[d] and some r.shown[d] and read_whole[a, b, s, q] and read_whole[b, c, o, r]))
+      implies d in c.holds[o] and no c.gone[d]
+}
+check MovedIsNotGone for 4
+
+-- "Nothing takes a
+-- document out of the copy but my asking for it to be forgotten."
 assert NothingLeavesUnasked {
   all pre, post: State, d: Document |
     step[pre, post] and d in Scope.(pre.holds) and d not in Scope.(post.holds) implies
-      (some s: Scope | d in pre.holds[s] and no post.holds[s] and no post.as_of[s] and post.followed = pre.followed)
+      forget_document[pre, post, d] or (some s: Scope | d in pre.holds[s] and forget[pre, post, s])
 }
 check NothingLeavesUnasked for 4
+
+-- "a scope that still shows it brings it back"
+assert ShownAgainComesBack {
+  all a, b, c: State, s: Scope, d: Document, r: Reading |
+    forget_document[a, b, d] and read_whole[b, c, s, r] and some r.shown[d] implies d in c.holds[s] and no c.gone[d]
+}
+check ShownAgainComesBack for 4
 
 -- "is said to be gone from that reading on, until its scope shows it again"
 assert GoneFromTheFirstReadingWithoutIt {
@@ -145,10 +192,10 @@ assert GoneFromTheFirstReadingWithoutIt {
 }
 check GoneFromTheFirstReadingWithoutIt for 4
 
--- "After I follow a scope of a source, and the scope has been read whole, each document that the scope showed can be"
+-- "After I follow a scope of a source and refresh my copy"
 run Story {
   some disj a, b, c, d: State, s: Scope, r1, r2: Reading, x: Document |
-    no a.followed and no a.holds and no a.text and no a.as_of and no a.gone and no a.broken and
+    no a.followed and no a.holds and no a.text and no a.stood and no a.as_of and no a.gone and no a.broken and
     follow[a, b, s] and some r1.shown[x] and read_whole[b, c, s, r1] and no r2.shown[x] and
     r1.at != r2.at and read_whole[c, d, s, r2] and d.text[x] = r1.shown[x] and d.gone[x] = r2.at
 } for 4

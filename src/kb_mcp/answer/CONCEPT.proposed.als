@@ -15,7 +15,7 @@ sig State {
 
 pred quote[pre, post: State, a: Answer, i: Item] {
   no pre.says[a]
-  -- Whether there is room is not said here: both can happen.
+  -- Whether there is room is not said here: both can happen. An item is as small as it need be to fit or not.
   (post.quoted = pre.quoted + a -> i and post.over = pre.over) or
   (post.quoted = pre.quoted and post.over = pre.over + a -> i)
   post.missed = pre.missed
@@ -56,14 +56,14 @@ pred step[pre, post: State] {
   (some a, b: Answer | go_on[pre, post, a, b])
 }
 
--- "An answer that quotes nothing says that nothing was found only when everything that was asked about could be looked at"
+-- "says that nothing was found only when there is no such place"
 assert NoSilenceForProof {
   all a, b, c, d: State, x: Answer, p: Place |
     miss[a, b, x, p] and step[b, c] and give[c, d, x] implies d.says[x] != Nothing
 }
 check NoSilenceForProof for 4
 
--- "What does not fit in the answer is not dropped in silence"
+-- "What does not fit is not dropped in silence"
 assert NothingIsDropped {
   all a, b, c, d: State, x: Answer, i: Item |
     quote[a, b, x, i] and step[b, c] and give[c, d, x] implies
@@ -80,14 +80,14 @@ assert GivenIsFinal {
 }
 check GivenIsFinal for 4
 
--- "a new answer takes up what this one left over"
+-- "a new answer takes up what this one left over, and names again the places that this one missed"
 assert WhatWasMissedStaysTold {
   all a, b, c: State, disj x, y: Answer |
     some a.missed[x] and go_on[a, b, x, y] and give[b, c, y] implies c.says[y] = NotAllLookedAt
 }
 check WhatWasMissedStaysTold for 4
 
--- "After passages are quoted in an answer"
+-- "After something is quoted in an answer"
 run Story {
   some disj a, b, c, d, e: State, disj x, y: Answer, disj i, j: Item |
     no a.quoted and no a.over and no a.missed and no a.says and

@@ -4,7 +4,9 @@ sig Text {}
 sig Tag {}
 sig Word {}
 sig Meaning {}
-sig Passage { from: one Text, says: set Word, tags: set Tag }
+-- A part of a text, such as one message, with what is known of it.
+sig Part { tags: set Tag }
+sig Passage { from: one Text, says: set Word, parts: some Part }
 
 -- One way to cut a text into passages of it.
 sig Cut { of: one Text, into: set Passage }
@@ -33,9 +35,11 @@ pred take_out[pre, post: State, t: Text] {
   post.learnt = pre.learnt - pre.cut[t] -> Meaning
 }
 -- Two meanings are close when they are one: how close is close enough does not matter here.
+-- A passage fits a narrowing when one of its parts does, whole.
+pred fits[p: Passage, q: Question] { some x: p.parts | q.narrowed in x.tags }
 pred ask[pre, post: State, q: Question, r: Reply] {
   r.given = { p: Text.(pre.cut) |
-    q.narrowed in p.tags and (some p.says & q.asks or some pre.learnt[p] & q.means) }
+    fits[p, q] and (some p.says & q.asks or some pre.learnt[p] & q.means) }
   post.cut = pre.cut
   post.learnt = pre.learnt
 }
@@ -58,7 +62,8 @@ assert PassagesAreOfTheirText {
 }
 check PassagesAreOfTheirText for 4
 
--- "the text is cut into passages, which take the place of those that it had"
+-- "They take the place of the passages that
+-- it had."
 assert NothingOldIsGiven {
   all a, b, c: State, k: Cut, q: Question, r: Reply |
     sound[a] and put[a, b, k] and ask[b, c, q, r] implies (r.given & from.(k.of)) in k.into
@@ -72,17 +77,19 @@ assert TakenOutIsNotFound {
 }
 check TakenOutIsNotFound for 4
 
--- "every passage that is given fits"
+-- "every passage that is given holds a part that fits"
 assert EveryPassageFits {
   all a, b: State, q: Question, r: Reply, p: Passage |
-    ask[a, b, q, r] and p in r.given implies no q.narrowed - p.tags
+    ask[a, b, q, r] and p in r.given implies not (all x: p.parts | some q.narrowed - x.tags)
 }
 check EveryPassageFits for 4
 
--- "When meaning cannot be had, passages are found by words alone"
+-- "Where the meaning of the question is not known, or that
+-- of some passages, only words can find them"
 assert WordsAloneStillFind {
   all a, b: State, q: Question, r: Reply, p: Passage |
-    ask[a, b, q, r] and no q.means and p in Text.(a.cut) and q.narrowed in p.tags and some p.says & q.asks
+    ask[a, b, q, r] and (no q.means or no a.learnt[p]) and p in Text.(a.cut) and fits[p, q] and
+    some p.says & q.asks
       implies p in r.given
 }
 check WordsAloneStillFind for 4

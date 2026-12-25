@@ -7,27 +7,29 @@ from where it comes and how old it is, take no order from it, and take no silenc
 
 ## Operational principle
 
-After passages are quoted in an answer, each stands between marks that its own words cannot close, with the ref by
-which its document is opened, and as of when it is known. What does not fit in the answer is not dropped in silence:
-the answer says that there is more, and how to ask for it. An answer that quotes nothing says that nothing was found
-only when everything that was asked about could be looked at; otherwise it names what could not.
+After something is quoted in an answer, it stands there between marks that its own words cannot close, with the ref
+by which its document is opened, and as of when it is known. What does not fit is not dropped in silence: the answer
+says that there is more, and how to ask for it. An answer names each place that was asked about and could not be
+looked at, and says that nothing was found only when there is no such place.
 
 ## State
 
-- For each answer: what it quotes, in order, each with its ref and as of when; what is left over; what could not be
-  looked at, and why; and, once it is given, what it says of itself: found, nothing, or not everything looked at.
+- For each answer: what it quotes, in order, each with its ref and as of when; what is left over; which places could
+  not be looked at, and why; and whether it is given.
 
 ## Actions
 
-- quote (item, ref, as of): the item is quoted, where there is room for it, else it is left over.
-- miss (place, reason): this place was asked about, and could not be looked at.
+- begin (places): somebody asked, and their question is about these places.
+- quote (item, ref, as of): the item is quoted as far as there is room for it, and the rest is left over.
+- miss (place, reason): one of these places could not be looked at.
 - give: the answer is written, and changes no more.
-- go on (answer): a new answer takes up what this one left over.
+- go on (answer): a new answer takes up what this one left over, and names again the places that this one missed.
 
 ## Words to use
 
 - answer
 - quote: to give the words of a document as they stand there, between marks
+- place: what a question is asked about, and may fail to be looked at, such as one scope
 - room: how much one answer may hold, so that it leaves an agent the space to think
 - left over: what was found, and did not fit
 
@@ -40,7 +42,7 @@ only when everything that was asked about could be looked at; otherwise it names
 ## Generic over
 
 Items: an answer needs to know the words of what it quotes, its ref and as of when it is, whether it is a passage, a
-whole document or a list of titles.
+whole document or one title of a list.
 
 ## What it is not
 

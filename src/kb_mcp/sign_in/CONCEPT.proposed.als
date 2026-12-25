@@ -3,60 +3,81 @@
 sig Site {}
 sig Credential {}
 
-sig State { proof: Site -> lone Credential, refused: set Site }
+-- What a sign-in left on this machine, what was lent for the run under way, and who takes it no more.
+sig State { kept: Site -> lone Credential, lent: Site -> lone Credential, refused: set Site }
 
 -- One request to a site, with what was shown to it.
 sig Request { to: one Site, shown: lone Credential }
 
+-- What a request to a site would show: what was lent, else what was kept.
+fun proof[s: State]: Site -> Credential { s.kept ++ s.lent }
+
 pred sign_in[pre, post: State, s: Site, c: Credential] {
-  c not in Site.(pre.proof)
-  post.proof = pre.proof ++ s -> c
+  c not in Site.(pre.kept + pre.lent)
+  post.kept = pre.kept ++ s -> c
+  post.lent = pre.lent
   post.refused = pre.refused - s
 }
+pred lend[pre, post: State, s: Site, c: Credential] {
+  c not in Site.(pre.kept + pre.lent)
+  post.lent = pre.lent ++ s -> c
+  post.kept = pre.kept
+  post.refused = pre.refused - s
+}
+pred end_run[pre, post: State] {
+  no post.lent
+  post.kept = pre.kept
+  post.refused = pre.refused - pre.lent.Credential
+}
 pred renew[pre, post: State, s: Site, c: Credential] {
-  some pre.proof[s] and s not in pre.refused and c not in Site.(pre.proof)
-  post.proof = pre.proof ++ s -> c
+  some proof[pre][s] and s not in pre.refused and c not in Site.(pre.kept + pre.lent)
+  some pre.lent[s] implies (post.lent = pre.lent ++ s -> c and post.kept = pre.kept)
+    else (post.kept = pre.kept ++ s -> c and post.lent = pre.lent)
   post.refused = pre.refused
 }
 pred expire[pre, post: State, s: Site] {
-  some pre.proof[s] and s not in pre.refused
-  post.proof = pre.proof
+  some proof[pre][s] and s not in pre.refused
+  post.kept = pre.kept
+  post.lent = pre.lent
   post.refused = pre.refused + s
 }
 pred sign_out[pre, post: State, s: Site] {
-  some pre.proof[s]
-  post.proof = pre.proof - s -> Credential
+  some pre.kept[s] and no pre.lent[s]
+  post.kept = pre.kept - s -> Credential
+  post.lent = pre.lent
   post.refused = pre.refused - s
 }
 pred step[pre, post: State] {
   (some s: Site, c: Credential | sign_in[pre, post, s, c]) or
+  (some s: Site, c: Credential | lend[pre, post, s, c]) or
+  end_run[pre, post] or
   (some s: Site, c: Credential | renew[pre, post, s, c]) or
   (some s: Site | expire[pre, post, s]) or
   (some s: Site | sign_out[pre, post, s])
 }
--- A reading asks a site with the credential that is kept for it.
 pred read[s: State, r: Request] {
   r.to not in s.refused
-  some s.proof[r.to]
-  r.shown = s.proof[r.to]
+  some proof[s][r.to]
+  r.shown = proof[s][r.to]
 }
 
--- What is true at every moment: a credential is of one site, and only a site signed in to refuses one.
+-- What is true at every moment: a credential is for one site, and only a site that has one can refuse it.
 pred sound[s: State] {
-  all c: Credential | lone s.proof.c
-  s.refused in s.proof.Credential
+  all c: Credential | lone (s.kept + s.lent).c
+  s.refused in proof[s].Credential
 }
 
--- "its credential, if I have signed in, and whether the site still takes it"
+-- "its credential, if I have signed in or lent one, and whether the site still takes it"
 assert OneSiteForEachCredential {
   all pre, post: State | sound[pre] and step[pre, post] implies sound[post]
 }
 check OneSiteForEachCredential for 4
 
--- "is shown to the site that gave it and to nobody else"
+-- "is shown to the site that it is for and to nobody else"
 assert ShownToItsSiteAlone {
   all a, b, c: State, disj s, t: Site, k: Credential, r: Request |
-    sound[a] and sign_in[a, b, s, k] and step[b, c] and read[c, r] and r.to = t implies r.shown != k
+    sound[a] and (sign_in[a, b, s, k] or lend[a, b, s, k]) and step[b, c] and read[c, r] and r.to = t
+      implies r.shown != k
 }
 check ShownToItsSiteAlone for 4
 
@@ -67,9 +88,24 @@ assert OneSiteStopsAlone {
 }
 check OneSiteStopsAlone for 4
 
+-- "I lend the program a credential for one run, and it is kept nowhere"
+assert LentIsKeptNowhere {
+  all a, b, c: State, s: Site, k: Credential |
+    lend[a, b, s, k] and end_run[b, c] implies c.kept = a.kept and k not in Site.(proof[c])
+}
+check LentIsKeptNowhere for 4
+
+-- "in
+-- the place of a lent one, it is lent too"
+assert RenewedLentIsLent {
+  all a, b, c, d: State, s: Site, k, l: Credential |
+    lend[a, b, s, k] and renew[b, c, s, l] and end_run[c, d] implies d.kept = a.kept
+}
+check RenewedLentIsLent for 4
+
 -- "After I sign in to a site in my own browser, each later reading of that site is made as me"
 run Story {
   some disj a, b, c, d: State, s: Site, disj k, l: Credential, r, q: Request |
-    no a.proof and no a.refused and sign_in[a, b, s, k] and read[b, r] and r.shown = k and
+    no a.kept and no a.lent and no a.refused and sign_in[a, b, s, k] and read[b, r] and r.shown = k and
     expire[b, c, s] and not read[c, r] and sign_in[c, d, s, l] and read[d, q] and q.shown = l
 } for 4
