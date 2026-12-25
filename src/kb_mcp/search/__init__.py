@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Sequence
     from datetime import datetime
 
-__all__ = ["TUNED", "Found", "Meaning", "Narrowing", "Passage", "Piece", "Search"]
+__all__ = ["TUNED", "Found", "Meaning", "Narrowing", "Passage", "Piece", "Search", "see_askable"]
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS search_passage (
@@ -333,9 +333,7 @@ class Search:
 
         What several texts say at some length in the same words is given once, for all of them.
         """
-        if len(question) > LONGEST:
-            message = f"A question has {LONGEST} characters at most: ask for what you want to know."
-            raise RefusedError(message)
+        see_askable(question)
         narrowing = narrowing or Narrowing()
         by_words = self.by_words(question, narrowing)
         by_meaning, not_learnt = [], 0
@@ -399,6 +397,13 @@ class Search:
             f" WHERE at IS NULL AND passage IN ({fits})",
             values,
         ).fetchone()[0]
+
+
+def see_askable(question: str) -> None:
+    """Refuse a text in the place of a question."""
+    if len(question) > LONGEST:
+        message = f"A question has {LONGEST} characters at most: ask for what you want to know."
+        raise RefusedError(message)
 
 
 def _digest(said: str) -> str:

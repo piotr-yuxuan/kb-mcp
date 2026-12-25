@@ -134,6 +134,8 @@ def test_i_am_told_what_else_differed() -> None:
     assert "passages of" not in str(comparison)
     told = str(replace(comparison, other=other))
     assert told.endswith("Trial 1 had passages of 3 words. Trial 2 had passages of 4 words.")
+    alike = str(replace(trials([1, 1], [1, 1]), other=replace(other, shares={0: 1, 1: 1})))
+    assert "neither gave more, over 2 questions. Trial 1 had passages of 3 words." in alike
 
 
 def test_only_what_both_asked_is_compared() -> None:
@@ -194,6 +196,24 @@ def test_a_page_that_changed_leaves_its_question_out(office: Office) -> None:
 
     assert "over 1 questions" in said
     assert "Left out, as their documents no longer hold your words: 1." in said
+
+
+def test_a_question_too_long_to_ask_is_not_judged(office: Office) -> None:
+    """The action judge: one that no search takes would stop every trial."""
+    office.run("refresh", "--yes")
+
+    said = office.run("judge", "invoice " * 300, "wiki:1", TEN_YEARS, "--yes")
+
+    assert said.status == 1
+    assert "2000 characters at most" in said.aside
+    assert office.run("questions").out == ""
+
+
+def test_a_question_that_is_refused_is_kept(office: Office) -> None:
+    """The action keep: somebody asked it, though of a person whom nobody knows."""
+    assert office.run("ask", KEPT, "--who", "Nobody").status == 1
+
+    assert KEPT in office.run("questions").out
 
 
 def test_what_i_forget_leaves_my_questions(office: Office) -> None:

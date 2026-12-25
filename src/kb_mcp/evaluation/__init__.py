@@ -161,18 +161,17 @@ class Comparison:
         names = f"trial {self.other.number} and trial {self.one.number}"
         if not apart.size:
             return f"Between {names}: no question that both asked."
+        differed = _apart(self.one, self.other) + _apart(self.other, self.one)
         more, less = int((apart > 0).sum()), int((apart < 0).sum())
         if abs(apart.sum()) < NOTHING:
-            return f"Between {names}: neither gave more, over {apart.size} questions."
+            return f"Between {names}: neither gave more, over {apart.size} questions." + differed
         winner = self.other if apart.sum() > 0 else self.one
         chance = self.chance()
         told = "too much to be chance" if chance <= RARE else "which can be chance"
         return (
             f"Between {names}: trial {winner.number} gave {abs(apart.mean()):.3f} more, {told}"
             f" (p = {chance:.3f}). Of {apart.size} questions, trial {self.other.number} gave more"
-            f" to {more}, less to {less}, and as much to {apart.size - more - less}."
-            + _apart(self.one, self.other)
-            + _apart(self.other, self.one)
+            f" to {more}, less to {less}, and as much to {apart.size - more - less}.{differed}"
         )
 
 
@@ -222,6 +221,10 @@ class Evaluation:
             Question(number, words, tuple(expected.get(number, ())) if judged else None)
             for number, words, judged in rows
         ]
+
+    def words_of(self, said: str) -> str:
+        """Give the words of the question that I call by its number, or else what I said."""
+        return next((one.words for one in self.questions() if str(one.number) == said), said)
 
     def to_ask(self, text_of: Callable[[str], str]) -> tuple[list[Question], list[Question]]:
         """Give the golden questions whose documents all hold their words still, and the others.

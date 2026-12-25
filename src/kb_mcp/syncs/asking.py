@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from kb_mcp.answer import START, Answer, Behind, Item, marked
 from kb_mcp.copy import Scope
-from kb_mcp.search import Meaning, Narrowing
+from kb_mcp.search import Meaning, Narrowing, see_askable
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import tag_who
@@ -35,6 +35,8 @@ class Narrowed:
 
 def ask(run: Run, question: str, narrowed: Narrowed, behind: Behind = START) -> str:
     """Quote the passages that answer a question, the best first, after those already given."""
+    see_askable(question)
+    run.evaluation.keep(question)
     known, notes = None, []
     try:
         known = meaning(run, question)
@@ -43,7 +45,6 @@ def ask(run: Run, question: str, narrowed: Narrowed, behind: Behind = START) -> 
     with begun(run, narrowed.within, behind.much) as answer:
         narrowing, open_names = _narrow(run, narrowed, answer.places)
         found = quote(run, answer, question, known, narrowing)
-    run.evaluation.keep(question)
     notes += open_names + behind.moved(_given(found.passages[: behind.much]))
     if found.undated:
         notes.append(

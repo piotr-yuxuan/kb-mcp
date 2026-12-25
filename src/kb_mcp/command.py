@@ -186,18 +186,20 @@ def judge(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     if not question or len(said) % 2 or bool(said) == given.nothing:
         message = "Give a question, then for each document that answers it REF WORDS, or --nothing."
         raise RefusedError(message)
-    asked = {str(one.number): one.words for one in run.evaluation.questions()}
-    evaluating.judge(run, asked.get(question, question), list(batched(said, 2, strict=True)))
+    evaluating.judge(run, run.evaluation.words_of(question), list(batched(said, 2, strict=True)))
 
 
 def evaluate(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Try ways of searching on the questions that you judged, and say which gives more."""
+    if given.figures:
+        sources.never_written_to(given.figures, run.copy.sources())
+        files.see_new(given.figures)
     against = run.evaluation.trial(given.against) if given.against else None
     trials, left_out = evaluating.evaluate(run, given.way or ["words", "both"])
     comparisons = evaluating.compare(against or trials[0], trials)
     if given.figures:
-        figures = [asdict(one) for one in trials]
-        given.figures.write_text(json.dumps(figures, default=str), encoding="utf-8")
+        with given.figures.open("x", encoding="utf-8") as written:
+            json.dump([asdict(one) for one in trials], written, default=str)
     for one in (*trials, *comparisons):
         terminal.print(str(one))
     if left_out:
