@@ -80,6 +80,23 @@ def test_an_agent_finds_its_way(office: Office) -> None:
     assert "[wiki:1] Invoices" in call(office, "browse", place="wiki/ENG").content[0].text
 
 
+def test_what_is_asked_at_once_is_answered_apart(office: Office) -> None:
+    """Agents ask several things at the same time: each is given what it asked for, always."""
+    office.run("refresh", "--yes")
+
+    async def read(client: Client, ref: str) -> tuple[str, str]:
+        return ref, (await client.call_tool("read", {"ref": ref})).content[0].text
+
+    async def called() -> list[tuple[str, str]]:
+        machine = office.machine()
+        with opened(machine, load(machine)) as run:
+            async with Client(server.made(run)) as client:
+                asked = (read(client, f"wiki:{number % 2 + 1}") for number in range(200))
+                return await asyncio.gather(*asked)
+
+    assert [ref for ref, said in asyncio.run(called()) if f"1. [{ref}]" not in said] == []
+
+
 def test_an_agent_asks_no_source_and_says_no_yes(office: Office) -> None:
     """OnlySayingYesIsAYes: no question of an agent says it for me, and none reaches a site."""
     office.run("refresh", "--yes")

@@ -69,7 +69,15 @@ def opened(folder: Path, name: str) -> Iterator[sqlite3.Connection]:
     path = folder / name
     path.touch(mode=0o600)
     path.chmod(0o600)
-    kept = sqlite3.connect(path, timeout=WAIT_S, check_same_thread=False, autocommit=True)
+    kept = sqlite3.connect(
+        path,
+        timeout=WAIT_S,
+        autocommit=True,
+        check_same_thread=False,
+        # Several threads ask at once: a statement kept for the next one would be given to two,
+        # and each would take rows that are the other's.
+        cached_statements=0,
+    )
     try:
         found = kept.execute("PRAGMA user_version").fetchone()[0]
         if found not in (0, FORMAT):
