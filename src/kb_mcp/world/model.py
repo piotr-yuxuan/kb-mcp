@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -46,9 +47,14 @@ class Model:
         return None if known is None else str(known.get("remote_host", ""))
 
     def made_by(self) -> str:
-        """Name the model as it is now: one that was pulled anew under its name is another."""
+        """Name the model as it is now, by its digest, and by one of what it was taught to read.
+
+        One that was pulled anew under its name is another, and so is one that is told otherwise.
+        """
         known = self._known()
-        return self.name if known is None else f"{self.name}@{str(known.get('digest', ''))[:12]}"
+        digest = "" if known is None else f"@{str(known.get('digest', ''))[:12]}"
+        told = hashlib.sha256("\n".join(self._taught()).encode()).hexdigest()[:4]
+        return f"{self.name}{digest}+{told}"
 
     def _known(self) -> dict[str, Any] | None:
         """Give what Ollama says of the model; nothing where the server is no Ollama."""

@@ -14,7 +14,10 @@ if TYPE_CHECKING:
 SIZE = 1_200
 SAID_AGAIN = 240
 # How this file cuts, as kept with each passage: texts that were cut otherwise are cut again.
-CUT_BY = f"paragraphs under their headings, {SIZE}, {SAID_AGAIN}"
+CUT_BY = (
+    f"paragraphs under their headings, in passages of {SIZE} characters, {SAID_AGAIN} of them"
+    " said again"
+)
 
 HEADING = re.compile(r"(#{1,6})\s+(.+?)\s*#*$")
 FENCE = re.compile(r"\s*(```+|~~~+)")

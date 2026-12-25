@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 import httpx
 import pytest
 
+from kb_mcp.world.model import TAUGHT
+
 if TYPE_CHECKING:
     from tests.office import Office
 
@@ -108,6 +110,18 @@ def test_a_model_is_given_the_words_that_it_was_taught(
     assert any(text.startswith(passage) for text in office.model.texts[:2])
     assert office.model.texts[-1].startswith(question)
     assert office.model.texts[-1].endswith(ASKED)
+
+
+def test_a_model_that_is_told_otherwise_learns_anew(
+    office: Office, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two meanings can be compared only where the model was told the same before each text."""
+    office.run("refresh", "--yes")
+    learnt = len(office.model.texts)
+    monkeypatch.setitem(TAUGHT, "qwen3-embedding", ("Question: ", "Text: "))
+
+    assert "2 passages to learn" in office.run("refresh", "--yes").aside
+    assert len(office.model.texts) == 2 * learnt
 
 
 def test_no_text_goes_elsewhere_in_clear(office: Office) -> None:

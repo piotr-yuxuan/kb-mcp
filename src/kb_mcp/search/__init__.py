@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from kb_mcp.search.passages import CUT_BY, SAID_AGAIN, SIZE, Part, cut
+from kb_mcp.search.passages import CUT_BY, Part, cut
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 
@@ -68,12 +68,6 @@ WEIGHTS = "4.0, 2.0, 1.0"
 DEEP = 200
 # With 20, the first place of one way wins against the twenty-fifth of both; with 60 it loses.
 FLAT = 20
-# All that decides here which passages come first, for whoever compares two ways of searching.
-TUNED = (
-    f"passages of {SIZE} characters, {SAID_AGAIN} of them said again",
-    f"weights of {WEIGHTS} for title, heading and words",
-    f"words and meaning joined at {FLAT}",
-)
 # How many values are told to somebody who asked for one that no text has.
 SOME = 20
 # No question needs more characters; a text put in the place of one does.
@@ -90,6 +84,14 @@ EMPTY = frozenset(
     you your au aux avec ce ces cette comment dans de des du elle en est et il ils je la le les leur
     mais mon ne nos notre nous on ou par pas pour quand que quel quelle quelles quels qui sa se ses
     son sont sur un une vos votre vous y c d j l m n qu s t""".split()  # noqa: SIM905
+)
+# What decides here which passages come first, for whoever compares two ways of searching.
+TUNED = (
+    CUT_BY,
+    f"weights of {WEIGHTS} for title, heading and words",
+    f"{len(EMPTY)} words that are not looked for",
+    f"the first {DEEP} by words and by meaning, joined at {FLAT}",
+    f"what several texts say in {ALIKE} characters given once",
 )
 
 
@@ -156,7 +158,6 @@ class Passage:
     """
 
     ref: str
-    title: str
     heading: str
     words: str
     start: int
@@ -350,7 +351,7 @@ class Search:
             for rank, row in enumerate(way, 1):
                 worth[row] = worth.get(row, 0) + 1 / (FLAT + rank)
         rows = self._kept.execute(
-            "SELECT id, ref, title, heading, words, start, alike FROM search_passage"  # noqa: S608
+            "SELECT id, ref, heading, words, start, alike FROM search_passage"  # noqa: S608
             f" WHERE id IN ({', '.join('?' * len(worth))})",
             list(worth),
         )
@@ -379,7 +380,7 @@ class Search:
         alike = {one.alike for one in passages if one.alike}
         fits, values = narrowing.fitting()
         rows = self._kept.execute(
-            "SELECT alike, ref, title, heading, words, min(start) FROM search_passage"  # noqa: S608
+            "SELECT alike, ref, heading, words, min(start) FROM search_passage"  # noqa: S608
             f" WHERE alike IN ({', '.join('?' * len(alike))}) AND id IN ({fits})"
             " GROUP BY alike, ref ORDER BY ref",
             (*alike, *values),
