@@ -11,7 +11,102 @@
             "statusMessage": "Checking the edit against the concepts"
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "four-loops hook claude",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "four-loops hook claude",
+            "timeout": 10
+          }
+        ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|Bash|StructuredOutput|SubagentHandback",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "four-loops hook claude",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "four-loops hook claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "matcher": "Explore|Plan",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "four-loops hook claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "four-loops hook claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "four-loops hook claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "allow": [
+      "Bash(four-loops check*)",
+      "Bash(four-loops page*)",
+      "Bash(four-loops ask *)",
+      "Bash(four-loops keep *)",
+      "Bash(four-loops question ask*)",
+      "Bash(four-loops question show*)",
+      "Bash(four-loops question answer*)"
+    ],
+    "deny": [
+      "Edit(**/src/kb_mcp/*/CONCEPT.md)",
+      "Edit(**/src/kb_mcp/*/CONCEPT.als)",
+      "Edit(**/.four-loops/**)",
+      "Bash(four-loops accept*)",
+      "Bash(four-loops decline*)",
+      "Bash(four-loops journal mark*)"
     ]
   }
 }

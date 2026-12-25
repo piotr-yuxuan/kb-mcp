@@ -193,3 +193,26 @@ sops exec-env <primary-checkout>/atlassian-test-credientials.sops.json \
 
 Never commit a value, nor write one into a tracked file, a log or a command line. Never
 sign in with a password: browser sign-ins, `login` included, are the user's.
+
+<!-- four-loops:page: written by `four-loops page` from the CONCEPT.md files; edit those, not this -->
+## The words of this project
+
+Each concept of this project is one idea, with one folder. Its entry, the `CONCEPT.md` of that folder, says
+in the owner's words what it means: read it before you write there.
+
+- Use each word for what it means here, in names, comments and conversation. For a word to avoid, say what
+  stands beside it.
+- Before you add a type or a function, look for the concept that already holds the idea, and extend it.
+- Before you name a new type or function, run `four-loops ask <word>`: it says what the word means here and
+  which names hold it.
+- What is done in one concept is done there and nowhere else.
+- No concept's folder imports another's. A reaction between concepts lives in `src/kb_mcp/syncs/`; a name, a path or
+  another value without meaning lives in `src/kb_mcp/shared/`.
+- A value with meaning stays in the concept whose actions produce it. Others reach it through a
+  synchronization, never by a copy.
+- Only the owner changes an entry, or its claims, `CONCEPT.als`. To propose a change, write the whole new text
+  to `CONCEPT.proposed.md`, or `CONCEPT.proposed.als`, in the same folder, and ask the owner to run
+  `four-loops accept <concept>`. Where such a file is there already, go on from it: it waits for the owner too.
+  When an edit is refused with "File is in a directory that is denied by your permission settings", this is why.
+- Before each commit, run `four-loops check` and mend every error. What awaits the owner is no error.
+<!-- /four-loops:page -->
