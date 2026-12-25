@@ -345,7 +345,8 @@ class Search:
 
         What several texts say at some length in the same words is given once, for all of them.
         """
-        see_askable(question)
+        if question or meaning is None:
+            see_askable(question)
         narrowing = narrowing or Narrowing()
         by_words = self.by_words(question, narrowing)
         by_meaning, not_learnt = [], 0
@@ -412,7 +413,10 @@ class Search:
 
 
 def see_askable(question: str) -> None:
-    """Refuse a text in the place of a question."""
+    """Refuse a text in the place of a question, and what has no word to look for."""
+    if not WORD.search(question):
+        message = "A question needs a word to look for."
+        raise RefusedError(message)
     if len(question) > LONGEST:
         message = f"A question has {LONGEST} characters at most: ask for what you want to know."
         raise RefusedError(message)

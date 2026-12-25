@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 from datetime import UTC, datetime
+from time import monotonic
 
 import pytest
 
@@ -163,12 +164,30 @@ def test_a_long_block_is_cut_and_a_fence_is_not_a_heading(search: Search) -> Non
     assert {one.heading for one in found} == {""}
 
 
-@pytest.mark.parametrize("question", ['"', "a AND (", "NEAR(", "*", "the of", "-", "col:umn", ""])
+@pytest.mark.parametrize("question", ["a AND (", "NEAR(", '"of', "the of", "col:umn"])
 def test_a_question_is_words_and_no_query(search: Search, question: str) -> None:
     """Whatever is typed is looked for as it stands, and breaks nothing."""
     search.put("a", "Invoices", [Part("We keep each invoice.")])
 
     assert words(search, question) == []
+
+
+@pytest.mark.parametrize("question", ["", "?", '"', "*", "-"])
+def test_a_question_without_a_word_is_refused(search: Search, question: str) -> None:
+    """To have found nothing says something only where something was looked for."""
+    with pytest.raises(RefusedError, match="needs a word"):
+        search.ask(question)
+
+
+def test_a_heading_without_measure_costs_no_more_than_its_length(search: Search) -> None:
+    """One line of a page holds up neither a refresh nor whoever asks meanwhile."""
+    heading = f"# {'#' * 200_000} x{' ' * 200_000}y"
+    began = monotonic()
+
+    search.put("a", "Odd " * 10_000, [Part("\n\n".join([heading, *["A word."] * 5_000]))])
+
+    assert monotonic() - began < 10
+    assert max(len(text) for _, text in search.to_learn("model")) < 2_000
 
 
 def test_a_question_of_small_words_is_asked_too(search: Search) -> None:
