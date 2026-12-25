@@ -27,7 +27,11 @@ def read(text: str | None) -> datetime | None:
     if text is None:
         return None
     moment = datetime.fromisoformat(text)
-    return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
+    try:
+        return moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
+    except OverflowError:
+        message = "in UTC, the moment is before the first year or after the last"
+        raise ValueError(message) from None
 
 
 def span(said: str) -> tuple[datetime, datetime]:

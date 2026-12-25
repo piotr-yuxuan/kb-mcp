@@ -89,6 +89,16 @@ def test_a_project_is_listed_to_its_end(jira: Office, size: int) -> None:
     assert "It runs again." in jira.run("read", "jira:OPS-1").out
 
 
+def test_a_moment_before_all_others_ends_no_run(jira: Office) -> None:
+    """OthersGoOn: in UTC, such a date is still in the year before the first."""
+    fields = jira.site.projects["OPS"]["OPS-1"]["fields"]
+    fields["created"] = "0001-01-01T00:00:00.000+0200"
+
+    said = jira.run("refresh", "--yes")
+
+    assert "jira:OPS-1: what came for jira:OPS-1 has not the shape that I know" in said.aside
+
+
 def test_what_is_no_project_is_named(jira: Office) -> None:
     """BrokenReadingAgesNothing: a project that is not shown is not an empty one."""
     jira.run("follow", "jira", SITE, "NONE", "--yes")

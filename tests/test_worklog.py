@@ -280,6 +280,30 @@ def test_a_file_that_cannot_be_read_fails_alone(office: Office, log: Path) -> No
     assert "payout gateway rollback" in read(office, "t-20261020-1")
 
 
+def test_a_link_that_leads_nowhere_fails_alone(office: Office, log: Path) -> None:
+    """OthersGoOn: neither the other transcripts nor the scopes after it wait for its mending."""
+    (log / "transcripts" / "2026-10-23 1.org").symlink_to(log / "nowhere.org")
+    office.site.write("1", "Invoices", "<p>We keep each invoice for six years.</p>")
+
+    said = office.run("refresh", "--yes")
+
+    assert "2026-10-23 1.org cannot be read" in said.aside
+    assert "log/transcripts: not read whole" in said.aside
+    assert "six years" in office.run("read", "wiki:1").out
+
+
+def test_an_archive_that_cannot_be_read_is_not_an_empty_one(office: Office, log: Path) -> None:
+    """BrokenReadingAgesNothing: what was archived is not gone when its file is a broken link."""
+    archive = log / "todo.org_archive"
+    archive.unlink()
+    archive.symlink_to(log / "nowhere.org")
+
+    said = office.run("refresh", "--yes")
+
+    assert "todo.org_archive cannot be read" in said.aside
+    assert "gone" not in office.run("browse", "log/notes").out
+
+
 def test_a_link_that_leads_out_is_not_followed(office: Office, log: Path) -> None:
     """What stands elsewhere on this machine is no part of the log."""
     secret = office.home / "secret.org"

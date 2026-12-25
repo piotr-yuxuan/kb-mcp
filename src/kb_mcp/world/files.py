@@ -4,8 +4,12 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from kb_mcp.shared.refused import RefusedError
+
+if TYPE_CHECKING:
+    from os import stat_result
 
 MOST_BYTES = 32 * 2**20
 
@@ -34,6 +38,15 @@ def read(root: Path, path: Path) -> str:
         raise RefusedError(message) from None
     except (OSError, RuntimeError) as error:
         message = f"{named} cannot be read in {root} ({type(error).__name__}): is its disk there?"
+        raise RefusedError(message) from None
+
+
+def seen(root: Path, path: Path) -> stat_result:
+    """Give when a file was saved, and how long it is."""
+    try:
+        return path.stat()
+    except (OSError, RuntimeError) as error:
+        message = f"{path.relative_to(root)} cannot be seen in {root} ({type(error).__name__})"
         raise RefusedError(message) from None
 
 

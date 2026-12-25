@@ -93,7 +93,7 @@ class WorkLog:
         journal = files.read(self._root, self._root / JOURNAL)
         self._transcripts = self._list_transcripts()
         if key == "transcripts":
-            return Shown({ref: _touched(path) for ref, path in self._transcripts.items()})
+            return Shown({ref: self._touched(path) for ref, path in self._transcripts.items()})
         self._found = {
             f"{self._name}:{number}": json.dumps(sent).encode()
             for number, sent in self._notes(journal)
@@ -107,7 +107,7 @@ class WorkLog:
         path = self._transcripts[ref]
         sent = {
             "kind": "transcript",
-            "revision": _touched(path),
+            "revision": self._touched(path),
             "day": _day_of(path),
             "file": path.stem,
             "text": files.read(self._root, path),
@@ -131,6 +131,14 @@ class WorkLog:
                 **made,
             )
 
+    def _touched(self, path: Path) -> str:
+        """Give what changes when a file is saved; nothing for one that reading it then refuses."""
+        try:
+            found = files.seen(self._root, path)
+        except RefusedError:
+            return ""
+        return f"{found.st_mtime_ns} {found.st_size}"
+
     def _list_transcripts(self) -> dict[str, Path]:
         """Name each transcript by its day and its file, so that archiving it changes nothing."""
         found: dict[str, Path] = {}
@@ -146,9 +154,13 @@ class WorkLog:
     def _notes(self, said: str) -> Iterator[tuple[str, dict[str, Any]]]:
         """Cut the journal and its archive into entries, days and meetings, each with its number."""
         journal = org.parse(said)
-        saved = _touched_at(self._root / JOURNAL)
+        # As the clock on the wall said, which is what org writes.
+        saved = datetime.fromtimestamp(  # noqa: DTZ006
+            files.seen(self._root, self._root / JOURNAL).st_mtime
+        )
         texts = [journal]
-        if (self._root / ARCHIVE).exists():
+        # A link that leads nowhere is an archive that cannot be read, and not one that is not.
+        if (self._root / ARCHIVE).exists(follow_symlinks=False):
             said = files.read(self._root, self._root / ARCHIVE)
             texts.append(org.parse(said, journal.states))
         days: dict[str, _Day] = defaultdict(_Day)
@@ -408,16 +420,6 @@ def _latest(entry: Heading, saved: datetime) -> str | None:
             continue
     latest = max((one for one in written if one <= saved), default=None)
     return latest and latest.isoformat()
-
-
-def _touched_at(path: Path) -> datetime:
-    """Give when a file was saved, as the clock on the wall said, which is what org writes."""
-    return datetime.fromtimestamp(path.stat().st_mtime)  # noqa: DTZ006
-
-
-def _touched(path: Path) -> str:
-    found = path.stat()
-    return f"{found.st_mtime_ns} {found.st_size}"
 
 
 def _slug(title: str) -> str:
