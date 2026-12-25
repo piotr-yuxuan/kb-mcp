@@ -112,7 +112,7 @@ def test_another_refresh_finishes(office: Office) -> None:
 
 
 def test_gone_from_the_first_reading_without_it(office: Office) -> None:
-    """GoneFromTheFirstReadingWithoutIt: it stays, and is said to be gone since that day."""
+    """GoneFromTheFirstReadingWithoutIt, OnlyForgettingRemoves: it stays, and is gone since then."""
     office.run("refresh", "--yes")
     del office.site.pages["1"]
     for _ in range(2):
@@ -295,7 +295,7 @@ def test_what_an_older_version_made_is_made_anew(office: Office) -> None:
 
 
 def test_moved_is_not_gone(office: Office) -> None:
-    """MovedIsNotGone: a document that another scope shows has moved there."""
+    """MovedIsNotGone, EachInOneScope: a document that another scope shows has moved there."""
     office.run("follow", "confluence", SITE, "HR", "--name", "wiki", "--yes")
     office.run("refresh", "--yes")
     office.site.pages["1"]["space"] = "HR"
@@ -331,7 +331,7 @@ def test_a_list_in_several_pages_is_read_to_its_end(office: Office) -> None:
 
 
 def test_a_name_means_one_source(office: Office) -> None:
-    """EachInOneScope: a name that is taken by another site is refused."""
+    """The action follow: a name that is taken by another site is refused."""
     said = office.run(
         "follow", "confluence", "other.example.invalid", "ENG", "--name", "wiki", "--yes"
     )

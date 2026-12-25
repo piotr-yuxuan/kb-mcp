@@ -16,6 +16,8 @@ pred alike[p, x: Passage] { p = x or (p + x in Long and p.says = x.says) }
 sig Cut { of: one Text, into: set Passage }
 fact { all k: Cut | k.into.from in k.of }
 
+-- Left out here, and told in the trade-offs: a search goes so deep and no deeper, and small words are not looked for
+-- beside others.
 -- A question: its words, what it means, where a model could say so, and what it is narrowed to. One that is narrowed
 -- to some time takes the moments of it.
 sig Question { asks: set Word, means: lone Meaning, narrowed: set Tag, within: set Moment }
@@ -89,10 +91,11 @@ assert TakenOutIsNotFound {
 }
 check TakenOutIsNotFound for 4
 
--- "every passage that is given, or whose text is named with it, holds a part that fits"
+-- "holds a part that fits it whole"
 assert EveryPassageFits {
   all a, b: State, q: Question, r: Reply, p: Passage |
-    ask[a, b, q, r] and p in r.given implies not (all x: p.parts | some q.narrowed - x.tags)
+    ask[a, b, q, r] and p in r.given implies
+      (some x: p.parts | no q.narrowed - x.tags and (no q.within or x.at in q.within and some x.at))
 }
 check EveryPassageFits for 4
 

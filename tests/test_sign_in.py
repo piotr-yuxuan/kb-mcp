@@ -37,7 +37,7 @@ def test_never_read_as_nobody(kept: sqlite3.Connection) -> None:
 
 
 def test_shown_to_its_site_alone(kept: sqlite3.Connection) -> None:
-    """ShownToItsSiteAlone: another site is not given the credential of the first."""
+    """ShownToItsSiteAlone, OneSiteForEachCredential: another site is not given it."""
     sign_ins = SignIns(kept, {})
     sign_ins.sign_in(WIKI, MINE)
 
@@ -78,7 +78,7 @@ def test_renewed_lent_is_lent(kept: sqlite3.Connection) -> None:
 
 
 def test_a_refused_loan_does_not_harm_my_sign_in(kept: sqlite3.Connection) -> None:
-    """LentIsKeptNowhere: mine is set aside meanwhile, and serves again after."""
+    """ServesAgainAsBefore: mine is set aside meanwhile, and serves again after."""
     SignIns(kept, {}).sign_in(WIKI, MINE)
     sign_ins = SignIns(kept, {WIKI: LENT})
 
@@ -89,8 +89,20 @@ def test_a_refused_loan_does_not_harm_my_sign_in(kept: sqlite3.Connection) -> No
     assert SignIns(kept, {}).credential(WIKI) == MINE
 
 
+def test_a_sign_in_that_ended_is_not_mended_by_a_loan(kept: sqlite3.Connection) -> None:
+    """ServesAgainAsBefore: what the site took no more before the loan, it takes no more after."""
+    mine = SignIns(kept, {})
+    mine.sign_in(WIKI, MINE)
+    mine.expire(WIKI, MINE)
+
+    assert SignIns(kept, {WIKI: LENT}).credential(WIKI) == LENT
+
+    with pytest.raises(SignInNeededError, match="no longer takes your sign-in"):
+        SignIns(kept, {}).credential(WIKI)
+
+
 def test_signing_out_removes_what_is_kept(kept: sqlite3.Connection) -> None:
-    """OneSiteForEachCredential: one credential to a site, and none after I sign out."""
+    """The action sign out: a site has one credential at most, and none after it."""
     sign_ins = SignIns(kept, {})
     sign_ins.sign_in(WIKI, MINE)
     sign_ins.sign_in(WIKI, {"Cookie": "newer"})

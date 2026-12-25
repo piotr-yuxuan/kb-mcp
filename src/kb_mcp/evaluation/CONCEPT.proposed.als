@@ -5,7 +5,8 @@ sig Document {}
 -- What answers a question: words of a document.
 sig Words { of: one Document }
 sig Way {}
-sig Trial { way: one Way, gave: Question -> Words }
+-- `held` are the words that their documents held still when it was tried.
+sig Trial { way: one Way, held: set Words, gave: Question -> Words }
 
 sig State { kept: set Question, expected: Question -> Words, judged: set Question,
   done: Trial -> Question, came: Trial -> Question -> Words }
@@ -30,9 +31,11 @@ pred try[pre, post: State, t: Trial] {
   post.kept = pre.kept
   post.expected = pre.expected
   post.judged = pre.judged
-  -- A question that nothing answers is not golden, and is not asked.
-  post.done = pre.done + t -> pre.expected.Words
-  post.came = pre.came + t -> (pre.expected.Words <: t.gave)
+  -- A question that nothing answers is not golden, and is not asked; nor one of which a document changed.
+  let asked = { q: pre.expected.Words | pre.expected[q] in t.held } {
+    post.done = pre.done + t -> asked
+    post.came = pre.came + t -> (asked <: t.gave)
+  }
 }
 pred takeOut[pre, post: State, d: Document] {
   let answered = pre.expected.(of.d) {
@@ -83,7 +86,7 @@ check QuestionsAreKeptForGood for 4
 -- "When two ways of searching are tried on the same questions"
 assert TwoTrialsInARowAskTheSame {
   all a, b, c: State, disj t, u: Trial |
-    no a.done and try[a, b, t] and try[b, c, u] implies c.done[t] = c.done[u]
+    no a.done and t.held = u.held and try[a, b, t] and try[b, c, u] implies c.done[t] = c.done[u]
 }
 check TwoTrialsInARowAskTheSame for 4
 

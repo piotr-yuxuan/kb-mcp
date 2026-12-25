@@ -19,8 +19,10 @@ sig State {
   broken: set Scope
 }
 
--- What one reading of a scope showed.
-sig Reading { shown: Document -> lone Text, at: one Moment }
+-- What one reading of a scope showed: documents that came with what they say, and others that it listed, whose text
+-- could not be read.
+sig Reading { shown: Document -> lone Text, listed: set Document, at: one Moment }
+fact { all r: Reading | no r.shown.Text & r.listed }
 
 pred follow[pre, post: State, s: Scope] {
   post.followed = pre.followed + s
@@ -41,7 +43,7 @@ pred unfollow[pre, post: State, s: Scope] {
   post.broken = pre.broken
 }
 pred read_whole[pre, post: State, s: Scope, r: Reading] {
-  s in pre.followed
+  s in pre.followed and no r.listed
   let found = r.shown.Text, missing = pre.holds[s] - r.shown.Text {
     post.holds = (pre.holds - Scope -> found) + s -> found
     post.text = pre.text ++ r.shown
@@ -54,11 +56,12 @@ pred read_whole[pre, post: State, s: Scope, r: Reading] {
 }
 pred break_off[pre, post: State, s: Scope, r: Reading] {
   s in pre.followed
-  let found = r.shown.Text {
-    post.holds = (pre.holds - Scope -> found) + s -> found
+  -- One that is only listed is here already, or not at all: it stands in this scope, and is as old as it was.
+  let found = r.shown.Text, seen = found + (r.listed & Scope.(pre.holds)) {
+    post.holds = (pre.holds - Scope -> seen) + s -> seen
     post.text = pre.text ++ r.shown
     post.stood = pre.stood ++ found -> r.at
-    post.gone = pre.gone - found -> Moment
+    post.gone = pre.gone - seen -> Moment
   }
   post.followed = pre.followed
   post.as_of = pre.as_of
@@ -128,7 +131,7 @@ check NoOtherDateMoves for 4
 -- "A scope that cannot be read to its end fails alone"
 assert OthersGoOn {
   all pre, post: State, disj s, o: Scope, r: Reading |
-    sound[pre] and break_off[pre, post, s, r] and no r.shown.Text & pre.holds[o] implies
+    sound[pre] and break_off[pre, post, s, r] and no (r.shown.Text + r.listed) & pre.holds[o] implies
       post.holds[o] = pre.holds[o] and post.as_of[o] = pre.as_of[o] and (o in post.broken iff o in pre.broken)
 }
 check OthersGoOn for 4
@@ -192,19 +195,20 @@ assert MovedIsNotGone {
   all a, b, c: State, disj s, o: Scope, d: Document, r, q: Reading |
     sound[a] and d in a.holds[s] and
     ((some r.shown[d] and no q.shown[d] and read_whole[a, b, o, r] and read_whole[b, c, s, q]) or
-     (no q.shown[d] and some r.shown[d] and read_whole[a, b, s, q] and read_whole[b, c, o, r]))
+     (no q.shown[d] and some r.shown[d] and read_whole[a, b, s, q] and read_whole[b, c, o, r]) or
+     (d in r.listed and break_off[a, b, o, r] and c = b))
       implies d in c.holds[o] and no c.gone[d]
 }
 check MovedIsNotGone for 4
 
 -- "Nothing takes a
 -- document out of the copy but my asking for it to be forgotten."
-assert NothingLeavesUnasked {
+assert OnlyForgettingRemoves {
   all pre, post: State, d: Document |
     step[pre, post] and d in Scope.(pre.holds) and d not in Scope.(post.holds) implies
       forget_document[pre, post, d] or (some s: Scope | d in pre.holds[s] and forget[pre, post, s])
 }
-check NothingLeavesUnasked for 4
+check OnlyForgettingRemoves for 4
 
 -- "a scope that still shows it brings it back"
 assert ShownAgainComesBack {

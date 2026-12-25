@@ -35,8 +35,9 @@ known by that name alone.
 ## Words to use
 
 - person: what the program takes for one human
-- mention: one place where a source names somebody
-- name: how a source writes somebody; two that differ only in case or accents are one name
+- mention: one place where a source names somebody as who wrote, said or took part in something; a name that only
+  stands in a text is none
+- name: how a source writes somebody; two that differ only in case, accents or spaces are one name
 - identity: a mark by which somebody is known whatever their name, with who issued it, such as number 7 of one
   company; number 7 of another company is another identity
 

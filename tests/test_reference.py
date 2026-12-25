@@ -42,8 +42,13 @@ def test_every_setting_is_told() -> None:
 
 def test_each_claim_has_a_test_and_each_test_its_claim() -> None:
     """A test says which claim of an entry it holds: a claim that is renamed must take it along."""
-    entries = (ROOT / "src" / "kb_mcp").glob("*/CONCEPT*.als")
-    claims = {one for path in entries for one in CLAIM.findall(path.read_text(encoding="utf-8"))}
+    claims = set()
+    for concept in sorted(path.parent for path in (ROOT / "src" / "kb_mcp").glob("*/__init__.py")):
+        # What is accepted, and what is proposed in its place, hold much the same claims.
+        entries = [path.read_text(encoding="utf-8") for path in concept.glob("CONCEPT*.als")]
+        its_own = {one for said in entries for one in CLAIM.findall(said)}
+        assert not claims & its_own, "two concepts have a claim of one name: which has the test?"
+        claims |= its_own
     tests = (path.read_text(encoding="utf-8") for path in Path(__file__).parent.glob("test_*.py"))
     named = {one for said in tests for line in HOLDS.findall(said) for one in NAME.findall(line)}
 

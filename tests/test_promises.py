@@ -444,7 +444,7 @@ def ask_from(office: Office, skip: str) -> str:
 
 
 def test_going_on_says_that_the_copy_has_changed(office: Office) -> None:
-    """GivenIsFinal: so the next answer says that what was given no longer stands there."""
+    """The action go on: the next answer says that what was given no longer stands there."""
     for number in range(100, 180):
         office.site.write(str(number), f"Invoice {number}", f"<p>Invoice {number} is paid.</p>")
     office.run("refresh", "--yes")

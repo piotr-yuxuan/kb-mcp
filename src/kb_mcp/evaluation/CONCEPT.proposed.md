@@ -16,8 +16,8 @@ evaluation changes no setting: I do.
 ## State
 
 - The questions that were asked, in the words of whoever asked them, which are kept for good.
-- For each question that I have judged: the words that answer it, a sentence or several, each with the document that
-  holds it, or that nothing does.
+- For each question that I have judged: the words that answer it, in one stretch or several, each with the document
+  that holds it, or that nothing does.
 - For each trial: the way of searching that was tried, with what I chose of it, and for each question that it asked,
   what came: what the first answer to it quoted, before anybody asked for more.
 
@@ -28,8 +28,8 @@ evaluation changes no setting: I do.
 - try (way of searching): each golden question whose documents all hold its words still is asked in this way, and what
   comes is kept.
 - compare (trial, trial): what came to the questions that both asked, and that are golden still, is measured by what I
-  said last of each. A question counts by the share of its sentences that came, each whole or not at all, and one
-  question counts as much as another. I am told which one gave more, whether that can be chance, and what else
+  said last of each. A question counts by the share of these stretches that came, each whole or not at all, and
+  one question counts as much as another. I am told which one gave more, whether that can be chance, and what else
   differed between the two ways than what I chose.
 - take out (document): I want this document kept nowhere. What came of it leaves every trial, and no trial counts as
   having asked a question that it answered or came to. A question that it answered is judged no more, until I judge it

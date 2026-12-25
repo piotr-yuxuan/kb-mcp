@@ -79,7 +79,7 @@ pred ask_identity[s: State, i: Identity, t: Told] {
   mentions[s, t]
 }
 pred ask[s: State, n: Name, t: Told] {
-  let who = s.bears.n + s.means[n] |
+  let who = (some s.means[n] implies s.means[n] else s.bears.n) |
     (some i: who | who in same[s, i])
       implies (t.one_person = { i: Identity | some j: who | i in same[s, j] } and no t.could_be)
       else (no t.one_person and t.could_be = who)
@@ -114,9 +114,10 @@ check ThreeAreOne for 4
 -- "A mention without an identity is of the person that I have said its name
 -- means"
 assert WhatISaidOfANameCounts {
-  all a, b: State, n: Name, disj i, j: Identity, t, u: Told |
-    n in a.bare and mean[a, b, n, i] and j not in same[b, i] and ask_identity[b, i, t] and ask_identity[b, j, u]
-      implies n in t.counted and n not in u.counted + u.undecided
+  all a, b: State, n: Name, disj i, j: Identity, t, u, v: Told |
+    n in a.bare and mean[a, b, n, i] and j not in same[b, i] and
+    ask_identity[b, i, t] and ask_identity[b, j, u] and ask[b, n, v]
+      implies n in t.counted and n not in u.counted + u.undecided and i in v.one_person and j not in v.one_person
 }
 check WhatISaidOfANameCounts for 4
 
@@ -124,7 +125,7 @@ check WhatISaidOfANameCounts for 4
 -- nobody is chosen"
 assert NobodyIsChosen {
   all s: State, n: Name, t: Told, disj i, j: Identity |
-    ask[s, n, t] and i -> n in s.bears and j -> n in s.bears and no s.joined
+    ask[s, n, t] and no s.means[n] and i -> n in s.bears and j -> n in s.bears and no s.joined
       implies no t.one_person and i + j in t.could_be
 }
 check NobodyIsChosen for 4

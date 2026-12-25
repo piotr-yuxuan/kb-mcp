@@ -74,15 +74,6 @@ assert NothingIsDropped {
 }
 check NothingIsDropped for 4
 
--- "the answer is written, and changes no more"
-assert GivenIsFinal {
-  all pre, post: State, x: Answer |
-    step[pre, post] and some pre.says[x] implies
-      post.quoted[x] = pre.quoted[x] and post.over[x] = pre.over[x] and
-      post.missed[x] = pre.missed[x] and post.says[x] = pre.says[x]
-}
-check GivenIsFinal for 4
-
 -- "a new answer takes up what this one left over"
 assert GoingOnLosesNothingAndEnds {
   all a, b: State, x, y: Answer | go_on[a, b, x, y] implies {

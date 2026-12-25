@@ -47,8 +47,8 @@ there, and is not gone. Nothing takes a document out of the copy but my asking f
 - scope: a part of one source that I choose, and that is read, and grows old, as one
 - document: a unit of text, known by its ref, that stands in one scope of its source at a time
 - ref: the short name by which people and agents cite a document and open it again
-- as of: the moment up to which something is known: for a document, when it was last shown; for a scope, when it was
-  last read whole; where a source is itself a copy, the moment that the source states takes the place of both
+- as of: the moment up to which something is known: for a document, when it was last shown so; for a scope, when
+  it was last read whole; where a source is itself a copy, the moment that the source states takes the place of both
 - fact: what a source says of a document beside its text, such as its status or a label
 - role: what somebody is to a document or to a part of it, by one word for all sources: author, who wrote it first;
   editor, who changed it last; assignee; commenter; participant; speaker
