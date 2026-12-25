@@ -38,7 +38,7 @@ from typing import TYPE_CHECKING
 from kb_mcp.copy import Document, Named, Part, Shown
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.world import files
-from kb_mcp.world.http import understood
+from kb_mcp.world.sent import understood
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -50,10 +50,10 @@ class Memos:
     kind = "memos"
     made_by = "memos 1"
 
-    def __init__(self, name: str, place: str) -> None:
+    def __init__(self, name: str, folder: str) -> None:
         """Take the name that begins every ref, and the folder."""
         self._name = name
-        self._root = Path(place)
+        self._root = Path(folder)
         self._found: dict[str, bytes] = {}
 
     @staticmethod
@@ -65,18 +65,18 @@ class Memos:
         return said
 
     @staticmethod
-    def keys(place: str) -> list[str]:
+    def keys(folder: str) -> list[str]:
         """Give the keys of all the scopes."""
-        return sorted(one.name for one in Path(place).iterdir() if one.is_dir())
+        return sorted(one.name for one in Path(folder).iterdir() if one.is_dir())
 
     def list(self, key: str, _: Collection[str] = ()) -> Shown:
         """List a scope whole: what changes with each memo, by its ref."""
-        folder = self._root / key
+        year = self._root / key
         self._found = {}
-        for path in files.under(folder, (".",), ".txt"):
+        for path in files.under(year, (".",), ".txt"):
             sent = {
                 "title": path.stem,
-                "text": files.read(folder, path),
+                "text": files.read(year, path),
                 "saved": path.stat().st_mtime,
             }
             self._found[f"{self._name}:{key}-{path.stem}"] = json.dumps(sent).encode()

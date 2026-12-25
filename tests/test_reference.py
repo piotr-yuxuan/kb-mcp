@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import re
+from types import ModuleType
 from typing import TYPE_CHECKING
 
 import pytest
 
-from kb_mcp.world import settings
+from kb_mcp.world import settings, sources
 from tests.reference_pages import DOCS, PAGES
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from tests.office import Office
 
 ROOT = DOCS.parent.parent
 CODE = re.compile(r"```.*?```|`[^`\n]+`", re.DOTALL)
@@ -30,6 +33,26 @@ def test_every_setting_is_told() -> None:
 
     known = {f"KB_MCP_{name.upper()}" for name in (*settings.IN_FILE, "model_key", *settings.LENT)}
     assert set(re.findall(r"KB_MCP_[A-Z_]+", said)) == known
+
+
+def test_the_reader_of_the_guide_works(office: Office, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Whoever adds a kind of source copies this code, and adds it to the table as is said there."""
+    guide = (ROOT / "docs" / "how-to" / "add-a-source.md").read_text(encoding="utf-8")
+    code = re.search(r"```python\n(.*?)```", guide, re.DOTALL)[1]
+    memos = ModuleType("memos")
+    exec(compile(code, "memos.py", "exec"), memos.__dict__)  # noqa: S102
+    for table in (sources.FOLDERS, sources.KINDS):
+        monkeypatch.setitem(table, "memos", memos.Memos)
+    folder = office.home / "memos"
+    (folder / "2026").mkdir(parents=True)
+    (folder / "2026" / "stairs.txt").write_text("From: Ada Example\n\nTake the stairs on Monday.")
+
+    office.run("follow", "memos", str(folder), "--yes")
+    office.run("refresh", "--yes")
+
+    said = office.run("ask", "stairs", "--who", "Ada Example", "--as", "author").out
+    assert "[memos:2026-stairs] stairs" in said
+    assert "Take the stairs on Monday." in said
 
 
 def test_every_link_leads_somewhere() -> None:
