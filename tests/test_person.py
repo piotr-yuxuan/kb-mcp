@@ -172,7 +172,7 @@ def test_a_name_that_means_somebody_forgotten_is_nobody(persons: Persons) -> Non
     persons.meet("wiki:9", [])
 
     assert persons.ask("Zeddy") == ()
-    with pytest.raises(RefusedError, match="No source says that Zeddy"):
+    with pytest.raises(RefusedError, match="No source says that a person known as Zeddy"):
         persons.one("Zeddy")
 
 
@@ -203,7 +203,7 @@ def test_an_accent_is_not_a_letter_of_another_script(persons: Persons) -> None:
     persons.meet("a", [("Hélène  Example", "x:1"), ("ガ", "x:2")])
 
     assert persons.one("helene example").identities == ("x:1",)
-    with pytest.raises(RefusedError, match="No source says that カ"):
+    with pytest.raises(RefusedError, match="No source says that a person known as カ"):
         persons.one("カ")
 
 

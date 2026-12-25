@@ -17,3 +17,9 @@ says = "person: what the program takes for one human; a program that writes by i
 [recommendation]
 ending = 2
 because = "An agent should weigh what a colleague decided otherwise than what a program posted."
+
+[answer]
+on = 2026-12-25
+choice = "2"
+words = "Mark as a program"
+relayed = true

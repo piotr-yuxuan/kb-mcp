@@ -12,7 +12,7 @@ from kb_mcp.shared.refused import RefusedError
 from kb_mcp.shared.whole_name import parted, whole_name
 from kb_mcp.world.html import markdown
 from kb_mcp.world.received import understood
-from kb_mcp.world.site import MOST_PAGES, identity
+from kb_mcp.world.site import MOST_PAGES, mention
 
 if TYPE_CHECKING:
     from collections.abc import Collection, Iterator
@@ -35,7 +35,7 @@ class Jira:
     kind = "jira"
     SUCH_AS = "the project OPS"
     WHO_I_AM = "/rest/api/3/myself"
-    made_by = "jira 1"
+    made_by = "jira 2"
 
     def __init__(self, name: str, site: Site) -> None:
         """Take the site, and the name that begins every ref."""
@@ -172,4 +172,4 @@ def _revision(issue: dict[str, Any]) -> str:
 def _mention(person: dict[str, Any] | None, role: str) -> Mention | None:
     if not person or not person.get("displayName"):
         return None
-    return Mention(person["displayName"], identity(person["accountId"]), role)
+    return mention(person, role)

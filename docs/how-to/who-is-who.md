@@ -72,6 +72,10 @@ kb-mcp ask "retry limit" --who "Ada Example" --as author
 `--as` says what they are to the text: `author`, `editor`, `assignee`, `commenter`, `participant` or
 `speaker`. Without it, any of these will do.
 
+A bot in a conversation, or an app of the site, is no person. Its words are marked, as in `[Release
+Helper (a program), 2026-10-01 08:30]`, and `--who` does not know it: ask with its name in the
+question.
+
 Where a name may be of several persons, the program refuses, and lists them: ask again by an
 identity. Where some words stand under a name that may be theirs or not, the answer leaves these
 out, and says so.

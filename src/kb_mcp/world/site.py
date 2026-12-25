@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from kb_mcp.copy import Mention
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.shared.whole_name import whole_name
 from kb_mcp.world.http import patiently
@@ -43,9 +44,14 @@ def address(said: str) -> str:
     return found
 
 
-def identity(account: str) -> str:
-    """Give the identity that an account is: one person has the same in both products."""
-    return whole_name("atlassian", account)
+def mention(account: Mapping[str, Any], role: str) -> Mention:
+    """Name whoever has an account, which is the same in both products, or the app that has it."""
+    return Mention(
+        account["displayName"],
+        whole_name("atlassian", account["accountId"]),
+        role,
+        program=account.get("accountType") == "app",
+    )
 
 
 class AsMe(httpx.Auth):

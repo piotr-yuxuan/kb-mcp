@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from dataclasses import astuple
 from typing import TYPE_CHECKING
 
 from kb_mcp.copy import seen
@@ -238,12 +239,12 @@ class Copy:
                 document.address,
                 moments.written(document.dated),
                 json.dumps(document.facts),
-                json.dumps([(one.name, one.identity, one.role) for one in document.mentions]),
+                json.dumps([astuple(one) for one in document.mentions]),
                 json.dumps(
                     [
                         (
                             part.text,
-                            part.by and (part.by.name, part.by.identity, part.by.role),
+                            part.by and astuple(part.by),
                             moments.written(part.at),
                         )
                         for part in document.parts

@@ -55,7 +55,7 @@ class Chat:
     """Reads one archive, under the name that I gave to this source."""
 
     kind = "chat"
-    made_by = "chat 1"
+    made_by = "chat 2"
 
     def __init__(self, name: str, folder: str) -> None:
         """Take the name that begins every ref, and the folder of the archive."""
@@ -217,20 +217,28 @@ def _answers(message: dict[str, Any]) -> str | None:
     return message.get("inReplyTo") or message.get("thread")
 
 
-def _part(message: dict[str, Any], answered: dict[str, Any]) -> Part:
+def _by(message: dict[str, Any]) -> Mention | None:
     who = message.get("attributedTo")
-    identity = who and who.get("identity")
-    by = who and Mention(
-        who["name"], identity and whole_name(identity["issuer"], identity["value"])
+    if not who:
+        return None
+    identity = who.get("identity")
+    return Mention(
+        who["name"],
+        identity and whole_name(identity["issuer"], identity["value"]),
+        program=who["type"] == "Application",
     )
+
+
+def _part(message: dict[str, Any], answered: dict[str, Any]) -> Part:
     said = []
     if first := answered.get(_answers(message)):
-        whom = (first["attributedTo"] or {}).get("name", "somebody")
+        to = _by(first)
+        whom = to.shown if to else "somebody"
         said.append(f"(To {whom}, {moments.told(_published(first))})")
     said.append(message["content"] if message["type"] == "Note" else "(This message was deleted.)")
     if edited := message.get("updated"):
         said.append(f"(Edited {moments.told(moments.read(edited))})")
-    return Part("\n".join(said), by or None, _published(message))
+    return Part("\n".join(said), _by(message), _published(message))
 
 
 def _hold(said: object, rules: dict[str, tuple[bool, str]], where: str) -> None:

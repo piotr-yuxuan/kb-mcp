@@ -141,6 +141,17 @@ person who bears it, or of nobody where there are several.
 - **Rejected.** Likeness of names, initials, or a first name joined to whoever was at the
   meeting: each joins two persons now and then, without a word.
 
+### A program that writes by itself is no person
+
+Where a source says that a bot or an app wrote something, its name stands there with "a program"
+beside it, and it is not among the persons.
+
+- **Why.** An agent should weigh what a colleague decided otherwise than what a program posted.
+- **Cost.** Nobody can ask for all that such a program reported by its name alone: its words are
+  found by what they say. A bot that posts through somebody's own account is taken for them, as no
+  source tells the two apart.
+- **Rejected.** To tell a bot by its name: a colleague may be called anything.
+
 ### Evaluating the search is part of the program
 
 Questions are kept as agents ask them; I say which words answer them; `evaluate` asks them again.

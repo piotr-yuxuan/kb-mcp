@@ -242,7 +242,7 @@ def _item(
     roles: dict[str, list[str]] = {}
     author = document.alone and document.alone.by
     for one in dict.fromkeys((*filter(None, [author]), *document.mentions)):
-        roles.setdefault(one.role, []).append(one.name)
+        roles.setdefault(one.role, []).append(one.shown)
     told: dict[str, list[str]] = {}
     for name, value in facts:
         told.setdefault(name, []).append(value)

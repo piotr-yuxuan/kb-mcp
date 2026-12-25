@@ -364,7 +364,10 @@ def test_forgotten_is_removed_everywhere(office: Office) -> None:
     assert "2 documents" in office.run("forget", "wiki/ENG", "--yes").aside
 
     assert "holds nothing yet" in office.run("ask", "invoice").out
-    assert "No source says that Ada Example" in office.run("person", "Ada Example").aside
+    assert (
+        "No source says that a person known as Ada Example"
+        in office.run("person", "Ada Example").aside
+    )
     assert "holds no document wiki:1" in office.run("read", "wiki:1").aside
     assert "The copy is empty" in office.run("status").out
 

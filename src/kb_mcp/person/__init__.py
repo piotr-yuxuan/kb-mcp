@@ -164,7 +164,10 @@ class Persons:
         words = set(bare(said).split())
         names = self._kept.execute("SELECT DISTINCT name, bare FROM person_mention ORDER BY name")
         near = [name for name, bared in names if words.intersection(bared.split())][:NEAR]
-        message = f"{_unmet(said)}: a text may name them, so ask with the name in the question."
+        message = (
+            f"{_unmet(said)}. A text may name them, or a program bear that name: ask with the name"
+            " in the question."
+        )
         raise RefusedError(message, among=near)
 
     def _known(self, identity: str) -> None:
@@ -255,7 +258,7 @@ class _Told:
 
 
 def _unmet(said: str) -> str:
-    return f"No source says that {said} wrote, said or took part in anything"
+    return f"No source says that a person known as {said} wrote, said or took part in anything"
 
 
 def _ordered(holders: Iterable[_Holder]) -> list[_Holder]:

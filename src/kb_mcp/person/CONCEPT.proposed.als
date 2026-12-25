@@ -3,6 +3,8 @@
 -- Names that differ only in case, accents or spaces are one atom already.
 sig Name {}
 sig Identity {}
+-- Those that a source says are of a program that writes by itself.
+sig OfProgram in Identity {}
 
 sig State {
   -- The names met with an identity, and those met without one.
@@ -17,6 +19,7 @@ sig State {
 fun same[s: State, i: Identity]: set Identity { i.*(s.joined + ~(s.joined)) }
 
 pred meet[pre, post: State, n: Name, i: Identity] {
+  i not in OfProgram
   post.bears = pre.bears + i -> n
   post.bare = pre.bare
   post.joined = pre.joined
@@ -95,6 +98,13 @@ assert NeverJoinedUnasked {
 }
 check NeverJoinedUnasked for 4
 
+-- "a program that writes by itself is none"
+assert AProgramIsNobody {
+  all pre, post: State |
+    no pre.bears.Name & OfProgram and step[pre, post] implies no post.bears.Name & OfProgram
+}
+check AProgramIsNobody for 4
+
 -- "One identity is one person, whatever
 -- names it bears."
 assert AnIdentityIsNeverOpen {
@@ -121,8 +131,8 @@ assert WhatISaidOfANameCounts {
 }
 check WhatISaidOfANameCounts for 4
 
--- "Where the identities that bear it are of several persons,
--- nobody is chosen"
+-- "Where I have not said it, and the identities that bear the name
+-- are of several persons, nobody is chosen"
 assert NobodyIsChosen {
   all s: State, n: Name, t: Told, disj i, j: Identity |
     ask[s, n, t] and no s.means[n] and i -> n in s.bears and j -> n in s.bears and no s.joined
@@ -130,8 +140,8 @@ assert NobodyIsChosen {
 }
 check NobodyIsChosen for 4
 
--- "Such a mention counts for none
--- of them, and whoever asks about one of them is told of it."
+-- "Such a
+-- mention counts for none of them, and whoever asks about one of them is told of it."
 assert AnOpenMentionIsTold {
   all s: State, n: Name, disj i, j: Identity, t: Told |
     n in s.bare and no s.means[n] and i -> n in s.bears and j -> n in s.bears and no s.joined and
@@ -146,8 +156,8 @@ assert EveryIdentityOfTheirs {
 }
 check EveryIdentityOfTheirs for 4
 
--- "Where no identity bears the name, it is of somebody who is
--- known by that name alone."
+-- "Where I have not said it, and no
+-- identity bears the name, it is of somebody who is known by no identity."
 assert ABareNameWaitsForItsIdentity {
   all a, b, c: State, n: Name, i: Identity, t, u: Told |
     no a.bears.n and no a.means[n] and meet_bare[a, b, n] and ask[b, n, t] and meet[b, c, n, i] and ask[c, n, u]

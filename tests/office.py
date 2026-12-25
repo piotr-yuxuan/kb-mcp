@@ -58,6 +58,8 @@ class FakeSite:
     fail: Callable[[str], httpx.Response | None] = lambda _: None
     adds: Callable[[str], dict[str, str]] = lambda _: {}
     page_size: int = 250
+    # Those of its accounts that are of a program.
+    apps: set[str] = field(default_factory=set)
 
     def write(self, number: str, title: str, body: str, space: str = "ENG", **more: object) -> None:
         """Have somebody write a page, or write it anew."""
@@ -106,8 +108,9 @@ class FakeSite:
         }
 
     def account(self, number: str) -> dict[str, str]:
-        """Give a person as Jira writes one."""
-        return {"accountId": number, "displayName": self.people[number]}
+        """Give a person, or a program, as Jira writes one."""
+        of = "app" if number in self.apps else "atlassian"
+        return {"accountId": number, "displayName": self.people[number], "accountType": of}
 
     def answer(self, request: httpx.Request) -> httpx.Response:
         """Answer one request as the site would."""
@@ -168,8 +171,8 @@ class FakeSite:
         return _object({"startAt": start, "total": len(comments), "comments": shown})
 
     def _people(self, accounts: list[str]) -> httpx.Response:
-        known = [self.people[one] for one in accounts if one in self.people]
-        return _results([{"displayName": name, "email": "x@example.invalid"} for name in known])
+        known = [self.account(one) for one in accounts if one in self.people]
+        return _results([one | {"email": "x@example.invalid"} for one in known])
 
     def _spaces(self, keys: list[str]) -> httpx.Response:
         shown = [key for key in keys if key in self.spaces]

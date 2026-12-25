@@ -146,6 +146,26 @@ def test_what_somebody_is_to_an_issue_is_asked(jira: Office) -> None:
     assert "Nothing was found" in jira.run(*asked, "--as", "author").out
 
 
+def test_an_app_is_no_person(jira: Office) -> None:
+    """AProgramIsNobody: the site says which accounts are of an app, for issues and for pages."""
+    jira.site.people["acc-9"] = "Release Helper"
+    jira.site.apps.add("acc-9")
+    posted = [comment(jira, "<p>Release 4.2 has failed.</p>", "acc-9")]
+    jira.site.raise_issue("OPS-4", "Release 4.2", "<p>As planned.</p>", comments=posted)
+    jira.site.write("9", "Release notes", "<p>Written each night.</p>", authorId="acc-9")
+    jira.run("follow", "confluence", SITE, "ENG", "--yes")
+    jira.run("refresh", "--yes")
+
+    assert "[Release Helper (a program), " in jira.run("read", "jira:OPS-4").out
+    page = jira.run("read", "wiki:9").out
+    assert "Release Helper (a program)" in page
+    for asked in ("Release Helper", "atlassian:acc-9"):
+        assert "No source says that a person known as" in (
+            jira.run("ask", "release", "--who", asked).aside
+        )
+    assert "Release 4.2 has failed." in jira.run("ask", "release failed").out
+
+
 def test_an_author_did_not_write_the_comments(jira: Office) -> None:
     """EveryPassageFits: what somebody else says of an issue is not by who reported it."""
     long = "".join(f"<p>Sentence {number} of a long report.</p>" for number in range(90))

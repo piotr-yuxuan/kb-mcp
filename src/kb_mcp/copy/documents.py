@@ -51,11 +51,20 @@ ROLES = ("author", "editor", "assignee", "commenter", "participant", "speaker")
 
 @dataclass(frozen=True, slots=True)
 class Mention:
-    """Somebody as the source names them there, and which of these roles they have in the text."""
+    """Somebody as the source names them there, and which of these roles they have in the text.
+
+    Some are a `program` that writes by itself, where the source says so.
+    """
 
     name: str
     identity: str | None = None
     role: str = "author"
+    program: bool = False
+
+    @property
+    def shown(self) -> str:
+        """Give the name as an answer shows it: whoever reads it knows that no human wrote."""
+        return f"{self.name} (a program)" if self.program else self.name
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,7 +79,7 @@ class Part:
     def whose(self) -> str:
         """Say who wrote or said it and when, as a line of the text says it above the words."""
         when = f", {moments.told(self.at)}" if self.at else ""
-        return f"[{self.by.name if self.by else 'not said by whom'}{when}]"
+        return f"[{self.by.shown if self.by else 'not said by whom'}{when}]"
 
 
 @dataclass(frozen=True, slots=True)

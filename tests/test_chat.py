@@ -85,10 +85,28 @@ def test_only_what_somebody_said_is_given(office: Office) -> None:
     said = office.run("ask", "export stop runbook loader", "--who", "Bo Example").out
 
     assert "At what time does the export stop?" in said
-    assert (
-        "No source says that Nobody wrote, said or took part in anything: a text may name them"
-        in (office.run("ask", "x", "--who", "Nobody").aside)
+    assert "No source says that a person known as Nobody wrote, said or took part" in (
+        office.run("ask", "x", "--who", "Nobody").aside
     )
+
+
+def test_the_words_of_a_program_are_marked(office: Office, archive: Path) -> None:
+    """AProgramIsNobody: what a bot posts says so, and is found by its words, not as somebody's."""
+    path = archive / ROTA / "messages" / "2024-W50.jsonl"
+    answer = json.loads(path.read_text().splitlines()[-1])
+    answer |= {"id": "1733997700000", "inReplyTo": "1733739300000", "content": "Good."}
+    path.write_text(f"{path.read_text()}{json.dumps(answer)}\n")
+    office.run("refresh", "--yes")
+
+    read = office.run("read", "chat:orchard-rota-2024-W50").out
+    assert "[Pipeline Watch (a program), 2024-12-09 10:15]\nRun 418" in read
+    assert "(To Pipeline Watch (a program), 2024-12-09 10:15)\nGood." in read
+    assert "[Bo Example, 2024-12-09 10:08]" in read
+    assert "Run 418" in office.run("ask", "Pipeline Watch nightly").out
+    asked = office.run("ask", "nightly", "--who", "Pipeline Watch")
+    assert asked.status == 1
+    assert "No source says that a person known as Pipeline Watch" in asked.aside
+    assert "a program bear that name" in asked.aside
 
 
 def test_only_the_moment_of_the_archive_moved(office: Office, archive: Path) -> None:

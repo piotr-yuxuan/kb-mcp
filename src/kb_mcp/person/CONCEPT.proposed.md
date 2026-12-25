@@ -11,10 +11,10 @@ After the sources have mentioned people, each by a name and, where the source gi
 about a name is given one person, with every name and identity that is theirs. One identity is one person, whatever
 names it bears. Two identities are one person only when I have said so, and where I have joined one to a second and
 the second to a third, the three are one. A mention without an identity is of the person that I have said its name
-means, else of the one whose identity bears that name. Where the identities that bear it are of several persons,
-nobody is chosen: whoever asks is told who it could be, and can ask again by identity. Such a mention counts for none
-of them, and whoever asks about one of them is told of it. Where no identity bears the name, it is of somebody who is
-known by that name alone.
+means, else of the one whose identity bears that name. Where I have not said it, and the identities that bear the name
+are of several persons, nobody is chosen: whoever asks is told who it could be, and can ask again by identity. Such a
+mention counts for none of them, and whoever asks about one of them is told of it. Where I have not said it, and no
+identity bears the name, it is of somebody who is known by no identity.
 
 ## State
 
@@ -23,18 +23,19 @@ known by that name alone.
 
 ## Actions
 
-- meet (name, identity): a source has mentioned somebody.
+- meet (name, identity): a source has mentioned somebody who is, as far as it says, a person.
 - join (identity, identity): I say that the two are one person.
 - mean (name, identity or name): I say whom the first name means where it stands without an identity.
 - take back: one thing that I said holds no more, and all else that I said stands.
 - propose: I am told which identities of two issuers bear one name and are not one person yet, so that I can join
   them.
 - ask (name or identity): one person is given, or those that the name could be, or nobody, where no source has
-  mentioned them.
+  mentioned them as a person.
 
 ## Words to use
 
-- person: what the program takes for one human
+- person: what the program takes for one human; a program that writes by itself is none, and its words are marked as a
+  program's
 - mention: one place where a source names somebody as who wrote, said or took part in something; a name that only
   stands in a text is none
 - name: how a source writes somebody; two that differ only in case, accents or spaces are one name
@@ -50,7 +51,8 @@ known by that name alone.
 ## What it is not
 
 A directory of staff: it knows nobody whom no source has mentioned. Nor a guess: two identities of one name stay two
-persons until I join them.
+persons until I join them. Nor a judge of who is a program: the source says so, and where it says nothing, whoever wrote
+is taken for a person.
 
 ## Done here and nowhere else
 

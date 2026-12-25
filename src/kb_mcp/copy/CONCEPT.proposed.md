@@ -23,7 +23,8 @@ there, and is not gone. Nothing takes a document out of the copy but my asking f
   lacks what came before and, when its last reading broke off, why.
 - For each document: its ref, its title, its text, as of when it stood so, the document above it, its facts, its
   date, which is when it last changed or, for what tells of one day, that day, who wrote or said each part of the text
-  and when, as far as the source tells, who else has to do with it, in which role, and, once it is gone, since when.
+  and when, and whether that is a program, as far as the source tells, who else has to do with it, in which role, and,
+  once it is gone, since when.
 
 ## Actions
 

@@ -6,7 +6,8 @@ import contextlib
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, wait
 from functools import partial
-from itertools import batched
+from itertools import batched, filterfalse
+from operator import attrgetter
 from typing import TYPE_CHECKING
 
 from kb_mcp import person, search
@@ -32,6 +33,7 @@ TEXTS_AT_ONCE = 32
 # After how many documents, and how many batches of texts, a long run says where it stands.
 READ_BETWEEN_WORDS = 100
 LEARNT_BETWEEN_WORDS = 10
+PROGRAM = attrgetter("program")
 
 
 def refresh(run: Run) -> list[Age]:
@@ -136,7 +138,10 @@ def _put_again(run: Run, ref: str) -> None:
 
 
 def put(run: Run, scope: Scope, document: Document) -> None:
-    """Make a document searchable, each part under who wrote or said it, when, and what it is."""
+    """Make a document searchable, each part under who wrote or said it, when, and what it is.
+
+    A program is no person: what it wrote is found by its words alone.
+    """
     facts: dict[str, tuple[str, ...]] = defaultdict(tuple)
     for name, value in document.facts:
         facts[name] = (*facts[name], value)
@@ -144,13 +149,14 @@ def put(run: Run, scope: Scope, document: Document) -> None:
     parts = []
     for part, said in zip(document.parts, document.said, strict=True):
         who = set()
-        for one in document.concerned(part):
+        for one in filterfalse(PROGRAM, document.concerned(part)):
             known_by = person.known_by(one.name, one.identity)
             who |= {tag_who(known_by), tag_who(known_by, one.role)}
         parts.append(search.Part(said, tags | {WHO: tuple(who)}, part.at or document.dated))
     run.search.put(document.ref, document.title, parts, BETWEEN)
     everybody = (*document.mentions, *(part.by for part in document.parts if part.by))
-    run.persons.meet(document.ref, [(one.name, one.identity) for one in everybody])
+    persons = filterfalse(PROGRAM, everybody)
+    run.persons.meet(document.ref, [(one.name, one.identity) for one in persons])
 
 
 def _learn(run: Run) -> None:

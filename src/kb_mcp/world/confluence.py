@@ -7,13 +7,13 @@ import re
 from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlsplit
 
-from kb_mcp.copy import Document, Mention, Part, Shown
+from kb_mcp.copy import Document, Part, Shown
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.shared.whole_name import parted, whole_name
 from kb_mcp.world.html import markdown
 from kb_mcp.world.received import understood
-from kb_mcp.world.site import NotShownError, identity
+from kb_mcp.world.site import NotShownError, mention
 
 if TYPE_CHECKING:
     from collections.abc import Collection
@@ -32,14 +32,14 @@ class Confluence:
     kind = "confluence"
     SUCH_AS = "the space ENG"
     WHO_I_AM = "/wiki/rest/api/user/current"
-    made_by = "confluence 1"
+    made_by = "confluence 2"
 
     def __init__(self, name: str, site: Site) -> None:
         """Take the site, and the name that begins every ref."""
         self._name = name
         self._site = site
         self._listed: dict[str, dict[str, Any]] = {}
-        self._names: dict[str, str] = {}
+        self._persons: dict[str, dict[str, Any]] = {}
 
     @staticmethod
     def key(said: str) -> str:
@@ -87,8 +87,8 @@ class Confluence:
                 **{"body-format": "view", "include-labels": "true"},
             )
         accounts = {page.get("authorId"), page.get("version", {}).get("authorId")} - {None}
-        names = {account: self._name_of(account) for account in sorted(accounts)}
-        said = {**page, "kind": listed["kind"], "key": listed["key"], "names": names}
+        persons = {account: self._person(account) for account in sorted(accounts)}
+        said = {**page, "kind": listed["kind"], "key": listed["key"], "persons": persons}
         return self.make(ref, json.dumps({**said, "revision": _revision(listed)}).encode())
 
     def make(self, ref: str, received: bytes) -> Document:
@@ -101,7 +101,7 @@ class Confluence:
         changed = version.get("createdAt") or page.get("createdAt")
         at = moments.read(changed)
         mentions = tuple(
-            Mention(page["names"][account], identity(account), role)
+            mention(page["persons"][account], role)
             for account, role in (
                 (page.get("authorId"), "author"),
                 (version.get("authorId"), "editor"),
@@ -161,11 +161,17 @@ class Confluence:
             if folder.get("parentType") == "folder":
                 waiting.append(self._ref(folder["parentId"]))
 
-    def _name_of(self, account: str) -> str:
-        if account not in self._names:
+    def _person(self, account: str) -> dict[str, Any]:
+        """Give an account as Jira writes one: by its number, where the site gives no name."""
+        if account not in self._persons:
             found = self._site.get("/wiki/rest/api/user/bulk", accountId=account)["results"]
-            self._names[account] = found[0]["displayName"] if found else account
-        return self._names[account]
+            told = found[0] if found else {"displayName": account}
+            self._persons[account] = {
+                "accountId": account,
+                "displayName": told["displayName"],
+                "accountType": told.get("accountType"),
+            }
+        return self._persons[account]
 
     def _link(self, address: str) -> str:
         """Write a link to a document of this source as its ref, and any other whole."""

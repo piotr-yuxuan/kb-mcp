@@ -80,8 +80,8 @@ in UTC.
 | `kind` | `page`, `blogpost`, `folder`, `issue`, `messages`, `entry`, `day`, `meeting` or `transcript` |
 | `above` | the ref of the document that it stands below |
 | `revision` | what the source changes whenever the document changes |
-| `parts` | the text, in JSON: for each part its Markdown, who wrote it, and when |
-| `mentions` | who has to do with the whole, in JSON: name, identity, role |
+| `parts` | the text, in JSON: for each part its Markdown, who wrote it, as in `mentions`, and when |
+| `mentions` | who has to do with the whole, in JSON: name, identity, role, and whether it is a program |
 | `facts` | pairs of a name and a value, in JSON |
 | `received`, `made_by` | what the source sent, and the version of the reader that made this row of it |
 | `dated` | when the source says that it last changed or, for what tells of one day, that day |
