@@ -11,13 +11,15 @@ from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
     from kb_mcp.evaluation import Question, Trial
     from kb_mcp.syncs import Run
 
 # The ways that can be tried, and which of its two ways of finding a search then takes.
 WAYS = {"words": (True, False), "meaning": (False, True), "both": (True, True)}
+# Those that are tried where I name none.
+USUAL = ("words", "both")
 
 
 def judge(run: Run, question: str, expected: Sequence[tuple[str, str]]) -> None:
@@ -31,10 +33,10 @@ def judge(run: Run, question: str, expected: Sequence[tuple[str, str]]) -> None:
         run.evaluation.judge(number, [(document.ref, words) for document, words in found])
 
 
-def evaluate(run: Run, ways: Sequence[str]) -> tuple[list[Trial], list[Question]]:
-    """Ask each golden question in each way, and give the trials and what was left out."""
+def evaluate(run: Run, ways: Sequence[str]) -> tuple[Iterator[Trial], list[Question]]:
+    """Ask each golden question in each way: give each trial as it ends, and what was left out."""
     asked, left_out = run.evaluation.to_ask(lambda ref: run.copy.open(ref).document.text)
-    return [_try(run, way, asked) for way in ways], left_out
+    return (_try(run, way, asked) for way in ways), left_out
 
 
 def compare(one: Trial, others: Sequence[Trial]) -> list[Comparison]:

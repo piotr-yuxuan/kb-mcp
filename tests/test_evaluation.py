@@ -321,6 +321,7 @@ def test_a_model_that_has_learnt_nothing_is_not_judged(office: Office) -> None:
     assert re.search(r"qwen3-embedding:0.6b@another-one-\+\w+ has learnt nothing yet", said.aside)
     office.model.up = False
     assert "Trial" not in office.run("evaluate", "--way", "both", "--yes").out
+    assert "Trial 1, words: 0.000 of the words" in office.run("evaluate", "--yes").out
 
 
 def test_a_file_of_questions_is_taken_in(office: Office) -> None:

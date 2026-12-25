@@ -195,12 +195,17 @@ def evaluate(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
         sources.never_written_to(given.figures, run.copy.sources())
         files.see_new(given.figures)
     against = run.evaluation.trial(given.against) if given.against else None
-    trials, left_out = evaluating.evaluate(run, given.way or ["words", "both"])
+    coming, left_out = evaluating.evaluate(run, given.way or evaluating.USUAL)
+    trials = []
+    for trial in coming:
+        # At once: the next one may be refused, such as by a model that is not there.
+        terminal.print(str(trial))
+        trials.append(trial)
     comparisons = evaluating.compare(against or trials[0], trials)
     if given.figures:
         with given.figures.open("x", encoding="utf-8") as written:
             json.dump([asdict(one) for one in trials], written, default=str)
-    for one in (*trials, *comparisons):
+    for one in comparisons:
         terminal.print(str(one))
     if left_out:
         numbers = ", ".join(str(one.number) for one in left_out)
