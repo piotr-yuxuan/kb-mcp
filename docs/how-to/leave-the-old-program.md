@@ -51,8 +51,9 @@ uv run scripts/bring_old_copy.py ~/kb-mcp
 
 It only reads that folder. It brings the pages, the blog posts and the issues of what you follow,
 each as of the day on which it was downloaded, and names what it could not bring, and the spaces
-and the projects that you did not follow. A work log and conversations need no such step, since
-they lie on this machine.
+and the projects that you did not follow. The old program did not always keep the name of who
+changed a page last: such a page is left to the refresh. A work log and conversations need no such
+step, since they lie on this machine.
 
 Do it before the first refresh: what was read from its site already is left as it is. Then sign
 in, and refresh:

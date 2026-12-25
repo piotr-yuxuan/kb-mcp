@@ -15,6 +15,7 @@ import pytest
 from tests.office import SITE, Office
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from types import ModuleType
 
     from kb_mcp.copy import Document
@@ -84,10 +85,17 @@ def keep_page(folder: Path, office: Office, kind: str, number: str, revision: st
     )
 
 
-def bring(office: Office, folder: Path) -> tuple[int, str]:
+def bring(
+    office: Office, folder: Path, meanwhile: Callable[[str], object] = lambda _: None
+) -> tuple[int, str]:
     """Run the script, and give its status with all that it said."""
     said: list[str] = []
-    status = script().main([str(folder)], office.machine(), said.append)
+
+    def tell(line: str) -> None:
+        said.append(line)
+        meanwhile(line)
+
+    status = script().main([str(folder)], office.machine(), tell)
     return status, "\n".join(said)
 
 
@@ -148,20 +156,102 @@ def test_what_changed_since_is_read_again(office: Office, old: Path) -> None:
     assert "gone from its source since 2026-12-01" in office.run("read", "wiki:3").out
 
 
-def test_what_cannot_be_brought_is_named(office: Office, old: Path) -> None:
+@pytest.mark.parametrize("damage", ["{", "{}", "[]", '{"_links": 7}'])
+def test_what_cannot_be_brought_is_named(office: Office, old: Path, damage: str) -> None:
     """A damaged file fails alone, and so does one whose day is not known."""
     pages = old / "raw/confluence/pages"
-    (pages / "1/000001/view.json").write_text("{")
+    (pages / "1/000001/view.json").write_text(damage)
     (pages / "2/000001/store.json").unlink()
+    (old / "raw/confluence/spaces/102/space.json").write_text(damage)
+
+    status, said = bring(office, old)
+    assert status == 0
+    assert "1/000001/view.json cannot be understood" in said
+    assert "102/space.json cannot be understood" in said
+    assert "wiki:2: not brought" in said
+    assert "2/000001/store.json cannot be read" in said
+    assert sorted(held(office)) == ["jira:PAY-7", "wiki:4"]
+    assert "never read whole" in office.run("status").out
+
+    office.run("refresh", "--yes")
+    assert len(held(office)) == 5
+
+
+@pytest.mark.parametrize("name", ["comments.json", "issue.json"])
+def test_an_issue_without_its_comments_is_not_brought(office: Office, old: Path, name: str) -> None:
+    """Half of a document would pass for all of it, since the refresh would not read it again."""
+    (old / f"raw/jira/issues/10007/{ISSUE}/{name}").write_text("[")
+
+    status, said = bring(office, old)
+    assert status == 0
+    assert name in said
+    assert "jira:PAY-7" not in held(office)
+
+
+def test_whoever_changed_a_page_has_their_name(office: Office, old: Path) -> None:
+    """The old copy names in one place who wrote a page first, and not who changed it since."""
+    office.site.people |= {"acc-2": "Grace Example", "acc-3": "Kim Example"}
+    for number, account in (("5", "acc-2"), ("6", "acc-3")):
+        changed = {"number": 1, "createdAt": "2026-10-21T09:00:00.000Z", "authorId": account}
+        office.site.write(number, f"Rota {number}", "<p>Call.</p>", version=changed)
+        keep_page(old, office, "pages", number, revision="000001")
+    path = old / f"raw/jira/issues/10007/{ISSUE}/issue.json"
+    issue = json.loads(path.read_text())
+    issue["fields"]["assignee"] = office.site.account("acc-2")
+    path.write_text(json.dumps(issue))
+
+    _, said = bring(office, old)
+    assert "editor Grace Example" in office.run("read", "wiki:5").out
+    assert "wiki:6: not brought" in said
+    assert "does not name who wrote or changed it" in said
+
+    office.run("refresh", "--yes")
+    assert bodies(office) == ["/wiki/api/v2/pages/6"]
+    assert "editor Kim Example" in office.run("read", "wiki:6").out
+
+
+def test_what_nobody_follows_is_named(office: Office, old: Path) -> None:
+    """A space and a project may have one key, and a project may have nothing in the old copy."""
+    for key in ("ENG", "NEW"):
+        office.site.raise_issue(f"{key}-1", "Leaky tap")
+    issue = asked(office, "/rest/api/3/issue/ENG-1") | {
+        "self": f"https://{SITE}/rest/api/3/issue/9"
+    }
+    keep(old / f"raw/jira/issues/9/{ISSUE}", issue=issue, comments=[])
+    office.run("follow", "jira", SITE, "NEW", "--yes")
     office.run("unfollow", "wiki/HR", "--yes")
 
     status, said = bring(office, old)
     assert status == 0
-    assert "1/000001/view.json cannot be read" in said
-    assert "wiki:2: not brought" in said
-    assert "Not followed, so left in the old copy: HR." in said
-    assert sorted(held(office)) == ["jira:PAY-7", "wiki:4"]
-    assert "never read whole" in office.run("status").out
+    assert "jira/NEW: the old copy holds nothing of it." in said
+    assert "Not followed, so left in the old copy: HR (confluence)." in said
+    assert "Not followed, so left in the old copy: ENG (jira)." in said
+    assert "jira:PAY-7" in held(office)
+
+
+def test_two_sites_that_number_alike_are_kept_apart(office: Office, old: Path) -> None:
+    """Each site numbers its issues from the same number on."""
+    issue = asked(office, "/rest/api/3/issue/PAY-7")
+    other = issue | {"key": "OPS-1", "self": "https://other.example.invalid/rest/api/3/issue/10007"}
+    keep(old / "raw/jira2/issues/10007/20261130T070001.000000Z", issue=other, comments=[])
+
+    status, said = bring(office, old)
+    assert status == 0
+    assert "jira:PAY-7" in held(office)
+    assert "Nothing is followed there, so left in the old copy: https://other.example.inv" in said
+
+
+def test_what_i_forget_meanwhile_stops_nothing(office: Office, old: Path) -> None:
+    """A scope that is forgotten during the run is told, and the next ones are brought."""
+
+    def forget(line: str) -> None:
+        if line.startswith("jira/PAY"):
+            office.run("forget", "wiki/ENG", "--yes")
+
+    status, said = bring(office, old, meanwhile=forget)
+    assert status == 0
+    assert "wiki/ENG is no longer followed" in said
+    assert sorted(held(office)) == ["jira:PAY-7", "wiki:3"]
 
 
 def test_a_copy_that_was_read_from_its_site_is_left_as_it_is(office: Office, old: Path) -> None:
