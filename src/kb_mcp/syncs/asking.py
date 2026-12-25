@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from kb_mcp.answer import Answer, Item, marked
+from kb_mcp.answer import START, Answer, Behind, Item, marked
 from kb_mcp.copy import Scope
 from kb_mcp.search import Meaning, Narrowing
 from kb_mcp.shared import moments
@@ -13,10 +14,10 @@ from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import tag_who
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
-    from kb_mcp.copy import Held
-    from kb_mcp.search import Found
+    from kb_mcp.copy import Held, Part
+    from kb_mcp.search import Found, Passage
     from kb_mcp.syncs import Run
 
 
@@ -32,19 +33,22 @@ class Narrowed:
     having: Sequence[str] = ()
 
 
-def ask(run: Run, question: str, narrowed: Narrowed, skip: int = 0) -> str:
-    """Quote the passages that answer a question, the best first, but for the first few."""
+def ask(run: Run, question: str, narrowed: Narrowed, behind: Behind = START) -> str:
+    """Quote the passages that answer a question, the best first, after those already given."""
     known, notes = None, []
     try:
         known = meaning(run, question)
     except RefusedError as error:
         notes.append(f"Only passages that share words with the question were looked for: {error}")
-    with run.still():
-        answer = _begin(run, narrowed.within, skip)
+    with begun(run, narrowed.within, behind.much) as answer:
         narrowing, open_names = _narrow(run, narrowed, answer.places)
         found = quote(run, answer, question, known, narrowing)
     run.evaluation.keep(question)
-    notes += open_names
+    notes += open_names + behind.moved(_given(found.passages[: behind.much]))
+    if found.undated:
+        notes.append(
+            f"{found.undated} passages were left out, since nothing says when they were written."
+        )
     if found.not_learnt:
         notes.append(
             f"{found.not_learnt} passages were looked for by their words alone: what they mean"
@@ -52,9 +56,41 @@ def ask(run: Run, question: str, narrowed: Narrowed, skip: int = 0) -> str:
         )
     return answer.give(
         notes,
-        more=f"Ask again with skip {skip + len(answer.quoted)}.",
+        more="Ask again with skip"
+        f" {Behind.of(_given(found.passages[: behind.much + len(answer.quoted)]))}.",
         beyond="A search goes no deeper than this: ask something narrower." if found.deeper else "",
     )
+
+
+def _given(passages: Sequence[Passage]) -> list[str]:
+    return [f"{one.ref} {one.start} {one.words}" for one in passages]
+
+
+@contextmanager
+def begun(run: Run, within: Sequence[str] = (), already: int = 0) -> Iterator[Answer]:
+    """Begin an answer about these scopes, or all, as they stand at one moment.
+
+    A refusal in here says too which could not be looked at: what was not found may be there.
+    """
+    with run.still():
+        answer = _about(run, within, already)
+        try:
+            yield answer
+        except RefusedError as error:
+            message = "\n".join((*answer.unseen(), error.message))
+            raise RefusedError(message, error.among) from None
+
+
+def _about(run: Run, within: Sequence[str], already: int) -> Answer:
+    ages = run.copy.ages(within)
+    known = [age.as_of for age in ages if age.as_of]
+    answer = Answer(tuple(str(age.scope) for age in ages), min(known, default=None), already)
+    for age in ages:
+        if age.broken:
+            answer.miss(str(age.scope), age.whole, age.broken)
+        elif age.as_of is None:
+            answer.miss(str(age.scope), f"{age.whole}: `kb-mcp refresh` reads it")
+    return answer
 
 
 def meaning(run: Run, question: str) -> Meaning:
@@ -89,38 +125,51 @@ def refused(error: RefusedError) -> str:
     return "\n".join(filter(None, (error.message, error.among and marked("\n".join(error.among)))))
 
 
-def read(run: Run, ref: str, start: int = 0) -> str:
+def read(run: Run, ref: str, behind: Behind = START) -> str:
     """Quote a whole document, from the character where the answer before this one stopped."""
-    with run.still():
+    with begun(run):
         held = run.copy.open(ref)
-    answer = Answer((ref,), already=min(start, 1))
-    text = held.document.text[start:]
-    if text or not start:
-        start += answer.quote(_item(held, text, start=start))
-    return answer.give(more=f"Read {held.document.ref} again with start {start}.")
+    answer = Answer((ref,), held.as_of, already=min(behind.much, 1))
+    text, at = held.document.text, behind.much
+    if text[at:] or not at:
+        at += answer.quote(_item(held, text[at:], start=at, facts=held.document.facts))
+    return answer.give(
+        behind.moved(text[: behind.much]),
+        more=f"Read {held.document.ref} again with start {Behind.of(text[:at])}.",
+    )
 
 
-def browse(run: Run, place: str, skip: int = 0) -> str:
+def browse(run: Run, place: str, behind: Behind = START) -> str:
     """Name what stands at the top of a scope, or right below a document."""
-    with run.still():
+    with begun(run):
         above = run.copy.place(place)
         scope = above if isinstance(above, Scope) else run.copy.open(above).scope
         listed = run.copy.list(above)
-        answer = _begin(run, (str(scope),), skip, place)
-    for one in listed[skip:]:
+        (age,) = run.copy.ages((str(scope),))
+        answer = _about(run, (str(scope),), behind.much)
+    answer.places = (place,)
+    for one in listed[behind.much :]:
         kind = f"{one.kind}, {one.below} below" if one.below else one.kind
         answer.quote(Item(one.ref, one.title, "", one.as_of, one.gone, (kind,)))
-    return answer.give(more=f"Ask again with skip {skip + len(answer.quoted)}.")
+    refs = [one.ref for one in listed]
+    notes = [] if answer.missed else [f"{scope} is {age.whole}."]
+    return answer.give(
+        notes + behind.moved(refs[: behind.much]),
+        more=f"Ask again with skip {Behind.of(refs[: behind.much + len(answer.quoted)])}.",
+    )
 
 
 def status(run: Run) -> str:
     """Say how old each scope is, and what a refresh would still have to do."""
+    ages = run.copy.ages()
     lines = [
         f"{age.scope}: {age.documents} documents, {age.whole}"
         + ("" if age.followed else ", no longer followed")
-        + (f". Its last reading did not end: {age.broken}" if age.broken else "")
-        for age in run.copy.ages()
+        + (". Its last reading did not end." if age.broken else "")
+        for age in ages
     ]
+    if broken := [f"Why, for {age.scope}: {age.broken}" for age in ages if age.broken]:
+        lines.append(marked(*broken))
     return "\n".join(lines) or "The copy is empty: follow a source, then refresh."
 
 
@@ -149,27 +198,28 @@ def _narrow(run: Run, narrowed: Narrowed, places: Sequence[str]) -> tuple[Narrow
     return Narrowing(tags, since, until), notes
 
 
-def _begin(run: Run, within: Sequence[str], already: int, place: str = "") -> Answer:
-    """Begin an answer about the scopes that were asked for, or all, and say what they lack."""
-    ages = run.copy.ages(within)
-    answer = Answer((place,) if place else tuple(str(age.scope) for age in ages), already)
-    for age in ages:
-        if age.broken or age.as_of is None:
-            answer.miss(str(age.scope), f"it was {age.whole}. {age.broken or 'Refresh the copy'}")
-    return answer
-
-
-def _item(held: Held, words: str, heading: str = "", start: int = 0) -> Item:
+def _item(
+    held: Held,
+    words: str,
+    heading: str = "",
+    start: int = 0,
+    facts: Sequence[tuple[str, str]] | None = None,
+) -> Item:
+    """Give words of a document to quote, with what is known of them; of its facts, its status."""
     document = held.document
+    if facts is None:
+        facts = [one for one in document.facts if one[0] == "status"]
     roles: dict[str, list[str]] = {}
     if len(document.parts) == 1 and (author := document.parts[0].by):
         roles["by"] = [author.name]
     for one in document.named:
         if one.name not in roles.get("by", ()):
             roles.setdefault(one.role, []).append(one.name)
-    status = dict(document.facts).get("status")
+    told: dict[str, list[str]] = {}
+    for name, value in facts:
+        told.setdefault(name, []).append(value)
     changed = f"{document.changed:%Y-%m-%d}" if document.changed else ""
-    begun = document.spoken_at(start)
+    speaking = document.spoken_at(start)
     return Item(
         ref=document.ref,
         title=document.title,
@@ -182,12 +232,17 @@ def _item(held: Held, words: str, heading: str = "", start: int = 0) -> Item:
                 (
                     *(f"{role} {', '.join(names)}" for role, names in roles.items()),
                     changed and f"changed {changed}",
-                    status and f"status {status}",
+                    *(f"{name} {', '.join(values)}" for name, values in told.items()),
                     heading,
                     start and f"from character {start} on",
-                    begun and f"{begun.by.name if begun.by else 'somebody'} is speaking",
+                    speaking and _speaking(speaking),
                     document.address,
                 ),
             )
         ),
     )
+
+
+def _speaking(part: Part) -> str:
+    when = f", at {moments.told(part.at)}" if part.at else ""
+    return f"{part.by.name if part.by else 'somebody'} is speaking{when}"

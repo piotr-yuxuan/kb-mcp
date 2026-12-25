@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import argcomplete
 
+from kb_mcp.answer import START, Behind
 from kb_mcp.copy import ROLES, Scope, Source
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking, evaluating, forgetting, opened, refreshing, signing_in
@@ -125,7 +126,9 @@ def forget(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
 def person(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Say who a name is; without one, what you said of names, and whom you may join."""
     if given.name:
-        for one in run.persons.ask(given.name) or [run.persons.one(given.name)]:
+        with asking.begun(run):
+            found = run.persons.ask(given.name) or [run.persons.one(given.name)]
+        for one in found:
             also = (
                 f"; perhaps also who is only called {', '.join(one.perhaps)}" if one.perhaps else ""
             )
@@ -224,12 +227,12 @@ def completion(_: argparse.Namespace, __: Run | None, terminal: Terminal) -> Non
     terminal.print(argcomplete.shellcode(["kb-mcp"]))
 
 
-def number(said: str) -> int:
-    """Read how many there are: none is the least."""
-    if not said.isascii() or not said.isdecimal():
-        message = f"{said} is no number from 0 on"
-        raise argparse.ArgumentTypeError(message)
-    return int(said)
+def behind(said: str) -> Behind:
+    """Read what an answer said to go on with."""
+    try:
+        return Behind.read(said)
+    except RefusedError as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
 
 
 def _option(*names: str, **how: object) -> tuple[tuple[str, ...], dict[str, Any]]:
@@ -248,7 +251,9 @@ SENDS = _option(
     help="let text go to this model's server, which is elsewhere, during this run alone",
 )
 SITE = _option("site", help="its address, such as example.atlassian.net")
-SKIP = _option("--skip", type=number, default=0, help="how many of them you were given before")
+SKIP = _option(
+    "--skip", type=behind, default=START, help="what an answer said, such as 16-ab12cd34"
+)
 
 # Each command with its options; its first line says what it does.
 COMMANDS = {
@@ -289,7 +294,9 @@ COMMANDS = {
     ),
     read: (
         _option("ref", help="the ref of a document, its address, or its name, such as ENG-12"),
-        _option("--start", type=number, default=0, help="the character to go on from"),
+        _option(
+            "--start", type=behind, default=START, help="what an answer said, such as 9000-ab12cd34"
+        ),
     ),
     browse: (_option("place", help="a scope, such as wiki/ENG, or the ref of a document"), SKIP),
     status: (),

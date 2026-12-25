@@ -19,7 +19,7 @@ from kb_mcp.shared.refused import RefusedError
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Iterator, Sequence
     from datetime import datetime
 
 __all__ = ["TUNED", "Found", "Meaning", "Narrowing", "Passage", "Piece", "Search"]
@@ -27,10 +27,12 @@ __all__ = ["TUNED", "Found", "Meaning", "Narrowing", "Passage", "Piece", "Search
 TABLES = """
 CREATE TABLE IF NOT EXISTS search_passage (
     id INTEGER PRIMARY KEY, ref TEXT NOT NULL, title TEXT NOT NULL, heading TEXT NOT NULL,
-    words TEXT NOT NULL, start INTEGER NOT NULL, digest TEXT NOT NULL, cut_by TEXT NOT NULL
+    words TEXT NOT NULL, start INTEGER NOT NULL, digest TEXT NOT NULL, alike TEXT,
+    cut_by TEXT NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS search_passage_ref ON search_passage (ref);
 CREATE INDEX IF NOT EXISTS search_passage_digest ON search_passage (digest);
+CREATE INDEX IF NOT EXISTS search_passage_alike ON search_passage (alike);
 CREATE VIRTUAL TABLE IF NOT EXISTS search_words USING fts5 (
     title, heading, words, content = 'search_passage', content_rowid = 'id',
     tokenize = "unicode61 remove_diacritics 2"
@@ -145,7 +147,7 @@ class Narrowing:
 class Passage:
     """Some words of one text, as they stand there, where they stand, and how they were found.
 
-    `also` are those of other texts that say the same, in the same words.
+    `alike` is the same for all those that say the same, in the same words, and `also` are these.
     """
 
     ref: str
@@ -153,8 +155,9 @@ class Passage:
     heading: str
     words: str
     start: int
-    by_words: int | None
-    by_meaning: int | None
+    alike: str | None = None
+    by_words: int | None = None
+    by_meaning: int | None = None
     also: tuple[Passage, ...] = ()
 
 
@@ -162,12 +165,14 @@ class Passage:
 class Found:
     """The passages that a question found, the best first, and what its search left out.
 
-    `not_learnt` counts the passages that could not be found by their meaning. `deeper` says that
-    there may be more, deeper than the search goes.
+    `not_learnt` counts the passages that could not be found by their meaning, and `undated` those
+    that a narrowing to some time leaves out because nothing says of when they are. `deeper` says
+    that there may be more, deeper than the search goes.
     """
 
     passages: tuple[Passage, ...]
     not_learnt: int
+    undated: int
     deeper: bool
 
 
@@ -194,11 +199,21 @@ class Search:
         self.take_out(ref)
         for passage in cut(pieces, between):
             read = f"{title}\n{passage.heading}\n{passage.words}"
-            digest = hashlib.sha256(read.encode()).hexdigest()
+            alike = _digest(passage.words) if len(passage.words) >= ALIKE else None
             row = self._kept.execute(
-                "INSERT INTO search_passage (ref, title, heading, words, start, digest, cut_by)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (ref, title, passage.heading, passage.words, passage.start, digest, CUT_BY),
+                "INSERT INTO search_passage"
+                " (ref, title, heading, words, start, digest, alike, cut_by)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    ref,
+                    title,
+                    passage.heading,
+                    passage.words,
+                    passage.start,
+                    _digest(read),
+                    alike,
+                    CUT_BY,
+                ),
             ).lastrowid
             for number in passage.pieces:
                 piece = self._kept.execute(
@@ -331,7 +346,7 @@ class Search:
             for rank, row in enumerate(way, 1):
                 worth[row] = worth.get(row, 0) + 1 / (FLAT + rank)
         rows = self._kept.execute(
-            "SELECT id, ref, title, heading, words, start FROM search_passage"  # noqa: S608
+            "SELECT id, ref, title, heading, words, start, alike FROM search_passage"  # noqa: S608
             f" WHERE id IN ({', '.join('?' * len(worth))})",
             list(worth),
         )
@@ -343,17 +358,48 @@ class Search:
             )
             for row, *said in rows
         }
-        passages: list[Passage] = []
-        given: dict[str, int] = {}
-        for row in sorted(worth, key=lambda row: (-worth[row], row)):
-            one = found[row]
-            at = given.setdefault(one.words, len(passages))
-            if at == len(passages) or len(one.words) < ALIKE:
-                passages.append(one)
-            elif one.ref not in {same.ref for same in (passages[at], *passages[at].also)}:
-                passages[at] = replace(passages[at], also=(*passages[at].also, one))
+        best = (found[row] for row in sorted(worth, key=lambda row: (-worth[row], row)))
         return Found(
-            tuple(passages),
+            tuple(self._once(best, narrowing)),
             not_learnt,
+            self._undated(narrowing),
             deeper=DEEP in (len(by_words), len(by_meaning)),
         )
+
+    def _once(self, passages: Iterable[Passage], narrowing: Narrowing) -> Iterator[Passage]:
+        """Give one of those that are alike, with each other text that fits and says the same.
+
+        Not all of these were found: another title may be what the question shares no word with.
+        """
+        passages = list(passages)
+        alike = {one.alike for one in passages if one.alike}
+        fits, values = narrowing.fitting()
+        rows = self._kept.execute(
+            "SELECT alike, ref, title, heading, words, min(start) FROM search_passage"  # noqa: S608
+            f" WHERE alike IN ({', '.join('?' * len(alike))}) AND id IN ({fits})"
+            " GROUP BY alike, ref ORDER BY ref",
+            (*alike, *values),
+        )
+        same: dict[str, list[Passage]] = {}
+        for by, *said in rows:
+            same.setdefault(by, []).append(Passage(*said))
+        for one in passages:
+            if one.alike is None:
+                yield one
+            elif others := same.pop(one.alike, None):
+                yield replace(one, also=tuple(other for other in others if other.ref != one.ref))
+
+    def _undated(self, narrowing: Narrowing) -> int:
+        """Count the passages that a narrowing to some time leaves out because they have none."""
+        if narrowing.since is None and narrowing.until is None:
+            return 0
+        fits, values = replace(narrowing, since=None, until=None).fitting()
+        return self._kept.execute(
+            "SELECT count(DISTINCT passage) FROM search_piece"  # noqa: S608
+            f" WHERE at IS NULL AND passage IN ({fits})",
+            values,
+        ).fetchone()[0]
+
+
+def _digest(said: str) -> str:
+    return hashlib.sha256(said.encode()).hexdigest()

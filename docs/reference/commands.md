@@ -106,7 +106,7 @@ options:
   --since WHEN          2026-10-19, 2026-10 or 2026
   --until WHEN          the last day, month or year
   --having FACT         a fact that a document has, such as status=Done or label=api
-  --skip SKIP           how many of them you were given before
+  --skip SKIP           what an answer said, such as 16-ab12cd34
   --send-text-to SERVER
                         let text go to this model's server, which is elsewhere, during
                         this run alone
@@ -125,7 +125,7 @@ positional arguments:
 options:
   -h, --help         show this help message and exit
   --data-dir FOLDER  where the copy is kept
-  --start START      the character to go on from
+  --start START      what an answer said, such as 9000-ab12cd34
 ```
 
 ## kb-mcp browse
@@ -141,7 +141,7 @@ positional arguments:
 options:
   -h, --help         show this help message and exit
   --data-dir FOLDER  where the copy is kept
-  --skip SKIP        how many of them you were given before
+  --skip SKIP        what an answer said, such as 16-ab12cd34
 ```
 
 ## kb-mcp status

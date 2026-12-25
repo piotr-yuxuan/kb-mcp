@@ -107,14 +107,15 @@ def test_ctrl_c_waits_for_no_busy_site(office: Office) -> None:
 
 
 @pytest.mark.parametrize("said", [("ask", "a", "--skip", "-1"), ("read", "wiki:1", "--start", "x")])
-def test_a_number_is_from_nothing_up(
+def test_where_to_go_on_is_what_an_answer_said(
     office: Office, said: tuple[str, ...], capsys: pytest.CaptureFixture[str]
 ) -> None:
     """What is mistyped is said by its option, and not counted from the end."""
     with pytest.raises(SystemExit):
         office.run(*said)
 
-    assert f"argument {said[2]}: {said[3]} is no number from 0 on" in capsys.readouterr().err
+    told = f"argument {said[2]}: {said[3]} is not what an answer said to go on with"
+    assert told in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("said", ["http://127.0.0.1:abc", "http://[", "http://a:99999"])

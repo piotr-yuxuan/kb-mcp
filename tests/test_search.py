@@ -213,6 +213,20 @@ def test_copies_of_one_text_take_one_place(search: Search) -> None:
     )
 
 
+def test_who_says_the_same_is_found_by_it(search: Search) -> None:
+    """TheSameWordsAreGivenOnce: one whose title the question does not share is named as well."""
+    said = "The parrot protocol says that nobody feeds the bird after noon. " * 5
+    search.put("wiki:7", "Zebra", [Piece(said, {"scope": ("wiki/ENG",)})])
+    search.put("wiki:8", "Parrots", [Piece(said, {"scope": ("wiki/HR",)})])
+    within = Narrowing([("scope", frozenset({"wiki/ENG"}))])
+
+    (one,) = search.ask("zebra").passages
+    (alone,) = search.ask("zebra", narrowing=within).passages
+
+    assert (one.ref, [same.ref for same in one.also]) == ("wiki:7", ["wiki:8"])
+    assert (alone.ref, alone.also) == ("wiki:7", ())
+
+
 def test_accents_and_case_part_no_words(search: Search) -> None:
     """The words of a question are found however they are written."""
     search.put("a", "Congés", [Piece("Les congés sont à demander en août.")])

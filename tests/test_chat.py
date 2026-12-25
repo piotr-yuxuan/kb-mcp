@@ -84,12 +84,16 @@ def test_a_passage_says_who_goes_on_speaking(office: Office, archive: Path) -> N
     first, _, rest = path.read_text().partition("\n")
     long = "\n\n".join(f"Step {number} of the plan is long." for number in range(120))
     message = json.loads(first) | {"content": f"{long}\n\nThe parrot sleeps."}
+    at = message["published"]
     path.write_text(json.dumps(message) + "\n" + rest)
     office.run("refresh", "--yes")
 
     said = office.run("ask", "parrot").out
 
-    assert "| Ada Example is speaking |" in said.partition("The parrot sleeps.")[0]
+    assert (
+        f"| Ada Example is speaking, at {at[:10]} {at[11:16]} |"
+        in said.partition("The parrot sleeps.")[0]
+    )
 
 
 def test_a_file_that_the_archive_lost_is_no_deletion(office: Office, archive: Path) -> None:
