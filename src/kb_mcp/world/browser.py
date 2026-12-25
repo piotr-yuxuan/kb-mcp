@@ -8,9 +8,6 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-from playwright.sync_api import Error, sync_playwright
-from playwright.sync_api import TimeoutError as TooLateError
-
 from kb_mcp.shared.refused import RefusedError
 
 if TYPE_CHECKING:
@@ -38,6 +35,9 @@ def signed_in(address: str) -> dict[str, str]:
 
     The window has a profile of its own, which is gone with it: no password can stay in it.
     """
+    # Every other command would wait for the driver to load.
+    from playwright.sync_api import Error, sync_playwright  # noqa: PLC0415
+
     named = next(filter(None, map(shutil.which, NAMES)), None)
     which: dict[str, Any] = {"executable_path": named} if named else {"channel": "chrome"}
     with TemporaryDirectory(prefix="kb-mcp-") as profile, sync_playwright() as driver:
@@ -64,6 +64,8 @@ def signed_in(address: str) -> dict[str, str]:
 
 
 def _wait(window: BrowserContext, address: str) -> list[Any]:
+    from playwright.sync_api import TimeoutError as TooLateError  # noqa: PLC0415
+
     page = window.pages[0] if window.pages else window.new_page()
     # The page of whoever checks my identity may take its time: that is no failure.
     with suppress(TooLateError):

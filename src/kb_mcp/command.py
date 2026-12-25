@@ -13,7 +13,8 @@ from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from kb_mcp import server
+import argcomplete
+
 from kb_mcp.copy import Source
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking, evaluating, forgetting, opened, refreshing, signing_in
@@ -41,7 +42,7 @@ class Terminal:
 
     def print(self, answer: str) -> None:
         """Say what was asked for."""
-        print(answer, file=self.out)
+        print(answer, file=self.out, flush=True)
 
     def allow(self, what: str) -> None:
         """Say what is about to be written, and go on only when I agree."""
@@ -70,6 +71,9 @@ def follow(given: argparse.Namespace, run: Run, _: Terminal) -> None:
 
 def serve(_: argparse.Namespace, run: Run, __: Terminal) -> None:
     """Answer the questions of an agent, over MCP, until it leaves."""
+    # Every other command, and each Tab of a shell, would wait for it to load.
+    from kb_mcp import server  # noqa: PLC0415
+
     server.made(run).run()
 
 
@@ -213,6 +217,11 @@ def sign_out(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     terminal.tell(f"Signed out of {place}." if was else f"No sign-in was kept for {place}.")
 
 
+def completion(_: argparse.Namespace, __: Run | None, terminal: Terminal) -> None:
+    """Print what makes your shell, bash or zsh, complete what you type of kb-mcp."""
+    terminal.print(argcomplete.shellcode(["kb-mcp"]))
+
+
 def _option(*names: str, **how: object) -> tuple[tuple[str, ...], dict[str, Any]]:
     return names, how
 
@@ -314,6 +323,7 @@ COMMANDS = {
     sign_in: (SITE, YES),
     sign_out: (SITE, YES),
     serve: (),
+    completion: (),
 }
 
 
@@ -341,7 +351,12 @@ def main(
     """Do what a command line says, and give the status that the program ends with."""
     machine = machine or Machine(os.environ, Path.home())
     terminal = terminal or Terminal(sys.stdin, sys.stdout, sys.stderr)
-    given = _parser().parse_args(said)
+    parser = _parser()
+    argcomplete.autocomplete(parser)
+    given = parser.parse_args(said)
+    if given.do is completion:
+        completion(given, None, terminal)
+        return 0
     # Libraries log the addresses that they ask; this program says less, and never a credential.
     logging.basicConfig(format="%(message)s", level=logging.WARNING)
     logging.getLogger("kb_mcp").setLevel(logging.INFO)
@@ -354,6 +369,10 @@ def main(
     except RefusedError as error:
         terminal.tell(f"kb-mcp: {error}")
         return 1
+    except BrokenPipeError:
+        # Whoever read the answer, such as head, has had enough of it; nothing is left to say.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 0
     except KeyboardInterrupt:
         terminal.tell("kb-mcp: stopped. What came before that is kept.")
         return 130
