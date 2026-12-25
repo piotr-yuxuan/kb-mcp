@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from kb_mcp.answer import ROOM, Answer
+from kb_mcp.copy import seen
 from kb_mcp.evaluation import Comparison, see_held
 from kb_mcp.search import TUNED, see_askable
 from kb_mcp.shared.refused import RefusedError
@@ -26,7 +27,7 @@ def judge(run: Run, question: str, expected: Sequence[tuple[str, str]]) -> None:
     """Keep what answers a question, once each document was seen to hold the words."""
     see_askable(question)
     with run.together():
-        found = [(run.copy.open(said).document, words) for said, words in expected]
+        found = [(run.copy.open(said).document, seen.words(words)) for said, words in expected]
         for document, words in found:
             see_held(document.ref, words, document.text, run.search.passages(document.ref))
         number = run.evaluation.keep(question)

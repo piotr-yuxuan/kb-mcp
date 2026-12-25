@@ -349,6 +349,16 @@ def test_words_that_no_document_holds_are_refused(office: Office) -> None:
     assert "no question of which you said" in office.run("evaluate", "--yes").aside
 
 
+def test_words_are_judged_as_somebody_sees_them(office: Office) -> None:
+    """The action judge: what is copied from a page may hold a sign that nobody sees there."""
+    office.site.write("3", "Rota", "<p>Kim has the night\u00adshift.</p>")
+    office.run("refresh", "--yes")
+
+    said = office.run("judge", "Who is up?", "wiki:3", "Kim has the night\u00adshift", "--yes")
+
+    assert said.status == 0, said.aside
+
+
 def test_words_that_no_passage_could_give_are_refused(office: Office) -> None:
     """The purpose: a question that no way of searching could answer tells nothing of any."""
     office.site.write("3", "Rota", "".join(f"<p>Day {day} is for Kim.</p>" for day in range(200)))

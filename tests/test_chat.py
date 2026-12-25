@@ -244,3 +244,15 @@ def test_two_sources_of_one_colleague_are_joined_as_proposed(office: Office) -> 
     assert "[chat:orchard-rota-2024-W50]" in found
     assert "[wiki:1]" in found
     assert "Perhaps" not in office.run("person").out
+
+
+def test_a_name_that_hides_something_is_told_without_it(office: Office, archive: Path) -> None:
+    """The operational principle of Copy: also in the reason why a scope could not be read."""
+    hidden = "\U000e0041\u200b"
+    (archive / ROTA / "messages" / f"2024{hidden}.jsonl").write_text("{}\n")
+    office.run("refresh", "--yes")
+
+    said = office.run("status").out
+
+    assert "2024.jsonl: the name of the file is not that of a period" in said
+    assert not set(hidden) & set(said)

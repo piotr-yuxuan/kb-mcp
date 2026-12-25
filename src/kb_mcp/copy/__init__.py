@@ -297,7 +297,8 @@ class Copy:
         """End a reading that failed; what it brought is kept, and the scope is no younger."""
         self._see_current(reading)
         self._kept.execute(
-            "UPDATE copy_scope SET broken = ? WHERE number = ?", (reason, reading.number)
+            "UPDATE copy_scope SET broken = ? WHERE number = ?",
+            (seen.line(reason), reading.number),
         )
 
     def made_otherwise(self, source: str, made_by: str) -> Iterator[tuple[str, Scope, bytes]]:
