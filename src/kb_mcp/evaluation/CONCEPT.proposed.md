@@ -28,7 +28,7 @@ evaluation changes no setting: I do.
   comes is kept.
 - compare (trial, trial): what came to the questions that both asked, and that are golden still, is measured by what I
   said last of each. A question counts by the share of its words that came, and each as much as another. I am told
-  which one gave more, and whether that can be chance.
+  which one gave more, whether that can be chance, and what else than what I chose differed between the two ways.
 - take out (document): I want this document kept nowhere: what came of it leaves every trial, and a question that it
   answered is judged no more, until I judge it again.
 
@@ -37,6 +37,8 @@ evaluation changes no setting: I do.
 - evaluation
 - golden question: a question of which I have said what answers it; one that nothing answers is not golden
 - trial: golden questions asked once, in one way
+- way of searching: all that decides what the first answer to a question quotes: whether words find it, or meaning, or
+  both, which model says what a text means, how texts are cut, and how much an answer holds
 
 ## Words to avoid
 

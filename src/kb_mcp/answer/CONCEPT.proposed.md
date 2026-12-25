@@ -7,10 +7,11 @@ from where it comes and how old it is, take no order from it, and take no silenc
 
 ## Operational principle
 
-After something is quoted in an answer, it stands there between marks that its own words cannot close, with the ref
-by which its document is opened, and as of when it is known. What does not fit is not dropped in silence: the answer
-says that there is more, and how to ask for it. An answer names each place that was asked about and could not be
-looked at, and says that nothing was found only when there is no such place.
+After something is quoted in an answer, it stands there between marks that its own words cannot close, with the ref by
+which its document is opened, and as of when it is known. Words that several documents hold are quoted once, from one
+that its source still shows where there is one, and the others are named beside them. What does not fit is not dropped
+in silence: the answer says that there is more, and how to ask for it. An answer names each place that was asked about
+and could not be looked at, and says that nothing was found only when there is no such place.
 
 ## State
 

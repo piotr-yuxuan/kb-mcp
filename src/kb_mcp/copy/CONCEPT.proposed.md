@@ -2,26 +2,28 @@
 
 ## Purpose
 
-Bring what I can read in different sources together on my own machine, and say how old each part of it is, so
-that nobody who relies on it has to go to each source again, or to guess whether it was looked at.
+Bring what I can read in different sources together on my own machine, and say how old each part of it is, so that
+nobody who relies on it has to go to each source again, or to guess whether it was looked at.
 
 ## Operational principle
 
 After I follow a scope of a source and refresh my copy, each document that the scope showed can be read here as it
 stood at the last reading that showed it, even when the source cannot be reached, and the copy says as of when that
-is. A scope that cannot be read to its end fails alone: the documents that came are kept, the scope stays as old as
-it was, and the others go on. A refresh that stopped is finished by another refresh, which reads every scope that is
-followed. A document that a whole reading no longer shows stays in the copy, and is said to be gone from that reading
-on, until its scope shows it again. One that another scope shows has moved there, and is not gone. Nothing takes a
-document out of the copy but my asking for it to be forgotten.
+is. What a source sends but shows to nobody, such as letters that no eye sees, is left out, since an order to an agent
+could hide there. A scope that cannot be read to its end fails alone: the documents that came are kept, the scope
+stays as old as it was, and the others go on. A refresh that stopped is finished by another refresh, which reads every
+scope that is followed. A document that a whole reading no longer shows stays in the copy, and is said to be gone from
+that reading on, until its scope shows it again. One that another scope shows has moved there, and is not gone.
+Nothing takes a document out of the copy but my asking for it to be forgotten.
 
 ## State
 
 - For each source: the name that I gave it, and its scopes.
 - For each scope: whether I follow it, its documents, as of when it is known whole and, when its last reading broke
   off, why.
-- For each document: its ref, its title, its text, as of when it stood so, the document above it, who wrote or said
-  each part of the text and when, as far as the source tells, and, once it is gone, since when.
+- For each document: its ref, its title, its text, as of when it stood so, the document above it, its facts, who wrote
+  or said each part of the text and when, as far as the source tells, who else has to do with it, in which role, and,
+  once it is gone, since when.
 
 ## Actions
 
@@ -31,8 +33,8 @@ document out of the copy but my asking for it to be forgotten.
 - read whole (scope, documents): the scope showed these documents and no other.
 - break off (scope, documents, reason): the reading of the scope brought these documents, then failed for this reason.
 - open (ref): the document is shown as the copy has it, with as of when it stood so and, once it is gone, since when.
-- list (scope): its documents are named, with as of when the scope is known whole and, when its last reading broke off,
-  why.
+- list (scope): its documents are named, with as of when the scope is known whole and, when its last reading broke
+  off, why.
 - unfollow (scope): the scope is read no more; its documents stay, and grow old.
 - forget (scope): the scope is followed no more, and all its documents are removed.
 - forget (document): this one is removed; a scope that still shows it brings it back.
@@ -46,6 +48,9 @@ document out of the copy but my asking for it to be forgotten.
 - ref: the short name by which people and agents cite a document and open it again
 - as of: the moment up to which something is known: for a document, when it was last shown; for a scope, when it was
   last read whole; where a source is itself a copy, the moment that the source states takes the place of both
+- fact: what a source says of a document beside its text, such as its status or a label
+- role: what somebody is to a document or to a part of it, by one word for all sources: author, who wrote it first;
+  editor, who changed it last; assignee; commenter; participant; speaker
 - gone: said of a document that its scope no longer shows, whether it was deleted or closed to me
 - refresh
 

@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Let no text leave this machine unless I have said yes in the same run, but for what a source needs in order to answer,
-so that what I was given to read, and what I ask about it, stay with me.
+Let no text leave this machine unless I have said yes to that in the same run, but for what a source needs in order to
+answer, so that what I was given to read, and what I ask about it, stay with me.
 
 ## Operational principle
 
@@ -42,8 +42,9 @@ may send away, such as one that is synchronised or one that git follows, never g
 
 ## What it is not
 
-A rule about what a source is asked: a request to a source holds only what it needs to answer. Nor a rule about what
-an agent does with what it was told: whoever starts the agent answers for it.
+A rule about what a source is asked: a request to a source holds only what it needs to answer. Nor the yes that I say
+to a command before it writes on this machine: that one lets no text leave. Nor a rule about what an agent does with
+what it was told: whoever starts the agent answers for it.
 
 ## Done here and nowhere else
 

@@ -9,9 +9,10 @@ in other words than theirs.
 
 After texts are put in, whoever asks a question is given passages of them, the best first: those that share its words,
 and those that share its meaning. A passage is given word for word, with the text that it comes from, where it stands
-there, and who says it and when, where that is known. When the question is narrowed, to a person, to some months or to
-one scope, every passage that is given holds a part that fits. Where the meaning of the question is not known, or that
-of some passages, only words can find them, and the search says so.
+there, and who says it and when, where that is known. A long one that several texts hold in the same words is given
+once, with the names of them all. When the question is narrowed, to a person, to some months, to one scope, or to
+several of these, every passage that is given holds a part that fits it whole. Where the meaning of the question is
+not known, or that of some passages, only words can find them, and the search says so.
 
 ## State
 
@@ -22,18 +23,19 @@ of some passages, only words can find them, and the search says so.
 ## Actions
 
 - put (text, tags): the text comes in parts, each with its tags, such as one message with its author, and is cut into
-  passages, which may each hold several short parts, or a piece of a long one. They take the place of the passages that
-  it had.
+  passages, which may each hold several short parts, or a piece of a long one. They take the place of the passages
+  that it had.
 - learn (passage, meaning): a model has said what the passage means, and it can be found by that too.
 - take out (text): none of its passages is found any more.
-- ask (question, meaning, narrowing): the question comes with its meaning, where a model could say it, and passages are
-  given, the best first, with how each was found.
+- ask (question, meaning, narrowing): the question comes with its meaning, where a model could say it, and passages
+  are given, the best first, with how each was found.
 
 ## Words to use
 
 - passage: a piece of one text, short enough to quote whole and long enough to be understood alone
 - question
-- tag: a short fact about a part of a text, such as who says it, or when, that a question may be narrowed by
+- tag: something short that is known of a part of a text, such as who says it, or when, that a question may be
+  narrowed by
 - meaning: what a model makes of a text, by which two texts that share no word can be found close
 
 ## Words to avoid

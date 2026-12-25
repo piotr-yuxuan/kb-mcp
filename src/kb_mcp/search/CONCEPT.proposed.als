@@ -7,6 +7,9 @@ sig Meaning {}
 -- A part of a text, such as one message, with what is known of it.
 sig Part { tags: set Tag }
 sig Passage { from: one Text, says: set Word, parts: some Part }
+-- Those that are too long to be alike by chance.
+sig Long in Passage {}
+pred alike[p, x: Passage] { p = x or (p + x in Long and p.says = x.says) }
 
 -- One way to cut a text into passages of it.
 sig Cut { of: one Text, into: set Passage }
@@ -38,8 +41,11 @@ pred take_out[pre, post: State, t: Text] {
 -- A passage fits a narrowing when one of its parts does, whole.
 pred fits[p: Passage, q: Question] { some x: p.parts | q.narrowed in x.tags }
 pred ask[pre, post: State, q: Question, r: Reply] {
-  r.given = { p: Text.(pre.cut) |
-    fits[p, q] and (some p.says & q.asks or some pre.learnt[p] & q.means) }
+  let found = { p: Text.(pre.cut) |
+    fits[p, q] and (some p.says & q.asks or some pre.learnt[p] & q.means) } {
+      r.given in found
+      all p: found | one g: r.given | alike[g, p]
+    }
   post.cut = pre.cut
   post.learnt = pre.learnt
 }
@@ -90,9 +96,16 @@ assert WordsAloneStillFind {
   all a, b: State, q: Question, r: Reply, p: Passage |
     ask[a, b, q, r] and (no q.means or no a.learnt[p]) and p in Text.(a.cut) and fits[p, q] and
     some p.says & q.asks
-      implies p in r.given
+      implies some g: r.given | alike[g, p]
 }
 check WordsAloneStillFind for 4
+
+-- "A long one that several texts hold in the same words is given once"
+assert TheSameWordsAreGivenOnce {
+  all a, b: State, q: Question, r: Reply, disj x, y: Passage |
+    ask[a, b, q, r] and x + y in r.given & Long implies x.says != y.says
+}
+check TheSameWordsAreGivenOnce for 4
 
 -- "those that share its words, and those that share its meaning"
 run Story {
