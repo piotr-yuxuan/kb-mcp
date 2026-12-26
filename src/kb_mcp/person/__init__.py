@@ -107,13 +107,24 @@ class Persons:
             "INSERT OR REPLACE INTO person_meant VALUES (?, ?, ?)", (bare(name), name, whom)
         )
 
-    def take_in(self, said: str, whose: str) -> None:
-        """Say what a line of a file of mine does: whom a name means, or whose an identity is."""
-        # A name may hold a colon as an identity does: then a source gives it as a name.
-        if parted(said)[1] and not self._told().knows(bare(said)):
+    def take_in(self, said: str, whose: str, before: set[str]) -> None:
+        """Say what a line of a file of mine does: whom a name means, or whose an identity is.
+
+        `before` holds the names of which the file has said so far whom they mean.
+        """
+        # A name may hold a colon as an identity does: a source gives it as a name, or a space
+        # follows.
+        if parted(said)[1][:1].strip() and not self._told().knows(bare(said)):
             self.join(said, whose)
-        else:
-            self.mean(said, whose)
+            return
+        if bare(said) in before:
+            message = (
+                f"This file has already said whom {said} means, and a name means one person. Keep"
+                " one of the two; if both are one person, join their identities on another line."
+            )
+            raise RefusedError(message)
+        before.add(bare(said))
+        self.mean(said, whose)
 
     def take_back(self, name: str, other: str | None = None) -> None:
         """Unsay one thing: whom a name means or, of two identities, that they are one person."""

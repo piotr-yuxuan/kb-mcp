@@ -335,21 +335,38 @@ class Evaluation:
         )
 
     def know(
-        self, number: int, name: str | None, groups: Sequence[str], helps: Iterable[str]
+        self,
+        number: int,
+        name: str | None,
+        groups: Sequence[str] | None,
+        helps: Iterable[str] | None,
     ) -> None:
         """Keep what a file of mine says of a question, beside what answers it.
 
-        What it says last counts, also where another question had the name.
+        What it says last counts, also where another question had the name. What it does not say is
+        None, and stands as it was.
         """
-        self._kept.execute("UPDATE evaluation_known SET name = NULL WHERE name = ?", (name,))
         self._kept.execute(
-            "INSERT OR REPLACE INTO evaluation_known (question, name, in_groups) VALUES (?, ?, ?)",
-            (number, name, json.dumps(groups)),
+            "INSERT INTO evaluation_known (question, in_groups) VALUES (?, '[]')"
+            " ON CONFLICT (question) DO UPDATE SET unkept = ''",
+            (number,),
         )
-        self._kept.execute("DELETE FROM evaluation_helps WHERE question = ?", (number,))
-        self._kept.executemany(
-            "INSERT OR IGNORE INTO evaluation_helps VALUES (?, ?)", [(number, ref) for ref in helps]
-        )
+        if name is not None:
+            self._kept.execute("UPDATE evaluation_known SET name = NULL WHERE name = ?", (name,))
+            self._kept.execute(
+                "UPDATE evaluation_known SET name = ? WHERE question = ?", (name or None, number)
+            )
+        if groups is not None:
+            self._kept.execute(
+                "UPDATE evaluation_known SET in_groups = ? WHERE question = ?",
+                (json.dumps(groups), number),
+            )
+        if helps is not None:
+            self._kept.execute("DELETE FROM evaluation_helps WHERE question = ?", (number,))
+            self._kept.executemany(
+                "INSERT OR IGNORE INTO evaluation_helps VALUES (?, ?)",
+                [(number, ref) for ref in helps],
+            )
 
     def leave_out(self, number: int, why: str) -> None:
         """Keep why nothing could be judged by what a file says of a question."""

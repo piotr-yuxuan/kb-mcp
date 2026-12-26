@@ -38,20 +38,28 @@ pred judge[pre, post: State, q: Question, w: set Words] {
   post.done = pre.done
   post.came = pre.came
 }
--- What a file of mine says: of some of its questions what answers them, or that nothing does.
-sig File { asks: set Question, judges: set Question, answers: Question -> Words, helping: Question -> Document }
-fact { all f: File | f.judges + f.helping.Document in f.asks and f.answers.Words in f.judges }
+-- What a file of mine says: of some of its questions what answers them, or that nothing does; and of some, not always
+-- the same, what helps, or that nothing does.
+sig File {
+  asks, judges, aids: set Question,
+  answers: Question -> Words,
+  helping: Question -> Document
+}
+fact {
+  all f: File | f.judges + f.aids in f.asks and f.answers.Words in f.judges and f.helping.Document in f.aids
+}
 pred writeDown[s: State, f: File] {
   f.asks = s.kept
   f.judges = s.judged
   f.answers = s.expected
+  f.aids = s.helps.Document
   f.helping = s.helps
 }
 pred takeIn[pre, post: State, f: File] {
   post.kept = pre.kept + f.asks
   post.judged = pre.judged + f.judges
   post.expected = (pre.expected - f.judges -> Words) + f.answers
-  post.helps = (pre.helps - f.asks -> Document) + f.helping
+  post.helps = (pre.helps - f.aids -> Document) + f.helping
   post.done = pre.done
   post.came = pre.came
 }
@@ -173,11 +181,14 @@ assert MyFileSaysAllIJudged {
 }
 check MyFileSaysAllIJudged for 4
 
--- "of which it does not say what answers it is
--- kept, and what I said of it before stands"
+-- "One of which it does
+-- not say what answers it is kept too, and whatever it does not say of a question stands as I said it before"
 assert AFileThatSaysNothingTakesNothingBack {
   all a, b: State, f: File, q: Question |
-    takeIn[a, b, f] and q in f.asks - f.judges implies q in b.kept and b.expected[q] = a.expected[q]
+    takeIn[a, b, f] and q in f.asks implies
+      q in b.kept and
+      (q not in f.judges implies b.expected[q] = a.expected[q] and (q in b.judged iff q in a.judged)) and
+      (q not in f.aids implies b.helps[q] = a.helps[q])
 }
 check AFileThatSaysNothingTakesNothingBack for 4
 

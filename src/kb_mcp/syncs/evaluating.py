@@ -64,7 +64,7 @@ def take_in(run: Run, one: object, before: set[tuple[str, str | None]]) -> list[
     """
     question, name, groups, helps = judgements.question(one)
     see_askable(question)
-    its_own = {("id", name), ("question", question)} - {("id", None)}
+    its_own = {("id", name or None), ("question", question)} - {("id", None)}
     if its_own & before:
         message = (
             "An earlier question of this file has the same id or the same words. Give this one its"
@@ -73,14 +73,14 @@ def take_in(run: Run, one: object, before: set[tuple[str, str | None]]) -> list[
         raise RefusedError(message)
     before |= its_own
     notes, known = [], []
-    for said in helps:
+    for said in helps or ():
         try:
             known.append(run.copy.ref(said))
         except RefusedError:
             notes.append(f"{said}, which helps in part, is not in the copy.")
     with run.together():
         number = run.evaluation.keep(question)
-        run.evaluation.know(number, name, groups, known)
+        run.evaluation.know(number, name, groups, None if helps is None else known)
     # The refusal itself is told now, and not kept: it may name a site.
     why = "your file does not say what answers it"
     try:

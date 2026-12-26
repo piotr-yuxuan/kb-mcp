@@ -27,11 +27,11 @@ me which, and why. An evaluation changes no setting: I do.
 
 - keep (question): a question that somebody asked is kept.
 - judge (question, words): I say what answers it, or that nothing does. What I say last counts. Words that their
-  document does not hold are refused. A file of mine judges many questions at once, by the same rule, and says what
-  else I know of each; of one that it cannot judge, I am told why. One of which it does not say what answers it is
-  kept, and what I said of it before stands.
-- write down: every question that was asked, with all that I said of it, is given as such a file, so that it outlives
-  this copy.
+  document does not hold are refused, and what I said before stands. A file of mine judges many questions at once, by
+  the same rule, and says what else I know of each; of one that it cannot judge, I am told why. One of which it does
+  not say what answers it is kept too, and whatever it does not say of a question stands as I said it before.
+- write down: every question that was asked, with all that I said of it, is given as such a file, which can be taken
+  in where the same documents are read anew.
 - try (way of searching): each golden question whose documents all hold its words still is asked in this way, and what
   comes is kept. Each question that nothing answers is asked too, but how much came to it is only told, and kept in no
   trial.
@@ -50,7 +50,7 @@ me which, and why. An evaluation changes no setting: I do.
 
 - evaluation
 - golden question: a question of which I have said what answers it; one that nothing answers is not golden
-- trial: the questions that I have judged, but for those left out, asked once each, in one way
+- trial: the golden questions, but for those left out, asked once each, in one way
 - way of searching: all that decides what the first answer to a question quotes. I choose whether words find it, or
   meaning, or both, and which model says what a text means; how texts are cut, how much an answer holds, and
   which texts there are to search, are as they stand on that day

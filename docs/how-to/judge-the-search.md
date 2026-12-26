@@ -59,7 +59,10 @@ kb-mcp judge --file questions.yaml
 - `groups` are yours to choose, such as by subject: results can be told apart by them.
 - `partial` names documents that help, and do not answer.
 
-These three may be left out. Where several stretches of one document answer, give them as a list:
+These three may be left out. What the file does not say of a question stands as you said it before; to
+take it back, write it empty, such as `groups: []`.
+
+Where several stretches of one document answer, give them as a list:
 `wiki:1234: [for ten years, then destroyed]`. A question without `expected` is kept, and waits to be
 judged. One that cannot be judged as the file says is named, with the reason, and the others are
 taken. Each trial then says that it was left out, unless its own lines were wrong, such

@@ -174,12 +174,14 @@ def person(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
 
 def join(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Say that two identities are one person, or take in what a file says of names."""
-    if bool(given.other) == bool(given.file):
+    typed = (given.one, given.other)
+    if any(typed) if given.file else not all(typed):
         message = "Give two identities, or --file with a file of names, and not both."
         raise RefusedError(message)
     if given.file:
         said = [(" = ".join(one), one) for one in names.read(given.file)]
-        _take_in(said, lambda one: run.persons.take_in(*one), "lines", terminal)
+        before: set[str] = set()
+        _take_in(said, lambda one: run.persons.take_in(*one, before), "lines", terminal)
         return
     run.persons.join(given.one, given.other)
 

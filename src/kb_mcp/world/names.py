@@ -24,7 +24,7 @@ def read(path: Path) -> list[tuple[str, str]]:
     except OSError as error:
         message = f"{path} cannot be read: {error.strerror}."
         raise RefusedError(message) from None
-    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError) as error:
         line = getattr(error, "lineno", None)
         message = f"{path} is not in TOML{f', at line {line}' if line else ''}."
         raise RefusedError(message) from None

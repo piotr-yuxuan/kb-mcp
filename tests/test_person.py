@@ -112,6 +112,26 @@ def test_a_bare_name_waits_for_its_identity(persons: Persons) -> None:
     assert known.known_by == {"wiki:cy", ":cy sample"}
 
 
+def test_a_bare_name_is_one_person_s(persons: Persons) -> None:
+    """The operational principle: mentions of one name by which nobody has an identity are one's."""
+    persons.meet("notes", [("Cy Sample", None)])
+    persons.meet("chat", [("cy  sample", None)])
+
+    (found,) = persons.ask("Cy Sample")
+
+    assert set(found.names) == {"Cy Sample", "cy  sample"}
+
+
+def test_the_last_meaning_of_a_name_counts(persons: Persons) -> None:
+    """The action mean: whom I say last takes the place of whom I had said before."""
+    persons.mean("Ada", ADA_WIKI)
+    persons.mean("ada", ADA_CHAT)
+
+    (found,) = persons.ask("Ada")
+
+    assert found.identities == (ADA_CHAT,)
+
+
 def test_taken_back_is_as_before(persons: Persons) -> None:
     """TakenBackIsAsBefore: one thing that I said holds no more, and all else stands."""
     persons.meet("notes", [("Ada", None)])
@@ -252,9 +272,47 @@ def test_names_of_the_old_program_are_taken_in(office: Office) -> None:
 
 
 @pytest.mark.parametrize(
+    "written",
+    [
+        '"Ada" = ["atlassian:acc-1", "atlassian:acc-9"]',
+        '"Ada" = "atlassian:acc-1"\n"áda" = "atlassian:acc-9"',
+    ],
+)
+def test_a_file_gives_a_name_one_meaning(office: Office, written: str) -> None:
+    """The action take in: each thing that the file says holds, or I am told why it does not."""
+    office.site.people |= {"acc-9": "A. Example"}
+    office.site.write("3", "Refunds", "<p>A refund takes two days.</p>", authorId="acc-9")
+    office.run("refresh", "--yes")
+    file = office.home / "names.toml"
+    file.write_text(written)
+
+    for _ in range(2):
+        taken = office.run("join", "--file", str(file), "--yes")
+
+        assert taken.status == 1
+        assert "1 lines taken in" in taken.aside
+        assert "= atlassian:acc-9: This file has already said whom" in taken.aside
+        assert "Ada means atlassian:acc-1" in office.run("person").out
+
+
+def test_a_name_that_holds_a_colon_comes_back(office: Office) -> None:
+    """MyFileSaysAllISaid: also where no source gives the name, which is no identity."""
+    office.run("refresh", "--yes")
+    office.run("mean", "Team: Ops", "Ada Example", "--yes")
+    file = office.home / "names.toml"
+    file.write_text(office.run("person", "--toml").out)
+    office.run("take-back", "Team: Ops", "--yes")
+
+    assert office.run("join", "--file", str(file), "--yes").status == 0
+
+    assert "Team: Ops means Ada Example" in office.run("person").out
+
+
+@pytest.mark.parametrize(
     ("written", "why"),
     [
         ("Ada = ", "is not in TOML, at line 1"),
+        (f"Ada = {'[' * 100_000}", "is not in TOML"),
         ('Ada = "Ada Example"\n[more]\nBo = "Bo Sample"', "more is not a text, nor a list of"),
         ("Ada = 7", "Ada is not a text, nor a list of"),
         (None, "cannot be read: No such file"),
@@ -276,7 +334,8 @@ def test_a_file_of_names_that_is_none_is_refused(
 
 def test_to_join_takes_two(office: Office) -> None:
     """The message says what to type."""
-    for typed in ((), ("atlassian:acc-1",), ("a:1", "a:2", "--file", "names.toml")):
+    file = ("--file", "names.toml")
+    for typed in ((), ("a:1",), ("a:1", *file), ("a:1", "a:2", *file)):
         assert "Give two identities, or --file" in office.run("join", *typed, "--yes").aside
     assert "Give a name, or --toml" in office.run("person", "Ada", "--toml").aside
 

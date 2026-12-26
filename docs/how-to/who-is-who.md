@@ -86,7 +86,8 @@ kb-mcp join --file names.toml
 ```
 
 It adds to what you said, and takes nothing back but another meaning of the same name. A line that
-cannot be taken, such as an identity that no source has mentioned, is named, with the reason.
+cannot be taken, such as an identity that no source has mentioned, or a second meaning for one name,
+is named, with the reason.
 
 ## Ask about them
 

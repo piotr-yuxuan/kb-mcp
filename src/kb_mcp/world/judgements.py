@@ -35,19 +35,26 @@ def read(path: Path) -> list[object]:
     return said
 
 
-def question(said: object) -> tuple[str, str | None, list[str], list[str]]:
-    """Give a question of the file, the name and the groups that it has there, and what helps."""
+def question(said: object) -> tuple[str, str | None, list[str] | None, list[str] | None]:
+    """Give a question of the file, the name and the groups that it has there, and what helps.
+
+    Each of the three is None where the file does not say it, and empty where it says that there is
+    none.
+    """
     fields = said if isinstance(said, dict) else {}
     asked = fields.get("question")
-    name = fields.get("id") or None
-    groups, helps = (fields.get(one) or [] for one in ("groups", "partial"))
+    name = (fields["id"] or "") if "id" in fields else None
+    groups, helps = (
+        (fields[one] or []) if one in fields else None for one in ("groups", "partial")
+    )
     _see(
         {
             "question, a text": isinstance(asked, str) and asked.strip(),
-            f"id, a line of {LONGEST_NAME} characters at most": name is None or _is_name(name),
-            "groups, a list of such lines": isinstance(groups, list) and all(map(_is_name, groups)),
-            "partial, a list of refs": isinstance(helps, list)
-            and all(isinstance(one, str) for one in helps),
+            f"id, a line of {LONGEST_NAME} characters at most": not name or _is_name(name),
+            "groups, a list of such lines": isinstance(groups or [], list)
+            and all(map(_is_name, groups or [])),
+            "partial, a list of refs": isinstance(helps or [], list)
+            and all(isinstance(one, str) for one in helps or []),
         }
     )
     return asked, name, groups, helps
@@ -91,7 +98,9 @@ def written(
                 words.setdefault(ref, []).append(some)
             one |= {"expected": [*words], "evidence": words}
         said.append(one)
-    return yaml.safe_dump(said, allow_unicode=True, sort_keys=False).rstrip()
+    # YAML takes U+0085 for the end of a line: written plainly, it would come back as a space.
+    plain = yaml.safe_dump(said, allow_unicode=True, sort_keys=False)
+    return (yaml.safe_dump(said, sort_keys=False) if "\x85" in plain else plain).rstrip()
 
 
 def _several(said: object) -> list[object]:

@@ -328,8 +328,8 @@ def test_all_that_i_judged_outlives_the_copy(office: Office) -> None:
     bank = office.home / "bank.yaml"
     bank.write_text(BANK)
     office.run("judge", "--file", str(bank), "--yes")
-    odd = "- Is 'it': \"so\"? # \\ é \U0001f600 {yes}"
-    office.run("ask", odd)
+    for odd in ("- Is 'it': \"so\"? # \\ é \U0001f600 {yes}", "Is it\x85so,\u2028é\n\x85there?"):
+        office.run("ask", odd)
     office.run("judge", "Who keeps what?", "wiki:1", "each invoice", "wiki:1", "ten years", "--yes")
     file = office.home / "mine.yaml"
     file.write_text(office.run("questions", "--yaml").out)
@@ -348,8 +348,8 @@ def test_all_that_i_judged_outlives_the_copy(office: Office) -> None:
     taken = office.run("judge", "--file", str(file), "--yes")
 
     assert taken.status == 0, taken.aside
-    assert taken.aside.count("the file does not say yet what answers it") == 4
-    assert "8 questions taken in" in taken.aside
+    assert taken.aside.count("the file does not say yet what answers it") == 5
+    assert "9 questions taken in" in taken.aside
     assert known() == before
     assert "Left out" not in office.run("evaluate", "--way", "words", "--yes").out
 
@@ -364,6 +364,25 @@ def test_a_file_that_does_not_say_what_answers_takes_nothing_back(office: Office
     office.run("judge", "--file", str(file), "--yes")
 
     assert f"wiki:1 says: {TEN_YEARS}" in office.run("questions").out
+
+
+def test_what_a_file_does_not_say_of_a_question_stands(office: Office) -> None:
+    """AFileThatSaysNothingTakesNothingBack: its name, groups and helps too, until I say others."""
+    office.run("refresh", "--yes")
+    file = office.home / "mine.yaml"
+
+    def known_after(said: str) -> tuple[object, ...]:
+        file.write_text(f"- question: Who?\n{said}")
+        office.run("judge", "--file", str(file), "--yes")
+        with office.opened() as run:
+            (one,) = run.evaluation.questions()
+            return one.name, one.groups, one.helps
+
+    said = known_after("  id: q-1\n  groups: [ops]\n  partial: ['wiki:2']\n")
+    assert said == ("q-1", ("ops",), ("wiki:2",))
+    assert known_after("") == said
+    assert known_after("  groups: [en]\n") == ("q-1", ("en",), ("wiki:2",))
+    assert known_after("  id:\n  groups: []\n  partial: []\n") == (None, (), ())
 
 
 def test_what_nothing_answers_is_counted_apart(office: Office) -> None:
