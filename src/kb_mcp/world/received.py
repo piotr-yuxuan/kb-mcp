@@ -26,6 +26,10 @@ def an_object(said: str | bytes, what: str) -> dict[str, Any]:
     return found
 
 
+# The folder of this package, whose own files a refusal may name.
+PACKAGE = Path(__file__).parents[1]
+
+
 @contextmanager
 def understood(what: str) -> Iterator[None]:
     """Refuse what has not the shape that is known, by the name of a field and no value.
@@ -47,7 +51,7 @@ def understood(what: str) -> Iterator[None]:
     ) as error:
         frames = walk_tb(error.__traceback__)
         places = [(Path(frame.f_code.co_filename), line) for frame, line in frames]
-        path, line = [one for one in places if "kb_mcp" in one[0].parts][-1]
-        why = f"{type(error).__name__}, at {path.name}, line {line}"
+        path, line = [one for one in places if one[0].is_relative_to(PACKAGE)][-1]
+        why = f"{type(error).__name__}, at {path.relative_to(PACKAGE)}, line {line}"
         message = f"what came for {what} has not the shape that this version knows ({why})"
         raise RefusedError(message) from None

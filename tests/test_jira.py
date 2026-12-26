@@ -118,7 +118,7 @@ def test_a_fault_of_the_program_says_where_it_is(
 
     said = jira.run("refresh", "--yes")
 
-    assert re.search(r"this version knows \(TypeError, at jira\.py, line \d+\)", said.aside)
+    assert re.search(r"this version knows \(TypeError, at world/jira\.py, line \d+\)", said.aside)
     assert "s3cr3t" not in said.aside
 
 
