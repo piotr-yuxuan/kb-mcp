@@ -111,7 +111,7 @@ assert NeverJoinedUnasked {
 }
 check NeverJoinedUnasked for 4
 
--- "a program that writes by itself is none"
+-- "whoever the source says is a program that writes by itself is none"
 assert AProgramIsNobody {
   all pre, post: State |
     no pre.bears.Name & OfProgram and step[pre, post] implies no post.bears.Name & OfProgram
@@ -170,7 +170,7 @@ assert EveryIdentityOfTheirs {
 check EveryIdentityOfTheirs for 4
 
 -- "Where I have not said it, and no
--- identity bears the name, it is of somebody who is known by no identity."
+-- identity bears the name, it is of somebody who is known by that name alone"
 assert ABareNameWaitsForItsIdentity {
   all a, b, c: State, n: Name, i: Identity, t, u: Told |
     no a.bears.n and no a.means[n] and meet_bare[a, b, n] and ask[b, n, t] and meet[b, c, n, i] and ask[c, n, u]
