@@ -15,7 +15,7 @@ a shared fact changes.
 - `worklog/`: the work log of Morgan Abernethy, a Payouts engineer: `todo.org`, the
   journal of 12 to 16 October 2026, its six meetings and their summaries, and the
   meetings' transcripts under `transcripts/` and `meetings/`; `worklog/golden.yaml`, its
-  18 golden questions, in `eval`'s own format, by document id.
+  18 golden questions, in the format of `kb-mcp judge --file`, by document id.
 - `chat/`: an archive of four conversations, from 14 September to 20 October 2026, in
   [its format](../docs/reference/conversation-archive.md): the Payouts team's group, known
   from its first day here alone, the group of the EUR buffer's go-live, the chat of the
@@ -734,6 +734,17 @@ status, resolution, parent, creation and resolution dates, and sprint; every spr
 state and dates; and that every document the golden set names is on the site. It lists
 pages with their versions, and tickets and ideas with their `updated` dates, so that
 two listings can be compared.
+
+To follow this site in a copy of its own, name its space and a project of it once, then
+refresh as [the instructions for agents](../AGENTS.md#sandbox-credentials) say:
+
+```bash
+sops exec-env "$C" 'uv run kb-mcp follow confluence "$ATLASSIAN_SITE" MFS --yes --data-dir /var/tmp/sandbox-copy'
+```
+
+```bash
+sops exec-env "$C" 'uv run kb-mcp follow jira "$ATLASSIAN_SITE" PRB --yes --data-dir /var/tmp/sandbox-copy'
+```
 
 A page is left alone when the hash of the storage format that pandoc writes for it is
 the one recorded on the page, so the pandoc version matters: another version may write

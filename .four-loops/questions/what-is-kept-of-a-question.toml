@@ -1,0 +1,26 @@
+about = "Evaluation"
+from = "reader of meaning: src/kb_mcp/syncs/asking.py keeps the words of a question, and not the person, the time or the place that it was narrowed to"
+asked = 2026-12-25
+case = """
+On Monday an agent asks "What did they decide?", and looks only at what Ada said in October. On Tuesday another agent asks "What did they decide?", and looks only at what Bo said. Both get a good answer. On Friday you open the list of the questions that were asked, to say what the right answers are, so that a later trial can tell you whether a change made the search better. You choose what that list keeps of a question that looked at one person or one time alone. Today it keeps the words alone.
+
+I suggest that it keeps where each one looked (2), because you then judge what was really asked. The best argument against: a trial that looks at one person has less to search through, so it is easier, and shows less of what a change does to the search."""
+
+[[ending]]
+happens = 'The list shows one question, "What did they decide?". It keeps the words alone, and a trial looks for them in everything that you have copied. The list stays short, and each trial puts the search to its hardest work. But you can give this question only one right answer, for Ada or for Bo, and no trial repeats what either agent did.'
+says = "The questions that were asked, in the words of whoever asked them and without what they narrowed them to, which are kept for good."
+
+[[ending]]
+happens = 'The list shows two questions, "What did they decide?" of Ada in October, and the same of Bo. It keeps where each one looked, and a trial looks there again. You can say what is right for each. But the list grows longer, you have more to judge, and a trial of such questions is easier than one that looks everywhere.'
+says = "The questions that were asked, in the words of whoever asked them and with what they narrowed them to, which are kept for good."
+
+[recommendation]
+ending = 2
+because = "You then judge what was really asked."
+
+[answer]
+on = 2026-12-26
+choice = "2"
+words = "Keep the limit too"
+relayed = true
+followed = 2026-12-26

@@ -1,0 +1,24 @@
+about = "Copy"
+from = "data-layout: 'Runs' keeps a numbered record of each refresh, by which it is resumed"
+asked = 2026-12-25
+case = """
+On Monday you type a refresh, for changes since 1 June. Confluence is read. Jira is not, because your sign-in there had expired, and the program says so. On Tuesday you sign in to Jira again. You choose how you finish what Monday left undone, and so whether a refresh is a thing with a number that you have to know about.
+
+I suggest that you type the same refresh again (1), because there is then one way to finish, whatever went wrong, and nothing to look up. The best argument against: in November you liked that each refresh writes down exactly what it was started with, so that it can be finished with the same values, and this would go."""
+
+[[ending]]
+happens = 'You type the same refresh again. Confluence and Jira are both asked what has changed, up to Tuesday, and only what has changed is fetched. You have nothing to look up, but Confluence is asked a second time, and you type "since 1 June" again.'
+says = "A refresh that stopped is finished by another refresh, which reads every scope that is followed."
+
+[[ending]]
+happens = "You type the number that Monday's refresh had. Only Jira is read, with what you typed on Monday, and up to Monday. Nothing is asked twice, but every refresh has a number, with a record of it on your disk, and Tuesday's changes wait for the next refresh."
+says = "A refresh that stopped is resumed by its number, with what it was started with."
+
+[recommendation]
+ending = 1
+because = "There is one way to finish, whatever went wrong, and nothing to look up."
+
+[answer]
+on = 2026-12-25
+choice = "1"
+followed = 2026-12-26

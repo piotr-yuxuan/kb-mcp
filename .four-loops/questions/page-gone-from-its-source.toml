@@ -1,0 +1,24 @@
+about = "Copy"
+from = "trade-offs: 'A project read whole each week' removes what is deleted, 'Conversations from an archive' removes nothing"
+asked = 2026-12-25
+case = """
+In September Ana writes a Confluence page that says why an old billing job was switched off. You refresh your copy, and it has the page. In December Confluence no longer shows it: it was deleted, or closed to you, and Confluence does not say which. You refresh again, and an agent asks why that job was switched off. You choose whether your copy holds only what your sources show today, or also remembers what they once showed you.
+
+I suggest that the page is still found (1), because you want to ask things such as "who told me about x three months ago?", and the page may be the only place that says so. The best argument against: somebody may have deleted the page because it was wrong, and an agent may not heed the warning beside it."""
+
+[[ending]]
+happens = "The page is still found, and the answer says that Confluence has not shown it since December. You keep all that you could once read, even when a whole space is closed to you, but a page that was withdrawn for a good reason can be quoted until you have it removed."
+says = "A document that a whole reading no longer shows stays in the copy, and is said to be gone from that reading on, until its scope shows it again."
+
+[[ending]]
+happens = "The page is no longer found, as in Confluence itself. No agent quotes what was withdrawn, but you lose what the page said, and a whole space when it is closed to you."
+says = "A document that a whole reading no longer shows leaves the copy."
+
+[recommendation]
+ending = 1
+because = "You want to ask what was said months ago, and the page may be the only place that says so."
+
+[answer]
+on = 2026-12-25
+choice = "1"
+followed = 2026-12-26

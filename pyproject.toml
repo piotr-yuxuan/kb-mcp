@@ -1,42 +1,30 @@
 [project]
 name = "kb-mcp"
-version = "0.1.27"
-description = "An offline mirror of Confluence, Jira Cloud and a work log, served to coding agents over MCP."
+version = "0.2.0"
+description = "What I can read at work, copied to my own machine, searched there and quoted to my agents."
 readme = "README.md"
+license = "EUPL-1.2"
 requires-python = ">=3.14"
-# Declared together for plans 004 to 006, so that their parallel branches never
-# conflict over this file or the lock.
 dependencies = [
   "argcomplete>=3.7,<4",
-  "certifi>=2024.2",
   "httpx>=0.28,<1",
   "lxml>=6,<7",
   "mcp>=2.3,<3",
   "numpy>=2.3,<3",
-  "opentelemetry-api>=1.45.2,<2",
-  "opentelemetry-exporter-otlp-proto-http>=1.45,<2",
-  "opentelemetry-instrumentation-logging>=0.66b1,<1",
-  "opentelemetry-sdk>=1.45,<2",
-  "opentelemetry-semantic-conventions>=0.66b1,<1",
-  "pillow>=13,<14",
   "platformdirs>=4.13,<5",
   "playwright>=1.64,<2",
-  "pydantic>=2.14,<3",
+  "pydantic>=2.12,<3",
   "pyyaml>=6,<7",
-  "requests>=2.34,<3",
-  "rich>=15,<16",
-  "structlog>=26.1,<27",
   "truststore>=0.10,<1",
 ]
 
 [project.scripts]
-kb-mcp = "kb_mcp.cli.main:main"
+kb-mcp = "kb_mcp.command:started"
 
 [dependency-groups]
 dev = [
   "import-linter>=2.15,<3",
   "markdown-it-py>=4,<5",
-  "opentelemetry-proto>=1.45,<2",
   "pytest>=9,<10",
   "pytest-xdist>=3.8,<4",
   "ruff>=0.16,<0.17",
@@ -46,359 +34,77 @@ dev = [
 requires = ["uv_build>=0.13,<0.14"]
 build-backend = "uv_build"
 
+# What a concept means is for whoever writes the program, not for whoever runs it.
+[tool.uv.build-backend]
+wheel-exclude = ["CONCEPT.*"]
+
 [tool.pytest.ini_options]
-testpaths = ["tests", "spikes"]
+testpaths = ["tests"]
 
 [tool.importlinter]
 root_package = "kb_mcp"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-id = "A"
-name = "Contexts use those below them, never those above"
+id = "layers"
+name = "The ways in, what ties concepts together, the world, the concepts, then plain values"
 type = "layers"
 containers = ["kb_mcp"]
 layers = [
-  "cli",
-  "evaluation",
-  "mcp",
-  "search | sources",
-  "mirror",
-  "config",
-  "observability",
-  "kernel",
+  "__main__",
+  "command",
+  "server",
+  "syncs",
+  "world",
+  "answer | consent | copy | evaluation | person | search | sign_in",
+  "shared",
 ]
 exhaustive = true
-exhaustive_ignores = ["__main__"]
 
 [[tool.importlinter.contracts]]
-id = "B"
-name = "Within each context: entry, commands, options, use cases, effects, pure rules"
-type = "layers"
-containers = [
-  "kb_mcp.cli",
-  "kb_mcp.mcp",
-  "kb_mcp.search",
-  "kb_mcp.sources.worklog.fetch",
-  "kb_mcp.sources.worklog.prepare",
-]
-layers = ["(main)", "(commands)", "(options)", "(app)", "(adapters)", "(domain)"]
-exhaustive = true
-exhaustive_ignores = [
-  "builds",
-  "embedding",
-  "index",
-  "indexing",
-  "persons",
-  "planned",
-  "reader",
-  "recorded",
-  "runs",
-  "vectors",
-]
-
-[[tool.importlinter.contracts]]
-id = "C"
-name = "Pure rules, in any context, use no effect and no use case"
+id = "world"
+name = "The world hands documents over to Copy, and knows no other concept"
 type = "forbidden"
-source_modules = [
-  "kb_mcp.kernel.names",
-  "kb_mcp.kernel.fields",
-  "kb_mcp.kernel.records",
-  "kb_mcp.config.settings",
-  "kb_mcp.mirror.markdown",
-  "kb_mcp.**.domain",
-  "kb_mcp.cli.runs",
-  "kb_mcp.sources.declaration",
-  "kb_mcp.sources.registry",
-  "kb_mcp.sources.stages",
-  "kb_mcp.sources.*.declared",
-  "kb_mcp.sources.atlassian.prepare.layout",
-  "kb_mcp.sources.atlassian.prepare.site_html",
-  "kb_mcp.sources.chat.prepare.conversation",
-  "kb_mcp.search.index",
-  "kb_mcp.search.persons",
-  "kb_mcp.sources.atlassian.fetch.apis",
-  "kb_mcp.sources.atlassian.settings",
-]
+source_modules = ["kb_mcp.world"]
 forbidden_modules = [
-  "kb_mcp.**.adapters",
-  "kb_mcp.**.app",
-  "kb_mcp.cli.planned",
-  "kb_mcp.cli.recorded",
-  "kb_mcp.search.builds",
-  "kb_mcp.search.embedding",
-  "kb_mcp.search.indexing",
-  "kb_mcp.search.reader",
-  "kb_mcp.search.vectors",
-  "kb_mcp.observability",
-  "kb_mcp.config.load",
-  "kb_mcp.config.file",
-  "kb_mcp.mirror.files",
-  "kb_mcp.mirror.conversions",
-  "httpx",
-  "sqlite3",
-  "subprocess",
-  "socket",
-  "ssl",
-  "requests",
-  "truststore",
-  "certifi",
-  "anyio",
-  "playwright",
-  "mcp",
-  "structlog",
-  "logging",
-  "opentelemetry",
-  "rich",
-  "os",
-  "sys",
-  "time",
-  "fcntl",
-  "tempfile",
-  "shutil",
-  "threading",
-  "secrets",
-  "uuid",
-  "random",
-  "importlib",
-  "platformdirs",
-]
-
-[[tool.importlinter.contracts]]
-id = "D"
-name = "Effects, in any context, use no use case"
-type = "forbidden"
-source_modules = [
-  "kb_mcp.**.adapters",
-  "kb_mcp.sources.atlassian.fetch.site",
-  "kb_mcp.sources.atlassian.fetch.raw_store",
-]
-forbidden_modules = ["kb_mcp.**.app", "kb_mcp.sources.atlassian.fetch.fetching"]
-
-[[tool.importlinter.contracts]]
-id = "E"
-name = "Search, the server and the evaluation read the mirror, never a source"
-type = "forbidden"
-source_modules = [
-  "kb_mcp.search",
-  "kb_mcp.mcp",
+  "kb_mcp.answer",
+  "kb_mcp.consent",
   "kb_mcp.evaluation",
-  "kb_mcp.cli.commands.serve",
-  "kb_mcp.cli.commands.index",
-  "kb_mcp.cli.commands.model",
+  "kb_mcp.person",
+  "kb_mcp.search",
+  "kb_mcp.sign_in",
 ]
-forbidden_modules = ["kb_mcp.sources"]
 
 [[tool.importlinter.contracts]]
-id = "F"
-name = "Use cases and commands reach the network through effects only"
+id = "effects"
+name = "No concept, synchronization or plain value touches the world by itself"
 type = "forbidden"
 source_modules = [
-  "kb_mcp.**.app",
-  "kb_mcp.sources.atlassian.prepare",
-  "kb_mcp.sources.atlassian.fetch.fetching",
-  "kb_mcp.cli.commands",
-  "kb_mcp.cli.planned",
-  "kb_mcp.cli.recorded",
-  "kb_mcp.kernel",
-  "kb_mcp.config",
-  "kb_mcp.observability.observed",
-  "kb_mcp.observability.progress",
-  "kb_mcp.observability.telemetry",
-  "kb_mcp.search.builds",
-  "kb_mcp.search.index",
-  "kb_mcp.search.indexing",
-  "kb_mcp.search.persons",
-  "kb_mcp.search.reader",
-  "kb_mcp.search.vectors",
-]
-forbidden_modules = ["httpx"]
-allow_indirect_imports = true
-
-[[tool.importlinter.contracts]]
-id = "G"
-name = "Declaring the command imports none of the packages that runs need"
-type = "forbidden"
-source_modules = [
-  "kb_mcp.cli.main",
-  "kb_mcp.cli.options",
-  "kb_mcp.kernel.names",
-  "kb_mcp.kernel.fields",
-  "kb_mcp.config.file",
-  "kb_mcp.sources.declaration",
-  "kb_mcp.sources.registry",
-  "kb_mcp.sources.*.declared",
+  "kb_mcp.answer",
+  "kb_mcp.consent",
+  "kb_mcp.copy",
+  "kb_mcp.evaluation",
+  "kb_mcp.person",
+  "kb_mcp.search",
+  "kb_mcp.shared",
+  "kb_mcp.sign_in",
+  "kb_mcp.syncs",
 ]
 forbidden_modules = [
+  "argparse",
   "httpx",
   "lxml",
   "mcp",
-  "numpy",
-  "opentelemetry",
+  "os",
   "platformdirs",
   "playwright",
-  "pydantic",
-  "pydantic_core",
-  "requests",
-  "rich",
-  "structlog",
-  "yaml",
-]
-
-[[tool.importlinter.contracts]]
-id = "H"
-name = "Only observability and the command use Rich and requests, never progress"
-type = "forbidden"
-source_modules = [
-  "kb_mcp.observability.progress",
-  "kb_mcp.evaluation",
-  "kb_mcp.mcp",
-  "kb_mcp.search",
-  "kb_mcp.mirror",
-  "kb_mcp.sources",
-  "kb_mcp.config",
-  "kb_mcp.kernel",
-]
-forbidden_modules = ["requests", "rich"]
-
-[[tool.importlinter.contracts]]
-id = "I"
-name = "No source imports another"
-type = "independence"
-modules = ["kb_mcp.sources.atlassian", "kb_mcp.sources.chat", "kb_mcp.sources.worklog"]
-
-[[tool.importlinter.contracts]]
-id = "J"
-name = "Within each source: its declaration, preparing, fetching, then its settings"
-type = "layers"
-containers = ["kb_mcp.sources.*"]
-layers = ["(declared)", "(prepare)", "(fetch)", "(settings)"]
-exhaustive = true
-
-[[tool.importlinter.contracts]]
-id = "K"
-name = "Only the Atlassian package uses lxml and Playwright"
-type = "forbidden"
-source_modules = [
-  "kb_mcp.cli",
-  "kb_mcp.evaluation",
-  "kb_mcp.mcp",
-  "kb_mcp.search",
-  "kb_mcp.sources.atlassian.settings",
-  "kb_mcp.sources.chat",
-  "kb_mcp.sources.declaration",
-  "kb_mcp.sources.registry",
-  "kb_mcp.sources.stages",
-  "kb_mcp.sources.worklog",
-  "kb_mcp.mirror",
-  "kb_mcp.config",
-  "kb_mcp.observability",
-  "kb_mcp.kernel",
-]
-forbidden_modules = ["lxml", "playwright"]
-
-[[tool.importlinter.contracts]]
-id = "L"
-name = "The evaluation's pure modules use none of its effects, nor any other effect"
-type = "forbidden"
-source_modules = ["kb_mcp.evaluation.golden", "kb_mcp.evaluation.measures"]
-forbidden_modules = [
-  "kb_mcp.evaluation.rankings",
-  "kb_mcp.evaluation.agents",
-  "kb_mcp.search.builds",
-  "kb_mcp.search.embedding",
-  "kb_mcp.search.indexing",
-  "kb_mcp.search.reader",
-  "kb_mcp.search.vectors",
-  "kb_mcp.**.adapters",
-  "kb_mcp.**.app",
-  "kb_mcp.observability",
-  "kb_mcp.config.load",
-  "kb_mcp.config.file",
-  "httpx",
-  "sqlite3",
-  "subprocess",
+  "shutil",
   "socket",
   "ssl",
-  "requests",
-  "truststore",
-  "certifi",
-  "anyio",
-  "playwright",
-  "mcp",
-  "structlog",
-  "logging",
-  "opentelemetry",
-  "rich",
-  "os",
-  "sys",
-  "time",
-  "fcntl",
-  "tempfile",
-  "shutil",
-  "threading",
-  "secrets",
-  "uuid",
-  "random",
-  "importlib",
-  "platformdirs",
-]
-
-[[tool.importlinter.contracts]]
-id = "M"
-name = "Within the index, each module uses those below it"
-type = "layers"
-containers = ["kb_mcp.search"]
-layers = ["indexing", "builds", "vectors", "reader", "embedding", "index", "persons"]
-
-[[tool.importlinter.contracts]]
-id = "N"
-name = "The Atlassian fetch's root, its records, uses no effect and no use case"
-type = "forbidden"
-source_modules = ["kb_mcp.sources.atlassian.fetch"]
-as_packages = false
-forbidden_modules = [
-  "kb_mcp.sources.atlassian.fetch.site",
-  "kb_mcp.sources.atlassian.fetch.raw_store",
-  "kb_mcp.sources.atlassian.fetch.fetching",
-  "kb_mcp.**.adapters",
-  "kb_mcp.**.adapters.**",
-  "kb_mcp.**.app",
-  "kb_mcp.**.app.**",
-  "kb_mcp.cli.planned",
-  "kb_mcp.cli.recorded",
-  "kb_mcp.observability",
-  "kb_mcp.observability.**",
-  "kb_mcp.config.load",
-  "kb_mcp.config.file",
-  "kb_mcp.mirror.files",
-  "kb_mcp.mirror.conversions",
-  "httpx",
-  "sqlite3",
   "subprocess",
-  "socket",
-  "ssl",
-  "requests",
-  "truststore",
-  "certifi",
-  "anyio",
-  "playwright",
-  "mcp",
-  "structlog",
-  "logging",
-  "opentelemetry",
-  "rich",
-  "os",
   "sys",
-  "time",
-  "fcntl",
   "tempfile",
-  "shutil",
-  "threading",
-  "secrets",
-  "uuid",
-  "random",
-  "importlib",
-  "platformdirs",
+  "time",
+  "truststore",
 ]
+allow_indirect_imports = true

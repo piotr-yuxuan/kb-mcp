@@ -1,0 +1,4 @@
+# Where four-loops finds this project's concepts; the paths are from this file.
+concepts = "src/kb_mcp"
+syncs = "src/kb_mcp/syncs"
+shared = "src/kb_mcp/shared"

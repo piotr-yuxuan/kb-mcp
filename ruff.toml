@@ -1,33 +1,30 @@
 line-length = 100
 target-version = "py314"
-# The spikes and the sandbox seeding are standalone scripts that declare Python 3.12
-# inline; they stay as they were written. The release script runs on the runner's own
-# Python 3.12.
-per-file-target-version = { "spikes/**" = "py312", "sandbox/**" = "py312", "scripts/**" = "py312" }
+# The sandbox seeding is a standalone script that declares Python 3.12 inline; it stays as it was
+# written. The release script runs on the runner's own Python 3.12.
+per-file-target-version = { "sandbox/**" = "py312", "scripts/**" = "py312" }
 
 [lint]
 select = ["ALL"]
 # Rules that conflict with the formatter, as in the user's own configuration.
 ignore = ["COM812", "COM819", "D203", "D206", "D213", "D300", "E111", "E114", "E117",
           "Q000", "Q001", "Q002", "Q003", "Q004", "W191",
-          # No licence is chosen yet; revisit copyright notices before publishing.
+          # The licence stands in LICENSE, and no file repeats it.
           "CPY001"]
 
 [lint.mccabe]
 max-complexity = 10
 
 [lint.per-file-ignores]
-# pytest checks with assert.
-"**/test_*.py" = ["S101"]
+# pytest checks with assert, and a number that a test expects needs no name.
+"**/test_*.py" = ["S101", "S603", "PLR2004"]
+# What touches the world does so in world/ and in the two ways in; there these are allowed.
+"src/kb_mcp/world/**" = ["TID251"]
+"src/kb_mcp/command.py" = ["TID251"]
+"{tests,sandbox,scripts}/**" = ["TID251"]
 
-[lint.flake8-type-checking]
-# Pydantic reads a record's annotations when its class is made: the types they name are
-# imported at run time. Ruff follows a subclass of a subclass within one module alone, so
-# a record subclassed in another module is named too: the tests' Counting is a Pandoc,
-# a source's row an Outcome.
-runtime-evaluated-base-classes = [
-  "kb_mcp.kernel.records.Record",
-  "kb_mcp.mirror.conversions.Pandoc",
-  "kb_mcp.mirror.files.PrepareCounts",
-  "kb_mcp.kernel.records.Outcome",
-]
+[lint.flake8-tidy-imports.banned-api]
+"sqlite3.connect".msg = "world/database.py opens the databases, and hands them over."
+"datetime.datetime.now".msg = "The machine that is handed over says what time it is."
+"datetime.datetime.today".msg = "The machine that is handed over says what time it is."
+"pathlib.Path.home".msg = "The machine that is handed over says where home is."

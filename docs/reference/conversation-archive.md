@@ -53,7 +53,7 @@ not overlap, and a reader orders them by `published`, not by their names.
 | `type` | required | `Note`, or `Tombstone` for a deleted message |
 | `id` | required | `[A-Za-z0-9]{1,64}`, unique in its conversation whatever the case of its letters, lasting. The writer drops any other character from the origin's id and refuses a clash; the origin's own form may stand in a free field |
 | `published` | required | when it was posted |
-| `attributedTo` | required on a `Note` | `type`: `Person`, or `Application` for a bot; `name`: the full display name, one line, never blank, `Unknown` where the origin gives none; `identity`, if known |
+| `attributedTo` | required on a `Note` | `type`: `Person`, or `Application` for a bot, whose words are then marked as a program's; `name`: the full display name, one line, never blank, `Unknown` where the origin gives none; `identity`, if known |
 | `identity` | | `issuer`, `[a-z][a-z0-9-]*`, the authority that issued the value: for Teams, `entra-<tenant id>`; `value`, one line |
 | `content`, `mediaType` | required on a `Note` | the text, by the profile below; `mediaType` is `text/markdown` |
 | `updated` | optional | the last edit that `content` reflects |
