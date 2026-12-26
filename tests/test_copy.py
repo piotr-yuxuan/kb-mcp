@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import re
 import sqlite3
 from typing import TYPE_CHECKING
@@ -294,6 +295,29 @@ def test_what_an_older_version_made_is_made_anew(office: Office) -> None:
 
     assert not [one for one in office.requests if "/pages/" in one.url.path]
     assert [office.run("ask", asked).out for asked in ("invoice", "parrot")] == before
+
+
+def test_a_page_that_was_kept_with_names_alone_is_not_read_again(office: Office) -> None:
+    """The actions: the first copies kept no more of who wrote a page, and are made anew too."""
+    office.run("refresh", "--yes")
+    before = office.run("read", "wiki:1").out
+    with contextlib.closing(sqlite3.connect(office.folder / "kb.sqlite")) as kept, kept:
+        ((received,),) = kept.execute("SELECT received FROM copy_document WHERE ref = 'wiki:1'")
+        page = json.loads(received)
+        page["names"] = {
+            one["accountId"]: one["displayName"] for one in page.pop("persons").values()
+        }
+        kept.execute(
+            "UPDATE copy_document SET made_by = 'confluence 1', title = 'Wrong', received = ?"
+            " WHERE ref = 'wiki:1'",
+            (json.dumps(page).encode(),),
+        )
+    office.requests.clear()
+
+    office.run("refresh", "--yes")
+
+    assert not [one for one in office.requests if "/pages/" in one.url.path]
+    assert office.run("read", "wiki:1").out == before
 
 
 def test_moved_is_not_gone(office: Office) -> None:

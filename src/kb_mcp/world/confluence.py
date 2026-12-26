@@ -100,8 +100,13 @@ class Confluence:
         version = page.get("version", {})
         changed = version.get("createdAt") or page.get("createdAt")
         at = moments.read(changed)
+        # A page that was kept before its accounts were has their names alone: it is not read again.
+        known = page.get("persons") or {
+            account: {"accountId": account, "displayName": name}
+            for account, name in page.get("names", {}).items()
+        }
         mentions = tuple(
-            mention(page["persons"][account], role)
+            mention(known[account], role)
             for account, role in (
                 (page.get("authorId"), "author"),
                 (version.get("authorId"), "editor"),
