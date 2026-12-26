@@ -133,8 +133,8 @@ assert WhatItAnsweredIsNotTriedAgain {
 }
 check WhatItAnsweredIsNotTriedAgain for 4
 
--- "Each question that nothing answers is asked too, but what comes to it is only counted, and told
--- apart."
+-- "Each question that nothing answers is asked too, but how much came to it is only told, and
+-- kept in no trial."
 assert WhatHelpsAnswersNothing {
   all a, b, c: State, q: Question, d: Document, t: Trial |
     no a.expected[q] and know[a, b, q, d] and try[b, c, t] implies q not in c.done[t]

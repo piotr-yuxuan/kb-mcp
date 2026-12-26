@@ -27,20 +27,21 @@ me which, and why. An evaluation changes no setting: I do.
 
 - keep (question): a question that somebody asked is kept.
 - judge (question, words): I say what answers it, or that nothing does. What I say last counts. Words that their
-  document does not hold are refused.
+  document does not hold are refused. A file of mine judges many questions at once, by the same rule, and says what
+  else I know of each; of one that it cannot judge, I am told why.
 - try (way of searching): each golden question whose documents all hold its words still is asked in this way, and what
-  comes is kept. Each question that nothing answers is asked too, but what comes to it is only counted, and told
-  apart.
-- explain (trial): of each question that was asked, I am given where each document and its words stood among all that
+  comes is kept. Each question that nothing answers is asked too, but how much came to it is only told, and kept in no
+  trial.
+- explain (trial): as it is made, I am given for each question where each document and its words stood among all that
   was found, how much was quoted, and how long it took. These say why one way gives more, and never which one does.
-  They hold no word of a question or of a document, so that I may keep them longer than this copy.
+  They are kept nowhere here, and hold no word of a question or of a document: I may keep them longer than this copy.
 - compare (trial, trial): what came to the questions that both asked, and that are golden still, is measured by what I
-  said last of each. A question counts by the share of these stretches that came, each whole or not at all, and
-  one question counts as much as another. I am told which one gave more, whether that can be chance, and what else
-  differed between the two ways than what I chose.
-- shorten (trial): what was found for its questions is quoted again within many limits, with nothing asked anew. For
-  each small loss that I may accept, I am told which limits give the shortest answers. They are chosen on every other
-  question, and what they give is measured on those between.
+  said last of each. A question counts by the share of these stretches that came, each whole in one passage or not at
+  all, and one question counts as much as another. I am told which one gave more, whether that can be chance, and what
+  else differed between the two ways than what I chose.
+- shorten (trial): as it is made, all that was found for its questions is quoted again within many limits, with
+  nothing asked anew. For each small loss that I may accept, I am told which limits give the shortest answers. They
+  are chosen on every other question, and what they give is measured on those between.
 - take out (document): I want this document kept nowhere. What came of it leaves every trial, and no trial counts as
   having asked a question that it answered or came to. A question that it answered is judged no more, until I judge it
   again; one that it helped is helped by it no more.
@@ -49,7 +50,7 @@ me which, and why. An evaluation changes no setting: I do.
 
 - evaluation
 - golden question: a question of which I have said what answers it; one that nothing answers is not golden
-- trial: the questions that I have judged, asked once each, in one way
+- trial: the questions that I have judged, but for those left out, asked once each, in one way
 - way of searching: all that decides what the first answer to a question quotes. I choose whether words find it, or
   meaning, or both, and which model says what a text means; how texts are cut, how much an answer holds, within
   which limits, and which texts there are to search, are as they stand on that day
