@@ -55,12 +55,13 @@ kb-mcp judge --file questions.yaml
 ```
 
 - `id` is the name of the question, the same in every copy, where its number is not. Without it, no
-  result can be compared with that of another copy.
+  result can be compared with that of another copy. Give each question its own.
 - `groups` are yours to choose, such as by subject: results can be told apart by them.
 - `partial` names documents that help, and do not answer.
 
 These three may be left out. A question that cannot be judged so is named, with the reason, and the
-others are taken; each trial then says that it was left out.
+others are taken; each trial then says that it was left out. If you had judged it before, that
+judgement still counts.
 
 ## Ask them in several ways
 
@@ -170,6 +171,6 @@ python3 scripts/evaluate.py --questions questions.yaml --compare embeddinggemma
 It needs Python 3.12 or later, and has Ollama download each model that `--compare` names.
 
 The archive in `~/Downloads` holds [these figures](../reference/evaluation-figures.md): numbers,
-names of models, refs, and the names and groups of your questions, and no word of a question or a
-document. On macOS, `scripts/evaluate.command` runs it with a double click, on the
-questions that you judged already.
+names of models, and the names and groups of your questions, and no word of a question or a
+document. On macOS, `scripts/evaluate.command` runs it with a double click, on the questions that
+you judged already.

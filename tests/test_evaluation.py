@@ -16,9 +16,11 @@ import pytest
 from kb_mcp.evaluation import Comparison, Evaluation, Question, Trial, holds, shorter
 from kb_mcp.search import Part
 from kb_mcp.shared.refused import RefusedError
+from tests.office import SITE
 
 if TYPE_CHECKING:
     from tests.office import Office
+
 
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 KEPT = "How long are bills retained?"
@@ -254,6 +256,8 @@ def test_the_figures_hold_no_question(office: Office) -> None:
         assert "invoice" not in told
 
 
+# As `printf wiki:1 | sha256sum | cut -c1-16` gives them.
+PAGE_1, PAGE_2 = "657b048bdfec9070", "d7c5e5e70f81a72d"
 BANK = """
 - {id: q-1, question: 'When do we pause the queue?', groups: [ops, en], expected: ['2'],
    evidence: {'2': Pause the queue}, partial: ['1', '77']}
@@ -293,21 +297,21 @@ def test_the_figures_say_where_each_answer_stood(office: Office) -> None:
         "number": 1,
         "name": "q-1",
         "groups": ["ops", "en"],
-        "expected": [{"ref": "wiki:2", "document": 1, "words": 1}],
-        "partial": [{"ref": "wiki:1", "document": 0}],
+        "expected": [{"ref_sha256": PAGE_2, "document": 1, "words": 1}],
+        "partial": [{"ref_sha256": PAGE_1, "document": 0}],
         "found": 1,
         "quoted": [
-            {"refs": ["wiki:2"], "holds": [{"expected": 0, "ends": pytest.approx(25, abs=2)}]}
+            {"refs_sha256": [PAGE_2], "holds": [{"expected": 0, "ends": pytest.approx(25, abs=2)}]}
         ],
         "model_s": 0.25,
         "search_s": 0.25,
     }
-    assert second["expected"] == [{"ref": "wiki:1", "document": 0, "words": 0}]
+    assert second["expected"] == [{"ref_sha256": PAGE_1, "document": 0, "words": 0}]
     assert (second["found"], second["quoted"]) == (0, [])
     assert (nothing["name"], nothing["expected"], nothing["found"]) == ("none-1", [], 1)
     assert nothing["quoted"][0]["holds"] == []
     assert both["questions"][1]["expected"][0]["words"] > 0
-    assert both["questions"][0]["partial"] == [{"ref": "wiki:1", "document": 2}]
+    assert both["questions"][0]["partial"] == [{"ref_sha256": PAGE_1, "document": 2}]
     assert figures["left_out"] == [
         {"number": number, "name": f"lost-{lost}", "groups": groups, "why": why}
         for number, lost, groups, why in (
@@ -336,31 +340,91 @@ def test_what_nothing_answers_is_counted_apart(office: Office) -> None:
 
 def test_a_name_is_the_same_in_every_copy(office: Office) -> None:
     """The state, the name by which I know a question: a number is that of one copy alone."""
-    office.run("refresh", "--yes")
-    asked = {"q-1": ("Who pauses?", "queue"), "q-2": ("Who undoes?", "undo")}
-    names = []
+    asked = {"q-1": ("Who pauses?", "queue", 2), "q-2": ("Who keeps bills?", "invoice", 1)}
+    found = []
     for order in (("q-1", "q-2"), ("q-2", "q-1")):
+        office.environ["KB_MCP_DATA_DIR"] = str(office.home / f"copy-{order[0]}")
         bank = office.home / f"{order[0]}.yaml"
         bank.write_text(
             "".join(
-                f"- {{id: {one}, question: '{asked[one][0]}', expected: ['2'],"
-                f" evidence: {{'2': {asked[one][1]}}}}}\n"
-                for one in order
+                f"- {{id: {one}, question: '{words}', expected: ['{page}'],"
+                f" evidence: {{'{page}': {held}}}}}\n"
+                for one, (words, held, page) in ((one, asked[one]) for one in order)
             )
         )
-        office.run("judge", "--file", str(bank), "--data-dir", str(office.home / order[0]), "--yes")
+        office.run("follow", "confluence", SITE, "ENG", "--name", "wiki", "--yes")
+        office.run("refresh", "--yes")
         office.run("judge", "--file", str(bank), "--yes")
-        names.append(
-            [(one["number"], one["name"]) for one in measured(office)["trials"][0]["questions"]]
+        (tried,) = measured(office, "--way", "both")["trials"]
+        found.append(
+            {one["name"]: (one["number"], one["expected"][0]) for one in tried["questions"]}
         )
-    assert names[0] == names[1] == [(1, "q-1"), (2, "q-2")]
 
-    # The file has other words for the question now: its name goes with them.
-    bank.write_text("- {id: q-1, question: 'Who halts?', expected: ['2'], evidence: {'2': queue}}")
-    office.run("judge", "--file", str(bank), "--yes")
-    listed = office.run("questions").out
-    assert "1. Who pauses?" in listed
-    assert "3 (q-1). Who halts?" in listed
+    first, second = found
+    assert [first["q-1"][0], second["q-1"][0]] == [1, 2]
+    for name, page in (("q-1", PAGE_2), ("q-2", PAGE_1)):
+        assert first[name][1] == second[name][1]
+        assert first[name][1]["ref_sha256"] == page
+
+
+def test_a_name_goes_with_what_the_file_says_last(office: Office) -> None:
+    """The action judge: what I say last counts, and the question of before is still asked."""
+    office.run("refresh", "--yes")
+    bank = office.home / "bank.yaml"
+    for words in ("Who pauses?", "Who halts?"):
+        bank.write_text(
+            f"- {{id: q-1, question: '{words}', groups: [ops], expected: ['2'],"
+            " evidence: {'2': queue}}"
+        )
+        office.run("judge", "--file", str(bank), "--yes")
+
+    before, after = measured(office, "--way", "words")["trials"][0]["questions"]
+
+    assert (before["name"], before["groups"]) == (None, ["ops"])
+    assert (after["name"], after["groups"]) == ("q-1", ["ops"])
+
+
+@pytest.mark.parametrize("again", ["id: q-1, question: b", "id: q-2, question: a"])
+def test_a_file_says_no_question_twice(office: Office, again: str) -> None:
+    """The action judge, by a file: the second would take the name of the first, unseen."""
+    bank = office.home / "bank.yaml"
+    bank.write_text(f"- {{id: q-1, question: a, expected: []}}\n- {{{again}, expected: []}}\n")
+
+    said = office.run("judge", "--file", str(bank), "--yes")
+
+    assert "1 questions judged" in said.aside
+    assert "Left out: question 2: An earlier question of this file has the same id" in said.aside
+    assert office.run("questions").out == "1 (q-1). a\n   nothing answers it\n"
+
+
+def test_what_a_file_says_wrong_changes_no_judgement(office: Office) -> None:
+    """The action judge: words that their document does not hold are refused, and I am told."""
+    office.run("refresh", "--yes")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    bank = office.home / "bank.yaml"
+    bank.write_text(f"- {{question: '{KEPT}', expected: ['1'], evidence: {{'1': twelve years}}}}")
+
+    said = office.run("judge", "--file", str(bank), "--yes")
+
+    assert "What you judged of it before still counts." in said.aside
+    assert f"wiki:1 says: {TEN_YEARS}" in office.run("questions").out
+
+
+def test_the_figures_hold_no_word_of_a_title(office: Office) -> None:
+    """The action explain: the ref of a meeting is made of its title, and is not given."""
+    office.run("follow", "worklog", "tests/fixtures/worklog", "--name", "log", "--yes")
+    office.run("refresh", "--yes")
+    with office.opened() as run:
+        refs = {one.ref for one in run.search.ask("meeting notes").passages}
+    office.run("judge", "What did the meeting say?", "--nothing", "--yes")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+
+    figures = measured(office, "--way", "both")
+
+    quoted = [one["quoted"] for one in figures["trials"][0]["questions"]]
+    assert all(quoted)
+    assert refs
+    assert not [ref for ref in refs if ref.partition(":")[2] in json.dumps(figures)]
 
 
 def test_a_question_is_left_out_until_i_judge_it(office: Office) -> None:

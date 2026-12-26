@@ -146,7 +146,8 @@ class Question:
     def placed(self, found: Came, quoted: Came) -> dict[str, object]:
         """Say where each document and its words stood among all that was found, and was quoted.
 
-        A place is 0 where it was not found. No word of the question nor of a document is given.
+        A place is 0 where it was not found. No word of the question nor of a document is given, and
+        so no ref either: it may hold words of a title.
         """
         expected = self.expected or ()
         refs = dict.fromkeys(ref for some, _ in found for ref in some)
@@ -157,7 +158,7 @@ class Question:
             "groups": self.groups,
             "expected": [
                 {
-                    "ref": wanted,
+                    "ref_sha256": _unread(wanted),
                     "document": place.get(wanted, 0),
                     "words": next(
                         (at for at, one in enumerate(found, 1) if _gives(one, wanted, words)), 0
@@ -165,11 +166,13 @@ class Question:
                 }
                 for wanted, words in expected
             ],
-            "partial": [{"ref": ref, "document": place.get(ref, 0)} for ref in self.helps],
+            "partial": [
+                {"ref_sha256": _unread(ref), "document": place.get(ref, 0)} for ref in self.helps
+            ],
             "found": len(found),
             "quoted": [
                 {
-                    "refs": one[0],
+                    "refs_sha256": [_unread(ref) for ref in one[0]],
                     "characters": len(one[1]),
                     "holds": [
                         {"expected": at, "ends": ends}
@@ -202,6 +205,11 @@ class Question:
             min(filter(None, ranks), default=0),
             sum(quoted.values()),
         )
+
+
+def _unread(ref: str) -> str:
+    """Give what stands for a ref in every copy, and from which it cannot be read."""
+    return hashlib.sha256(ref.encode()).hexdigest()[:16]
 
 
 def _gives(came: tuple[Sequence[str], str], wanted: str, words: str) -> int:
@@ -384,11 +392,9 @@ class Evaluation:
 
         What it says last counts, also where another question had the name.
         """
+        self._kept.execute("UPDATE evaluation_known SET name = NULL WHERE name = ?", (name,))
         self._kept.execute(
-            "DELETE FROM evaluation_known WHERE question = ? OR name = ?", (number, name)
-        )
-        self._kept.execute(
-            "INSERT INTO evaluation_known (question, name, in_groups) VALUES (?, ?, ?)",
+            "INSERT OR REPLACE INTO evaluation_known (question, name, in_groups) VALUES (?, ?, ?)",
             (number, name, json.dumps(groups)),
         )
         self._kept.execute("DELETE FROM evaluation_helps WHERE question = ?", (number,))

@@ -62,13 +62,22 @@ def judge(run: Run, question: str, expected: Sequence[tuple[str, str]]) -> list[
     return list(filter(None, notes))
 
 
-def take_in(run: Run, one: object) -> list[str]:
+def take_in(run: Run, one: object, before: set[tuple[str, str | None]]) -> list[str]:
     """Keep what a file of mine says of one question, and judge the question by it.
 
-    Where it cannot be judged so, that is refused, and each trial says that it was left out.
+    Where it cannot be judged so, that is refused, and each trial says that it was left out, unless
+    I judged it earlier. `before` holds the ids and the words that the file has given so far.
     """
     question, name, groups, helps = judgements.question(one)
     see_askable(question)
+    its_own = {("id", name), ("question", question)} - {("id", None)}
+    if its_own & before:
+        message = (
+            "An earlier question of this file has the same id or the same words. Give this one its"
+            " own, or take it out of the file."
+        )
+        raise RefusedError(message)
+    before |= its_own
     notes, known = [], []
     for said in helps:
         try:
@@ -89,6 +98,10 @@ def take_in(run: Run, one: object) -> list[str]:
             why = "a document does not hold the words that your file gives"
         with run.together():
             run.evaluation.leave_out(number, why)
+        asked = next(one for one in run.evaluation.questions() if one.number == number)
+        if asked.expected is not None:
+            message = f"{error} What you judged of it before still counts."
+            raise RefusedError(message) from None
         raise
 
 

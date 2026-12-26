@@ -172,10 +172,10 @@ def judge(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Say which words of which documents answer a question, or that nothing does."""
     if given.file:
         written = judgements.read(given.file)
-        left_out = 0
+        left_out, before = 0, set()
         for number, one in enumerate(written, 1):
             try:
-                for note in evaluating.take_in(run, one):
+                for note in evaluating.take_in(run, one, before):
                     terminal.tell(f"Question {number}: {note}")
             except RefusedError as error:
                 left_out += 1
