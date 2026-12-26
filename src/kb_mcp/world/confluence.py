@@ -32,7 +32,7 @@ class Confluence:
     kind = "confluence"
     SUCH_AS = "the space ENG"
     WHO_I_AM = "/wiki/rest/api/user/current"
-    made_by = "confluence 3"
+    made_by = "confluence 4"
 
     def __init__(self, name: str, site: Site) -> None:
         """Take the site, and the name that begins every ref."""

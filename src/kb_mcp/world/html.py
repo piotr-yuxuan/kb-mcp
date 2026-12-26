@@ -58,6 +58,8 @@ LONGEST_REPEATED = 200
 NO_LANGUAGE = frozenset({"none", "plain", "text"})
 JIRA_QUERY = re.compile(r'"jqlQuery">([^<]+)<')
 PANELS = {"information": "Info", "note": "Note", "tip": "Tip", "warning": "Warning"}
+# How a block that is no plain words begins, as this module writes it.
+BLOCK_MARK = re.compile(r"```|~~~|[-*+] |\d+\. |\||>|#{1,6} ")
 LANGUAGE = re.compile(r"brush:\s*([\w+#-]+)")
 LANGUAGE_CLASS = re.compile(r"\b(?:code|language)-([\w+#-]+)")
 LANGUAGE_REFUSED = re.compile(r"formatter for language: ([^\s.]+)")
@@ -177,7 +179,12 @@ class _Writer:
             name = _tidy(self.within(header)).strip("*") or name
             header.drop_tree()
         inside = self.blocks(element)
-        return [_quoted([f"**{name}:** {inside[0]}", *inside[1:]])] if inside else []
+        if inside and not BLOCK_MARK.match(inside[0]):
+            inside[0] = f"**{name}:** {inside[0]}"
+        elif inside:
+            # What opens with a mark, such as a block of code, is one at the start of a line alone.
+            inside.insert(0, f"**{name}:**")
+        return [_quoted(inside)] if inside else []
 
     def code(self, element: HtmlElement) -> list[str]:
         """Write a block of code, with the language that the site says it is in."""

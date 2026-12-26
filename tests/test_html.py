@@ -104,6 +104,10 @@ def test_a_block_of_code_is_no_quote(html: str, wanted: list[str]) -> None:
             ["**Rollback:** Pause it.", "**Undo it**", ONE],
         ),
         (panel(code("one", "Undo it")), ["**Panel:** **Undo it**", ONE]),
+        (warned(f"{code('one')}<p>After.</p>"), ["**Warning:**", ONE, "After."]),
+        (panel(code("one")), ["**Panel:**", ONE]),
+        (panel("<ul><li>a</li><li>b</li></ul>", "Steps"), ["**Steps:**", "- a\n- b"]),
+        (panel(panel("<p>In.</p>", "Inner"), "Outer"), ["**Outer:**", "> **Inner:** In."]),
         (
             panel(f"<p>Out.</p>{panel('<p>In.</p>', 'Inner')}", "Outer"),
             ["**Outer:** Out.", "> **Inner:** In."],
