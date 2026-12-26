@@ -35,11 +35,13 @@ def read(path: Path) -> list[object]:
     return said
 
 
-def question(said: object) -> tuple[str, str | None, list[str] | None, list[str] | None]:
-    """Give a question of the file, the name and the groups that it has there, and what helps.
+def question(
+    said: object,
+) -> tuple[str, object, str | None, list[str] | None, list[str] | None]:
+    """Give a question of the file, and what it is narrowed to, as it stands there.
 
-    Each of the three is None where the file does not say it, and empty where it says that there is
-    none.
+    Then come the name and the groups that it has there, and what helps. Each of these three is
+    None where the file does not say it, and empty where it says that there is none.
     """
     fields = said if isinstance(said, dict) else {}
     asked = fields.get("question")
@@ -57,7 +59,7 @@ def question(said: object) -> tuple[str, str | None, list[str] | None, list[str]
             and all(isinstance(one, str) for one in helps or []),
         }
     )
-    return asked, name, groups, helps
+    return asked, fields.get("narrowed") or {}, name, groups, helps
 
 
 def expected(said: dict[str, object]) -> list[tuple[str, str]] | None:
@@ -84,13 +86,26 @@ def expected(said: dict[str, object]) -> list[tuple[str, str]] | None:
 
 def written(
     questions: Iterable[
-        tuple[str, str | None, Sequence[str], Sequence[str], Iterable[tuple[str, str]] | None]
+        tuple[
+            str,
+            dict[str, object],
+            str | None,
+            Sequence[str],
+            Sequence[str],
+            Iterable[tuple[str, str]] | None,
+        ]
     ],
 ) -> str:
     """Write questions in the form that is read here: each its words, and what is known of it."""
     said = ""
-    for asked, name, groups, helps, answers in questions:
-        fields = {"id": name, "question": asked, "groups": [*groups], "partial": [*helps]}
+    for asked, narrowed, name, groups, helps, answers in questions:
+        fields = {
+            "id": name,
+            "question": asked,
+            "narrowed": narrowed,
+            "groups": [*groups],
+            "partial": [*helps],
+        }
         one: dict[str, object] = {field: value for field, value in fields.items() if value}
         if answers is not None:
             words: dict[str, list[str]] = {}

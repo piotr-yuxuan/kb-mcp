@@ -13,6 +13,7 @@ from kb_mcp.search import TUNED, see_askable
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking
+from kb_mcp.syncs.asking import Narrowed
 from kb_mcp.world import judgements
 
 if TYPE_CHECKING:
@@ -39,36 +40,51 @@ class Tried:
     figures: dict[str, object]
 
 
-def judge(run: Run, question: str, expected: Sequence[tuple[str, str]]) -> list[str]:
+def judge(
+    run: Run, question: str, narrowed: Narrowed, expected: Sequence[tuple[str, str]]
+) -> list[str]:
     """Keep what answers a question, once each document was seen to hold the words.
 
-    Give what should be known of these words: that no passage holds them.
+    Give what should be known of it: that no passage holds these words, or that what the question
+    is narrowed to leaves them out, or cannot be looked for.
     """
     see_askable(question)
     with run.together():
+        narrowing, notes = None, []
+        try:
+            narrowing, _ = asking.narrow(run, narrowed)
+        except RefusedError as error:
+            notes.append(f"Each trial leaves this question out: {error}")
         found = [(run.copy.open(said).document, seen.words(words)) for said, words in expected]
-        notes = [
-            see_held(document.ref, words, document.text, run.search.passages(document.ref))
+        notes += [
+            see_held(
+                document.ref,
+                words,
+                document.text,
+                run.search.passages(document.ref),
+                run.search.passages(document.ref, narrowing),
+            )
             for document, words in found
         ]
-        number = run.evaluation.keep(question)
+        number = run.evaluation.keep(question, narrowed.written())
         run.evaluation.judge(number, [(document.ref, words) for document, words in found])
     return list(filter(None, notes))
 
 
-def take_in(run: Run, one: object, before: set[tuple[str, str | None]]) -> list[str]:
+def take_in(run: Run, one: object, before: set[tuple[str | None, ...]]) -> list[str]:
     """Keep what a file of mine says of one question, and judge the question by it.
 
     Where it cannot be judged so, that is refused, and each trial says that it was left out, unless
-    I judged it earlier. `before` holds the ids and the words that the file has given so far.
+    I judged it earlier. `before` holds the ids and the questions that the file has given so far.
     """
-    question, name, groups, helps = judgements.question(one)
+    question, said, name, groups, helps = judgements.question(one)
+    narrowed = Narrowed.of(said)
     see_askable(question)
-    its_own = {("id", name or None), ("question", question)} - {("id", None)}
+    its_own = {("id", name or None), ("question", question, narrowed.written())} - {("id", None)}
     if its_own & before:
         message = (
-            "An earlier question of this file has the same id or the same words. Give this one its"
-            " own, or take it out of the file."
+            "An earlier question of this file has the same id, or the same words, narrowed alike."
+            " Give this one its own, or take it out of the file."
         )
         raise RefusedError(message)
     before |= its_own
@@ -79,7 +95,7 @@ def take_in(run: Run, one: object, before: set[tuple[str, str | None]]) -> list[
         except RefusedError:
             notes.append(f"{said}, which helps in part, is not in the copy.")
     with run.together():
-        number = run.evaluation.keep(question)
+        number = run.evaluation.keep(question, narrowed.written())
         run.evaluation.know(number, name, groups, None if helps is None else known)
     # The refusal itself is told now, and not kept: it may name a site.
     why = "your file does not say what answers it"
@@ -88,7 +104,7 @@ def take_in(run: Run, one: object, before: set[tuple[str, str | None]]) -> list[
         if answers is None:
             return [*notes, "the file does not say yet what answers it."]
         why = "the copy does not know a document that your file names"
-        return notes + judge(run, question, answers)
+        return notes + judge(run, question, narrowed, answers)
     except RefusedError as error:
         if isinstance(error, UnheldError):
             why = "a document does not hold the words that your file gives"
@@ -104,7 +120,14 @@ def take_in(run: Run, one: object, before: set[tuple[str, str | None]]) -> list[
 def written(run: Run) -> str:
     """Write every question that was asked, and what I said of it, as a file to take in."""
     return judgements.written(
-        (one.words, one.name, one.groups, one.helps, one.expected)
+        (
+            one.words,
+            Narrowed.read(one.narrowed).said(),
+            one.name,
+            one.groups,
+            one.helps,
+            one.expected,
+        )
         for one in run.evaluation.questions()
     )
 
@@ -114,7 +137,17 @@ def evaluate(run: Run, ways: Sequence[str]) -> tuple[Iterator[Tried], list[tuple
 
     Each trial comes as it ends.
     """
-    asked, left_out = run.evaluation.to_ask(lambda ref: run.copy.open(ref).document.text)
+
+    def can_narrow(narrowed: str) -> bool:
+        try:
+            asking.narrow(run, Narrowed.read(narrowed))
+        except RefusedError:
+            return False
+        return True
+
+    asked, left_out = run.evaluation.to_ask(
+        lambda ref: run.copy.open(ref).document.text, can_narrow
+    )
     return (_try(run, way, asked) for way in ways), left_out
 
 
@@ -143,17 +176,24 @@ def compare(run: Run, number: int, others: Sequence[int]) -> list[Comparison]:
 def _try(run: Run, way: str, asked: Sequence[Question]) -> Tried:
     """Ask in one way, and keep of each golden question what the first answer to it quotes."""
     by_words, by_meaning = WAYS[way]
-    chosen, not_learnt = way, 0
+    made_by = ""
     came: dict[int, Came] = {}
     measured, for_nothing = [], []
     for number, question in enumerate(asked, 1):
         begun = run.machine.clock()
         meaning = asking.meaning(run, question.words) if by_meaning else None
         meant = run.machine.clock()
-        with asking.begun(run) as answer:
-            found = run.search.ask(question.words if by_words else "", meaning)
+        if meaning and meaning.made_by != made_by:
+            made_by = meaning.made_by
+            if not run.search.learnt(made_by)[0]:
+                message = f"{made_by} has learnt nothing yet: run `kb-mcp refresh` first."
+                raise RefusedError(message)
+        narrowed = Narrowed.read(question.narrowed)
+        with asking.begun(run, narrowed.within) as answer:
+            narrowing, notes = asking.narrow(run, narrowed)
+            found = run.search.ask(question.words if by_words else "", meaning, narrowing)
             asking.quote(run, answer, found)
-            written = asking.told(answer, found)
+            written = asking.told(answer, found, notes)
             ended = run.machine.clock()
             quoted = [
                 ([one.ref for one in (item, *item.also)], item.words) for item in answer.quoted
@@ -173,15 +213,12 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Tried:
                 "search_s": round(ended - meant, 4),
             }
         )
-        if meaning:
-            if not any(one.by_meaning for one in found.passages):
-                message = f"{meaning.made_by} has learnt nothing yet: run `kb-mcp refresh` first."
-                raise RefusedError(message)
-            chosen, not_learnt = f"{way}, by {meaning.made_by}", found.not_learnt
         if number % 10 == 0:
             run.tell(f"{way}: {number} of {len(asked)} questions asked")
     # What was forgotten meanwhile is written and taken out again: no byte of it may stay.
     with run.for_good():
+        not_learnt = run.search.learnt(made_by)[1] if made_by else 0
+        chosen = f"{way}, by {made_by}" if made_by else way
         tuned = (
             *run.search.stock(),
             *TUNED,

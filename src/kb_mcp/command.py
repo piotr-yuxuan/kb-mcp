@@ -205,7 +205,9 @@ def questions(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
         said = "; ".join(f"{ref} says: {words}" for ref, words in one.expected or ())
         unkept = f"not judged{one.unkept and f': {one.unkept}'}"
         judged = unkept if one.expected is None else said or "nothing answers it"
-        terminal.print(f"{one}. {one.words}\n   {judged}")
+        narrowed = asking.Narrowed.read(one.narrowed)
+        looked = f"\n   narrowed to {narrowed}" if one.narrowed else ""
+        terminal.print(f"{one}. {one.words}{looked}\n   {judged}")
 
 
 def judge(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
@@ -219,8 +221,9 @@ def judge(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     if not question or len(said) % 2 or bool(said) == given.nothing:
         message = "Give a question, then for each document that answers it REF WORDS, or --nothing."
         raise RefusedError(message)
-    asked = run.evaluation.words_of(question)
-    for note in evaluating.judge(run, asked, list(batched(said, 2, strict=True))):
+    asked, narrowed = run.evaluation.called(question)
+    expected = list(batched(said, 2, strict=True))
+    for note in evaluating.judge(run, asked, asking.Narrowed.read(narrowed), expected):
         terminal.tell(note)
 
 
@@ -396,7 +399,8 @@ COMMANDS = {
             "said",
             nargs="*",
             metavar="QUESTION REF WORDS",
-            help="the question, or its number, then each document with the words that answer",
+            help="the number of a question, or its words, which mean the one that is narrowed to"
+            " nothing; then each document with the words that answer",
         ),
         _option("--nothing", action="store_true", help="say that nothing answers it"),
         _option("--file", type=Path, help="take the questions of this YAML file instead"),

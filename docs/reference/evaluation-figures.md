@@ -30,6 +30,7 @@ program.
 | `number` | its number in this copy; in another copy it may have another |
 | `name` | the `id` of your file, by which two copies are compared, or null |
 | `groups` | the groups of your file |
+| `narrowed` | whether it looked at a person, a time or a place alone, and so had less to search through; which one is not said |
 | `expected` | for each stretch of words that answers: `ref_sha256`, which stands for its document; `document`, the place of that document among all that were found; `words`, the place of the first passage that holds the words. Empty where nothing answers |
 | `partial` | for each document that helps in part: its `ref_sha256`, and its place as `document` |
 | `found` | how many passages were found |

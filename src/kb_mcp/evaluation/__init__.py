@@ -24,10 +24,14 @@ if TYPE_CHECKING:
 
 __all__ = ["Comparison", "Evaluation", "Question", "Trial", "UnheldError", "holds", "see_held"]
 
-TABLES = """
+QUESTIONS = """
 CREATE TABLE IF NOT EXISTS evaluation_question (
-    number INTEGER PRIMARY KEY, words TEXT NOT NULL UNIQUE, judged INTEGER NOT NULL DEFAULT 0
+    number INTEGER PRIMARY KEY, words TEXT NOT NULL, judged INTEGER NOT NULL DEFAULT 0,
+    narrowed TEXT NOT NULL DEFAULT '', UNIQUE (words, narrowed)
 ) STRICT;
+"""
+NARROWS = "SELECT 1 FROM pragma_table_info('evaluation_question') WHERE name = 'narrowed'"
+TABLES = """
 CREATE TABLE IF NOT EXISTS evaluation_expected (
     question INTEGER NOT NULL REFERENCES evaluation_question, ref TEXT NOT NULL,
     words TEXT NOT NULL, PRIMARY KEY (question, ref, words)
@@ -92,16 +96,24 @@ class UnheldError(RefusedError):
     """A document does not hold the words that I gave for it."""
 
 
-def see_held(ref: str, words: str, text: str, passages: Iterable[str]) -> str:
+def see_held(
+    ref: str, words: str, text: str, passages: Iterable[str], fitting: Iterable[str]
+) -> str:
     """Refuse words that their document does not hold, and say so where no passage gives them.
 
-    How a text is cut belongs to the way of searching: words that it parts count as missed.
+    How a text is cut belongs to the way of searching: words that it parts count as missed. So do
+    those that none of the passages gives that are `fitting` what the question is narrowed to.
     """
     if not holds(text, words):
         message = f"{ref} does not hold the words that you gave for it."
         raise UnheldError(message)
-    if any(holds(one, words) for one in passages):
+    if any(holds(one, words) for one in fitting):
         return ""
+    if any(holds(one, words) for one in passages):
+        return (
+            f"What the question is narrowed to leaves out the words that you gave for {ref}, so"
+            " they count as missed."
+        )
     return (
         f"No passage of {ref} holds all the words that you gave for it, so they count as missed"
         " as long as its text is cut so: fewer of them may do."
@@ -117,6 +129,7 @@ def _plain(said: str) -> str:
 class Question:
     """A question that somebody asked, and what I said answers it: words, each of a document.
 
+    `narrowed` is what they narrowed it to, as whoever asks writes it, and empty where to nothing.
     `expected` is empty where nothing answers it, and None while I have not judged it. The rest is
     what a file of mine says: its `name` in every copy, the `groups` that I sort it into, and what
     `helps` without answering. `unkept` says why nothing could be judged by the file.
@@ -129,6 +142,7 @@ class Question:
     groups: tuple[str, ...] = ()
     helps: tuple[str, ...] = ()
     unkept: str = ""
+    narrowed: str = ""
 
     def __str__(self) -> str:
         """Give what it is called by: its number here, and its name."""
@@ -152,6 +166,7 @@ class Question:
             "number": self.number,
             "name": self.name,
             "groups": self.groups,
+            "narrowed": bool(self.narrowed),
             "expected": [
                 {
                     "ref_sha256": _unread(wanted),
@@ -312,17 +327,33 @@ class Evaluation:
     def __init__(self, kept: sqlite3.Connection) -> None:
         """Take the database, which the caller opens."""
         self._kept = kept
-        kept.executescript(TABLES)
+        kept.executescript(QUESTIONS + TABLES)
+        if kept.execute(NARROWS).fetchone():
+            return
+        # A copy from before two questions could have the same words: its table is made anew, whole
+        # or not at all, since whoever opened the file closes it where this fails.
+        kept.execute("BEGIN IMMEDIATE")
+        # Another run may have done it while this one waited.
+        if not kept.execute(NARROWS).fetchone():
+            kept.execute("PRAGMA defer_foreign_keys = ON")
+            asked = kept.execute("SELECT number, words, judged FROM evaluation_question").fetchall()
+            kept.execute("DROP TABLE evaluation_question")
+            kept.execute(QUESTIONS)
+            kept.executemany(
+                "INSERT INTO evaluation_question (number, words, judged) VALUES (?, ?, ?)", asked
+            )
+        kept.execute("COMMIT")
 
-    def keep(self, question: str) -> int:
-        """Keep a question that somebody asked, in their words, and give its number."""
+    def keep(self, question: str, narrowed: str = "") -> int:
+        """Keep a question that somebody asked, with what they narrowed it to; give its number."""
         self._kept.execute(
-            "INSERT INTO evaluation_question (words) SELECT ?1 WHERE NOT EXISTS"
-            " (SELECT 1 FROM evaluation_question WHERE words = ?1)",
-            (question,),
+            "INSERT INTO evaluation_question (words, narrowed) SELECT ?1, ?2 WHERE NOT EXISTS"
+            " (SELECT 1 FROM evaluation_question WHERE words = ?1 AND narrowed = ?2)",
+            (question, narrowed),
         )
         return self._kept.execute(
-            "SELECT number FROM evaluation_question WHERE words = ?", (question,)
+            "SELECT number FROM evaluation_question WHERE words = ? AND narrowed = ?",
+            (question, narrowed),
         ).fetchone()[0]
 
     def judge(self, number: int, expected: Sequence[tuple[str, str]]) -> None:
@@ -383,7 +414,8 @@ class Evaluation:
         for question, ref in self._kept.execute("SELECT question, ref FROM evaluation_helps"):
             helps.setdefault(question, []).append(ref)
         rows = self._kept.execute(
-            "SELECT number, words, judged, name, coalesce(in_groups, '[]'), coalesce(unkept, '')"
+            "SELECT number, words, judged, name, coalesce(in_groups, '[]'), coalesce(unkept, ''),"
+            " narrowed"
             " FROM evaluation_question LEFT JOIN evaluation_known ON question = number"
             " ORDER BY number"
         )
@@ -396,41 +428,50 @@ class Evaluation:
                 tuple(json.loads(groups)),
                 tuple(helps.get(number, ())),
                 unkept,
+                narrowed,
             )
-            for number, words, judged, name, groups, unkept in rows
+            for number, words, judged, name, groups, unkept, narrowed in rows
         ]
 
-    def words_of(self, said: str) -> str:
-        """Give the words of the question that I call by its number, or else what I said."""
+    def called(self, said: str) -> tuple[str, str]:
+        """Give the words of a question that I call by its number, and what it is narrowed to.
+
+        What is no number is the words themselves, narrowed to nothing.
+        """
         if not said.isdecimal():
-            return said
+            return said, ""
         for one in self.questions():
             if one.number == int(said):
-                return one.words
+                return one.words, one.narrowed
         message = f"There is no question {said}: `kb-mcp questions` gives each with its number."
         raise RefusedError(message)
 
     def to_ask(
-        self, text_of: Callable[[str], str]
+        self, text_of: Callable[[str], str], can_narrow: Callable[[str], bool]
     ) -> tuple[list[Question], list[tuple[Question, str]]]:
         """Give the questions to ask, and those to leave out, each with why.
 
         Asked are the golden ones whose documents all hold their words still, and those that
-        nothing answers. `text_of` gives what a document says now, by its ref.
+        nothing answers. `text_of` gives what a document says now, by its ref; `can_narrow` says
+        whether what a question is narrowed to can be looked for.
         """
         asked, left_out = [], []
         for question in self.questions():
             if question.expected is None:
                 if question.unkept:
                     left_out.append((question, question.unkept))
-            elif all(holds(text_of(ref), words) for ref, words in question.expected):
-                asked.append(question)
-            else:
+            elif not all(holds(text_of(ref), words) for ref, words in question.expected):
                 left_out.append((question, "a document no longer holds the words that you gave"))
+            elif not can_narrow(question.narrowed):
+                why = "what it was narrowed to cannot be looked for in this copy"
+                left_out.append((question, why))
+            else:
+                asked.append(question)
         if not any(question.golden for question in asked):
             message = (
                 "There is no question of which you said what answers it, in words that its"
-                " document still holds: see `kb-mcp questions`, then `kb-mcp judge`."
+                " document still holds, and that looks at what this copy knows: see"
+                " `kb-mcp questions`, then `kb-mcp judge`."
             )
             raise RefusedError(message)
         return asked, left_out

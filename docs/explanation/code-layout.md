@@ -56,8 +56,8 @@ files to keep in step with them.
 
 `syncs/asking.py`:
 
-1. Evaluation keeps the question, for the day when I say what answers it, also where it is then
-   refused.
+1. Evaluation keeps the question, with what it is narrowed to, for the day when I say what answers
+   it, also where it is then refused.
 2. If Consent agrees, the model says what the question means; if not, the answer says that only
    words were looked for.
 3. Copy says how old each scope is: Answer begins with what could not be looked at. From here to

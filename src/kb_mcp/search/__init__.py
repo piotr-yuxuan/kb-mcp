@@ -277,10 +277,12 @@ class Search:
             "DELETE FROM search_meaning WHERE digest NOT IN (SELECT digest FROM search_passage)"
         )
 
-    def passages(self, ref: str) -> list[str]:
-        """Give the words of each passage of a text, in their order."""
+    def passages(self, ref: str, narrowing: Narrowing | None = None) -> list[str]:
+        """Give the words of each passage of a text that holds a part that fits, in their order."""
+        fits, values = (narrowing or Narrowing()).fitting()
         rows = self._kept.execute(
-            "SELECT words FROM search_passage WHERE ref = ? ORDER BY start", (ref,)
+            f"SELECT words FROM search_passage WHERE ref = ? AND id IN ({fits}) ORDER BY start",  # noqa: S608
+            (ref, *values),
         )
         return [words for (words,) in rows]
 
@@ -292,6 +294,14 @@ class Search:
             values,
         )
         return {ref for (ref,) in rows}
+
+    def learnt(self, made_by: str) -> tuple[int, int]:
+        """Count the passages of which this model has said the meaning, and all others."""
+        return self._kept.execute(
+            "SELECT count(m.digest), count(*) - count(m.digest) FROM search_passage p"
+            " LEFT JOIN search_meaning m ON m.digest = p.digest AND m.made_by = ?",
+            (made_by,),
+        ).fetchone()
 
     def stock(self) -> tuple[str, ...]:
         """Say how the passages that there are were cut, and how many there are.

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from contextlib import contextmanager
-from dataclasses import astuple, dataclass, replace
+from dataclasses import asdict, astuple, dataclass, fields, replace
 from itertools import islice
 from typing import TYPE_CHECKING
 
 from kb_mcp.answer import START, Answer, Behind, Item, marked
+from kb_mcp.copy import ROLES
 from kb_mcp.search import Meaning, Narrowing, see_askable
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
@@ -40,18 +42,63 @@ class Narrowed:
     until: str = ""
     having: Sequence[str] = ()
 
+    @classmethod
+    def of(cls, said: object) -> Narrowed:
+        """Read what a file of mine says, where one place or fact may stand without a list."""
+        given = dict(said) if isinstance(said, dict) else {"": said}
+        for name in ("within", "having"):
+            if isinstance(one := given.get(name), str):
+                given[name] = [one] if one else []
+        right = {one.name: list if one.default == () else str for one in fields(cls)}
+        if (
+            not all(isinstance(value, right.get(name, ())) for name, value in given.items())
+            or not all(isinstance(one, str) for value in given.values() for one in value)
+            or given.get("role", "") not in ("", *ROLES)
+        ):
+            message = (
+                f"it needs narrowed, a table of {', '.join(right)}, each a text; within and having"
+                f" may be lists, and role is one of {', '.join(ROLES)}."
+            )
+            raise RefusedError(message)
+        return cls(**given)
+
+    @classmethod
+    def read(cls, written: str) -> Narrowed:
+        """Read what `written` gave."""
+        return cls(**json.loads(written or "{}"))
+
+    def said(self) -> dict[str, object]:
+        """Give what there is of it, alike in whatever order places and facts were said."""
+        return {
+            name: value if isinstance(value, str) else sorted(set(value))
+            for name, value in asdict(self).items()
+            if value
+        }
+
+    def written(self) -> str:
+        """Write it as a question is kept with it: nothing, where it narrows nothing."""
+        return json.dumps(self.said()) if self.said() else ""
+
+    def __str__(self) -> str:
+        """Say it in a line, such as who Ada Example, since 2026-10."""
+        return ", ".join(
+            f"{name} {one}"
+            for name, value in self.said().items()
+            for one in ([value] if isinstance(value, str) else value)
+        )
+
 
 def ask(run: Run, question: str, narrowed: Narrowed, behind: Behind = START) -> str:
     """Quote the passages that answer a question, the best first, after those already given."""
     see_askable(question)
-    run.evaluation.keep(question)
+    run.evaluation.keep(question, narrowed.written())
     means, notes = None, []
     try:
         means = meaning(run, question)
     except RefusedError as error:
         notes.append(f"Only passages that share words with the question were looked for: {error}")
     with begun(run, narrowed.within, behind.much) as answer:
-        narrowing, open_names = _narrow(run, narrowed)
+        narrowing, open_names = narrow(run, narrowed)
         found = run.search.ask(question, means, narrowing)
         quote(run, answer, found)
     return told(answer, found, notes + open_names, behind)
@@ -156,7 +203,7 @@ def browse(run: Run, place: str, narrowed: Narrowed, behind: Behind = START) -> 
         within = [str(run.copy.open(above).scope) if above else place] if place else []
         ages = run.copy.ages(within)
         answer = _about(run, within, behind.much)
-        narrowing, notes = _narrow(run, narrowed)
+        narrowing, notes = narrow(run, narrowed)
         among = None
         if not place or any(astuple(narrowed)):
             among = run.search.texts(replace(narrowing, since=None, until=None))
@@ -204,7 +251,7 @@ def status(run: Run) -> str:
     return "\n".join(lines) or "The copy is empty: follow a source, then refresh."
 
 
-def _narrow(run: Run, narrowed: Narrowed) -> tuple[Narrowing, list[str]]:
+def narrow(run: Run, narrowed: Narrowed) -> tuple[Narrowing, list[str]]:
     """Say what every passage must fit, and note whose words that cannot tell."""
     tags = []
     notes = []

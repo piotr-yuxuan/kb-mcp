@@ -69,7 +69,7 @@ in UTC.
 | `search_meaning` | passage and model | `made_by`, the model; `meaning`, its numbers, 16 bits each |
 | `person_mention` | name in a document | `ref`, of the document; `identity`, empty where the source gives none |
 | `person_joined`, `person_meant` | thing that you said | two identities; a name and whom it means |
-| `evaluation_question`, `evaluation_expected` | question; words that answer one | `judged` |
+| `evaluation_question`, `evaluation_expected` | question; words that answer one | `judged`; `narrowed`, what a question looks at alone, in JSON, and empty where at everything |
 | `evaluation_known`, `evaluation_helps` | question of a file of yours; document that helps in part | `name` and `in_groups`, as the file has them; `unkept`, why nothing could be judged by it |
 | `evaluation_trial`, `evaluation_asked`, `evaluation_came`, `evaluation_words` | trial; question asked in it; words that came | `chosen` and `tuned`, the way of searching; `rank`, in which order; `ref`, of the document |
 | `sign_in_credential` | site, in `sign-in.sqlite` | `headers`, what a request shows; `refused`, whether the site takes them no more |

@@ -140,16 +140,20 @@ beside it, and it is not among the persons.
 
 ### Evaluating the search is part of the program
 
-Questions are kept as agents ask them; I say which words answer them; `evaluate` asks them again.
+Questions are kept as agents ask them, with the person, the time or the place that they narrowed
+them to; I say which words answer them; `evaluate` asks them again, narrowed as they were.
 
 - **Why.** A change that sounds better is often not. With a hundred questions, most differences
   are chance, so the program says whether one is.
 - **Cost.** What decides is whether the words that I expected came, and not what an agent made of
   them. Words that are parted by a cut count as missed, though half of them may have been enough.
-- **Rejected.** Several measures that each may choose another winner. Where each document stood, how
-  long an answer was and how long it took are written in a file beside it: they say why one way
-  does better, and never which. Figures that only the copy keeps: a new form of the copy would end
-  my history.
+  A question that looks at one person has less to search through, so it is easier, and shows less of
+  what a change does; the figures say which ones do.
+- **Rejected.** To keep the words alone: "What did they decide?", asked of Ada and then of Bo,
+  would have one answer, and no trial would repeat what either agent did. Several measures that
+  each may choose another winner. Where each document stood, how long an answer was and how long
+  it took are written in a file beside it: they say why one way does better, and never which.
+  Figures that only the copy keeps: a new form of the copy would end my history.
 
 ## What must never happen
 

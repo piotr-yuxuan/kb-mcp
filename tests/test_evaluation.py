@@ -6,6 +6,7 @@ import contextlib
 import json
 import re
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import UTC, datetime
 from importlib.metadata import version
@@ -48,6 +49,25 @@ def test_a_question_is_kept_for_good(evaluation: Evaluation) -> None:
     (one,) = evaluation.questions()
     assert one.expected == ()
     assert not one.golden
+
+
+def test_the_same_words_narrowed_otherwise_are_another_question(evaluation: Evaluation) -> None:
+    """NarrowedOtherwiseIsAnother, and KeptWithWhatItWasNarrowedTo: each has its own answer."""
+    of_all = evaluation.keep("Who pays?")
+    of_ada, of_bo = evaluation.keep("Who pays?", "of Ada"), evaluation.keep("Who pays?", "of Bo")
+    assert evaluation.keep("Who pays?", "of Ada") == of_ada
+    evaluation.judge(of_ada, [("wiki:1", "Ada pays")])
+    evaluation.judge(of_bo, [])
+
+    kept = [(one.number, one.narrowed, one.expected) for one in evaluation.questions()]
+
+    assert kept == [
+        (of_all, "", None),
+        (of_ada, "of Ada", (("wiki:1", "Ada pays"),)),
+        (of_bo, "of Bo", ()),
+    ]
+    assert evaluation.called("Who pays?") == ("Who pays?", "")
+    assert evaluation.called(str(of_bo)) == ("Who pays?", "of Bo")
 
 
 def test_a_trial_is_measured_by_what_i_said_last(evaluation: Evaluation) -> None:
@@ -299,6 +319,7 @@ def test_the_figures_say_where_each_answer_stood(office: Office) -> None:
         "groups": ["ops", "en"],
         "expected": [{"ref_sha256": PAGE_2, "document": 1, "words": 1}],
         "partial": [{"ref_sha256": PAGE_1, "document": 0}],
+        "narrowed": False,
         "found": 1,
         "quoted": [
             {"refs_sha256": [PAGE_2], "holds": [{"expected": 0, "ends": pytest.approx(25, abs=2)}]}
@@ -331,25 +352,30 @@ def test_all_that_i_judged_outlives_the_copy(office: Office) -> None:
     for odd in ("- Is 'it': \"so\"? # \\ é \U0001f600 {yes}", "Is it\x85so,\u2028é\n\x85there?"):
         office.run("ask", odd)
     office.run("judge", "Who keeps what?", "wiki:1", "each invoice", "wiki:1", "ten years", "--yes")
+    of_ada = ("--in", "wiki/ENG", "--who", "Ada Example", "--as", "author", "--until", "2026")
+    office.run("ask", "Who keeps what?", *of_ada, "--having", "status=current")
+    office.run("ask", "Who keeps what?", *of_ada)
+    office.run("judge", "11", "wiki:1", "ten years", "--yes")
     file = office.home / "mine.yaml"
     file.write_text(office.run("questions", "--yaml").out)
 
     def known() -> list[tuple[object, ...]]:
         with office.opened() as run:
             return sorted(
-                (one.words, one.name, one.groups, one.helps, one.expected)
+                (one.words, one.narrowed, one.name, one.groups, one.helps, one.expected or ())
                 for one in run.evaluation.questions()
             )
 
     before = known()
+    assert len(before) == 11
     office.environ["KB_MCP_DATA_DIR"] = str(office.home / "new")
     office.run("follow", "confluence", SITE, "ENG", "--name", "wiki", "--yes")
     office.run("refresh", "--yes")
     taken = office.run("judge", "--file", str(file), "--yes")
 
     assert taken.status == 0, taken.aside
-    assert taken.aside.count("the file does not say yet what answers it") == 5
-    assert "9 questions taken in" in taken.aside
+    assert taken.aside.count("the file does not say yet what answers it") == 6
+    assert "11 questions taken in" in taken.aside
     assert known() == before
     assert "Left out" not in office.run("evaluate", "--way", "words", "--yes").out
 
@@ -472,7 +498,10 @@ def test_a_name_goes_with_what_the_file_says_last(office: Office) -> None:
     assert (after["name"], after["groups"]) == ("q-1", ["ops"])
 
 
-@pytest.mark.parametrize("again", ["id: q-1, question: b", "id: q-2, question: a"])
+@pytest.mark.parametrize(
+    "again",
+    ["id: q-1, question: b", "id: q-2, question: a", "id: q-2, question: a, narrowed: {who: ''}"],
+)
 def test_a_file_says_no_question_twice(office: Office, again: str) -> None:
     """The action judge, by a file: the second would take the name of the first, unseen."""
     bank = office.home / "bank.yaml"
@@ -773,6 +802,11 @@ def test_a_file_of_questions_is_taken_in(office: Office) -> None:
         ("- {question: a, expected: [], id: '" + "s3cr3t" * 11 + "'}", "it needs id, a line"),
         ("- {question: a, expected: [], groups: s3cr3t}", "it needs groups, a list"),
         ("- {question: a, expected: [], partial: {s3cr3t: a}}", "it needs partial, a list"),
+        ("- {question: a, expected: [], narrowed: s3cr3t}", "it needs narrowed, a table of"),
+        ("- {question: a, expected: [], narrowed: {s3cr3t: b}}", "it needs narrowed, a table of"),
+        ("- {question: a, expected: [], narrowed: {who: [s3cr3t]}}", "it needs narrowed, a table"),
+        ("- {question: a, expected: [], narrowed: {having: {s3cr3t: b}}}", "it needs narrowed, a"),
+        ("- {question: a, expected: [], narrowed: {who: b, role: s3cr3t}}", "it needs narrowed, a"),
     ],
 )
 def test_a_file_that_is_wrong_is_told_by_its_place(office: Office, written: str, told: str) -> None:
@@ -785,3 +819,172 @@ def test_a_file_that_is_wrong_is_told_by_its_place(office: Office, written: str,
     assert said.status == 1
     assert told in said.aside
     assert "s3cr3t" not in said.aside
+
+
+DECIDED = "What did they decide?"
+
+
+@pytest.fixture
+def decided(office: Office) -> Office:
+    """Give an office where Ada and Bo each decided something, which two agents asked about."""
+    office.site.people["acc-2"] = "Bo Example"
+    office.site.write("3", "Cheques", "<p>They decide to pay by cheque.</p>")
+    office.site.write("4", "Cards", "<p>They decide to pay by card.</p>", authorId="acc-2")
+    office.run("refresh", "--yes")
+    office.run("ask", DECIDED, "--who", "Ada Example", "--since", "2026-10")
+    office.call("ask", question=DECIDED, who="Bo Example", role="author")
+    return office
+
+
+def test_each_question_is_asked_again_where_it_was_asked(decided: Office) -> None:
+    """KeptWithWhatItWasNarrowedTo: I say what is right for each, and a trial looks there alone."""
+    listed = decided.run("questions").out
+    assert f"1. {DECIDED}\n   narrowed to who Ada Example, since 2026-10\n   not judged" in listed
+    assert f"2. {DECIDED}\n   narrowed to who Bo Example, role author\n   not judged" in listed
+    decided.run("judge", "1", "wiki:3", "by cheque", "--yes")
+    decided.run("judge", "2", "wiki:4", "by card", "--yes")
+    # The words alone are of the question that is asked of all.
+    decided.run("judge", DECIDED, "wiki:3", "by cheque", "wiki:4", "by card", "--yes")
+
+    for way in ("words", "both"):
+        figures = measured(decided, "--way", way)
+        of_ada, of_bo, of_all = figures["trials"][0]["questions"]
+        assert [one["narrowed"] for one in (of_ada, of_bo, of_all)] == [True, True, False]
+        assert [one["expected"][0]["words"] for one in (of_ada, of_bo)] == [1, 1]
+        by_ada, by_bo = (
+            {ref for quote in one["quoted"] for ref in quote["refs_sha256"]}
+            for one in (of_ada, of_bo)
+        )
+        assert by_ada
+        assert by_bo
+        assert not by_ada & by_bo
+        assert not [one for one in ("Example", "author", '2026-10"') if one in str(figures)]
+
+
+def test_the_order_of_a_limit_makes_no_other_question(office: Office) -> None:
+    """The word question: the same words, narrowed alike, are one."""
+    office.site.write("1", "Invoices", "<p>Each invoice.</p>", labels=["a", "b"])
+    office.run("refresh", "--yes")
+    for having in (["label=a", "label=b"], ["label=b", "label=a", "label=b"]):
+        office.call("ask", question=KEPT, having=having, within=["wiki"])
+    office.call("ask", question=KEPT, having=[], within=[])
+
+    listed = office.run("questions").out
+
+    assert listed.count(KEPT) == 2
+    assert "narrowed to within wiki, having label=a, having label=b\n" in listed
+
+
+def test_what_cannot_be_looked_for_is_left_out(office: Office) -> None:
+    """WhatCannotBeLookedForIsLeftOut: until a source mentions them; and the others are asked."""
+    office.run("refresh", "--yes")
+    office.run("ask", KEPT, "--who", "Bo Example")
+    office.run("ask", KEPT, "--in", "attic")
+    told = office.run("judge", "1", "wiki:1", TEN_YEARS, "--yes").aside
+    assert "Each trial leaves this question out: No source says that a person known as" in told
+    assert office.run("judge", "2", "--nothing", "--yes").status == 0
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+
+    said = office.run("evaluate", "--way", "words", "--yes").out
+
+    left_out = (
+        "Left out: question {}, as what it was narrowed to cannot be looked for in this copy."
+    )
+    assert "over 1 questions" in said
+    assert left_out.format(1) in said
+    assert left_out.format(2) in said
+    office.site.people["acc-2"] = "Bo Example"
+    office.site.write(
+        "1", "Invoices", "<p>We keep each invoice for ten years.</p>", authorId="acc-2"
+    )
+    office.run("refresh", "--yes")
+    said = office.run("evaluate", "--way", "words", "--yes").out
+    assert "over 2 questions" in said
+    assert left_out.format(1) not in said
+
+
+def test_words_outside_what_a_question_is_narrowed_to_count_as_missed(decided: Office) -> None:
+    """The action judge: they are taken, since their document holds them, and I am told."""
+    said = decided.run("judge", "1", "wiki:4", "by card", "--yes")
+
+    assert said.status == 0
+    assert (
+        "narrowed to leaves out the words that you gave for wiki:4, so they count as" in said.aside
+    )
+    tried = decided.run("evaluate", "--way", "words", "--yes").out
+    assert "0.000 of what you expected came, over 1 questions" in tried
+
+
+def test_a_question_that_finds_nothing_stops_no_trial(decided: Office) -> None:
+    """The action try: a limit that nothing fits says nothing of what the model has learnt."""
+    decided.site.write("5", "Odd", "<p>There is no text holds these words.</p>")
+    decided.run("refresh", "--yes")
+    decided.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    decided.run("ask", KEPT, "--until", "2001")
+    decided.run("judge", "4", "--nothing", "--yes")
+
+    (tried,) = measured(decided, "--way", "both")["trials"]
+
+    assert tried["questions"][1]["found"] == 0
+    assert "1 passages of which the model had not said the meaning" in tried["tuned"]
+
+
+def test_a_file_says_what_a_question_is_narrowed_to(decided: Office) -> None:
+    """The action judge, by a file: its words, with what it is narrowed to, say which it is."""
+    bank = decided.home / "bank.yaml"
+    bank.write_text(
+        f"- {{question: '{DECIDED}', narrowed: {{role: author, who: Bo Example}},"
+        " expected: ['4'], evidence: {'4': by card}}\n"
+        f"- {{question: '{DECIDED}', narrowed: {{within: wiki}}, expected: []}}\n"
+        f"- {{question: '{DECIDED}', expected: []}}\n"
+    )
+
+    assert "3 questions taken in" in decided.run("judge", "--file", str(bank), "--yes").aside
+
+    with decided.opened() as run:
+        assert [one.expected for one in run.evaluation.questions()] == [
+            None,
+            (("wiki:4", "by card"),),
+            (),
+            (),
+        ]
+
+
+# How the table of questions stood before each was kept with what it was narrowed to.
+BEFORE = """
+PRAGMA foreign_keys = OFF;
+CREATE TABLE before AS SELECT number, words, judged FROM evaluation_question;
+DROP TABLE evaluation_question;
+CREATE TABLE evaluation_question (
+    number INTEGER PRIMARY KEY, words TEXT NOT NULL UNIQUE, judged INTEGER NOT NULL DEFAULT 0
+) STRICT;
+INSERT INTO evaluation_question SELECT * FROM before;
+DROP TABLE before;
+"""
+
+
+def test_a_copy_from_before_loses_nothing(office: Office) -> None:
+    """QuestionsAreKeptForGood: what I judged, and each trial, stand in the same copy as before."""
+    office.run("refresh", "--yes")
+    office.run("ask", "Who else?")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    office.run("evaluate", "--way", "both", "--yes")
+    listed = office.run("questions").out
+    path = office.folder / "kb.sqlite"
+    with contextlib.closing(sqlite3.connect(path)) as kept:
+        kept.executescript(BEFORE)
+
+    # An agent's server and others may be the first to open it, all at once.
+    def asks(number: int) -> int:
+        return office.run("ask", KEPT, "--until", str(2001 + number)).status
+
+    with ThreadPoolExecutor(8) as pool:
+        assert set(pool.map(asks, range(8))) == {0}
+
+    now = office.run("questions").out
+    assert now.startswith(listed)
+    assert now.count(KEPT) == 9
+    with contextlib.closing(sqlite3.connect(path)) as kept:
+        assert kept.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert kept.execute("PRAGMA user_version").fetchone() == (2,)
+    assert "trial 2 gave" in office.run("evaluate", "--way", "words", "--against", "1", "--yes").out

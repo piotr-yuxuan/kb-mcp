@@ -17,6 +17,15 @@ kb-mcp questions
    not judged
 ```
 
+What was asked of one person, some months or one place alone is kept with that, and is a question of
+its own: "What did they decide?" of Ada and the same of Bo have each their answer.
+
+```text
+2. What did they decide?
+   narrowed to who Ada Example, since 2026-10
+   not judged
+```
+
 Give the number, the document that answers, and the words that do, as they stand there:
 
 ```bash
@@ -30,6 +39,9 @@ kb-mcp judge 1 wiki:1234 "for ten years"
   count as missed.
 - Where nothing answers, say `kb-mcp judge 1 --nothing`. Such a question changes no result: a trial
   tells apart how much was quoted for it, since nothing should be.
+- What a question was narrowed to may leave out the words that you give. The program says so, and
+  they count as missed.
+- The words of a question, in the place of its number, mean the one that is narrowed to nothing.
 - Judge before you look at which way does better, else you will favour what you were shown.
 
 ## Keep your questions in a file
@@ -48,6 +60,11 @@ a later version of the program:
 - id: none-1
   question: Who maintains the fax machine?
   expected: []
+- question: What did they decide?
+  narrowed: {who: Ada Example, since: 2026-10}
+  expected: [wiki:1300]
+  evidence:
+    wiki:1300: to pay by cheque
 ```
 
 ```bash
@@ -58,8 +75,11 @@ kb-mcp judge --file questions.yaml
   result can be compared with that of another copy. Give each question its own.
 - `groups` are yours to choose, such as by subject: results can be told apart by them.
 - `partial` names documents that help, and do not answer.
+- `narrowed` says what the question looks at alone, by the words of [an agent's
+  `ask`](../reference/tools.md): `within`, `who`, `role`, `since`, `until` and `having`. Without
+  it, a question looks at everything. The same words, narrowed otherwise, are another question.
 
-These three may be left out. What the file does not say of a question stands as you said it before; to
+These may be left out. What the file does not say of a question stands as you said it before; to
 take it back, write it empty, such as `groups: []`.
 
 Where several stretches of one document answer, give them as a list:
@@ -102,6 +122,10 @@ Between trial 2 and trial 1: trial 2 gave … more, … (p = …). Of 79 questio
 alone would part them as far, were they equally good: up to 0.05, the line says `too much to be
 chance`; above, `which can be chance`. With fewer than a hundred questions, only a large gain
 can be told from chance. That is no proof that there is none.
+
+A question that was narrowed is asked again in the same place, where there is less to search
+through. It is easier, and shows less of what a change does: judge many that look at everything too.
+One whose person or place the copy does not know is left out, and the trial says so.
 
 A trial is kept. Compare a later one with it, such as after a new version, by its
 number. Where the new version searches otherwise, such as by shorter passages, or the copy has

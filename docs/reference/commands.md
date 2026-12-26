@@ -297,8 +297,8 @@ usage: kb-mcp judge [-h] [--data-dir FOLDER] [--nothing] [--file FILE] [-y]
 Say which words of which documents answer a question, or that nothing does.
 
 positional arguments:
-  QUESTION REF WORDS  the question, or its number, then each document with the words that
-                      answer
+  QUESTION REF WORDS  the number of a question, or its words, which mean the one that is
+                      narrowed to nothing; then each document with the words that answer
 
 options:
   -h, --help          show this help message and exit

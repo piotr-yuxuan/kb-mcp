@@ -17,3 +17,9 @@ says = "The questions that were asked, in the words of whoever asked them and wi
 [recommendation]
 ending = 2
 because = "You then judge what was really asked."
+
+[answer]
+on = 2026-12-26
+choice = "2"
+words = "Keep the limit too"
+relayed = true
