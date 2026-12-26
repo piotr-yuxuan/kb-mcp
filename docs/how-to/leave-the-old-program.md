@@ -35,7 +35,8 @@ They are named by commands now, and not in a file:
 
 Give the names that the refs began with, such as `--name confluence`, if you wrote any down:
 `confluence:1234` then leads to the same page. So do the refs of a work log and of
-conversations, but for entries of a log that share one title: these are told apart otherwise.
+conversations, but for entries of a log, or meetings of one day, that share one title: these are
+told apart otherwise.
 
 The copy goes to a new folder, which [the settings](../reference/settings.md) name. If your
 shell still sets `KB_MCP_DATA_DIR` to the old one, the program refuses it, and says so.
