@@ -105,6 +105,23 @@ def test_a_moment_before_all_others_ends_no_run(jira: Office) -> None:
     )
 
 
+def test_a_fault_of_the_program_says_where_it_is(
+    jira: Office, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """OthersGoOn: it reads as a fault of the site, so it names its place, and no word of a text."""
+
+    def faulty(*_: object, **__: object) -> None:
+        message = "s3cr3t"
+        raise TypeError(message)
+
+    monkeypatch.setattr("kb_mcp.world.jira.mention", faulty)
+
+    said = jira.run("refresh", "--yes")
+
+    assert re.search(r"this version knows \(TypeError, at jira\.py, line \d+\)", said.aside)
+    assert "s3cr3t" not in said.aside
+
+
 def test_an_issue_that_moves_to_another_project_has_another_name(jira: Office) -> None:
     """GoneFromTheFirstReadingWithoutIt: known by its ref, it is said once, by the one that is."""
     jira.run("follow", "jira", SITE, "ENG", "--yes")

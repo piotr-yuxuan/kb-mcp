@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 from contextlib import contextmanager
+from pathlib import Path
+from traceback import walk_tb
 from typing import TYPE_CHECKING, Any
 
 from kb_mcp.shared.refused import RefusedError
@@ -26,7 +28,10 @@ def an_object(said: str | bytes, what: str) -> dict[str, Any]:
 
 @contextmanager
 def understood(what: str) -> Iterator[None]:
-    """Refuse what has not the shape that is known, by the name of a field and no value."""
+    """Refuse what has not the shape that is known, by the name of a field and no value.
+
+    What this program does wrong looks the same: so the place where it was noticed is named.
+    """
     try:
         yield
     except KeyError as error:
@@ -40,6 +45,9 @@ def understood(what: str) -> Iterator[None]:
         OverflowError,
         RecursionError,
     ) as error:
-        why = type(error).__name__
+        frames = walk_tb(error.__traceback__)
+        places = [(Path(frame.f_code.co_filename), line) for frame, line in frames]
+        path, line = [one for one in places if "kb_mcp" in one[0].parts][-1]
+        why = f"{type(error).__name__}, at {path.name}, line {line}"
         message = f"what came for {what} has not the shape that this version knows ({why})"
         raise RefusedError(message) from None
