@@ -163,7 +163,17 @@ class Site:
         self._be_known(who_i_am)
 
     def _be_known(self, who_i_am: str) -> None:
-        found, shown = self._ask(who_i_am, {})
+        try:
+            found, shown = self._ask(who_i_am, {})
+        except NotShownError as error:
+            # A site was seen to answer so once a sign-in had ended. It may mean an account without
+            # access too, so no sign-in is given up for it.
+            message = (
+                f"{error}, which would say who you are. Your sign-in may have ended: run"
+                f" `kb-mcp sign-in {self.address}`, or check the token that you lent, then refresh"
+                " again. If it says the same then, your account may not use this part of the site"
+            )
+            raise RefusedError(message) from None
         if not found.get(ACCOUNT):
             self._refuse(shown)
 

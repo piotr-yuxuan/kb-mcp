@@ -85,6 +85,7 @@ before a sign-in that is kept.
 | `… did not know who you are after 5 minutes` | sign in again, and stay on the site until the window closes |
 | `Chrome could not be started` | install Google Chrome, or use a token |
 | `… refused the token that was lent for this run` | see whether it was revoked, has ended, or has scopes, and whether the address is its account's |
+| `… which would say who you are. Your sign-in may have ended` | sign in again; if that changes nothing, open the site in your browser: your account may not use Confluence, or Jira, there |
 | `the site does not show you …`, `the site shows you no space …` | open the space or the project in your browser: if it is closed to you there, ask whoever keeps it |
 
 [What leaves this machine](../explanation/what-leaves-this-machine.md) says where each

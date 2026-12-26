@@ -200,6 +200,25 @@ def test_i_sign_in_once_and_am_read_as_me(office: Office) -> None:
     assert f"no longer takes your sign-in: run `kb-mcp sign-in https://{SITE}`" in said.aside
 
 
+def test_a_site_that_does_not_say_who_i_am_may_have_ended_my_sign_in(office: Office) -> None:
+    """The operational principle: I am told to sign in again, also by a site that says 403 for it.
+
+    It may mean something else, such as an account without access: so the sign-in is not given up.
+    """
+    office.environ.clear()
+    office.run("sign-in", SITE, "--yes")
+    office.site.fail = lambda path: httpx.Response(403) if "/user/current" in path else None
+
+    said = office.run("refresh", "--yes")
+
+    assert said.status == 1
+    assert "(HTTP 403)" in said.aside
+    assert f"may have ended: run `kb-mcp sign-in https://{SITE}`" in said.aside
+    assert "your account may not use" in said.aside
+    office.site.fail = lambda _: None
+    assert office.run("refresh", "--yes").status == 0
+
+
 def test_a_renewed_cookie_serves_the_next_run(office: Office) -> None:
     """The action renew: a cookie that the site gives takes the place of the one before."""
     office.environ.clear()
