@@ -17,8 +17,8 @@ kb-mcp questions
    not judged
 ```
 
-What was asked of one person, some months or one place alone is kept with that, and is a question of
-its own: "What did they decide?" of Ada and the same of Bo have each their answer.
+What was asked of one person, some months, one place or one fact alone is kept with that, and is a
+question of its own: "What did they decide?" of Ada and the same of Bo have each their answer.
 
 ```text
 2. What did they decide?
@@ -124,8 +124,9 @@ chance`; above, `which can be chance`. With fewer than a hundred questions, only
 can be told from chance. That is no proof that there is none.
 
 A question that was narrowed is asked again in the same place, where there is less to search
-through. It is easier, and shows less of what a change does: judge many that look at everything too.
-One whose person or place the copy does not know is left out, and the trial says so.
+through. It is easier, and shows less of what a change does: judge many that look at everything
+too. One that is narrowed to what cannot be looked for, such as a person or a label that the copy
+does not know, is left out, and the trial says so.
 
 A trial is kept. Compare a later one with it, such as after a new version, by its
 number. Where the new version searches otherwise, such as by shorter passages, or the copy has

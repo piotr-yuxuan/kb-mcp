@@ -756,6 +756,11 @@ def test_a_model_that_has_learnt_nothing_is_not_judged(office: Office) -> None:
 
     assert said.status == 1
     assert re.search(r"qwen3-embedding:0.6b@another-one-\+\w+ has learnt nothing yet", said.aside)
+    # Nor can a meaning be compared with those that are said in more numbers, or in fewer.
+    office.run("refresh", "--yes")
+    means = office.model.meaning
+    office.model.meaning = lambda text: [*means(text), 1.0]
+    assert "has learnt nothing yet" in office.run("evaluate", "--way", "both", "--yes").aside
     office.model.up = False
     assert "Trial" not in office.run("evaluate", "--way", "both", "--yes").out
     assert "Trial 1, words: 0.000 of what" in office.run("evaluate", "--yes").out
@@ -903,6 +908,63 @@ def test_what_cannot_be_looked_for_is_left_out(office: Office) -> None:
     assert left_out.format(1) not in said
 
 
+@pytest.mark.parametrize(
+    ("said", "why"),
+    [
+        (("--since", "soon"), "soon is no day, month nor year"),
+        (("--having", "kind=memo"), "No text has the kind memo, but one of 1 others. There is"),
+        (("--who", "Ada"), "There is Ada Example"),
+    ],
+)
+def test_whatever_cannot_be_looked_for_is_told_with_what_can(
+    decided: Office, said: tuple[str, str], why: str
+) -> None:
+    """WhatCannotBeLookedForIsLeftOut: a time or a fact as well; and I am told what will do."""
+    decided.run("ask", KEPT, *said)
+    decided.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+
+    assert why in decided.run("judge", "3", "wiki:1", TEN_YEARS, "--yes").aside
+    tried = decided.run("evaluate", "--way", "words", "--yes").out
+
+    assert "over 1 questions" in tried
+    assert "Left out: question 3, as what it was narrowed to cannot be looked for" in tried
+    assert said[1] not in tried
+
+
+def test_what_goes_during_a_trial_leaves_one_question_out(decided: Office) -> None:
+    """The action try: the others are asked, and those of the next trial too."""
+    decided.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    decided.run("judge", "2", "wiki:3", "by cheque", "--yes")
+    means = decided.model.meaning
+
+    def forgets(text: str) -> list[float]:
+        decided.model.meaning = means
+        decided.run("forget", "wiki:4", "--yes")
+        return means(text)
+
+    decided.model.meaning = forgets
+
+    said = decided.run("evaluate", "--way", "both", "--way", "words", "--yes")
+
+    assert said.status == 0, said.aside
+    assert said.out.count("over 1 questions") == 2
+    for trial in (1, 2):
+        gone = f"Trial {trial} left out question 2: what it was narrowed to went meanwhile."
+        assert gone in said.out
+
+
+def test_a_trial_is_given_what_whoever_asked_was_given(decided: Office) -> None:
+    """The operational principle: narrowed as it was, down to the places that the answer names."""
+    # An answer about all of the copy would name this one, which nobody has read yet.
+    decided.run("follow", "confluence", SITE, "HR", "--name", "wiki", "--yes")
+    asked = decided.run("ask", DECIDED, "--in", "wiki/ENG", "--who", "Ada Example").out
+    decided.run("judge", "3", "wiki:3", "by cheque", "--yes")
+
+    (tried,) = measured(decided, "--way", "both")["trials"]
+
+    assert tried["questions"][0]["characters"] == len(asked.removesuffix("\n"))
+
+
 def test_words_outside_what_a_question_is_narrowed_to_count_as_missed(decided: Office) -> None:
     """The action judge: they are taken, since their document holds them, and I am told."""
     said = decided.run("judge", "1", "wiki:4", "by card", "--yes")
@@ -966,10 +1028,12 @@ DROP TABLE before;
 def test_a_copy_from_before_loses_nothing(office: Office) -> None:
     """QuestionsAreKeptForGood: what I judged, and each trial, stand in the same copy as before."""
     office.run("refresh", "--yes")
+    bank = office.home / "bank.yaml"
+    bank.write_text(BANK)
+    office.run("judge", "--file", str(bank), "--yes")
     office.run("ask", "Who else?")
-    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
     office.run("evaluate", "--way", "both", "--yes")
-    listed = office.run("questions").out
+    listed, judged = office.run("questions").out, office.run("questions", "--yaml").out
     path = office.folder / "kb.sqlite"
     with contextlib.closing(sqlite3.connect(path)) as kept:
         kept.executescript(BEFORE)
@@ -984,6 +1048,7 @@ def test_a_copy_from_before_loses_nothing(office: Office) -> None:
     now = office.run("questions").out
     assert now.startswith(listed)
     assert now.count(KEPT) == 9
+    assert office.run("questions", "--yaml").out.startswith(judged.rstrip())
     with contextlib.closing(sqlite3.connect(path)) as kept:
         assert kept.execute("PRAGMA foreign_key_check").fetchall() == []
         assert kept.execute("PRAGMA user_version").fetchone() == (2,)

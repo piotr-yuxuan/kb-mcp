@@ -295,12 +295,13 @@ class Search:
         )
         return {ref for (ref,) in rows}
 
-    def learnt(self, made_by: str) -> tuple[int, int]:
-        """Count the passages of which this model has said the meaning, and all others."""
+    def learnt(self, meaning: Meaning) -> tuple[int, int]:
+        """Count the passages whose meaning this one can be compared with, and all others."""
         return self._kept.execute(
             "SELECT count(m.digest), count(*) - count(m.digest) FROM search_passage p"
-            " LEFT JOIN search_meaning m ON m.digest = p.digest AND m.made_by = ?",
-            (made_by,),
+            " LEFT JOIN search_meaning m ON m.digest = p.digest AND m.made_by = ?"
+            " AND length(m.meaning) = ?",
+            (meaning.made_by, meaning.written().nbytes),
         ).fetchone()
 
     def stock(self) -> tuple[str, ...]:

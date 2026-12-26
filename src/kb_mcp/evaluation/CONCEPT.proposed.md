@@ -33,8 +33,8 @@ such as a person whom no source mentions; it tells me which, and why. An evaluat
   is narrowed to shuts out, are taken: I am told, and they count as missed. A file of mine judges many questions at
   once, by the same rule, and says what else I know of each. Its words, with what it is narrowed to, tell which
   question it is, whatever name the file gives it. Of one that the file cannot judge, I am told why, and each trial
-  names it among those left out for as long as I have not judged it. One of which it does not say what answers it is
-  kept too, and whatever it does not say of a question stands as I said it before.
+  names it among those left out, unless I have judged it otherwise, before or since. One of which it does not say what
+  answers it is kept too, and whatever it does not say of a question stands as I said it before.
 - write down: every question that was asked, with all that I said of it, is given as such a file, which can be taken
   in where the same documents are read anew.
 - try (way of searching): each golden question that is not left out is asked in this way, and what comes is kept. Each

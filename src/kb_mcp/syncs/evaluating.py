@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
     from kb_mcp.evaluation import Came, Question, Trial
+    from kb_mcp.search import Meaning
     from kb_mcp.syncs import Run
 
 # The ways that can be tried, and which of its two ways of finding a search then takes.
@@ -176,28 +177,33 @@ def compare(run: Run, number: int, others: Sequence[int]) -> list[Comparison]:
 def _try(run: Run, way: str, asked: Sequence[Question]) -> Tried:
     """Ask in one way, and keep of each golden question what the first answer to it quotes."""
     by_words, by_meaning = WAYS[way]
-    made_by = ""
+    known: Meaning | None = None
     came: dict[int, Came] = {}
-    measured, for_nothing = [], []
+    measured, for_nothing, gone = [], [], []
     for number, question in enumerate(asked, 1):
         begun = run.machine.clock()
         meaning = asking.meaning(run, question.words) if by_meaning else None
         meant = run.machine.clock()
-        if meaning and meaning.made_by != made_by:
-            made_by = meaning.made_by
-            if not run.search.learnt(made_by)[0]:
-                message = f"{made_by} has learnt nothing yet: run `kb-mcp refresh` first."
+        if meaning and not (known and known.made_by == meaning.made_by):
+            known = meaning
+            if not run.search.learnt(known)[0]:
+                message = f"{known.made_by} has learnt nothing yet: run `kb-mcp refresh` first."
                 raise RefusedError(message)
         narrowed = Narrowed.read(question.narrowed)
-        with asking.begun(run, narrowed.within) as answer:
-            narrowing, notes = asking.narrow(run, narrowed)
-            found = run.search.ask(question.words if by_words else "", meaning, narrowing)
-            asking.quote(run, answer, found)
-            written = asking.told(answer, found, notes)
-            ended = run.machine.clock()
-            quoted = [
-                ([one.ref for one in (item, *item.also)], item.words) for item in answer.quoted
-            ]
+        try:
+            with asking.begun(run, narrowed.within) as answer:
+                narrowing, notes = asking.narrow(run, narrowed)
+                found = run.search.ask(question.words if by_words else "", meaning, narrowing)
+                asking.quote(run, answer, found)
+                written = asking.told(answer, found, notes)
+                ended = run.machine.clock()
+                quoted = [
+                    ([one.ref for one in (item, *item.also)], item.words) for item in answer.quoted
+                ]
+        except RefusedError:
+            # It could be looked for when the trials began: a refresh, or I, took it out since.
+            gone.append(question)
+            continue
         if question.golden:
             came[question.number] = quoted
         else:
@@ -217,8 +223,8 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Tried:
             run.tell(f"{way}: {number} of {len(asked)} questions asked")
     # What was forgotten meanwhile is written and taken out again: no byte of it may stay.
     with run.for_good():
-        not_learnt = run.search.learnt(made_by)[1] if made_by else 0
-        chosen = f"{way}, by {made_by}" if made_by else way
+        not_learnt = run.search.learnt(known)[1] if known else 0
+        chosen = f"{way}, by {known.made_by}" if known else way
         tuned = (
             *run.search.stock(),
             *TUNED,
@@ -228,7 +234,14 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Tried:
         trial = run.evaluation.tried(chosen, tuned, run.machine.now(), came, run.copy.has)
     return Tried(
         trial,
-        evaluation.for_nothing(trial, for_nothing),
+        [
+            *evaluation.for_nothing(trial, for_nothing),
+            *(
+                f"Trial {trial.number} left out question {one}: what it was narrowed to went"
+                " meanwhile."
+                for one in gone
+            ),
+        ],
         {
             "number": trial.number,
             "chosen": trial.chosen,
