@@ -146,7 +146,9 @@ def test_what_goes_to_this_machine_goes_by_no_proxy(monkeypatch: pytest.MonkeyPa
         for name in ("http_proxy", "HTTP_PROXY", "ALL_PROXY"):
             monkeypatch.setenv(name, "http://{}:{}".format(*proxy.getsockname()))
 
-        with http.opened(here=True) as client, pytest.raises(httpx.ConnectError):
+        # A machine whose firewall hides it does not refuse a closed port, but says nothing.
+        no_answer = (httpx.ConnectError, httpx.ConnectTimeout)
+        with http.opened(here=True) as client, pytest.raises(no_answer):
             client.post("http://{}:{}".format(*closed.getsockname()), content="Invoices", timeout=1)
 
         with pytest.raises(BlockingIOError):
