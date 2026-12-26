@@ -99,9 +99,12 @@ class _Writer:
             **dict.fromkeys(CODE, self.literal),
             **dict.fromkeys(NOT_COPIED, lambda element: f"[{element.tag}, not copied]"),
         }
+        # The first that an element is of: a block of code is a panel too.
         self.by_kind = {
             "codeContent": self.code,
             "preformattedContent": self.code,
+            "code": self.code_panel,
+            "preformatted": self.code_panel,
             "confluence-information-macro": self.panel,
             "panel": self.panel,
             "expand-container": self.fold,
@@ -129,7 +132,7 @@ class _Writer:
             return [later]
         if element.tag in self.by_tag:
             return self.by_tag[element.tag](element)
-        write = next((self.by_kind[kind] for kind in kinds if kind in self.by_kind), self.blocks)
+        write = next((self.by_kind[kind] for kind in self.by_kind if kind in kinds), self.blocks)
         return write(element)
 
     def heading(self, element: HtmlElement) -> list[str]:
@@ -157,15 +160,20 @@ class _Writer:
         self.level = above
         return written
 
+    def code_panel(self, element: HtmlElement) -> list[str]:
+        """Write a panel that is a block of code, under its title if it has one."""
+        headers = element.find_class("codeHeader")
+        title = [f"**{_tidy(self.within(one)).strip('*')}**" for one in headers]
+        return title + self.code(element)
+
     def panel(self, element: HtmlElement) -> list[str]:
-        """Write a panel as a quote that opens with its title, or with what kind it is."""
-        if element.find_class("codeContent") or element.find_class("preformattedContent"):
-            headers = element.find_class("codeHeader")
-            title = [f"**{_tidy(self.within(one)).strip('*')}**" for one in headers]
-            return title + self.code(element)
+        """Write a panel as a quote that opens with its title, or with what kind it is.
+
+        The title is its own: that of a block of code within it stands over that block.
+        """
         names = (PANELS.get(kind.rpartition("-")[2]) for kind in _kinds(element))
         name = next(filter(None, names), "Panel")
-        for header in element.find_class("panelHeader"):
+        for header in [child for child in element if "panelHeader" in _kinds(child)]:
             name = _tidy(self.within(header)).strip("*") or name
             header.drop_tree()
         inside = self.blocks(element)

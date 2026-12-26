@@ -56,6 +56,66 @@ def test_a_shape_says_what_a_reader_sees(html: str, wanted: str) -> None:
     assert written(html) == wanted
 
 
+def code(words: str, title: str = "") -> str:
+    """Give a block of code as the site sends it, under its own title if it has one."""
+    head = f'<div class="codeHeader panelHeader pdl"><b>{title}</b></div>' if title else ""
+    pre = f'<pre data-syntaxhighlighter-params="brush: bash">{words}</pre>'
+    inside = f'{head}<div class="codeContent panelContent pdl">{pre}</div>'
+    return f'<div class="code panel pdl conf-macro output-block">{inside}</div>'
+
+
+def warned(inside: str) -> str:
+    """Give a warning as the site sends it."""
+    kind = "confluence-information-macro"
+    return f'<div class="{kind} {kind}-warning"><div class="{kind}-body">{inside}</div></div>'
+
+
+def panel(inside: str, title: str = "") -> str:
+    """Give a panel as the site sends it, under its own title if it has one."""
+    head = f'<div class="panelHeader"><b>{title}</b></div>' if title else ""
+    return f'<div class="panel">{head}<div class="panelContent">{inside}</div></div>'
+
+
+ONE, TWO = "```bash\none\n```", "```bash\ntwo\n```"
+PREFORMATTED = '<div class="preformattedContent panelContent"><pre>as is</pre></div>'
+
+
+@pytest.mark.parametrize(
+    ("html", "wanted"),
+    [
+        (code("one", "Deploy"), ["**Deploy**", ONE]),
+        (f'<div class="preformatted panel">{PREFORMATTED}</div>', ["```\nas is\n```"]),
+    ],
+)
+def test_a_block_of_code_is_no_quote(html: str, wanted: list[str]) -> None:
+    """The site calls it a panel too, and a reader sees code under its title."""
+    assert written(html) == "\n\n".join(wanted)
+
+
+@pytest.mark.parametrize(
+    ("html", "wanted"),
+    [
+        (
+            warned(f"<p>Drain it.</p>{code('one')}<p>Then</p>{code('two', 'Second')}<p>Ask.</p>"),
+            ["**Warning:** Drain it.", ONE, "Then", "**Second**", TWO, "Ask."],
+        ),
+        (
+            panel(f"<p>Pause it.</p>{code('one', 'Undo it')}", "Rollback"),
+            ["**Rollback:** Pause it.", "**Undo it**", ONE],
+        ),
+        (panel(code("one", "Undo it")), ["**Panel:** **Undo it**", ONE]),
+        (
+            panel(f"<p>Out.</p>{panel('<p>In.</p>', 'Inner')}", "Outer"),
+            ["**Outer:** Out.", "> **Inner:** In."],
+        ),
+    ],
+)
+def test_a_panel_keeps_all_that_it_holds(html: str, wanted: list[str]) -> None:
+    """What a reader sees is kept: the words around each block, and each title over its own."""
+    lines = "\n\n".join(wanted).split("\n")
+    assert written(html) == "\n".join(f"> {line}".rstrip() for line in lines)
+
+
 def test_a_merged_cell_is_said_in_each_row() -> None:
     """A row of a table can be read alone, as a passage that holds it is."""
     html = (

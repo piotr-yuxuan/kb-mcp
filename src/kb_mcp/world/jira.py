@@ -35,7 +35,7 @@ class Jira:
     kind = "jira"
     SUCH_AS = "the project OPS"
     WHO_I_AM = "/rest/api/3/myself"
-    made_by = "jira 2"
+    made_by = "jira 3"
 
     def __init__(self, name: str, site: Site) -> None:
         """Take the site, and the name that begins every ref."""
