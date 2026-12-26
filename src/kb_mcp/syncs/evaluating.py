@@ -78,10 +78,11 @@ def take_in(run: Run, one: object, before: set[tuple[str | None, ...]]) -> list[
     Where it cannot be judged so, that is refused, and each trial says that it was left out, unless
     I judged it earlier. `before` holds the ids and the questions that the file has given so far.
     """
-    question, said, name, groups, helps = judgements.question(one)
-    narrowed = Narrowed.of(said)
-    see_askable(question)
-    its_own = {("id", name or None), ("question", question, narrowed.written())} - {("id", None)}
+    given = judgements.question(one)
+    narrowed = Narrowed.of(given.narrowed)
+    see_askable(given.words)
+    its_own = {("id", given.name or None), ("question", given.words, narrowed.written())}
+    its_own -= {("id", None)}
     if its_own & before:
         message = (
             "An earlier question of this file has the same id, or the same words, narrowed alike."
@@ -90,14 +91,16 @@ def take_in(run: Run, one: object, before: set[tuple[str | None, ...]]) -> list[
         raise RefusedError(message)
     before |= its_own
     notes, known = [], []
-    for said in helps or ():
+    for said in given.helps or ():
         try:
             known.append(run.copy.ref(said))
         except RefusedError:
             notes.append(f"{said}, which helps in part, is not in the copy.")
     with run.together():
-        number = run.evaluation.keep(question, narrowed.written())
-        run.evaluation.know(number, name, groups, None if helps is None else known)
+        number = run.evaluation.keep(given.words, narrowed.written())
+        run.evaluation.know(
+            number, given.name, given.groups, None if given.helps is None else known
+        )
     # The refusal itself is told now, and not kept: it may name a site.
     why = "your file does not say what answers it"
     try:
@@ -105,7 +108,7 @@ def take_in(run: Run, one: object, before: set[tuple[str | None, ...]]) -> list[
         if answers is None:
             return [*notes, "the file does not say yet what answers it."]
         why = "the copy does not know a document that your file names"
-        return notes + judge(run, question, narrowed, answers)
+        return notes + judge(run, given.words, narrowed, answers)
     except RefusedError as error:
         if isinstance(error, UnheldError):
             why = "a document does not hold the words that your file gives"
@@ -122,11 +125,13 @@ def written(run: Run) -> str:
     """Write every question that was asked, and what I said of it, as a file to take in."""
     return judgements.written(
         (
-            one.words,
-            Narrowed.read(one.narrowed).said(),
-            one.name,
-            one.groups,
-            one.helps,
+            judgements.Filed(
+                words=one.words,
+                narrowed=Narrowed.read(one.narrowed).said(),
+                name=one.name,
+                groups=one.groups,
+                helps=one.helps,
+            ),
             one.expected,
         )
         for one in run.evaluation.questions()

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import yaml
@@ -15,6 +16,21 @@ if TYPE_CHECKING:
 
 # What a file calls a question, or a group of them.
 LONGEST_NAME = 64
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Filed:
+    """What a file says of a question, but for what answers it.
+
+    `narrowed` is as it stands there. The `name`, the `groups` and what `helps` are None where the
+    file does not say them, and empty where it says that there is none.
+    """
+
+    words: str
+    narrowed: object
+    name: str | None
+    groups: Sequence[str] | None
+    helps: Sequence[str] | None
 
 
 def read(path: Path) -> list[object]:
@@ -35,14 +51,8 @@ def read(path: Path) -> list[object]:
     return said
 
 
-def question(
-    said: object,
-) -> tuple[str, object, str | None, list[str] | None, list[str] | None]:
-    """Give a question of the file, and what it is narrowed to, as it stands there.
-
-    Then come the name and the groups that it has there, and what helps. Each of these three is
-    None where the file does not say it, and empty where it says that there is none.
-    """
+def question(said: object) -> Filed:
+    """Give a question of the file."""
     fields = said if isinstance(said, dict) else {}
     asked = fields.get("question")
     name = (fields["id"] or "") if "id" in fields else None
@@ -59,7 +69,13 @@ def question(
             and all(isinstance(one, str) for one in helps or []),
         }
     )
-    return asked, fields.get("narrowed") or {}, name, groups, helps
+    return Filed(
+        words=asked,
+        narrowed=fields.get("narrowed") or {},
+        name=name,
+        groups=groups,
+        helps=helps,
+    )
 
 
 def expected(said: dict[str, object]) -> list[tuple[str, str]] | None:
@@ -84,27 +100,16 @@ def expected(said: dict[str, object]) -> list[tuple[str, str]] | None:
     return [(ref, one) for ref, some in words.items() for one in _several(some)]
 
 
-def written(
-    questions: Iterable[
-        tuple[
-            str,
-            dict[str, object],
-            str | None,
-            Sequence[str],
-            Sequence[str],
-            Iterable[tuple[str, str]] | None,
-        ]
-    ],
-) -> str:
-    """Write questions in the form that is read here: each its words, and what is known of it."""
+def written(questions: Iterable[tuple[Filed, Iterable[tuple[str, str]] | None]]) -> str:
+    """Write questions in the form that is read here, each with what answers it, where known."""
     said = ""
-    for asked, narrowed, name, groups, helps, answers in questions:
+    for filed, answers in questions:
         fields = {
-            "id": name,
-            "question": asked,
-            "narrowed": narrowed,
-            "groups": [*groups],
-            "partial": [*helps],
+            "id": filed.name,
+            "question": filed.words,
+            "narrowed": filed.narrowed,
+            "groups": [*(filed.groups or ())],
+            "partial": [*(filed.helps or ())],
         }
         one: dict[str, object] = {field: value for field, value in fields.items() if value}
         if answers is not None:
