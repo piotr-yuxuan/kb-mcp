@@ -59,9 +59,24 @@ kb-mcp judge --file questions.yaml
 - `groups` are yours to choose, such as by subject: results can be told apart by them.
 - `partial` names documents that help, and do not answer.
 
-These three may be left out. A question that cannot be judged so is named, with the reason, and the
-others are taken. Each trial then says that it was left out, unless its own lines were wrong, such
+These three may be left out. Where several stretches of one document answer, give them as a list:
+`wiki:1234: [for ten years, then destroyed]`. A question without `expected` is kept, and waits to be
+judged. One that cannot be judged as the file says is named, with the reason, and the others are
+taken. Each trial then says that it was left out, unless its own lines were wrong, such
 as an `id` that stands twice. If you had judged it before, that judgement still counts.
+
+The program writes such a file too, of every question that was asked, with all that you said of it:
+
+```bash
+kb-mcp questions --yaml > questions.yaml
+```
+
+- This is a quick way to judge many: write what answers beside each question that has no `expected`,
+  then have the file judged again.
+- Keep one after you judged some. The copy can be made again from your sources; what you typed
+  cannot, and a later version may ask for a new copy.
+- It holds words of your documents, so keep it where they may be. What an earlier file said of a
+  question that could not be judged is not in it.
 
 ## Ask them in several ways
 

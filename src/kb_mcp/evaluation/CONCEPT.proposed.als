@@ -38,6 +38,23 @@ pred judge[pre, post: State, q: Question, w: set Words] {
   post.done = pre.done
   post.came = pre.came
 }
+-- What a file of mine says: of some of its questions what answers them, or that nothing does.
+sig File { asks: set Question, judges: set Question, answers: Question -> Words, helping: Question -> Document }
+fact { all f: File | f.judges + f.helping.Document in f.asks and f.answers.Words in f.judges }
+pred writeDown[s: State, f: File] {
+  f.asks = s.kept
+  f.judges = s.judged
+  f.answers = s.expected
+  f.helping = s.helps
+}
+pred takeIn[pre, post: State, f: File] {
+  post.kept = pre.kept + f.asks
+  post.judged = pre.judged + f.judges
+  post.expected = (pre.expected - f.judges -> Words) + f.answers
+  post.helps = (pre.helps - f.asks -> Document) + f.helping
+  post.done = pre.done
+  post.came = pre.came
+}
 pred try[pre, post: State, t: Trial] {
   no pre.done[t] and some pre.expected
   post.kept = pre.kept
@@ -68,6 +85,7 @@ pred step[pre, post: State] {
   (some q: Question, d: Document | know[pre, post, q, d]) or
   (some q: Question | judge[pre, post, q, none]) or
   (some q: Question, w: Words | judge[pre, post, q, w]) or
+  (some f: File | takeIn[pre, post, f]) or
   (some t: Trial | try[pre, post, t]) or
   (some d: Document | takeOut[pre, post, d])
 }
@@ -146,6 +164,22 @@ assert JudgingAgainChangesNoTrial {
   all pre, post: State, q: Question, w: set Words | judge[pre, post, q, w] implies post.came = pre.came
 }
 check JudgingAgainChangesNoTrial for 4
+
+-- "every question that was asked, with all that I said of it, is given as such a file"
+assert MyFileSaysAllIJudged {
+  all a, b, c: State, f: File |
+    writeDown[a, f] and no b.kept + b.judged and no b.expected and no b.helps and takeIn[b, c, f]
+      implies c.kept = a.kept and c.judged = a.judged and c.expected = a.expected and c.helps = a.helps
+}
+check MyFileSaysAllIJudged for 4
+
+-- "of which it does not say what answers it is
+-- kept, and what I said of it before stands"
+assert AFileThatSaysNothingTakesNothingBack {
+  all a, b: State, f: File, q: Question |
+    takeIn[a, b, f] and q in f.asks - f.judges implies q in b.kept and b.expected[q] = a.expected[q]
+}
+check AFileThatSaysNothingTakesNothingBack for 4
 
 -- "After I say which words of which documents answer a question"
 run Story {

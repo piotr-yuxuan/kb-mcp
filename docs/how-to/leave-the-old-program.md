@@ -88,7 +88,17 @@ claude mcp add --scope user --transport stdio kb-mcp -- kb-mcp serve
 Then see [the guide for agents](agents.md) for the four tools to allow. Instructions of yours
 that send an agent to the folder of Markdown files lead nowhere now: have them name the tools.
 
-## 6. Take what you judged along
+## 6. Take along what you said of names and questions
+
+`aliases.toml`, in the folder of the old copy, is read as it is, after the first refresh:
+
+```bash
+kb-mcp join --file ~/kb-mcp/aliases.toml
+```
+
+What cannot be taken is named, with the reason. Mend these lines in a copy of the file: an id such as
+`p-0123456789abcdef` means nothing here, and an identity needs another identity on its right, which
+`kb-mcp person NAME` gives, and not a name. See [who is who](who-is-who.md).
 
 A file of golden questions of the old program is read as it is, where every document that it
 expects has words as its `evidence`:
@@ -96,8 +106,6 @@ expects has words as its `evidence`:
 ```bash
 kb-mcp judge --file golden.yaml
 ```
-
-What cannot be taken is named, with the reason.
 
 ## Scripts
 

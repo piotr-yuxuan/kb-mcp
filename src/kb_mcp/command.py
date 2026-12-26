@@ -8,6 +8,7 @@ import logging
 import os
 import sys
 from dataclasses import dataclass
+from functools import partial
 from importlib.metadata import metadata, version
 from itertools import batched
 from pathlib import Path
@@ -19,11 +20,11 @@ from kb_mcp.answer import START, Behind
 from kb_mcp.copy import ROLES, Scope, Source
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking, evaluating, forgetting, opened, refreshing, signing_in
-from kb_mcp.world import files, judgements, site, sources
+from kb_mcp.world import files, judgements, names, site, sources
 from kb_mcp.world.settings import Machine, load
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Iterable, Sequence
     from typing import TextIO
 
     from kb_mcp.syncs import Run
@@ -124,8 +125,32 @@ def forget(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     terminal.tell(f"Removed: {forgetting.forget(run, given.place)} documents.")
 
 
+def _take_in[One](
+    said: Sequence[tuple[str, One]],
+    take: Callable[[One], Iterable[str] | None],
+    what: str,
+    terminal: Terminal,
+) -> None:
+    """Take in each thing that a file of mine says, by its name; tell which cannot be, and why."""
+    left_out = 0
+    for name, one in said:
+        try:
+            for note in take(one) or ():
+                terminal.tell(f"{name.capitalize()}: {note}")
+        except RefusedError as error:
+            left_out += 1
+            terminal.tell(f"Left out: {name}: {error}")
+    terminal.tell(f"{len(said) - left_out} {what} taken in.")
+    if left_out:
+        message = f"{left_out} {what} were left out. The same command takes them up again."
+        raise RefusedError(message)
+
+
 def person(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Say who a name is; without one, what you said of names, and whom you may join."""
+    if given.name and given.toml:
+        message = "Give a name, or --toml for all that you said of names, and not both."
+        raise RefusedError(message)
     if given.name:
         with asking.begun(run):
             found = run.persons.ask(given.name) or [run.persons.one(given.name)]
@@ -136,6 +161,9 @@ def person(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
             terminal.print(f"{one}: {', '.join(one.names)}{also}")
         return
     joined, meant = run.persons.said()
+    if given.toml:
+        terminal.print(names.written([*joined, *meant]))
+        return
     for one, other in joined:
         terminal.print(f"{one} and {other} are one person")
     for name, whom in meant:
@@ -144,8 +172,15 @@ def person(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
         terminal.print(f"Perhaps one person: {one} and {other}. If so: kb-mcp join {' '.join(by)}")
 
 
-def join(given: argparse.Namespace, run: Run, _: Terminal) -> None:
-    """Say that two identities are one person."""
+def join(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
+    """Say that two identities are one person, or take in what a file says of names."""
+    if bool(given.other) == bool(given.file):
+        message = "Give two identities, or --file with a file of names, and not both."
+        raise RefusedError(message)
+    if given.file:
+        said = [(" = ".join(one), one) for one in names.read(given.file)]
+        _take_in(said, lambda one: run.persons.take_in(*one), "lines", terminal)
+        return
     run.persons.join(given.one, given.other)
 
 
@@ -159,8 +194,11 @@ def take_back(given: argparse.Namespace, run: Run, _: Terminal) -> None:
     run.persons.take_back(given.name, given.other)
 
 
-def questions(_: argparse.Namespace, run: Run, terminal: Terminal) -> None:
+def questions(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """List the questions that were asked, and what you said answers each."""
+    if given.yaml:
+        terminal.print(evaluating.written(run))
+        return
     for one in run.evaluation.questions():
         said = "; ".join(f"{ref} says: {words}" for ref, words in one.expected or ())
         unkept = f"not judged{one.unkept and f': {one.unkept}'}"
@@ -172,18 +210,8 @@ def judge(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """Say which words of which documents answer a question, or that nothing does."""
     if given.file:
         written = judgements.read(given.file)
-        left_out, before = 0, set()
-        for number, one in enumerate(written, 1):
-            try:
-                for note in evaluating.take_in(run, one, before):
-                    terminal.tell(f"Question {number}: {note}")
-            except RefusedError as error:
-                left_out += 1
-                terminal.tell(f"Left out: question {number}: {error}")
-        terminal.tell(f"{len(written) - left_out} questions judged.")
-        if left_out:
-            message = f"{left_out} questions were left out. The same command takes them up again."
-            raise RefusedError(message)
+        said = [(f"question {number}", one) for number, one in enumerate(written, 1)]
+        _take_in(said, partial(evaluating.take_in, run, before=set()), "questions", terminal)
         return
     question, *said = given.said or [""]
     if not question or len(said) % 2 or bool(said) == given.nothing:
@@ -330,10 +358,18 @@ COMMANDS = {
     status: (),
     unfollow: (_option("scope", help="such as wiki/ENG"), YES),
     forget: (_option("place", help=asking.PLACE), YES),
-    person: (_option("name", nargs="?", help="a name or an identity"),),
+    person: (
+        _option("name", nargs="?", help="a name or an identity"),
+        _option(
+            "--toml",
+            action="store_true",
+            help="print all that you said of names, as a file that `kb-mcp join` takes in",
+        ),
+    ),
     join: (
-        _option("one", help="an identity, as `kb-mcp person NAME` gives it"),
-        _option("other", help="another one of the same person"),
+        _option("one", nargs="?", help="an identity, as `kb-mcp person NAME` gives it"),
+        _option("other", nargs="?", help="another one of the same person"),
+        _option("--file", type=Path, help="take in what this TOML file says of names instead"),
         YES,
     ),
     mean: (
@@ -346,7 +382,13 @@ COMMANDS = {
         _option("other", nargs="?", help="the other identity"),
         YES,
     ),
-    questions: (),
+    questions: (
+        _option(
+            "--yaml",
+            action="store_true",
+            help="print them as a file that `kb-mcp judge` takes in",
+        ),
+    ),
     judge: (
         _option(
             "said",
@@ -399,8 +441,8 @@ def _parser() -> argparse.ArgumentParser:
         # Nobody is asked before a command that changes nothing of theirs: `ask` alone writes, and
         # keeps the question. One that sends no text has no server to name.
         command.set_defaults(do=do, yes=True, send_text_to=[], figures=None)
-        for names, how in options if do is completion else (DATA_DIR, *options):
-            command.add_argument(*names, **how)
+        for flags, how in options if do is completion else (DATA_DIR, *options):
+            command.add_argument(*flags, **how)
     return parser
 
 

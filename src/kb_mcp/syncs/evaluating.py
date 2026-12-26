@@ -85,6 +85,8 @@ def take_in(run: Run, one: object, before: set[tuple[str, str | None]]) -> list[
     why = "your file does not say what answers it"
     try:
         answers = judgements.expected(one)
+        if answers is None:
+            return [*notes, "the file does not say yet what answers it."]
         why = "the copy does not know a document that your file names"
         return notes + judge(run, question, answers)
     except RefusedError as error:
@@ -97,6 +99,14 @@ def take_in(run: Run, one: object, before: set[tuple[str, str | None]]) -> list[
             message = f"{error} What you judged of it before still counts."
             raise RefusedError(message) from None
         raise
+
+
+def written(run: Run) -> str:
+    """Write every question that was asked, and what I said of it, as a file to take in."""
+    return judgements.written(
+        (one.words, one.name, one.groups, one.helps, one.expected)
+        for one in run.evaluation.questions()
+    )
 
 
 def evaluate(run: Run, ways: Sequence[str]) -> tuple[Iterator[Tried], list[tuple[Question, str]]]:

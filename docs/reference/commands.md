@@ -29,7 +29,8 @@ positional arguments:
                 them.
     person      Say who a name is; without one, what you said of names, and whom you may
                 join.
-    join        Say that two identities are one person.
+    join        Say that two identities are one person, or take in what a file says of
+                names.
     mean        Say whom a name means where a source gives nothing but the name.
     take-back   Take back what you said of a name, or of two identities.
     questions   List the questions that were asked, and what you said answers each.
@@ -208,7 +209,7 @@ options:
 ## kb-mcp person
 
 ```text
-usage: kb-mcp person [-h] [--data-dir FOLDER] [name]
+usage: kb-mcp person [-h] [--data-dir FOLDER] [--toml] [name]
 
 Say who a name is; without one, what you said of names, and whom you may join.
 
@@ -218,14 +219,16 @@ positional arguments:
 options:
   -h, --help         show this help message and exit
   --data-dir FOLDER  where the copy is kept
+  --toml             print all that you said of names, as a file that `kb-mcp join` takes
+                     in
 ```
 
 ## kb-mcp join
 
 ```text
-usage: kb-mcp join [-h] [--data-dir FOLDER] [-y] one other
+usage: kb-mcp join [-h] [--data-dir FOLDER] [--file FILE] [-y] [one] [other]
 
-Say that two identities are one person.
+Say that two identities are one person, or take in what a file says of names.
 
 positional arguments:
   one                an identity, as `kb-mcp person NAME` gives it
@@ -234,6 +237,7 @@ positional arguments:
 options:
   -h, --help         show this help message and exit
   --data-dir FOLDER  where the copy is kept
+  --file FILE        take in what this TOML file says of names instead
   -y, --yes          write without asking you first
 ```
 
@@ -274,13 +278,14 @@ options:
 ## kb-mcp questions
 
 ```text
-usage: kb-mcp questions [-h] [--data-dir FOLDER]
+usage: kb-mcp questions [-h] [--data-dir FOLDER] [--yaml]
 
 List the questions that were asked, and what you said answers each.
 
 options:
   -h, --help         show this help message and exit
   --data-dir FOLDER  where the copy is kept
+  --yaml             print them as a file that `kb-mcp judge` takes in
 ```
 
 ## kb-mcp judge

@@ -322,6 +322,50 @@ def test_the_figures_say_where_each_answer_stood(office: Office) -> None:
     ]
 
 
+def test_all_that_i_judged_outlives_the_copy(office: Office) -> None:
+    """MyFileSaysAllIJudged: taken in by a new copy, each question is as it was."""
+    office.run("refresh", "--yes")
+    bank = office.home / "bank.yaml"
+    bank.write_text(BANK)
+    office.run("judge", "--file", str(bank), "--yes")
+    odd = "- Is 'it': \"so\"? # \\ é \U0001f600 {yes}"
+    office.run("ask", odd)
+    office.run("judge", "Who keeps what?", "wiki:1", "each invoice", "wiki:1", "ten years", "--yes")
+    file = office.home / "mine.yaml"
+    file.write_text(office.run("questions", "--yaml").out)
+
+    def known() -> list[tuple[object, ...]]:
+        with office.opened() as run:
+            return sorted(
+                (one.words, one.name, one.groups, one.helps, one.expected)
+                for one in run.evaluation.questions()
+            )
+
+    before = known()
+    office.environ["KB_MCP_DATA_DIR"] = str(office.home / "new")
+    office.run("follow", "confluence", SITE, "ENG", "--name", "wiki", "--yes")
+    office.run("refresh", "--yes")
+    taken = office.run("judge", "--file", str(file), "--yes")
+
+    assert taken.status == 0, taken.aside
+    assert taken.aside.count("the file does not say yet what answers it") == 4
+    assert "8 questions taken in" in taken.aside
+    assert known() == before
+    assert "Left out" not in office.run("evaluate", "--way", "words", "--yes").out
+
+
+def test_a_file_that_does_not_say_what_answers_takes_nothing_back(office: Office) -> None:
+    """AFileThatSaysNothingTakesNothingBack: what I said last of it is what I said before."""
+    office.run("refresh", "--yes")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    file = office.home / "mine.yaml"
+    file.write_text(f"- question: {KEPT}\n")
+
+    office.run("judge", "--file", str(file), "--yes")
+
+    assert f"wiki:1 says: {TEN_YEARS}" in office.run("questions").out
+
+
 def test_what_nothing_answers_is_counted_apart(office: Office) -> None:
     """WhatHelpsAnswersNothing: such a question changes no share, and what came is kept nowhere."""
     bank = office.home / "bank.yaml"
@@ -392,7 +436,7 @@ def test_a_file_says_no_question_twice(office: Office, again: str) -> None:
 
     said = office.run("judge", "--file", str(bank), "--yes")
 
-    assert "1 questions judged" in said.aside
+    assert "1 questions taken in" in said.aside
     assert "Left out: question 2: An earlier question of this file has the same id" in said.aside
     assert office.run("questions").out == "1 (q-1). a\n   nothing answers it\n"
 
@@ -657,7 +701,7 @@ def test_a_file_of_questions_is_taken_in(office: Office) -> None:
 
     said = office.run("judge", "--file", str(path), "--yes")
 
-    assert "2 questions judged" in said.aside
+    assert "2 questions taken in" in said.aside
     assert "Left out: question 3: The copy holds no document 77" in said.aside
     assert "s3cr3t" not in said.aside
     listed = office.run("questions").out

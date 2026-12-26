@@ -9,6 +9,7 @@ import pytest
 
 from kb_mcp.person import Persons
 from kb_mcp.shared.refused import RefusedError
+from tests.office import SITE
 
 if TYPE_CHECKING:
     from tests.office import Office
@@ -196,6 +197,88 @@ def test_joined_by_a_command_i_am_asked_about_as_one(office: Office) -> None:
     assert "atlassian:acc-1 and atlassian:acc-9 are one person" in office.run("person").out
     office.run("take-back", "atlassian:acc-9", "atlassian:acc-1", "--yes")
     assert "Refunds" not in office.run("ask", "refund", "--who", "Ada Example").out
+
+
+def test_all_that_i_said_outlives_the_copy(office: Office) -> None:
+    """MyFileSaysAllISaid: taken in by a new copy, it says the same of everybody."""
+    odd = 'O"Brien \\ \x7f=[#] É'
+    office.site.people |= {"acc-8": "A. Example", "acc-9": odd}
+    for number, who in (("3", "acc-8"), ("4", "acc-9")):
+        office.site.write(number, "Refunds", "<p>A refund takes two days.</p>", authorId=who)
+    office.run("refresh", "--yes")
+    office.run("join", "atlassian:acc-1", "atlassian:acc-8", "--yes")
+    office.run("join", "atlassian:acc-1", "atlassian:acc-9", "--yes")
+    office.run("mean", odd, "Ada Example", "--yes")
+    office.run("mean", "Ada", odd, "--yes")
+    file = office.home / "names.toml"
+    file.write_text(office.run("person", "--toml").out)
+    said = office.run("person").out
+    assert said.count("are one person") == said.count(" means ") == 2
+
+    office.environ["KB_MCP_DATA_DIR"] = str(office.home / "new")
+    office.run("follow", "confluence", SITE, "ENG", "--name", "wiki", "--yes")
+    office.run("refresh", "--yes")
+    assert office.run("person").out == ""
+
+    assert "4 lines taken in" in office.run("join", "--file", str(file), "--yes").aside
+    assert office.run("person").out == said
+
+
+def test_names_of_the_old_program_are_taken_in(office: Office) -> None:
+    """The action take in: a name, or an identity, then who it is; one that cannot be is named."""
+    office.site.people |= {"acc-9": "Ada Example"}
+    office.site.write("3", "Refunds", "<p>A refund takes two days.</p>", authorId="acc-9")
+    office.run("refresh", "--yes")
+    file = office.home / "aliases.toml"
+    file.write_text(
+        '"atlassian:acc-9" = "atlassian:acc-1"\n'
+        '"Ada" = "atlassian:acc-1"\n'
+        '"Bo" = "p-0123456789abcdef"\n'
+        '"entra-1:a77" = "atlassian:acc-1"\n'
+        '"atlassian:acc-1" = "Ada Example"\n'
+    )
+
+    taken = office.run("join", "--file", str(file), "--yes")
+
+    assert taken.status == 1
+    assert "2 lines taken in" in taken.aside
+    for left_out in ("Bo = p-", "entra-1:a77 = ", "atlassian:acc-1 = Ada Example"):
+        assert f"Left out: {left_out}" in taken.aside
+    assert "No source says that Ada Example is an identity" in taken.aside
+    said = office.run("person").out
+    assert "atlassian:acc-1 and atlassian:acc-9 are one person" in said
+    assert "Ada means atlassian:acc-1" in said
+    assert said.count("\n") == 2
+
+
+@pytest.mark.parametrize(
+    ("written", "why"),
+    [
+        ("Ada = ", "is not in TOML, at line 1"),
+        ('Ada = "Ada Example"\n[more]\nBo = "Bo Sample"', "more is not a text, nor a list of"),
+        ("Ada = 7", "Ada is not a text, nor a list of"),
+        (None, "cannot be read: No such file"),
+    ],
+)
+def test_a_file_of_names_that_is_none_is_refused(
+    office: Office, written: str | None, why: str
+) -> None:
+    """The action take in: nothing is taken from it, and it is said where it goes wrong."""
+    file = office.home / "names.toml"
+    if written is not None:
+        file.write_text(written)
+
+    refused = office.run("join", "--file", str(file), "--yes")
+
+    assert (refused.status, why in refused.aside) == (1, True), refused.aside
+    assert office.run("person").out == ""
+
+
+def test_to_join_takes_two(office: Office) -> None:
+    """The message says what to type."""
+    for typed in ((), ("atlassian:acc-1",), ("a:1", "a:2", "--file", "names.toml")):
+        assert "Give two identities, or --file" in office.run("join", *typed, "--yes").aside
+    assert "Give a name, or --toml" in office.run("person", "Ada", "--toml").aside
 
 
 def test_an_accent_is_not_a_letter_of_another_script(persons: Persons) -> None:

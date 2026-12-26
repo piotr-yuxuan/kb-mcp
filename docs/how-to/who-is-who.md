@@ -63,6 +63,31 @@ kb-mcp take-back atlassian:acc-1 entra-1:a77
 Nothing is lost by a mistake: what you said is kept beside the documents, and changes none of
 them.
 
+## Keep what you said in a file
+
+The copy can be made again from your sources, and what you said of names cannot. Have it written
+down, with a line for each thing:
+
+```bash
+kb-mcp person --toml > names.toml
+```
+
+```toml
+"atlassian:acc-1" = "entra-1:a77"
+"Ada" = "Ada Example"
+```
+
+On the left stands an identity, and on the right another one of the same person; or a name, and whom
+it means. Such a file may be written by hand, and is taken in by another copy, once this one has
+read its sources:
+
+```bash
+kb-mcp join --file names.toml
+```
+
+It adds to what you said, and takes nothing back but another meaning of the same name. A line that
+cannot be taken, such as an identity that no source has mentioned, is named, with the reason.
+
 ## Ask about them
 
 ```bash

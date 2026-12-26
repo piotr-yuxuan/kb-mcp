@@ -220,8 +220,11 @@ All that is kept is in `kb.sqlite`; the sign-ins alone are in `sign-in.sqlite`.
 - **Why.** SQLite comes with Python, searches words, and settles by itself who writes, what
   happens when the machine stops half-way, and how several readers go on meanwhile. The sign-ins
   stand apart so that what answers the agents never opens them.
-- **Cost.** The documents are no longer files that another tool can search.
-- **Rejected.** Markdown files beside an index, with rules that keep the two in step.
+- **Cost.** The documents are no longer files that another tool can search. What I said of names and
+  of questions stands there too, and a copy in a new form would leave it behind: so it can be
+  printed as a file, and taken in from one.
+- **Rejected.** Markdown files beside an index, with rules that keep the two in step. A file of mine
+  that each start reads: it and the copy could say two things of one name.
 
 ### Meanings are compared one by one
 

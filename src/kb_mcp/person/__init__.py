@@ -107,6 +107,14 @@ class Persons:
             "INSERT OR REPLACE INTO person_meant VALUES (?, ?, ?)", (bare(name), name, whom)
         )
 
+    def take_in(self, said: str, whose: str) -> None:
+        """Say what a line of a file of mine does: whom a name means, or whose an identity is."""
+        # A name may hold a colon as an identity does: then a source gives it as a name.
+        if parted(said)[1] and not self._told().knows(bare(said)):
+            self.join(said, whose)
+        else:
+            self.mean(said, whose)
+
     def take_back(self, name: str, other: str | None = None) -> None:
         """Unsay one thing: whom a name means or, of two identities, that they are one person."""
         if other is None:
@@ -120,9 +128,12 @@ class Persons:
             raise RefusedError(message)
 
     def said(self) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
-        """Give what I said: the identities that I joined, and whom each name means."""
+        """Give what I said: the identities that I joined, and whom each name means.
+
+        Names come in the order in which I said them, as one may mean another that I had said.
+        """
         joined = self._kept.execute("SELECT one, other FROM person_joined").fetchall()
-        meant = self._kept.execute("SELECT name, whom FROM person_meant ORDER BY name").fetchall()
+        meant = self._kept.execute("SELECT name, whom FROM person_meant ORDER BY rowid").fetchall()
         return joined, meant
 
     def propose(self) -> list[tuple[Person, Person, tuple[str, str]]]:
@@ -172,7 +183,10 @@ class Persons:
 
     def _known(self, identity: str) -> None:
         if not self._told().bears(identity):
-            message = f"{_unmet(identity)}: ask by a name to see its identities."
+            message = (
+                f"No source says that {identity} is an identity: `kb-mcp person NAME` gives those"
+                " of a name."
+            )
             raise RefusedError(message)
 
     def _told(self) -> _Told:

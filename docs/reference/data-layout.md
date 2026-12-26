@@ -18,7 +18,8 @@ but for two things: what is gone from them, and what you said yourself, of perso
 questions.
 
 `PRAGMA user_version` gives the format of a file, which is 2. A program refuses a file of any
-other format, and changes nothing in it.
+other format, and changes nothing in it. What you typed can go to another copy all the same: the
+version that wrote the file prints it, by `kb-mcp person --toml` and `kb-mcp questions --yaml`.
 
 Any tool that reads SQLite can read them. Open them for reading alone: the tables may change
 with any version.

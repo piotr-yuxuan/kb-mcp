@@ -55,10 +55,23 @@ pred take_back_mean[pre, post: State, n: Name] {
   post.joined = pre.joined
   post.means = pre.means - n -> Identity
 }
+-- What a file of mine says.
+sig File { joins: Identity -> Identity, meanings: Name -> lone Identity }
+pred write_down[s: State, f: File] {
+  f.joins = s.joined
+  f.meanings = s.means
+}
+pred take_in[pre, post: State, f: File] {
+  post.bears = pre.bears
+  post.bare = pre.bare
+  post.joined = pre.joined + f.joins
+  post.means = pre.means ++ f.meanings
+}
 pred step[pre, post: State] {
   (some n: Name, i: Identity | meet[pre, post, n, i] or mean[pre, post, n, i]) or
   (some n: Name | meet_bare[pre, post, n] or take_back_mean[pre, post, n]) or
-  (some i, j: Identity | join[pre, post, i, j] or take_back_join[pre, post, i, j])
+  (some i, j: Identity | join[pre, post, i, j] or take_back_join[pre, post, i, j]) or
+  (some f: File | take_in[pre, post, f])
 }
 
 -- What somebody who asks is told: one person, by their identities, or those of several; or a name that is known alone.
@@ -94,7 +107,7 @@ pred ask[s: State, n: Name, t: Told] {
 assert NeverJoinedUnasked {
   all pre, post: State, i, j: Identity |
     step[pre, post] and j in same[post, i] and j not in same[pre, i] implies
-      (some x, y: Identity | join[pre, post, x, y])
+      (some x, y: Identity | join[pre, post, x, y]) or (some f: File | some f.joins and take_in[pre, post, f])
 }
 check NeverJoinedUnasked for 4
 
@@ -173,6 +186,14 @@ assert TakenBackIsAsBefore {
       implies c.joined = a.joined and c.means = a.means and c.bears = a.bears and c.bare = a.bare
 }
 check TakenBackIsAsBefore for 4
+
+-- "all that I said, and that holds still, is given as a file of mine"
+assert MyFileSaysAllISaid {
+  all a, b, c: State, f: File |
+    write_down[a, f] and no b.joined and no b.means and take_in[b, c, f]
+      implies c.joined = a.joined and c.means = a.means
+}
+check MyFileSaysAllISaid for 4
 
 -- "After the sources have mentioned people"
 run Story {

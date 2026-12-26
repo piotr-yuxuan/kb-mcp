@@ -27,6 +27,9 @@ identity bears the name, it is of somebody who is known by no identity.
 - join (identity, identity): I say that the two are one person.
 - mean (name, identity or name): I say whom the first name means where it stands without an identity.
 - take back: one thing that I said holds no more, and all else that I said stands.
+- write down: all that I said, and that holds still, is given as a file of mine, so that it outlives this copy.
+- take in (file): each thing that a file of mine says holds as if I said it now, and all else that I said stands. Of
+  one that cannot, such as an identity that no source has mentioned, I am told why.
 - propose: I am told which identities of two issuers bear one name and are not one person yet, so that I can join
   them.
 - ask (name or identity): one person is given, or those that the name could be, or nobody, where no source has

@@ -9,6 +9,7 @@ import yaml
 from kb_mcp.shared.refused import RefusedError
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable, Sequence
     from pathlib import Path
 
 
@@ -52,20 +53,49 @@ def question(said: object) -> tuple[str, str | None, list[str], list[str]]:
     return asked, name, groups, helps
 
 
-def expected(said: dict[str, object]) -> list[tuple[str, str]]:
-    """Give the words that answer a question of the file, each with its document."""
+def expected(said: dict[str, object]) -> list[tuple[str, str]] | None:
+    """Give the words that answer a question of the file, each with its document.
+
+    One of which it says neither what answers it nor that nothing does waits to be judged.
+    """
+    if not said.keys() & {"expected", "evidence"}:
+        return None
     refs = said.get("expected")
     words = said.get("evidence") or {}
     _see(
         {
             "expected, a list of refs, empty where nothing answers": isinstance(refs, list),
-            "evidence, words for each of these refs": isinstance(words, dict)
-            and all(isinstance(one, str) for one in words.values())
+            "evidence, words for each of these refs, or a list of them": isinstance(words, dict)
+            and all(isinstance(one, str) for some in words.values() for one in _several(some))
+            and all(words.values())
             and isinstance(refs, list)
             and sorted(words) == sorted(map(str, refs)),
         }
     )
-    return list(words.items())
+    return [(ref, one) for ref, some in words.items() for one in _several(some)]
+
+
+def written(
+    questions: Iterable[
+        tuple[str, str | None, Sequence[str], Sequence[str], Iterable[tuple[str, str]] | None]
+    ],
+) -> str:
+    """Write questions in the form that is read here: each its words, and what is known of it."""
+    said = []
+    for asked, name, groups, helps, answers in questions:
+        fields = {"id": name, "question": asked, "groups": [*groups], "partial": [*helps]}
+        one: dict[str, object] = {field: value for field, value in fields.items() if value}
+        if answers is not None:
+            words: dict[str, list[str]] = {}
+            for ref, some in answers:
+                words.setdefault(ref, []).append(some)
+            one |= {"expected": [*words], "evidence": words}
+        said.append(one)
+    return yaml.safe_dump(said, allow_unicode=True, sort_keys=False).rstrip()
+
+
+def _several(said: object) -> list[object]:
+    return said if isinstance(said, list) else [said]
 
 
 def _is_name(said: object) -> bool:
