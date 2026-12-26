@@ -111,7 +111,7 @@ assert NeverJoinedUnasked {
 }
 check NeverJoinedUnasked for 4
 
--- "whoever the source says is a program that writes by itself is none"
+-- "a program that writes by itself is none"
 assert AProgramIsNobody {
   all pre, post: State |
     no pre.bears.Name & OfProgram and step[pre, post] implies no post.bears.Name & OfProgram

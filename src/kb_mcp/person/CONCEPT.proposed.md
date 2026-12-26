@@ -40,8 +40,8 @@ for one person's.
 
 ## Words to use
 
-- person: what the program takes for one human; whoever the source says is a program that writes by itself is none, and
-  its words are marked as a program's
+- person: what the program takes for one human; a program that writes by itself is none, and its words are marked as a
+  program's
 - mention: one place where a source names somebody as who wrote, said or took part in something; a name that only
   stands in a text is none
 - name: how a source writes somebody; two that differ only in case, accents or spaces are one name
@@ -57,8 +57,8 @@ for one person's.
 ## What it is not
 
 A directory of staff: it knows nobody whom no source has mentioned. Nor a guess: two identities of one name stay two
-persons until I join them. Nor a judge of who is a program: the source says so, and where it says nothing, whoever wrote
-is taken for a person.
+persons until I join them. Nor a judge of who is a program: it goes by what the source says, and where the source
+says nothing, it takes a program for a person by mistake.
 
 ## Done here and nowhere else
 
