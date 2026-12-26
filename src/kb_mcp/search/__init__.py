@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import unicodedata
 from dataclasses import dataclass, replace
@@ -78,6 +79,8 @@ CREATE TABLE IF NOT EXISTS search_meaning (
 WEIGHTS = "4.0, 2.0, 1.0"
 # How many passages each way of finding brings, before the two are joined: no question goes deeper.
 DEEP = 200
+# Of so many passages, each meaning is looked up; of more, all are read at once, as that is faster.
+FEW = 5_000
 # With 20, the first place of one way wins against the twenty-fifth of both; with 60 it loses.
 FLAT = 20
 # How many values are told to somebody who asked for one that no text has.
@@ -411,12 +414,18 @@ class Search:
         asked = meaning.written()
         fits, values = narrowing.fitting()
         rows = self._kept.execute(
-            "SELECT p.id, m.meaning FROM search_passage p LEFT JOIN search_meaning m"  # noqa: S608
-            " ON m.digest = p.digest AND m.made_by = ? AND length(m.meaning) = ?"
-            f" WHERE p.id IN ({fits}) ORDER BY p.id",
-            (meaning.made_by, asked.nbytes, *values),
+            f"SELECT id, digest FROM search_passage WHERE id IN ({fits}) ORDER BY id",  # noqa: S608
+            values,
         ).fetchall()
-        learnt = [(row, vector) for row, vector in rows if vector is not None]
+        query = (
+            "SELECT digest, meaning FROM search_meaning WHERE made_by = ? AND length(meaning) = ?"
+        )
+        sought = [meaning.made_by, asked.nbytes]
+        if len(rows) <= FEW:
+            query += " AND digest IN (SELECT value FROM json_each(?))"
+            sought.append(json.dumps([digest for _, digest in rows]))
+        meant = dict(self._kept.execute(query, sought))
+        learnt = [(row, meant[digest]) for row, digest in rows if digest in meant]
         known = np.frombuffer(b"".join(vector for _, vector in learnt), dtype=np.float16)
         nearness = known.reshape(-1, asked.size).astype(np.float32) @ asked.astype(np.float32)
         nearest = np.argsort(-nearness, kind="stable")[:DEEP]

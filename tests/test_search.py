@@ -94,14 +94,22 @@ def test_words_alone_still_find(search: Search) -> None:
     assert found.not_learnt == 2
 
 
-def test_what_shares_only_the_meaning_is_found(search: Search) -> None:
-    """The operational principle: a question asked in other words than the passage's."""
-    search.put("a", "Invoices", [Part("We keep each invoice.")])
-    search.put("b", "Leave", [Part("Ask for leave a week before.")])
+@pytest.mark.parametrize("few", [0, 1_000])
+def test_what_shares_only_the_meaning_is_found(
+    search: Search, few: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The operational principle: a question asked in other words, however meanings are read."""
+    monkeypatch.setattr("kb_mcp.search.FEW", few)
+    search.put("a", "Invoices", [Part("We keep each invoice.", {"who": ("ada",)})])
+    search.put("b", "Leave", [Part("Ask for leave a week before.", {"who": ("bo",)})])
     for digest, text in search.to_learn("a model"):
         search.learn(digest, meaning(1, 0) if "invoice" in text else meaning(0, 1))
 
     assert words(search, "bills", meaning=meaning(1, 0.1))[0] == "We keep each invoice."
+    bo_alone = Narrowing([("who", frozenset({"bo"}))])
+    assert words(search, "bills", meaning=meaning(1, 0.1), narrowing=bo_alone) == [
+        "Ask for leave a week before."
+    ]
 
 
 @pytest.mark.parametrize("asked", [meaning(1, 0, made_by="a newer one"), meaning(1, 0, 0)])

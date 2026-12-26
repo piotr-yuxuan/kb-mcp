@@ -241,8 +241,9 @@ All that is kept is in `kb.sqlite`; the sign-ins alone are in `sign-in.sqlite`.
 
 The meaning of a question is compared with that of every passage, in memory.
 
-- **Why.** It is exact, needs no other library than numpy, and takes milliseconds for tens of
-  thousands of passages.
+- **Why.** It is exact, needs no other library than numpy, and takes about a third of a second for
+  50,000 passages, of which the comparison itself takes 7 ms, and the reading most of the rest. A
+  question narrowed to a person or a month takes less than a tenth of a second.
 - **Cost.** It grows with the copy: at some hundreds of thousands of passages, an index made for
   this would be needed.
 
