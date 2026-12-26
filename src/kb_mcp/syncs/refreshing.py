@@ -28,6 +28,8 @@ if TYPE_CHECKING:
 
 # How many documents a site is asked for at once: more would make it ask us to wait.
 FETCHES_AT_ONCE = 4
+# The seconds after which a wait for these fetches looks whether it was stopped.
+HEARS_EACH_S = 0.5
 # How many texts the model is given at once.
 TEXTS_AT_ONCE = 32
 # After how many documents, and how many batches of texts, a long run says where it stands.
@@ -125,7 +127,9 @@ def _fetched(reader: Reader, refs: list[str]) -> Iterator[tuple[str, Future[Docu
     try:
         for some in batched(refs, FETCHES_AT_ONCE, strict=False):
             coming = {ref: pool.submit(reader.fetch, ref) for ref in some}
-            wait(coming.values())
+            # Python may miss a Ctrl-C until a wait ends, and a busy site can take minutes.
+            while wait(coming.values(), timeout=HEARS_EACH_S).not_done:
+                pass
             yield from coming.items()
     finally:
         # Nothing is under way but after Ctrl-C, and a busy site may be waited for during minutes.
