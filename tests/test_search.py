@@ -9,6 +9,7 @@ from time import monotonic
 import pytest
 
 from kb_mcp.search import Limits, Meaning, Narrowing, Part, Search
+from kb_mcp.search.passages import cut
 from kb_mcp.shared.refused import RefusedError
 
 MONDAY = datetime(2026, 10, 19, tzinfo=UTC)
@@ -228,6 +229,35 @@ def test_a_long_block_is_cut_and_a_fence_is_not_a_heading(search: Search) -> Non
 
     assert all(len(one.words) <= 1_200 for one in found)
     assert {one.heading for one in found} == {""}
+
+
+@pytest.mark.parametrize(
+    ("piece", "ends"),
+    [
+        ("Rule {} says that no invoice of that year is kept for longer. ", "longer. "),
+        ("See the rule {} (it says that no invoice is kept!) ", "kept!) "),
+        ("| Region {} | Kept. Each invoice, for ten years, by its clerk |\n", "clerk |\n"),
+        ("- Region {} keeps each. None is lost, whatever its year\n", "year\n"),
+        ("region {} and then ", " "),
+        ("x{}", ""),
+    ],
+)
+def test_a_long_paragraph_is_cut_where_something_ends(piece: str, ends: str) -> None:
+    """The trade-off on the cut: after a line, a sentence, or a word, the first that there is."""
+    text = "".join(piece.format(number) for number in range(1_000))
+
+    cuts = cut([Part(text)], "")
+
+    assert len(cuts) > 3
+    assert all(600 <= len(one.words) <= 1_200 for one in cuts[:-1])
+    assert [one.words for one in cuts[:-1] if not one.words.endswith(ends)] == []
+
+
+def test_a_sentence_that_ends_early_is_no_place_to_cut() -> None:
+    """The trade-off on the cut: a passage is not made short to end with a sentence."""
+    cuts = cut([Part("It is late. " + "word " * 1_000)], "")
+
+    assert len(cuts[0].words) > 1_100
 
 
 @pytest.mark.parametrize("question", ["a AND (", "NEAR(", '"of', "the of", "col:umn"])

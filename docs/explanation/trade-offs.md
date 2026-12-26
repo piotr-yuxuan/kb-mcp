@@ -120,13 +120,15 @@ below the best one of their question, by words and by meaning.
 
 Passages are about 1,200 characters, cut between paragraphs, each with its heading and the last
 paragraphs of the one before it, where these fit in 240 characters. A heading is never parted
-from what stands below it.
+from what stands below it. A paragraph that is longer than a passage is cut after the last line that
+fits, such as a row of a table, else after the last sentence, else between two words.
 
 - **Why.** Of the four cuts that the program before this one compared, windows with an overlap
   ranked best. A single one leaves nothing to set.
 - **Cost.** Which size is best for real questions is not known. It is one number of
   `src/kb_mcp/search/passages.py`; to change it changes no concept, the next refresh cuts again
-  what was cut otherwise, and `kb-mcp evaluate` says whether it helped.
+  what was cut otherwise, and `kb-mcp evaluate` says whether it helped. To end with a line or a
+  sentence, a passage may be as short as half its size.
 
 ### Persons are never guessed
 

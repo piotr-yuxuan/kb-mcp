@@ -19,7 +19,9 @@ LONGEST_HEADING = 200
 
 HEADING = re.compile(r"(#{1,6})\s+(\S.*)")
 FENCE = re.compile(r"\s*(```+|~~~+)")
-SENTENCE_END = re.compile(r"[.!?\n]\s+|\s")
+# Where a paragraph too long for one passage may end, the best first: after a line, such as a row of
+# a table, whose cells may hold sentences; after a sentence, with what closes it; between two words.
+ENDS = (re.compile(r"\n"), re.compile(r"""[.!?][)\]"'*_]*\s+"""), re.compile(r"\s"))
 
 
 def with_titles(title: str, heading: str, words: str) -> str:
@@ -32,7 +34,7 @@ def with_titles(title: str, heading: str, words: str) -> str:
 CUT_BY = (
     f"paragraphs under their headings of {LONGEST_HEADING} characters at most, in passages of"
     f" {SIZE}, up to {SAID_AGAIN} of them said again, each read as"
-    f" {with_titles('title', 'heading', 'words')!r} (cut 1)"
+    f" {with_titles('title', 'heading', 'words')!r} (cut 2)"
 )
 
 
@@ -107,10 +109,12 @@ def _blocks(words: str, offset: int, part: int) -> Iterator[_Block]:
     for start, end, heading in _headed(words):
         rest = start
         while end - rest > SIZE:
-            ends = [found.end() for found in SENTENCE_END.finditer(words, rest, rest + SIZE)]
-            sentence = max((at for at in ends if at > rest + SIZE // 2), default=rest + SIZE)
-            yield _Block(offset + rest, offset + sentence, heading, part)
-            rest = sentence
+            # In its second half alone, else a passage would be too short to say much.
+            half, full = rest + SIZE // 2, rest + SIZE
+            places = ([one.end() for one in best.finditer(words, half, full)] for best in ENDS)
+            at = next((some[-1] for some in places if some), full)
+            yield _Block(offset + rest, offset + at, heading, part)
+            rest = at
         yield _Block(offset + rest, offset + end, heading, part)
 
 
