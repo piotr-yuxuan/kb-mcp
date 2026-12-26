@@ -78,8 +78,6 @@ def test_the_reader_of_the_guide_works(office: Office, monkeypatch: pytest.Monke
 def test_every_link_leads_somewhere() -> None:
     """A page that moved, or a heading that was written anew, breaks no other page."""
     pages = [ROOT / "README.md", ROOT / "AGENTS.md", *(ROOT / "docs").rglob("*.md")]
-    # It tells of the program before this one, and leaves once the new entries are accepted.
-    pages.remove(DOCS / "concepts.md")
     broken = [
         f"{page.relative_to(ROOT)}: {link}"
         for page in pages

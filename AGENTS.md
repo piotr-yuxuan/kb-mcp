@@ -66,10 +66,6 @@ written by `four-loops`, a program of the owner's that is not published yet: it 
 entries, tries their claims, and watches what one concept imports of another. Where it is not
 installed, say so, and go by the contracts of import-linter.
 
-- The concepts are being settled anew. Until the owner accepts the entry that takes a word
-  over, [the concepts page](docs/reference/concepts.md) says what the word meant in the
-  old code: it is material for the entries, and binds neither how many concepts there are
-  nor where one ends. A definition leaves that page in the step that accepts its entry.
 - No concept is defined by a source's own words, such as Confluence's space tree: every
   source is an equal.
 - Definitions are timeless: an entry says what a word means, and not what changed.

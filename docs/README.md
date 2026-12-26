@@ -34,8 +34,6 @@ reference gives the facts; an explanation says why.
 - [The figures of an evaluation](reference/evaluation-figures.md).
 - [The conversation archive](reference/conversation-archive.md): the format that a program must
   write for its conversations to be followed.
-- [Concepts](reference/concepts.md): what the words meant in the program before this one, until
-  the entries of the new one are accepted.
 
 ## Explanation
 
