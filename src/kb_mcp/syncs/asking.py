@@ -14,7 +14,7 @@ from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import SCOPE, WHO, tag_who
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Sequence
+    from collections.abc import Iterator, Sequence
 
     from kb_mcp.copy import Held
     from kb_mcp.search import Found, Passage
@@ -52,8 +52,8 @@ def ask(run: Run, question: str, narrowed: Narrowed, behind: Behind = START) -> 
         notes.append(f"Only passages that share words with the question were looked for: {error}")
     with begun(run, narrowed.within, behind.much) as answer:
         narrowing, open_names = _narrow(run, narrowed)
-        found = run.search.ask(question, means, narrowing).limited(run.limits)
-        quote(answer, found, run.copy.open)
+        found = run.search.ask(question, means, narrowing)
+        quote(run, answer, found)
     return told(answer, found, notes + open_names, behind)
 
 
@@ -71,11 +71,11 @@ def told(answer: Answer, found: Found, notes: Sequence[str] = (), behind: Behind
             " is not known, which `kb-mcp refresh` learns as far as the model can say it."
         )
     given = found.passages[: behind.much + len(answer.quoted)]
-    more = f"Ask again with skip {Behind.of(_given(given))}"
-    beyond = "A search goes no deeper than this: ask something narrower." if found.deeper else ""
-    if weaker := len(found.passages) - len(given):
-        beyond = f"{weaker} passages that match less well were left out. {more} to see them."
-    return answer.give(notes, more=f"{more}.", beyond=beyond)
+    return answer.give(
+        notes,
+        more=f"Ask again with skip {Behind.of(_given(given))}.",
+        beyond="A search goes no deeper than this: ask something narrower." if found.deeper else "",
+    )
 
 
 def _given(passages: Sequence[Passage]) -> list[str]:
@@ -117,16 +117,12 @@ def meaning(run: Run, question: str) -> Meaning:
     return Meaning(model.made_by(), model.meaning_of_question(question))
 
 
-def quote(answer: Answer, found: Found, opened: Callable[[str], Held]) -> None:
-    """Quote what was found, the best first, until the answer is full.
-
-    What is beyond the limits is quoted only once all that is within them was given.
-    """
-    within = found.passages[answer.already : found.within]
-    for passage in within or found.passages[answer.already :]:
+def quote(run: Run, answer: Answer, found: Found) -> None:
+    """Quote what was found, the best first, until the answer is full."""
+    for passage in found.passages[answer.already :]:
         answer.quote(
             *(
-                _item(opened(one.ref), one.words, one.heading, one.start)
+                _item(run.copy.open(one.ref), one.words, one.heading, one.start)
                 for one in (passage, *passage.also)
             )
         )

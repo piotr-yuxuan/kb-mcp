@@ -71,10 +71,6 @@ SEED = 11
 RARE = 0.05
 # Shares such as a third do not add up to nothing exactly.
 NOTHING = 1e-9
-# How much of what I expected I may be ready to lose for shorter answers.
-LOSSES = (0, 0.01, 0.02, 0.05)
-# On fewer questions than this, one half says nothing of the other.
-ENOUGH = 20
 
 # What came to a question, the best first: each time some words, and the refs of their documents.
 type Came = Sequence[tuple[Sequence[str], str]]
@@ -302,53 +298,6 @@ def _had_alone(trial: Trial, other: Trial) -> str:
     """Say what decided one trial and not the other, but for what I chose."""
     had = [one for one in trial.tuned if one not in other.tuned]
     return f" Trial {trial.number} had {', '.join(had)}." if had else ""
-
-
-@dataclass(frozen=True, slots=True)
-class Shorter:
-    """Limits that shorten the answers, and what came within them to questions that I set apart."""
-
-    limits: str
-    share: float
-    quoted: float
-    questions: int
-
-    def __str__(self) -> str:
-        """Say how much came, and in how many characters."""
-        return (
-            f"Limits {self.limits}: {self.share:.3f} of what you expected came, over"
-            f" {self.questions} questions; an answer quoted {self.quoted:,.0f} characters on"
-            " average."
-        )
-
-
-def shorter(came: Mapping[str, Sequence[Came]], asked: Sequence[Question]) -> list[Shorter]:
-    """Give, for each loss that I may accept, the limits with the shortest answers.
-
-    `came` holds, for each of the limits that were tried, what came to each question; the first
-    leave nothing out. They are chosen on every other question, and measured on those between: the
-    best of so many is in part so by chance, and only there.
-    """
-    if len(asked) < ENOUGH:
-        return []
-    measured = np.array(
-        [
-            [question.measured(_ranked(one)) for question, one in zip(asked, quoted, strict=True)]
-            for quoted in came.values()
-        ]
-    )
-    share, _, quoted = measured[:, ::2].mean(axis=1).T
-    chosen = []
-    for loss in LOSSES:
-        fitting = np.flatnonzero(share >= share[0] - loss - NOTHING)
-        chosen.append(int(fitting[np.argmin(quoted[fitting])]))
-    apart = measured[:, 1::2]
-    share, _, quoted = apart.mean(axis=1).T
-    names = list(came)
-    return [
-        Shorter(names[at], float(share[at]), float(quoted[at]), apart.shape[1])
-        for at in dict.fromkeys((0, *chosen))
-    ]
 
 
 def _ranked(came: Came) -> Iterator[tuple[int, str, str]]:

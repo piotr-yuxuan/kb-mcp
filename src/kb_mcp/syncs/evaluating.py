@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import cache
 from typing import TYPE_CHECKING
 
 from kb_mcp import evaluation
-from kb_mcp.answer import ROOM, Answer
+from kb_mcp.answer import ROOM
 from kb_mcp.copy import seen
 from kb_mcp.evaluation import Comparison, UnheldError, see_held
-from kb_mcp.search import TUNED, Limits, see_askable
+from kb_mcp.search import TUNED, see_askable
 from kb_mcp.shared import moments
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking
@@ -26,11 +25,6 @@ if TYPE_CHECKING:
 WAYS = {"words": (True, False), "meaning": (False, True), "both": (True, True)}
 # Those that are tried where I name none.
 USUAL = ("words", "both")
-# The limits that are tried, none first. Meanings lie closer together than words do: a small share
-# of the best one would leave nothing out.
-WORDS_TRIED = tuple(tenth / 10 for tenth in range(10))
-MEANING_TRIED = (0, 0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 0.975)
-
 
 # The number of the form of the figures: `docs/reference/evaluation-figures.md` gives the form.
 FIGURES = 1
@@ -41,7 +35,7 @@ class Tried:
     """A trial, what else is said of it, and its figures: numbers and refs, and nobody's words."""
 
     trial: Trial
-    more: tuple[object, ...]
+    more: Sequence[str]
     figures: dict[str, object]
 
 
@@ -108,7 +102,7 @@ def take_in(run: Run, one: object, before: set[tuple[str, str | None]]) -> list[
 def evaluate(run: Run, ways: Sequence[str]) -> tuple[Iterator[Tried], list[tuple[Question, str]]]:
     """Ask each question that I judged in each way, and give those left out, each with why.
 
-    Each trial comes as it ends, with the limits that would have shortened its answers.
+    Each trial comes as it ends.
     """
     asked, left_out = run.evaluation.to_ask(lambda ref: run.copy.open(ref).document.text)
     return (_try(run, way, asked) for way in ways), left_out
@@ -137,40 +131,27 @@ def compare(run: Run, number: int, others: Sequence[int]) -> list[Comparison]:
 
 
 def _try(run: Run, way: str, asked: Sequence[Question]) -> Tried:
-    """Ask in one way, and keep of each golden question what the first answer to it quotes.
-
-    What was found is quoted again within other limits, and kept nowhere.
-    """
+    """Ask in one way, and keep of each golden question what the first answer to it quotes."""
     by_words, by_meaning = WAYS[way]
-    tried = [
-        Limits(words, meaning)
-        for words in (WORDS_TRIED if by_words else (0,))
-        for meaning in (MEANING_TRIED if by_meaning else (0,))
-    ]
     chosen, not_learnt = way, 0
     came: dict[int, Came] = {}
-    within: dict[Limits, list[Came]] = {limits: [] for limits in tried}
     measured, for_nothing = [], []
     for number, question in enumerate(asked, 1):
         begun = run.machine.clock()
         meaning = asking.meaning(run, question.words) if by_meaning else None
         meant = run.machine.clock()
         with asking.begun(run) as answer:
-            all_found = run.search.ask(question.words if by_words else "", meaning)
-            found = all_found.limited(run.limits)
-            opened = cache(run.copy.open)
-            asking.quote(answer, found, opened)
+            found = run.search.ask(question.words if by_words else "", meaning)
+            asking.quote(run, answer, found)
             written = asking.told(answer, found)
             ended = run.machine.clock()
-            quoted = _came(answer)
-            if question.golden:
-                came[question.number] = quoted
-                for limits in tried:
-                    again = Answer(())
-                    asking.quote(again, all_found.limited(limits), opened)
-                    within[limits].append(_came(again))
-            else:
-                for_nothing.append(sum(len(words) for _, words in quoted))
+            quoted = [
+                ([one.ref for one in (item, *item.also)], item.words) for item in answer.quoted
+            ]
+        if question.golden:
+            came[question.number] = quoted
+        else:
+            for_nothing.append(sum(len(words) for _, words in quoted))
         passages = [
             ([one.ref for one in (each, *each.also)], each.words) for each in found.passages
         ]
@@ -189,21 +170,18 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Tried:
             chosen, not_learnt = f"{way}, by {meaning.made_by}", found.not_learnt
         if number % 10 == 0:
             run.tell(f"{way}: {number} of {len(asked)} questions asked")
-    golden = [question for question in asked if question.golden]
-    shorter = evaluation.shorter({str(one): quoted for one, quoted in within.items()}, golden)
     # What was forgotten meanwhile is written and taken out again: no byte of it may stay.
     with run.for_good():
         tuned = (
             *run.search.stock(),
             *TUNED,
             f"{ROOM} characters to an answer",
-            *([f"limits {run.limits}"] if run.limits != Limits() else []),
             f"{not_learnt} passages of which the model had not said the meaning",
         )
         trial = run.evaluation.tried(chosen, tuned, run.machine.now(), came, run.copy.has)
     return Tried(
         trial,
-        (*evaluation.for_nothing(trial, for_nothing), *shorter),
+        evaluation.for_nothing(trial, for_nothing),
         {
             "number": trial.number,
             "chosen": trial.chosen,
@@ -212,8 +190,3 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Tried:
             "questions": measured,
         },
     )
-
-
-def _came(answer: Answer) -> Came:
-    """Give what an answer quotes: some words each time, and the refs that hold them."""
-    return [([one.ref for one in (item, *item.also)], item.words) for item in answer.quoted]

@@ -25,8 +25,7 @@ $ kb-mcp ask "ledger" --having colour=red
 kb-mcp: No text has a colour: ask by kind, label, status, transcript.
 ```
 
-An answer holds about four pages, or less where you have [set
-limits](judge-the-search.md#shorten-the-answers). When there is more, its last line says how to go on, such as
+An answer holds about four pages. When there is more, its last line says how to go on, such as
 `Ask again with skip 8-ab12cd34`:
 
 ```bash

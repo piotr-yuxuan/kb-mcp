@@ -10,8 +10,6 @@ import json
 import re
 import unicodedata
 from dataclasses import dataclass, replace
-from itertools import compress
-from operator import not_
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -25,17 +23,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection, Iterable, Iterator, Sequence
     from datetime import datetime
 
-__all__ = [
-    "TUNED",
-    "Found",
-    "Limits",
-    "Meaning",
-    "Narrowing",
-    "Part",
-    "Passage",
-    "Search",
-    "see_askable",
-]
+__all__ = ["TUNED", "Found", "Meaning", "Narrowing", "Part", "Passage", "Search", "see_askable"]
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS search_passage (
@@ -172,8 +160,7 @@ class Narrowing:
 class Passage:
     """Some words of one text, as they stand there, where they stand, and how they were found.
 
-    Each way that found it says how good it is, as a share of the best that this way found. `alike`
-    is the same for all those that say the same, in the same words, and `also` are these.
+    `alike` is the same for all those that say the same, in the same words, and `also` are these.
     """
 
     ref: str
@@ -181,71 +168,24 @@ class Passage:
     words: str
     start: int
     alike: str | None = None
-    by_words: float | None = None
-    by_meaning: float | None = None
+    by_words: int | None = None
+    by_meaning: int | None = None
     also: tuple[Passage, ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class Limits:
-    """How good a passage must be, as a share of the best one, by its words or by its meaning.
-
-    One that comes up to either is within them. With 0 and 0, every passage is.
-    """
-
-    words: float = 0
-    meaning: float = 0
-
-    @classmethod
-    def read(cls, said: str) -> Limits:
-        """Read two shares, such as 0.4 0.85."""
-        try:
-            words, meaning = map(float, said.split())
-            known = 0 <= words <= 1 and 0 <= meaning <= 1
-        except ValueError:
-            known = False
-        if not known:
-            message = (
-                f"The limits {said} are not two shares from 0 to 1, for words and for meaning, such"
-                " as 0.4 0.85: `kb-mcp evaluate` gives some to choose from."
-            )
-            raise RefusedError(message)
-        return cls(words, meaning)
-
-    def __str__(self) -> str:
-        """Give them as I set them."""
-        return f"{self.words:g} {self.meaning:g}"
-
-    def hold(self, passage: Passage) -> bool:
-        """Say whether a passage is within them."""
-        by_words, by_meaning = passage.by_words, passage.by_meaning
-        return (by_words is not None and by_words >= self.words) or (
-            by_meaning is not None and by_meaning >= self.meaning
-        )
 
 
 @dataclass(frozen=True, slots=True)
 class Found:
     """The passages that a question found, the best first, and what its search left out.
 
-    So many of them are `within` the limits that were set, and stand before the others.
     `not_learnt` counts the passages that could not be found by their meaning, and `undated` those
     that a narrowing to some time leaves out because nothing says of when they are. `deeper` says
     that there may be more, deeper than the search goes.
     """
 
     passages: tuple[Passage, ...]
-    within: int
     not_learnt: int
     undated: int
     deeper: bool
-
-    def limited(self, limits: Limits) -> Found:
-        """Put those that are within these limits first; each side keeps its order."""
-        held = [limits.hold(one) for one in self.passages]
-        good = compress(self.passages, held)
-        weak = compress(self.passages, map(not_, held))
-        return replace(self, passages=(*good, *weak), within=sum(held))
 
 
 class Search:
@@ -384,33 +324,25 @@ class Search:
         message = f"No text has a {name}: ask by {others}."
         raise RefusedError(message)
 
-    def by_words(self, question: str, narrowing: Narrowing) -> dict[int, float]:
-        """Find the passages that share the words of a question, the best first.
-
-        Each comes with how good it is, as a share of the best one.
-        """
+    def by_words(self, question: str, narrowing: Narrowing) -> list[int]:
+        """Find the passages that share the words of a question, the best first."""
         # An accent typed apart from its letter would cut the word in two.
         said = WORD.findall(unicodedata.normalize("NFC", question))
         words = [word for word in said if word.casefold() not in EMPTY] or said
         if not words:
-            return {}
+            return []
         fits, values = narrowing.fitting()
         asked = " OR ".join(f'"{word}"' for word in dict.fromkeys(words))
         rows = self._kept.execute(
             # The plus has the words looked for once, and not anew for each passage that fits.
-            f"SELECT rowid, bm25(search_words, {WEIGHTS}) AS found FROM search_words"  # noqa: S608
-            f" WHERE search_words MATCH ? AND +rowid IN ({fits})"
-            f" ORDER BY found, rowid LIMIT {DEEP}",
+            f"SELECT rowid FROM search_words WHERE search_words MATCH ? AND +rowid IN ({fits})"  # noqa: S608
+            f" ORDER BY bm25(search_words, {WEIGHTS}), rowid LIMIT {DEEP}",
             (asked, *values),
-        ).fetchall()
-        # The better a passage, the further below nothing its number is.
-        return {row: number / rows[0][1] for row, number in rows}
+        )
+        return [row for (row,) in rows]
 
-    def by_meaning(self, meaning: Meaning, narrowing: Narrowing) -> tuple[dict[int, float], int]:
-        """Find the passages nearest to a meaning, and count those that cannot be compared.
-
-        Each comes with how near it is, as a share of the nearest one.
-        """
+    def by_meaning(self, meaning: Meaning, narrowing: Narrowing) -> tuple[list[int], int]:
+        """Find the passages nearest to a meaning, and count those that cannot be compared."""
         asked = meaning.written()
         fits, values = narrowing.fitting()
         rows = self._kept.execute(
@@ -429,12 +361,7 @@ class Search:
         known = np.frombuffer(b"".join(vector for _, vector in learnt), dtype=np.float16)
         nearness = known.reshape(-1, asked.size).astype(np.float32) @ asked.astype(np.float32)
         nearest = np.argsort(-nearness, kind="stable")[:DEEP]
-        # Where even the nearest points elsewhere, nothing tells the others from it.
-        best = max(nearness[nearest[0]], 0) if learnt else 0
-        # One that points away from the question is as far below as can be, and no further.
-        shares = np.maximum(nearness[nearest], 0) / best if best else np.ones(len(nearest))
-        found = {learnt[at][0]: float(share) for at, share in zip(nearest, shares, strict=True)}
-        return found, len(rows) - len(learnt)
+        return [learnt[at][0] for at in nearest], len(rows) - len(learnt)
 
     def ask(
         self, question: str, meaning: Meaning | None = None, narrowing: Narrowing | None = None
@@ -447,7 +374,7 @@ class Search:
             see_askable(question)
         narrowing = narrowing or Narrowing()
         by_words = self.by_words(question, narrowing)
-        by_meaning, not_learnt = {}, 0
+        by_meaning, not_learnt = [], 0
         if meaning is not None:
             by_meaning, not_learnt = self.by_meaning(meaning, narrowing)
         worth: dict[int, float] = {}
@@ -462,16 +389,14 @@ class Search:
         found = {
             row: Passage(
                 *said,
-                by_words=by_words.get(row),
-                by_meaning=by_meaning.get(row),
+                by_words=by_words.index(row) + 1 if row in by_words else None,
+                by_meaning=by_meaning.index(row) + 1 if row in by_meaning else None,
             )
             for row, *said in rows
         }
         best = (found[row] for row in sorted(worth, key=lambda row: (-worth[row], row)))
-        passages = tuple(self._once(best, narrowing))
         return Found(
-            passages,
-            len(passages),
+            tuple(self._once(best, narrowing)),
             not_learnt,
             self._undated(narrowing),
             deeper=DEEP in (len(by_words), len(by_meaning)),

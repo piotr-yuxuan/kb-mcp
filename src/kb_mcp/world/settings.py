@@ -22,13 +22,11 @@ if TYPE_CHECKING:
     import httpx
 
 PREFIX = "KB_MCP_"
-IN_FILE = ("data_dir", "model", "model_url", "limits")
+IN_FILE = ("data_dir", "model", "model_url")
 # What proves who I am comes from the environment of one run alone, and is never kept.
 LENT = ("site", "site_email", "site_token")
 MODEL = "qwen3-embedding:0.6b"
 MODEL_URL = "http://127.0.0.1:11434"
-# Of the passages that a question finds: these leave none out.
-LIMITS = "0 0"
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,15 +44,11 @@ class Machine:
 
 @dataclass(frozen=True, slots=True)
 class Settings:
-    """Where the copy is kept, which model says what texts mean, and what I lend for this run.
-
-    `limits` say how good a passage must be, for the search to read.
-    """
+    """Where the copy is kept, which model says what texts mean, and what I lend for this run."""
 
     folder: Path
     model: str
     model_url: str
-    limits: str = LIMITS
     model_key: str | None = field(default=None, repr=False)
     lent: Mapping[str, Mapping[str, str]] = field(default_factory=dict, repr=False)
 
@@ -72,7 +66,6 @@ def load(machine: Machine, data_dir: str | None = None) -> Settings:
         folder=files.folder(folder, machine.home) if folder else _own_folder(machine),
         model=said.get("model", MODEL),
         model_url=_server(said.get("model_url", MODEL_URL)),
-        limits=said.get("limits", LIMITS),
         model_key=said.get("model_key"),
         lent=_lent(said),
     )

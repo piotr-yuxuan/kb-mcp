@@ -8,7 +8,7 @@ from time import monotonic
 
 import pytest
 
-from kb_mcp.search import Limits, Meaning, Narrowing, Part, Search
+from kb_mcp.search import Meaning, Narrowing, Part, Search
 from kb_mcp.search.passages import cut
 from kb_mcp.shared.refused import RefusedError
 
@@ -125,64 +125,6 @@ def test_two_models_are_not_compared(search: Search, asked: Meaning) -> None:
     assert [one.by_meaning for one in found.passages] == [None]
     assert found.not_learnt == 1
     assert len(search.to_learn("a newer one")) == 1
-
-
-def test_what_is_beyond_the_limits_comes_last(search: Search) -> None:
-    """The operational principle: after all that comes up to them in one way, and is not lost."""
-    texts = {
-        "both": ("Invoices are kept: invoice by invoice.", (1, 0)),
-        "words": ("An invoice, an invoice, an invoice.", (0, 1)),
-        "meaning": ("Bills are retained.", (1, 0.1)),
-        "neither": ("Of the many things that somebody said that day, one was the invoice.", (0, 1)),
-    }
-    for ref, (said, _) in texts.items():
-        search.put(ref, "", [Part(said)])
-    for digest, text in search.to_learn("a model"):
-        direction = next(means for said, means in texts.values() if said in text)
-        search.learn(digest, meaning(*direction))
-
-    found = search.ask("invoice", meaning=meaning(1, 0))
-    limited = found.limited(Limits(0.7, 0.9))
-
-    assert found.within == 4
-    assert limited.within == 3
-    assert [one.ref for one in limited.passages][3] == "neither"
-    assert set(limited.passages) == set(found.passages)
-    kept = [one.ref for one in found.passages if one.ref != "neither"]
-    assert [one.ref for one in limited.passages][:3] == kept
-    assert found.limited(Limits(1, 1)).within == 2
-
-
-def test_no_limit_leaves_nothing_out(search: Search) -> None:
-    """The word limit: with 0 and 0, what points away from the question comes in its turn too."""
-    search.put("a", "A", [Part("An invoice.")])
-    search.put("b", "B", [Part("Rota.")])
-    for (digest, _), direction in zip(search.to_learn("a model"), [(1, 0), (-1, 0.1)], strict=True):
-        search.learn(digest, meaning(*direction))
-
-    found = search.ask("invoice", meaning=meaning(1, 0))
-
-    assert found.limited(Limits(0, 0)) == found
-    assert found.within == 2
-
-
-def test_what_points_elsewhere_is_as_good_as_the_nearest(search: Search) -> None:
-    """The operational principle: where nothing is near, no limit tells one from another."""
-    search.put("a", "A", [Part("Leave.")])
-    search.put("b", "B", [Part("Rota.")])
-    for number, (digest, _) in enumerate(search.to_learn("a model"), 1):
-        search.learn(digest, meaning(-number, 1))
-
-    found = search.ask("zebra", meaning=meaning(1, 0))
-
-    assert found.limited(Limits(1, 1)).within == 2
-
-
-@pytest.mark.parametrize("said", ["", "0.4", "0.4 0.8 1", "40 85", "0.4 nan", "-0.1 0", "a b"])
-def test_what_is_no_share_is_refused(said: str) -> None:
-    """The message says which limits there are to set."""
-    with pytest.raises(RefusedError, match="not two shares from 0 to 1, for words and for meaning"):
-        Limits.read(said)
 
 
 def test_a_search_says_how_deep_it_went(search: Search) -> None:

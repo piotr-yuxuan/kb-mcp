@@ -88,7 +88,7 @@ def main() -> int:
                 failed.append(f"{name} was not tried")
                 continue
             # What else a command says may name a site or a folder of mine.
-            told += re.findall(r"^(?:Trial|Between|Limits) .*\n", said, re.MULTILINE)
+            told += re.findall(r"^(?:Trial|Between) .*\n", said, re.MULTILINE)
             control = control or re.findall(r"^Trial (\d+), both", said, re.MULTILINE)[-1]
         Path(folder, "trials.txt").write_text("".join(told), encoding="utf-8")
         moment = f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}"
