@@ -106,6 +106,28 @@ def test_ctrl_c_waits_for_no_busy_site(office: Office) -> None:
     assert "kb-mcp: stopped. What came before that is kept." in said
 
 
+def test_a_ctrl_c_that_wakes_nobody_is_not_lost(office: Office) -> None:
+    """The same, where the wait goes on: here the thread that asks the site gets the signal."""
+    # The pause has the program be waiting by then, else it would hear of the signal at once.
+    lost = "def heard(s): time.sleep(0.3); signal.raise_signal(signal.SIGINT); time.sleep(s)\n"
+    busy = f"import signal\n{BUSY.replace('office = ', lost + 'office = ', 1)}"
+
+    done = subprocess.run(
+        [
+            *(sys.executable, "-c", busy.replace("wait=time.sleep", "wait=heard")),
+            *("refresh", "--yes", str(office.home / "other")),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=20,
+        env={"PATH": os.environ["PATH"], "HOME": str(office.home), "PYTHONPATH": "."},
+    )
+
+    assert done.returncode == 130
+    assert "kb-mcp: stopped. What came before that is kept." in done.stderr
+
+
 @pytest.mark.parametrize("said", [("ask", "a", "--skip", "-1"), ("read", "wiki:1", "--start", "x")])
 def test_where_to_go_on_is_what_an_answer_said(
     office: Office, said: tuple[str, ...], capsys: pytest.CaptureFixture[str]
