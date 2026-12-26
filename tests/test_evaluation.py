@@ -8,6 +8,7 @@ import re
 import sqlite3
 from dataclasses import replace
 from datetime import UTC, datetime
+from importlib.metadata import version
 from typing import TYPE_CHECKING
 
 import pytest
@@ -68,6 +69,7 @@ def test_what_is_taken_out_is_kept_nowhere(evaluation: Evaluation) -> None:
     first, second = evaluation.keep("Who pays?"), evaluation.keep("Who else?")
     evaluation.judge(first, [("wiki:1", "Ada pays"), ("wiki:2", "Bo pays")])
     evaluation.judge(second, [("wiki:2", "Bo pays")])
+    evaluation.know(second, "q-2", [], ["wiki:1", "wiki:3"])
     bo = (["wiki:2"], "Bo pays")
     trial = evaluation.tried(
         "words",
@@ -82,6 +84,7 @@ def test_what_is_taken_out_is_kept_nowhere(evaluation: Evaluation) -> None:
     evaluation.take_out("wiki:1")
 
     assert [one.expected for one in evaluation.questions()] == [None, (("wiki:2", "Bo pays"),)]
+    assert evaluation.questions()[1].helps == ("wiki:3",)
     evaluation.judge(first, [("wiki:1", "Ada pays")])
     for one in (trial, missed):
         assert evaluation.trial(one.number).shares == {second: 1.0}
@@ -245,10 +248,147 @@ def test_the_figures_hold_no_question(office: Office) -> None:
 
     said = office.run("evaluate", "--figures", str(figures), "--yes")
 
-    assert [one["shares"] for one in json.loads(figures.read_text())] == [{"1": 0.0}, {"1": 1.0}]
+    assert "Trial 2" in said.out
     for told in (said.out, said.aside, figures.read_text()):
         assert "bills" not in told
         assert "invoice" not in told
+
+
+BANK = """
+- {id: q-1, question: 'When do we pause the queue?', groups: [ops, en], expected: ['2'],
+   evidence: {'2': Pause the queue}, partial: ['1', '77']}
+- {id: q-2, question: 'How long are bills retained?', expected: ['1'], evidence: {'1': ten years}}
+- {id: none-1, question: 'Who won the queue?', expected: []}
+- {id: lost-1, question: 'Where?', groups: [ops], expected: ['77'], evidence: {'77': s3cr3t}}
+- {id: lost-2, question: 'Whence?', expected: ['1'], evidence: {'1': s3cr3t}}
+- {id: lost-3, question: 'Whither?', expected: ['1']}
+"""
+
+
+def measured(office: Office, *said: str) -> dict:
+    """Try ways of searching, and give what the file of figures says."""
+    path = office.home / f"figures-{len(list(office.home.iterdir()))}.json"
+    assert office.run("evaluate", *said, "--figures", str(path), "--yes").status == 0
+    return json.loads(path.read_text())
+
+
+def test_the_figures_say_where_each_answer_stood(office: Office) -> None:
+    """The action explain, as docs/reference/evaluation-figures.md gives the form of the file."""
+    bank = office.home / "bank.yaml"
+    bank.write_text(BANK)
+    office.run("refresh", "--yes")
+    told = office.run("judge", "--file", str(bank), "--yes").aside
+    assert "Question 1: 77, which helps in part, is not in the copy." in told
+
+    figures = measured(office, "--way", "words", "--way", "both")
+
+    assert (figures["format"], figures["program"]) == (1, version("kb-mcp"))
+    words, both = figures["trials"]
+    assert (words["number"], words["chosen"], words["at"][:10]) == (1, "words", "2026-12-01")
+    assert "14000 characters to an answer" in words["tuned"]
+    first, second, nothing = words["questions"]
+    assert first["quoted"][0].pop("characters") == len("## Steps\n\nPause the queue, then undo.")
+    assert first.pop("characters") > 200
+    assert first == {
+        "number": 1,
+        "name": "q-1",
+        "groups": ["ops", "en"],
+        "expected": [{"ref": "wiki:2", "document": 1, "words": 1}],
+        "partial": [{"ref": "wiki:1", "document": 0}],
+        "found": 1,
+        "quoted": [
+            {"refs": ["wiki:2"], "holds": [{"expected": 0, "ends": pytest.approx(25, abs=2)}]}
+        ],
+        "model_s": 0.25,
+        "search_s": 0.25,
+    }
+    assert second["expected"] == [{"ref": "wiki:1", "document": 0, "words": 0}]
+    assert (second["found"], second["quoted"]) == (0, [])
+    assert (nothing["name"], nothing["expected"], nothing["found"]) == ("none-1", [], 1)
+    assert nothing["quoted"][0]["holds"] == []
+    assert both["questions"][1]["expected"][0]["words"] > 0
+    assert both["questions"][0]["partial"] == [{"ref": "wiki:1", "document": 2}]
+    assert figures["left_out"] == [
+        {"number": number, "name": f"lost-{lost}", "groups": groups, "why": why}
+        for number, lost, groups, why in (
+            (4, 1, ["ops"], "the copy does not know a document that your file names"),
+            (5, 2, [], "a document does not hold the words that your file gives"),
+            (6, 3, [], "your file does not say what answers it"),
+        )
+    ]
+
+
+def test_what_nothing_answers_is_counted_apart(office: Office) -> None:
+    """WhatHelpsAnswersNothing: such a question changes no share, and what came is kept nowhere."""
+    bank = office.home / "bank.yaml"
+    bank.write_text(BANK)
+    office.run("refresh", "--yes")
+    office.run("judge", "--file", str(bank), "--yes")
+
+    said = office.run("evaluate", "--way", "words", "--yes").out
+
+    assert "Trial 1, words: 0.500 of what you expected came, over 2 questions" in said
+    assert re.search(r"Trial 1, for 1 questions that nothing answers: an answer quoted \d+", said)
+    assert "Left out: question 4 (lost-1), as the copy does not know a document" in said
+    with office.opened() as run:
+        assert set(run.evaluation.trial(1).shares) == {1, 2}
+
+
+def test_a_name_is_the_same_in_every_copy(office: Office) -> None:
+    """The state, the name by which I know a question: a number is that of one copy alone."""
+    office.run("refresh", "--yes")
+    asked = {"q-1": ("Who pauses?", "queue"), "q-2": ("Who undoes?", "undo")}
+    names = []
+    for order in (("q-1", "q-2"), ("q-2", "q-1")):
+        bank = office.home / f"{order[0]}.yaml"
+        bank.write_text(
+            "".join(
+                f"- {{id: {one}, question: '{asked[one][0]}', expected: ['2'],"
+                f" evidence: {{'2': {asked[one][1]}}}}}\n"
+                for one in order
+            )
+        )
+        office.run("judge", "--file", str(bank), "--data-dir", str(office.home / order[0]), "--yes")
+        office.run("judge", "--file", str(bank), "--yes")
+        names.append(
+            [(one["number"], one["name"]) for one in measured(office)["trials"][0]["questions"]]
+        )
+    assert names[0] == names[1] == [(1, "q-1"), (2, "q-2")]
+
+    # The file has other words for the question now: its name goes with them.
+    bank.write_text("- {id: q-1, question: 'Who halts?', expected: ['2'], evidence: {'2': queue}}")
+    office.run("judge", "--file", str(bank), "--yes")
+    listed = office.run("questions").out
+    assert "1. Who pauses?" in listed
+    assert "3 (q-1). Who halts?" in listed
+
+
+def test_a_question_is_left_out_until_i_judge_it(office: Office) -> None:
+    """The action judge: what I say last counts, whether by a file or not."""
+    bank = office.home / "bank.yaml"
+    bank.write_text(BANK)
+    office.run("refresh", "--yes")
+    office.run("judge", "--file", str(bank), "--yes")
+    assert "Whence?\n   not judged: a document does not hold" in office.run("questions").out
+
+    office.run("judge", "5", "wiki:1", "each invoice", "--yes")
+
+    said = office.run("evaluate", "--way", "words", "--yes").out
+    assert "lost-1" in said
+    assert "lost-2" not in said
+
+
+def test_a_copy_from_before_takes_names(office: Office) -> None:
+    """The state: what was kept before questions had names is kept, and none is asked for."""
+    office.run("refresh", "--yes")
+    office.run("judge", KEPT, "wiki:1", TEN_YEARS, "--yes")
+    with contextlib.closing(sqlite3.connect(office.folder / "kb.sqlite")) as kept, kept:
+        kept.execute("DROP TABLE evaluation_known")
+        kept.execute("DROP TABLE evaluation_helps")
+
+    (asked,) = measured(office, "--way", "words")["trials"][0]["questions"]
+
+    assert (asked["name"], asked["groups"], asked["partial"]) == (None, [], [])
 
 
 def test_a_page_that_changed_leaves_its_question_out(office: Office) -> None:
@@ -262,7 +402,7 @@ def test_a_page_that_changed_leaves_its_question_out(office: Office) -> None:
     said = office.run("evaluate", "--way", "words", "--yes").out
 
     assert "over 1 questions" in said
-    assert "Left out, as their documents no longer hold your words: 1." in said
+    assert "Left out: question 1, as a document no longer holds the words that you gave." in said
 
 
 def test_a_question_too_long_to_ask_is_not_judged(office: Office) -> None:
@@ -458,15 +598,18 @@ def test_words_are_judged_as_somebody_sees_them(office: Office) -> None:
     assert said.status == 0, said.aside
 
 
-def test_words_that_no_passage_could_give_are_refused(office: Office) -> None:
-    """The purpose: a question that no way of searching could answer tells nothing of any."""
+def test_words_that_no_passage_gives_count_as_missed(office: Office) -> None:
+    """The action try: how a text is cut belongs to the way, and to leave them out would hide it."""
     office.site.write("3", "Rota", "".join(f"<p>Day {day} is for Kim.</p>" for day in range(200)))
     office.run("refresh", "--yes")
     long = " ".join(f"Day {day} is for Kim." for day in range(150))
 
     said = office.run("judge", "Who is next?", "wiki:3", long, "--yes")
 
+    assert said.status == 0
     assert "No passage of wiki:3 holds all the words" in said.aside
+    tried = office.run("evaluate", "--way", "words", "--yes").out
+    assert "0.000 of what you expected came, over 1 questions" in tried
 
 
 def test_a_difference_that_adds_up_to_nothing_has_no_winner() -> None:
@@ -515,7 +658,7 @@ def test_a_file_of_questions_is_taken_in(office: Office) -> None:
     [
         ("- question: s3cr3t\n  - x: [", "is not in YAML, from line 2 on"),
         ("question: s3cr3t", "is not a list of questions"),
-        ("- s3cr3t", "question 1: it needs question, a text; expected, a list"),
+        ("- s3cr3t", "question 1: it needs question, a text."),
         ("- {question: s3cr3t, expected: ['1']}", "question 1: it needs evidence, words for"),
         (
             "- {question: a, expected: ['1', '2'], evidence: {'1': b}}",
@@ -526,6 +669,10 @@ def test_a_file_of_questions_is_taken_in(office: Office) -> None:
         ("- " + "[" * 5000, "is not in YAML"),
         ("- {question: s3cr3t, expected: [], evidence: {'1': x}}", "it needs evidence"),
         ("- {question: a, expected: ['1'], evidence: s3cr3t}", "it needs evidence"),
+        ("- {question: a, expected: [], id: [s3cr3t]}", "it needs id, a line of 64 characters"),
+        ("- {question: a, expected: [], id: '" + "s3cr3t" * 11 + "'}", "it needs id, a line"),
+        ("- {question: a, expected: [], groups: s3cr3t}", "it needs groups, a list"),
+        ("- {question: a, expected: [], partial: {s3cr3t: a}}", "it needs partial, a list"),
     ],
 )
 def test_a_file_that_is_wrong_is_told_by_its_place(office: Office, written: str, told: str) -> None:

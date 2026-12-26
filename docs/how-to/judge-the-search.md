@@ -25,21 +25,28 @@ kb-mcp judge 1 wiki:1234 "for ten years"
 
 - Several documents may each hold a part: give a ref and its words for each, one after the
   other.
-- Choose the few words that answer, and not the sentence around them: they must stand in one
-  passage, and the program refuses words that none holds. They count as found where one passage
-  that comes holds them all.
-- Where nothing answers, say `kb-mcp judge 1 --nothing`. Such a question is not asked again: no
-  words are expected.
+- Choose the few words that answer, and not the sentence around them. They count as found where
+  one passage that comes holds them all: where no passage does, the program says so, and they
+  count as missed.
+- Where nothing answers, say `kb-mcp judge 1 --nothing`. Such a question changes no result: a trial
+  tells apart how much was quoted for it, since nothing should be.
 - Judge before you look at which way does better, else you will favour what you were shown.
 
-Many at once are read from a file, in YAML:
+## Keep your questions in a file
+
+With more than a few, write them in a file, in YAML. It can be judged again in another copy, or by
+a later version of the program:
 
 ```yaml
-- question: How long do we keep an invoice?
+- id: invoices-1
+  question: How long do we keep an invoice?
+  groups: [finance]
   expected: [wiki:1234]
   evidence:
     wiki:1234: for ten years
-- question: Who maintains the fax machine?
+  partial: [wiki:1300]
+- id: none-1
+  question: Who maintains the fax machine?
   expected: []
 ```
 
@@ -47,7 +54,13 @@ Many at once are read from a file, in YAML:
 kb-mcp judge --file questions.yaml
 ```
 
-A question that cannot be judged so is named, with the reason, and the others are taken.
+- `id` is the name of the question, the same in every copy, where its number is not. Without it, no
+  result can be compared with that of another copy.
+- `groups` are yours to choose, such as by subject: results can be told apart by them.
+- `partial` names documents that help, and do not answer.
+
+These three may be left out. A question that cannot be judged so is named, with the reason, and the
+others are taken; each trial then says that it was left out.
 
 ## Ask them in several ways
 
@@ -85,6 +98,19 @@ asking anything anew. Only the questions that both asked count:
 ```bash
 kb-mcp compare 1 2
 ```
+
+## Keep the results
+
+The copy keeps what decides, and only as long as you keep the copy. To compare a result with one of
+next year, or to see why one way does better, have all that was measured written to a new file:
+
+```bash
+kb-mcp evaluate --way both --figures 2026-12-26.json
+```
+
+It says where each document stood among all that was found, what was quoted, how long each answer
+was and how long it took, and which version of the program tried it, with no word of a question or a
+document. [The figures of an evaluation](../reference/evaluation-figures.md) lists each field.
 
 ## Shorten the answers
 
@@ -143,6 +169,7 @@ python3 scripts/evaluate.py --questions questions.yaml --compare embeddinggemma
 
 It needs Python 3.12 or later, and has Ollama download each model that `--compare` names.
 
-The archive in `~/Downloads` holds numbers, names of models and refs, and no word of a question
-or a document. On macOS, `scripts/evaluate.command` runs it with a double click, on the
+The archive in `~/Downloads` holds [these figures](../reference/evaluation-figures.md): numbers,
+names of models, refs, and the names and groups of your questions, and no word of a question or a
+document. On macOS, `scripts/evaluate.command` runs it with a double click, on the
 questions that you judged already.

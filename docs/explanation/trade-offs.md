@@ -158,9 +158,12 @@ Questions are kept as agents ask them; I say which words answer them; `evaluate`
 
 - **Why.** A change that sounds better is often not. With a hundred questions, most differences
   are chance, so the program says whether one is.
-- **Cost.** What the program measures is whether the words that I expected came: neither what an
-  agent made of them, nor how long it took.
-- **Rejected.** Several measures beside each other, each of which may choose another winner.
+- **Cost.** What decides is whether the words that I expected came, and not what an agent made of
+  them. Words that are parted by a cut count as missed, though half of them may have been enough.
+- **Rejected.** Several measures that each may choose another winner. Where each document stood, how
+  long an answer was and how long it took are written in a file beside it: they say why one way
+  does better, and never which. Figures that only the copy keeps: a new form of the copy would end
+  my history.
 
 ## What must never happen
 

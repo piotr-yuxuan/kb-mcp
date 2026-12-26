@@ -9,6 +9,7 @@ import json
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from itertools import count
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 
@@ -21,7 +22,7 @@ from kb_mcp.syncs import opened
 from kb_mcp.world.settings import Machine, load
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterator
     from contextlib import AbstractContextManager
     from pathlib import Path
 
@@ -260,6 +261,7 @@ class Office:
     today: datetime = datetime(2026, 12, 1, 9, tzinfo=UTC)
     requests: list[httpx.Request] = field(default_factory=list)
     waited: list[float] = field(default_factory=list)
+    ticks: Iterator[float] = field(default_factory=lambda: count(0, 0.25))
     browser: Callable[[str], dict[str, str]] = field(default=lambda _: {"Cookie": COOKIE})
 
     @property
@@ -290,6 +292,7 @@ class Office:
             home=self.home,
             now=lambda: self.today,
             wait=self.waited.append,
+            clock=lambda: next(self.ticks),
             transport=httpx.MockTransport(self._answer),
             browser=self.browser,
         )

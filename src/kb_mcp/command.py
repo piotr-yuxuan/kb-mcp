@@ -7,7 +7,7 @@ import json
 import logging
 import os
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from importlib.metadata import metadata, version
 from itertools import batched
 from pathlib import Path
@@ -163,8 +163,9 @@ def questions(_: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     """List the questions that were asked, and what you said answers each."""
     for one in run.evaluation.questions():
         said = "; ".join(f"{ref} says: {words}" for ref, words in one.expected or ())
-        judged = "not judged" if one.expected is None else said or "nothing answers it"
-        terminal.print(f"{one.number}. {one.words}\n   {judged}")
+        unkept = f"not judged{one.unkept and f': {one.unkept}'}"
+        judged = unkept if one.expected is None else said or "nothing answers it"
+        terminal.print(f"{one}. {one.words}\n   {judged}")
 
 
 def judge(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
@@ -174,7 +175,8 @@ def judge(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
         left_out = 0
         for number, one in enumerate(written, 1):
             try:
-                evaluating.judge(run, *judgements.question(one))
+                for note in evaluating.take_in(run, one):
+                    terminal.tell(f"Question {number}: {note}")
             except RefusedError as error:
                 left_out += 1
                 terminal.tell(f"Left out: question {number}: {error}")
@@ -187,7 +189,9 @@ def judge(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     if not question or len(said) % 2 or bool(said) == given.nothing:
         message = "Give a question, then for each document that answers it REF WORDS, or --nothing."
         raise RefusedError(message)
-    evaluating.judge(run, run.evaluation.words_of(question), list(batched(said, 2, strict=True)))
+    asked = run.evaluation.words_of(question)
+    for note in evaluating.judge(run, asked, list(batched(said, 2, strict=True))):
+        terminal.tell(note)
 
 
 def evaluate(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
@@ -198,19 +202,19 @@ def evaluate(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:
     if given.against:
         run.evaluation.trial(given.against)
     coming, left_out = evaluating.evaluate(run, given.way or evaluating.USUAL)
-    trials = []
-    for trial, shorter in coming:
+    tried = []
+    for one in coming:
         # At once: the next one may be refused, such as by a model that is not there.
-        terminal.print("\n".join(map(str, (trial, *shorter))))
-        trials.append(trial)
-    numbers = [trial.number for trial in trials]
+        terminal.print("\n".join(map(str, (one.trial, *one.more))))
+        tried.append(one)
+    numbers = [one.trial.number for one in tried]
     for one in evaluating.compare(run, given.against or numbers[0], numbers):
         terminal.print(str(one))
-    if left_out:
-        numbers = ", ".join(str(one.number) for one in left_out)
-        terminal.print(f"Left out, as their documents no longer hold your words: {numbers}.")
+    for question, why in left_out:
+        terminal.print(f"Left out: question {question}, as {why}.")
     if given.figures:
-        files.write_new(given.figures, json.dumps([asdict(one) for one in trials], default=str))
+        measured = evaluating.figures(version("kb-mcp"), tried, left_out)
+        files.write_new(given.figures, json.dumps(measured))
 
 
 def compare(given: argparse.Namespace, run: Run, terminal: Terminal) -> None:

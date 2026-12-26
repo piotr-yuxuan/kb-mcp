@@ -31,6 +31,7 @@ reference gives the facts; an explanation says why.
 - [The tools of the server](reference/tools.md), as an agent is told of them.
 - [Settings](reference/settings.md).
 - [What is kept on disk](reference/data-layout.md).
+- [The figures of an evaluation](reference/evaluation-figures.md).
 - [The conversation archive](reference/conversation-archive.md): the format that a program must
   write for its conversations to be followed.
 - [Concepts](reference/concepts.md): what the words meant in the program before this one, until

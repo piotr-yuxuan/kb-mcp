@@ -3,8 +3,8 @@
 
 It has the model of the settings learnt, asks each question that I judged by words, by meaning
 and by both, then does the same with each model that `--compare` names, against the first. What
-it packs into `~/Downloads/kb-mcp evals <moment>.zip` holds numbers, names of models and refs of
-documents, and no word of a question nor of a document.
+it packs into `~/Downloads/kb-mcp evals <moment>.zip` holds numbers, names of models, refs of
+documents, and the names and groups of my questions, and no word of a question nor of a document.
 
 It needs Python 3.12 or later, and `kb-mcp` on the PATH. `evaluate.command` runs it from Finder.
 Status 0: every step was done. Status 1: one was not, which it says; the others were.

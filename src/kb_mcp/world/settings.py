@@ -39,6 +39,7 @@ class Machine:
     home: Path
     now: Callable[[], datetime] = lambda: datetime.now(UTC)
     wait: Callable[[float], None] = time.sleep
+    clock: Callable[[], float] = time.perf_counter
     transport: httpx.BaseTransport | None = None
     browser: Callable[[str], Mapping[str, str]] = browser.signed_in
 

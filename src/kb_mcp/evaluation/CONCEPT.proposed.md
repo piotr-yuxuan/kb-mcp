@@ -10,23 +10,30 @@ sounds better.
 After I say which words of which documents answer a question, that question can be asked again and again, and each
 time it is known whether the search gave those words. When two ways of searching are tried on the same questions, I am
 told which one gives more of what I expected, and whether the difference is larger than chance would make it. A trial
-leaves out each question of which one document no longer holds the words that I gave, and tells me which. An
-evaluation changes no setting: I do.
+leaves out each question of which one document does not hold the words that I gave, or holds them no longer, and tells
+me which, and why. An evaluation changes no setting: I do.
 
 ## State
 
 - The questions that were asked, in the words of whoever asked them, which are kept for good.
 - For each question that I have judged: the words that answer it, in one stretch or several, each with the document
   that holds it, or that nothing does.
-- For each trial: the way of searching that was tried, with what I chose of it, and for each question that it asked,
-  what came: what the first answer to it quoted, before anybody asked for more.
+- For each question of a file of mine: the name by which I know it in every copy, the groups that I sort it into, the
+  documents that help and do not answer and, where nothing could be judged by the file, why.
+- For each trial: the way of searching that was tried, with what I chose of it, and for each golden question that it
+  asked, what came: what the first answer to it quoted, before anybody asked for more.
 
 ## Actions
 
 - keep (question): a question that somebody asked is kept.
-- judge (question, words): I say what answers it, or that nothing does. What I say last counts.
+- judge (question, words): I say what answers it, or that nothing does. What I say last counts. Words that their
+  document does not hold are refused.
 - try (way of searching): each golden question whose documents all hold its words still is asked in this way, and what
-  comes is kept.
+  comes is kept. Each question that nothing answers is asked too, but what comes to it is only counted, and told
+  apart.
+- explain (trial): of each question that was asked, I am given where each document and its words stood among all that
+  was found, how much was quoted, and how long it took. These say why one way gives more, and never which one does.
+  They hold no word of a question or of a document, so that I may keep them longer than this copy.
 - compare (trial, trial): what came to the questions that both asked, and that are golden still, is measured by what I
   said last of each. A question counts by the share of these stretches that came, each whole or not at all, and
   one question counts as much as another. I am told which one gave more, whether that can be chance, and what else
@@ -36,13 +43,13 @@ evaluation changes no setting: I do.
   question, and what they give is measured on those between.
 - take out (document): I want this document kept nowhere. What came of it leaves every trial, and no trial counts as
   having asked a question that it answered or came to. A question that it answered is judged no more, until I judge it
-  again.
+  again; one that it helped is helped by it no more.
 
 ## Words to use
 
 - evaluation
 - golden question: a question of which I have said what answers it; one that nothing answers is not golden
-- trial: golden questions asked once, in one way
+- trial: the questions that I have judged, asked once each, in one way
 - way of searching: all that decides what the first answer to a question quotes. I choose whether words find it, or
   meaning, or both, and which model says what a text means; how texts are cut, how much an answer holds, within
   which limits, and which texts there are to search, are as they stand on that day

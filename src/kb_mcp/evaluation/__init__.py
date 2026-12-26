@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -21,7 +22,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
     from datetime import datetime
 
-__all__ = ["Comparison", "Evaluation", "Question", "Trial", "holds", "see_held"]
+__all__ = ["Comparison", "Evaluation", "Question", "Trial", "UnheldError", "holds", "see_held"]
 
 TABLES = """
 CREATE TABLE IF NOT EXISTS evaluation_question (
@@ -48,6 +49,14 @@ CREATE TABLE IF NOT EXISTS evaluation_came (
     FOREIGN KEY (trial, question) REFERENCES evaluation_asked ON DELETE CASCADE
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS evaluation_came_digest ON evaluation_came (digest);
+CREATE TABLE IF NOT EXISTS evaluation_known (
+    question INTEGER PRIMARY KEY REFERENCES evaluation_question, name TEXT UNIQUE,
+    in_groups TEXT NOT NULL, unkept TEXT NOT NULL DEFAULT ''
+) STRICT;
+CREATE TABLE IF NOT EXISTS evaluation_helps (
+    question INTEGER NOT NULL REFERENCES evaluation_question, ref TEXT NOT NULL,
+    PRIMARY KEY (question, ref)
+) STRICT, WITHOUT ROWID;
 """
 
 ESCAPED = re.compile(r"\\([!-/:-@\[-`{-~])")
@@ -73,23 +82,34 @@ type Came = Sequence[tuple[Sequence[str], str]]
 
 def holds(text: str, words: str) -> bool:
     """Say whether a text holds these words, whole, however either of them is set out."""
-    looked_for = _plain(words)
-    return bool(looked_for) and (
-        re.search(rf"(?<!\w){re.escape(looked_for)}(?!\w)", _plain(text)) is not None
-    )
+    return _end(text, words) > 0
 
 
-def see_held(ref: str, words: str, text: str, passages: Iterable[str]) -> None:
-    """Refuse words that their document does not hold, or that no passage of it could give."""
+def _end(text: str, words: str) -> int:
+    """Give about how many characters into a text these words end, or 0 where it lacks them."""
+    looked_for, plain = _plain(words), _plain(text)
+    place = re.search(rf"(?<!\w){re.escape(looked_for)}(?!\w)", plain) if looked_for else None
+    return math.ceil(place.end() / len(plain) * len(text)) if place else 0
+
+
+class UnheldError(RefusedError):
+    """A document does not hold the words that I gave for it."""
+
+
+def see_held(ref: str, words: str, text: str, passages: Iterable[str]) -> str:
+    """Refuse words that their document does not hold, and say so where no passage gives them.
+
+    How a text is cut belongs to the way of searching: words that it parts count as missed.
+    """
     if not holds(text, words):
         message = f"{ref} does not hold the words that you gave for it."
-        raise RefusedError(message)
-    if not any(holds(one, words) for one in passages):
-        message = (
-            f"No passage of {ref} holds all the words that you gave for it, so none could ever"
-            " answer: give fewer of them."
-        )
-        raise RefusedError(message)
+        raise UnheldError(message)
+    if any(holds(one, words) for one in passages):
+        return ""
+    return (
+        f"No passage of {ref} holds all the words that you gave for it, so they count as missed"
+        " as long as its text is cut so: fewer of them may do."
+    )
 
 
 def _plain(said: str) -> str:
@@ -101,17 +121,65 @@ def _plain(said: str) -> str:
 class Question:
     """A question that somebody asked, and what I said answers it: words, each of a document.
 
-    `expected` is empty where nothing answers it, and None while I have not judged it.
+    `expected` is empty where nothing answers it, and None while I have not judged it. The rest is
+    what a file of mine says: its `name` in every copy, the `groups` that I sort it into, and what
+    `helps` without answering. `unkept` says why nothing could be judged by the file.
     """
 
     number: int
     words: str
     expected: tuple[tuple[str, str], ...] | None
+    name: str | None = None
+    groups: tuple[str, ...] = ()
+    helps: tuple[str, ...] = ()
+    unkept: str = ""
+
+    def __str__(self) -> str:
+        """Give what it is called by: its number here, and its name."""
+        return f"{self.number} ({self.name})" if self.name else str(self.number)
 
     @property
     def golden(self) -> bool:
         """Say whether something is known to answer it."""
         return bool(self.expected)
+
+    def placed(self, found: Came, quoted: Came) -> dict[str, object]:
+        """Say where each document and its words stood among all that was found, and was quoted.
+
+        A place is 0 where it was not found. No word of the question nor of a document is given.
+        """
+        expected = self.expected or ()
+        refs = dict.fromkeys(ref for some, _ in found for ref in some)
+        place = {ref: at for at, ref in enumerate(refs, 1)}
+        return {
+            "number": self.number,
+            "name": self.name,
+            "groups": self.groups,
+            "expected": [
+                {
+                    "ref": wanted,
+                    "document": place.get(wanted, 0),
+                    "words": next(
+                        (at for at, one in enumerate(found, 1) if _gives(one, wanted, words)), 0
+                    ),
+                }
+                for wanted, words in expected
+            ],
+            "partial": [{"ref": ref, "document": place.get(ref, 0)} for ref in self.helps],
+            "found": len(found),
+            "quoted": [
+                {
+                    "refs": one[0],
+                    "characters": len(one[1]),
+                    "holds": [
+                        {"expected": at, "ends": ends}
+                        for at, (ref, words) in enumerate(expected)
+                        if (ends := _gives(one, ref, words))
+                    ],
+                }
+                for one in quoted
+            ],
+        }
 
     def measured(self, came: Iterable[tuple[int, str, str]]) -> tuple[float, int, int]:
         """Measure what came to it, each time a rank, the ref of a document and its words.
@@ -134,6 +202,12 @@ class Question:
             min(filter(None, ranks), default=0),
             sum(quoted.values()),
         )
+
+
+def _gives(came: tuple[Sequence[str], str], wanted: str, words: str) -> int:
+    """Give where the words of a document end in what came, or 0 where it does not give them."""
+    refs, said = came
+    return _end(said, words) if wanted in refs else 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +237,15 @@ class Trial:
             f" first place. An answer quoted {np.mean(list(self.quoted.values())):,.0f} characters"
             " on average."
         )
+
+
+def for_nothing(trial: Trial, quoted: Sequence[int]) -> list[str]:
+    """Say how much was quoted to the questions that nothing answers, if any was asked."""
+    said = (
+        f"Trial {trial.number}, for {len(quoted)} questions that nothing answers: an answer quoted"
+        f" {np.mean(quoted or [0]):,.0f} characters on average."
+    )
+    return [said] if quoted else []
 
 
 @dataclass(frozen=True, slots=True)
@@ -294,17 +377,55 @@ class Evaluation:
             [(number, ref, words) for ref, words in expected],
         )
 
+    def know(
+        self, number: int, name: str | None, groups: Sequence[str], helps: Iterable[str]
+    ) -> None:
+        """Keep what a file of mine says of a question, beside what answers it.
+
+        What it says last counts, also where another question had the name.
+        """
+        self._kept.execute(
+            "DELETE FROM evaluation_known WHERE question = ? OR name = ?", (number, name)
+        )
+        self._kept.execute(
+            "INSERT INTO evaluation_known (question, name, in_groups) VALUES (?, ?, ?)",
+            (number, name, json.dumps(groups)),
+        )
+        self._kept.execute("DELETE FROM evaluation_helps WHERE question = ?", (number,))
+        self._kept.executemany(
+            "INSERT OR IGNORE INTO evaluation_helps VALUES (?, ?)", [(number, ref) for ref in helps]
+        )
+
+    def leave_out(self, number: int, why: str) -> None:
+        """Keep why nothing could be judged by what a file says of a question."""
+        self._kept.execute(
+            "UPDATE evaluation_known SET unkept = ? WHERE question = ?", (why, number)
+        )
+
     def questions(self) -> list[Question]:
         """Give every question that was asked, and what I said of it."""
         expected: dict[int, list[tuple[str, str]]] = {}
         for question, *words in self._kept.execute("SELECT * FROM evaluation_expected"):
             expected.setdefault(question, []).append(tuple(words))
+        helps: dict[int, list[str]] = {}
+        for question, ref in self._kept.execute("SELECT question, ref FROM evaluation_helps"):
+            helps.setdefault(question, []).append(ref)
         rows = self._kept.execute(
-            "SELECT number, words, judged FROM evaluation_question ORDER BY number"
+            "SELECT number, words, judged, name, coalesce(in_groups, '[]'), coalesce(unkept, '')"
+            " FROM evaluation_question LEFT JOIN evaluation_known ON question = number"
+            " ORDER BY number"
         )
         return [
-            Question(number, words, tuple(expected.get(number, ())) if judged else None)
-            for number, words, judged in rows
+            Question(
+                number,
+                words,
+                tuple(expected.get(number, ())) if judged else None,
+                name,
+                tuple(json.loads(groups)),
+                tuple(helps.get(number, ())),
+                unkept,
+            )
+            for number, words, judged, name, groups, unkept in rows
         ]
 
     def words_of(self, said: str) -> str:
@@ -317,24 +438,30 @@ class Evaluation:
         message = f"There is no question {said}: `kb-mcp questions` gives each with its number."
         raise RefusedError(message)
 
-    def to_ask(self, text_of: Callable[[str], str]) -> tuple[list[Question], list[Question]]:
-        """Give the golden questions whose documents all hold their words still, and the others.
+    def to_ask(
+        self, text_of: Callable[[str], str]
+    ) -> tuple[list[Question], list[tuple[Question, str]]]:
+        """Give the questions to ask, and those to leave out, each with why.
 
-        `text_of` gives what a document says now, by its ref.
+        Asked are the golden ones whose documents all hold their words still, and those that
+        nothing answers. `text_of` gives what a document says now, by its ref.
         """
-        golden = [question for question in self.questions() if question.golden]
-        asked = [
-            question
-            for question in golden
-            if all(holds(text_of(ref), words) for ref, words in question.expected)
-        ]
-        if not asked:
+        asked, left_out = [], []
+        for question in self.questions():
+            if question.expected is None:
+                if question.unkept:
+                    left_out.append((question, question.unkept))
+            elif all(holds(text_of(ref), words) for ref, words in question.expected):
+                asked.append(question)
+            else:
+                left_out.append((question, "a document no longer holds the words that you gave"))
+        if not any(question.golden for question in asked):
             message = (
                 "There is no question of which you said what answers it, in words that its"
                 " document still holds: see `kb-mcp questions`, then `kb-mcp judge`."
             )
             raise RefusedError(message)
-        return asked, [question for question in golden if question not in asked]
+        return asked, left_out
 
     def tried(
         self,
@@ -416,6 +543,7 @@ class Evaluation:
             (ref,),
         )
         self._kept.execute("DELETE FROM evaluation_words WHERE ref = ?", (ref,))
+        self._kept.execute("DELETE FROM evaluation_helps WHERE ref = ?", (ref,))
         self._kept.execute(
             "UPDATE evaluation_question SET judged = 0 WHERE number IN"
             " (SELECT question FROM evaluation_expected WHERE ref = ?)",

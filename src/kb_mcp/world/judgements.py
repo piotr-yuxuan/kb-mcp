@@ -12,6 +12,10 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+# What a file calls a question, or a group of them.
+LONGEST_NAME = 64
+
+
 def read(path: Path) -> list[object]:
     """Read the questions of a file, or say where it goes wrong, and never what stands there."""
     try:
@@ -30,21 +34,45 @@ def read(path: Path) -> list[object]:
     return said
 
 
-def question(said: object) -> tuple[str, list[tuple[str, str]]]:
-    """Give a question of the file, and the words that answer it, each with its document."""
+def question(said: object) -> tuple[str, str | None, list[str], list[str]]:
+    """Give a question of the file, the name and the groups that it has there, and what helps."""
     fields = said if isinstance(said, dict) else {}
     asked = fields.get("question")
-    expected = fields.get("expected")
-    words = fields.get("evidence") or {}
-    right = {
-        "question, a text": isinstance(asked, str) and asked.strip(),
-        "expected, a list of refs, empty where nothing answers": isinstance(expected, list),
-        "evidence, words for each of these refs": isinstance(words, dict)
-        and all(isinstance(one, str) for one in words.values())
-        and isinstance(expected, list)
-        and sorted(words) == sorted(map(str, expected)),
-    }
+    name = fields.get("id") or None
+    groups, helps = (fields.get(one) or [] for one in ("groups", "partial"))
+    _see(
+        {
+            "question, a text": isinstance(asked, str) and asked.strip(),
+            f"id, a line of {LONGEST_NAME} characters at most": name is None or _is_name(name),
+            "groups, a list of such lines": isinstance(groups, list) and all(map(_is_name, groups)),
+            "partial, a list of refs": isinstance(helps, list)
+            and all(isinstance(one, str) for one in helps),
+        }
+    )
+    return asked, name, groups, helps
+
+
+def expected(said: dict[str, object]) -> list[tuple[str, str]]:
+    """Give the words that answer a question of the file, each with its document."""
+    refs = said.get("expected")
+    words = said.get("evidence") or {}
+    _see(
+        {
+            "expected, a list of refs, empty where nothing answers": isinstance(refs, list),
+            "evidence, words for each of these refs": isinstance(words, dict)
+            and all(isinstance(one, str) for one in words.values())
+            and isinstance(refs, list)
+            and sorted(words) == sorted(map(str, refs)),
+        }
+    )
+    return list(words.items())
+
+
+def _is_name(said: object) -> bool:
+    return isinstance(said, str) and said.isprintable() and 0 < len(said.strip()) <= LONGEST_NAME
+
+
+def _see(right: dict[str, object]) -> None:
     if wrong := [name for name, is_right in right.items() if not is_right]:
         message = f"it needs {'; '.join(wrong)}."
         raise RefusedError(message)
-    return asked, list(words.items())

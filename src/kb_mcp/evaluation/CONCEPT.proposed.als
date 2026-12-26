@@ -8,13 +8,24 @@ sig Way {}
 -- `held` are the words that their documents held still when it was tried.
 sig Trial { way: one Way, held: set Words, gave: Question -> Words }
 
-sig State { kept: set Question, expected: Question -> Words, judged: set Question,
+sig State { kept: set Question, expected: Question -> Words, judged: set Question, helps: Question -> Document,
   done: Trial -> Question, came: Trial -> Question -> Words }
 
 pred keep[pre, post: State, q: Question] {
   post.kept = pre.kept + q
   post.expected = pre.expected
   post.judged = pre.judged
+  post.helps = pre.helps
+  post.done = pre.done
+  post.came = pre.came
+}
+-- What a file says of a question beside what answers it.
+pred know[pre, post: State, q: Question, d: set Document] {
+  q in pre.kept
+  post.kept = pre.kept
+  post.expected = pre.expected
+  post.judged = pre.judged
+  post.helps = (pre.helps - q -> Document) + q -> d
   post.done = pre.done
   post.came = pre.came
 }
@@ -23,6 +34,7 @@ pred judge[pre, post: State, q: Question, w: set Words] {
   post.kept = pre.kept
   post.judged = pre.judged + q
   post.expected = (pre.expected - q -> Words) + q -> w
+  post.helps = pre.helps
   post.done = pre.done
   post.came = pre.came
 }
@@ -31,7 +43,8 @@ pred try[pre, post: State, t: Trial] {
   post.kept = pre.kept
   post.expected = pre.expected
   post.judged = pre.judged
-  -- A question that nothing answers is not golden, and is not asked; nor one of which a document changed.
+  post.helps = pre.helps
+  -- A question that nothing answers is not golden: no trial counts it. Nor one of which a document changed.
   let asked = { q: pre.expected.Words | pre.expected[q] in t.held } {
     post.done = pre.done + t -> asked
     post.came = pre.came + t -> (asked <: t.gave)
@@ -43,6 +56,7 @@ pred takeOut[pre, post: State, d: Document] {
     post.expected = pre.expected - answered -> Words
     post.judged = pre.judged - answered
   }
+  post.helps = pre.helps - Question -> d
   -- Each trial forgets the questions that the document answered or came to, with all that came to them.
   let lost = (pre.expected + Trial.(pre.came)).(of.d) {
     post.done = pre.done - Trial -> lost
@@ -51,6 +65,7 @@ pred takeOut[pre, post: State, d: Document] {
 }
 pred step[pre, post: State] {
   (some q: Question | keep[pre, post, q]) or
+  (some q: Question, d: Document | know[pre, post, q, d]) or
   (some q: Question | judge[pre, post, q, none]) or
   (some q: Question, w: Words | judge[pre, post, q, w]) or
   (some t: Trial | try[pre, post, t]) or
@@ -93,7 +108,7 @@ check TwoTrialsInARowAskTheSame for 4
 -- "I want this document kept nowhere"
 assert TakenOutIsKeptNowhere {
   all pre, post: State, d: Document | takeOut[pre, post, d] implies
-    no (Trial -> Question -> of.d) & post.came and no (Question -> of.d) & post.expected
+    no (Trial -> Question -> of.d) & post.came and no (Question -> of.d) & post.expected and no post.helps.d
 }
 check TakenOutIsKeptNowhere for 4
 
@@ -117,6 +132,14 @@ assert WhatItAnsweredIsNotTriedAgain {
     takeOut[a, b, d] and some a.expected[q] & of.d and try[b, c, t] implies q not in c.done[t]
 }
 check WhatItAnsweredIsNotTriedAgain for 4
+
+-- "Each question that nothing answers is asked too, but what comes to it is only counted, and told
+-- apart."
+assert WhatHelpsAnswersNothing {
+  all a, b, c: State, q: Question, d: Document, t: Trial |
+    no a.expected[q] and know[a, b, q, d] and try[b, c, t] implies q not in c.done[t]
+}
+check WhatHelpsAnswersNothing for 4
 
 -- "is measured by what I said last of each"
 assert JudgingAgainChangesNoTrial {

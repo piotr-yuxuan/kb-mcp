@@ -54,7 +54,12 @@ def ask(run: Run, question: str, narrowed: Narrowed, behind: Behind = START) -> 
         narrowing, open_names = _narrow(run, narrowed)
         found = run.search.ask(question, means, narrowing).limited(run.limits)
         quote(answer, found, run.copy.open)
-    notes += open_names + behind.notes(_given(found.passages[: behind.much]))
+    return told(answer, found, notes + open_names, behind)
+
+
+def told(answer: Answer, found: Found, notes: Sequence[str] = (), behind: Behind = START) -> str:
+    """Write an answer, with what its search left out and how to go on from there."""
+    notes = [*notes, *behind.notes(_given(found.passages[: behind.much]))]
     if found.undated:
         notes.append(
             f"{found.undated} passages were left out, whatever they speak of, since nothing says"
