@@ -1,18 +1,22 @@
 -- Evaluation: the sentences of its entry, each stated so that it can break.
 
-sig Question {}
+-- What somebody asked: some words, and what they narrowed them to, if to anything.
+sig Said {}
+sig Limit {}
+sig Question { said: one Said, narrowed: lone Limit }
+fact { all p, q: Question | p.said = q.said and p.narrowed = q.narrowed implies p = q }
 sig Document {}
 -- What answers a question: words of a document.
 sig Words { of: one Document }
 sig Way {}
--- `held` are the words that their documents held still when it was tried.
-sig Trial { way: one Way, held: set Words, gave: Question -> Words }
+-- `held` are the words that their documents held still when it was tried, and `known` what could be looked for.
+sig Trial { way: one Way, held: set Words, known: set Limit, gave: Question -> Words }
 
 sig State { kept: set Question, expected: Question -> Words, judged: set Question, helps: Question -> Document,
   done: Trial -> Question, came: Trial -> Question -> Words }
 
-pred keep[pre, post: State, q: Question] {
-  post.kept = pre.kept + q
+pred keep[pre, post: State, s: Said, l: set Limit] {
+  some q: Question | q.said = s and q.narrowed = l and post.kept = pre.kept + q
   post.expected = pre.expected
   post.judged = pre.judged
   post.helps = pre.helps
@@ -69,8 +73,9 @@ pred try[pre, post: State, t: Trial] {
   post.expected = pre.expected
   post.judged = pre.judged
   post.helps = pre.helps
-  -- A question that nothing answers is not golden: no trial counts it. Nor one of which a document changed.
-  let asked = { q: pre.expected.Words | pre.expected[q] in t.held } {
+  -- A question that nothing answers is not golden: no trial counts it. Nor one of which a document changed, nor one
+  -- that was narrowed to what cannot be looked for.
+  let asked = { q: pre.expected.Words | pre.expected[q] in t.held and q.narrowed in t.known } {
     post.done = pre.done + t -> asked
     post.came = pre.came + t -> (asked <: t.gave)
   }
@@ -89,7 +94,8 @@ pred takeOut[pre, post: State, d: Document] {
   }
 }
 pred step[pre, post: State] {
-  (some q: Question | keep[pre, post, q]) or
+  (some s: Said | keep[pre, post, s, none]) or
+  (some s: Said, l: Limit | keep[pre, post, s, l]) or
   (some q: Question, d: Document | know[pre, post, q, d]) or
   (some q: Question | judge[pre, post, q, none]) or
   (some q: Question, w: Words | judge[pre, post, q, w]) or
@@ -124,10 +130,32 @@ assert QuestionsAreKeptForGood {
 }
 check QuestionsAreKeptForGood for 4
 
+-- "in the words of whoever asked them and with what they narrowed them to"
+assert KeptWithWhatItWasNarrowedTo {
+  all a, b: State, s: Said, l: set Limit |
+    keep[a, b, s, l] implies some q: b.kept | q.said = s and q.narrowed = l
+}
+check KeptWithWhatItWasNarrowedTo for 4
+
+-- "the same words, narrowed otherwise, are another question"
+assert NarrowedOtherwiseIsAnother {
+  all a, b, c, d: State, s: Said, l, m: set Limit, w: set Words, p: Question |
+    l != m and keep[a, b, s, l] and keep[b, c, s, m] and p.said = s and p.narrowed = l and judge[c, d, p, w]
+      implies some q: d.kept - p | q.said = s and d.expected[q] = a.expected[q]
+}
+check NarrowedOtherwiseIsAnother for 4
+
+-- "each that was narrowed to something that cannot be looked for"
+assert WhatCannotBeLookedForIsLeftOut {
+  all a, b: State, t: Trial, q: Question |
+    try[a, b, t] and some q.narrowed - t.known implies q not in b.done[t]
+}
+check WhatCannotBeLookedForIsLeftOut for 4
+
 -- "When two ways of searching are tried on the same questions"
 assert TwoTrialsInARowAskTheSame {
   all a, b, c: State, disj t, u: Trial |
-    no a.done and t.held = u.held and try[a, b, t] and try[b, c, u] implies c.done[t] = c.done[u]
+    no a.done and t.held = u.held and t.known = u.known and try[a, b, t] and try[b, c, u] implies c.done[t] = c.done[u]
 }
 check TwoTrialsInARowAskTheSame for 4
 
@@ -159,8 +187,8 @@ assert WhatItAnsweredIsNotTriedAgain {
 }
 check WhatItAnsweredIsNotTriedAgain for 4
 
--- "Each question that nothing answers is asked too, but how much came to it is only told, and
--- kept in no trial."
+-- "Each question that nothing answers, and that is not left out, is asked too, but how much came
+-- to it is only told, and kept in no trial."
 assert WhatHelpsAnswersNothing {
   all a, b, c: State, q: Question, d: Document, t: Trial |
     no a.expected[q] and know[a, b, q, d] and try[b, c, t] implies q not in c.done[t]
@@ -196,5 +224,5 @@ check AFileThatSaysNothingTakesNothingBack for 4
 run Story {
   some disj a, b, c, d: State, q: Question, w: Words, t: Trial |
     no a.kept and no a.expected and no a.judged and no a.done and
-    keep[a, b, q] and judge[b, c, q, w] and try[c, d, t] and q in d.done[t] and d.came[t][q] = w
+    keep[a, b, q.said, q.narrowed] and judge[b, c, q, w] and try[c, d, t] and q in d.done[t] and d.came[t][q] = w
 } for 4
