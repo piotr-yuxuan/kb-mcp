@@ -13,6 +13,7 @@ dependencies = [
   "numpy>=2.3,<3",
   "platformdirs>=4.13,<5",
   "playwright>=1.64,<2",
+  "pydantic>=2.12,<3",
   "pyyaml>=6,<7",
   "truststore>=0.10,<1",
 ]
