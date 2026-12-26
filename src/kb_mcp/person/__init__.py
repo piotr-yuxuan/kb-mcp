@@ -119,8 +119,9 @@ class Persons:
             return
         if bare(said) in before:
             message = (
-                f"This file has already said whom {said} means, and a name means one person. Keep"
-                " one of the two; if both are one person, join their identities on another line."
+                f"An earlier line of this file says whom {said} means, and a name means one person."
+                " Keep one of the two; if both are one person, join their identities on another"
+                " line."
             )
             raise RefusedError(message)
         before.add(bare(said))

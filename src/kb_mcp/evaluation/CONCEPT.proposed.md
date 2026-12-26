@@ -28,8 +28,10 @@ me which, and why. An evaluation changes no setting: I do.
 - keep (question): a question that somebody asked is kept.
 - judge (question, words): I say what answers it, or that nothing does. What I say last counts. Words that their
   document does not hold are refused, and what I said before stands. A file of mine judges many questions at once, by
-  the same rule, and says what else I know of each; of one that it cannot judge, I am told why. One of which it does
-  not say what answers it is kept too, and whatever it does not say of a question stands as I said it before.
+  the same rule, and says what else I know of each. Its words tell which question it is, whatever name the file gives
+  it. Of one that the file cannot judge, I am told why, and each trial names it among those left out, unless I had
+  judged it before. One of which it does not say what answers it is kept too, and whatever it does not say of a
+  question stands as I said it before.
 - write down: every question that was asked, with all that I said of it, is given as such a file, which can be taken
   in where the same documents are read anew.
 - try (way of searching): each golden question whose documents all hold its words still is asked in this way, and what

@@ -291,7 +291,7 @@ def test_a_file_gives_a_name_one_meaning(office: Office, written: str) -> None:
 
         assert taken.status == 1
         assert "1 lines taken in" in taken.aside
-        assert "= atlassian:acc-9: This file has already said whom" in taken.aside
+        assert "= atlassian:acc-9: An earlier line of this file says whom" in taken.aside
         assert "Ada means atlassian:acc-1" in office.run("person").out
 
 

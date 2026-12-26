@@ -88,7 +88,7 @@ def written(
     ],
 ) -> str:
     """Write questions in the form that is read here: each its words, and what is known of it."""
-    said = []
+    said = ""
     for asked, name, groups, helps, answers in questions:
         fields = {"id": name, "question": asked, "groups": [*groups], "partial": [*helps]}
         one: dict[str, object] = {field: value for field, value in fields.items() if value}
@@ -97,10 +97,10 @@ def written(
             for ref, some in answers:
                 words.setdefault(ref, []).append(some)
             one |= {"expected": [*words], "evidence": words}
-        said.append(one)
-    # YAML takes U+0085 for the end of a line: written plainly, it would come back as a space.
-    plain = yaml.safe_dump(said, allow_unicode=True, sort_keys=False)
-    return (yaml.safe_dump(said, sort_keys=False) if "\x85" in plain else plain).rstrip()
+        # YAML takes U+0085 for the end of a line: written plainly, it would come back as a space.
+        plain = yaml.safe_dump([one], allow_unicode=True, sort_keys=False)
+        said += yaml.safe_dump([one], sort_keys=False) if "\x85" in plain else plain
+    return said.rstrip() or "[]"
 
 
 def _several(said: object) -> list[object]:

@@ -328,6 +328,7 @@ class Evaluation:
     def judge(self, number: int, expected: Sequence[tuple[str, str]]) -> None:
         """Keep which words of which documents answer a question; none, where nothing does."""
         self._kept.execute("UPDATE evaluation_question SET judged = 1 WHERE number = ?", (number,))
+        self._kept.execute("UPDATE evaluation_known SET unkept = '' WHERE question = ?", (number,))
         self._kept.execute("DELETE FROM evaluation_expected WHERE question = ?", (number,))
         self._kept.executemany(
             "INSERT OR IGNORE INTO evaluation_expected VALUES (?, ?, ?)",
@@ -347,8 +348,7 @@ class Evaluation:
         None, and stands as it was.
         """
         self._kept.execute(
-            "INSERT INTO evaluation_known (question, in_groups) VALUES (?, '[]')"
-            " ON CONFLICT (question) DO UPDATE SET unkept = ''",
+            "INSERT OR IGNORE INTO evaluation_known (question, in_groups) VALUES (?, '[]')",
             (number,),
         )
         if name is not None:

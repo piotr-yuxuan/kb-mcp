@@ -385,6 +385,31 @@ def test_what_a_file_does_not_say_of_a_question_stands(office: Office) -> None:
     assert known_after("  id:\n  groups: []\n  partial: []\n") == (None, (), ())
 
 
+def test_why_a_question_was_left_out_stands_until_it_is_judged(office: Office) -> None:
+    """The action judge: each trial names what a file could not judge, unless I judged it."""
+    office.run("refresh", "--yes")
+    file = office.home / "mine.yaml"
+    file.write_text(BANK)
+    office.run("judge", "--file", str(file), "--yes")
+    left_out = "Left out: question 4 (lost-1), as the copy does not know a document"
+
+    file.write_text("- question: Where?\n")
+    office.run("judge", "--file", str(file), "--yes")
+    assert left_out in office.run("evaluate", "--way", "words", "--yes").out
+
+    office.run("judge", "Where?", "wiki:1", "ten years", "--yes")
+    assert left_out not in office.run("evaluate", "--way", "words", "--yes").out
+
+
+def test_one_odd_question_leaves_the_others_plain(office: Office) -> None:
+    """The action write down: I write in this file by hand, so it is to be read as it was said."""
+    assert office.run("questions", "--yaml").out.strip() == "[]"
+    office.run("ask", "Is it\x85so?")
+    office.run("ask", "Où ça ?")
+
+    assert "- question: Où ça ?" in office.run("questions", "--yaml").out
+
+
 def test_what_nothing_answers_is_counted_apart(office: Office) -> None:
     """WhatHelpsAnswersNothing: such a question changes no share, and what came is kept nowhere."""
     bank = office.home / "bank.yaml"

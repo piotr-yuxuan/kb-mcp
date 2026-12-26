@@ -181,8 +181,8 @@ assert MyFileSaysAllIJudged {
 }
 check MyFileSaysAllIJudged for 4
 
--- "One of which it does
--- not say what answers it is kept too, and whatever it does not say of a question stands as I said it before"
+-- "One of which it does not say what answers it is kept too, and whatever it does not say of a
+-- question stands as I said it before"
 assert AFileThatSaysNothingTakesNothingBack {
   all a, b: State, f: File, q: Question |
     takeIn[a, b, f] and q in f.asks implies
