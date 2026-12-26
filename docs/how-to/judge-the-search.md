@@ -60,8 +60,8 @@ kb-mcp judge --file questions.yaml
 - `partial` names documents that help, and do not answer.
 
 These three may be left out. A question that cannot be judged so is named, with the reason, and the
-others are taken; each trial then says that it was left out. If you had judged it before, that
-judgement still counts.
+others are taken. Each trial then says that it was left out, unless its own lines were wrong, such
+as an `id` that stands twice. If you had judged it before, that judgement still counts.
 
 ## Ask them in several ways
 
