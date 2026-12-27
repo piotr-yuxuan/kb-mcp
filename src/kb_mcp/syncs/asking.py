@@ -309,10 +309,12 @@ def _item(
                     *(f"{role} {', '.join(names)}" for role, names in roles.items()),
                     document.dated and f"dated {document.dated:%Y-%m-%d}",
                     *(f"{name} {', '.join(values)}" for name, values in told.items()),
-                    heading,
-                    start and f"from character {start} on{f', under {amid.whose}' if amid else ''}",
-                    document.address,
                 ),
             )
         ),
+        where=(
+            heading,
+            f"from character {start} on{f', under {amid.whose}' if amid else ''}" if start else "",
+        ),
+        address=document.address or "",
     )

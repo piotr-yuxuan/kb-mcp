@@ -233,7 +233,7 @@ def _try(run: Run, way: str, asked: Sequence[Question]) -> Tried:
         tuned = (
             *run.search.stock(),
             *TUNED,
-            f"{ROOM} characters to an answer",
+            f"{ROOM} characters to an answer, each document introduced once",
             f"{not_learnt} passages of which the model had not said the meaning",
         )
         trial = run.evaluation.tried(chosen, tuned, run.machine.now(), came, run.copy.has)

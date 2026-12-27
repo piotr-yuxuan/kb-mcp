@@ -196,6 +196,23 @@ def test_i_am_told_what_else_differed() -> None:
     assert "neither gave more, over 2 questions. Trial 1 had passages of 3 words." in alike
 
 
+def test_a_trial_says_how_documents_are_introduced(office: Office) -> None:
+    """The state, the way that was tried: a trial from before is told from one of today."""
+    bank = office.home / "bank.yaml"
+    bank.write_text(BANK)
+    office.run("refresh", "--yes")
+    office.run("judge", "--file", str(bank), "--yes")
+    came = {1: [(("wiki:2",), "Pause the queue, then undo.")]}
+    before = ("14000 characters to an answer",)
+    with office.opened() as run:
+        run.evaluation.tried("words", before, NOW, came, lambda _: True)
+
+    said = office.run("evaluate", "--way", "words", "--against", "1", "--yes").out
+
+    assert "Trial 1 had 14000 characters to an answer. Trial 2 had" in said
+    assert "14000 characters to an answer, each document introduced once" in said
+
+
 def test_only_what_both_asked_is_compared() -> None:
     """The action compare: a question that one trial left out says nothing of either."""
     comparison = trials([1, 1, 0], [1, 1])
@@ -309,7 +326,7 @@ def test_the_figures_say_where_each_answer_stood(office: Office) -> None:
     assert (figures["format"], figures["program"]) == (1, version("kb-mcp"))
     words, both = figures["trials"]
     assert (words["number"], words["chosen"], words["at"][:10]) == (1, "words", "2026-12-01")
-    assert "14000 characters to an answer" in words["tuned"]
+    assert "14000 characters to an answer, each document introduced once" in words["tuned"]
     first, second, nothing = words["questions"]
     assert first["quoted"][0].pop("characters") == len("## Steps\n\nPause the queue, then undo.")
     assert first.pop("characters") > 200
