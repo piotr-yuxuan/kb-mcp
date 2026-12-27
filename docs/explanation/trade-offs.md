@@ -275,3 +275,18 @@ most.
 - **Rejected.** Ending an answer sooner, before the passages that are too far below the best one.
   It was built, and tried on real questions: for the same loss it made an answer hardly shorter
   than a smaller room would, with two numbers that must be chosen anew for each model.
+
+### A document is introduced once
+
+Where an answer quotes a document again, that quote points to the one that introduced it, and
+says only what is its own: its heading, where it stands, and who speaks there.
+
+- **Why.** An agent has just read who wrote the document, when, and its link. Said again with
+  each passage, they would take the room of other passages.
+- **Cost.** A later quote that is passed on alone still says by its ref where it comes from, and
+  no longer who wrote it nor when. An answer that goes on from another introduces its documents
+  anew, since the agent may no longer have the one before.
+- **Rejected.** Leaving out the link too, which would leave more room yet: an agent could then
+  give nobody anything to click. A pointer after the ref: a title stands there, which is somebody
+  else's words, and a page can be called as a pointer is written. Joining passages that follow
+  each other: once their document is introduced, that saves only the few words that both hold.

@@ -107,9 +107,10 @@ Four things stand there, in every answer:
   reading, and an agent is told so.
 
 More passages follow, each between marks of its own, as an agent has a use for them: an answer
-holds about four pages. Put `| less` after the command to read it from the top. Its last line
-says how to go on, such as `Ask again with skip 11-d8ddc028`: type the same question with
-`--skip 11-d8ddc028`.
+holds about four pages. One that begins `(same document as 1)` comes from the document that the
+first introduces: its title, its dates and its link stand there, and are not said again. Put
+`| less` after the command to read it from the top. Its last line says how to go on, such as
+`Ask again with skip 11-4e5f9998`: type the same question with `--skip 11-4e5f9998`.
 
 Open the whole document by its ref:
 

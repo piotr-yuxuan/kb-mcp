@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -135,6 +136,22 @@ def test_a_passage_says_whose_words_go_on(office: Office, archive: Path) -> None
     assert (
         f", under [Ada Example, {at[:10]} {at[11:16]}] |" in said.partition("The parrot sleeps.")[0]
     )
+
+
+def test_a_later_quote_says_who_speaks_there(office: Office, archive: Path) -> None:
+    """The operational principle: what is known of the words alone stands with each quote."""
+    path = archive / ROTA / "messages" / "2024-W50.jsonl"
+    first, _, rest = path.read_text().partition("\n")
+    long = "\n\n".join(f"Step {number} of the plan is long." for number in range(120))
+    said = f"Parrot, parrot, parrot.\n\n{long}\n\nThe parrot sleeps."
+    path.write_text(json.dumps(json.loads(first) | {"content": said}) + "\n" + rest)
+    office.run("refresh", "--yes")
+
+    later = office.run("ask", "parrot").out.partition(" 2. ")[2]
+
+    head = r"\(same document as 1\) \[chat:orchard-rota-2024-W50\] \(as of 2024-12-14\)\n"
+    where = r"from character \d+ on, under \[Ada Example, 2024-12-09 10:00\]\n"
+    assert re.match(head + where, later)
 
 
 def test_a_file_that_the_archive_lost_is_no_deletion(office: Office, archive: Path) -> None:

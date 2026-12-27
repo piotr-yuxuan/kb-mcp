@@ -33,8 +33,9 @@ AROUND = 2 * (DIGEST + 3) + 3
 class Item:
     """The words of a document as they stand there, with what a reader needs to rely on them.
 
-    `about` holds what else is known of them, such as who wrote them. `also` are other documents
-    that hold the same words.
+    `about` holds what else is known of the document, such as who wrote it, and `where` what is
+    known of these words alone, such as their heading. `also` are other documents that hold the same
+    words. `same_as` is the number of the quote, in the same answer, that introduced the document.
     """
 
     ref: str
@@ -43,7 +44,10 @@ class Item:
     as_of: datetime
     gone: datetime | None = None
     about: tuple[str, ...] = ()
+    where: tuple[str, ...] = ()
+    address: str = ""
     also: tuple[Item, ...] = ()
+    same_as: int = 0
 
     @property
     def age(self) -> str:
@@ -52,14 +56,28 @@ class Item:
         return f"as of {self.as_of:%Y-%m-%d}{gone}"
 
     def written(self, number: int) -> str:
-        """Give the item as an answer shows it, under its number."""
+        """Give the item as an answer shows it, under its number.
+
+        What a quote before it said of the document is not said again. The pointer to that quote
+        stands before the ref, where no title does: a page may be called as a pointer is written.
+        """
         head = f"{number}. [{self.ref}] {_short(self.title)} ({self.age})"
+        known = (*self.about, *self.where, self.address)
+        if self.same_as:
+            head = f"{number}. (same document as {self.same_as}) [{self.ref}] ({self.age})"
+            known = self.where
         named = ", ".join(f"{one.ref} ({one.age})" for one in self.also[:NAMED])
         such = ", such as " if len(self.also) > NAMED else ": "
         also = f"The same words are in {len(self.also)} more{such}{named}"
         return "\n".join(
             filter(
-                None, (head, " | ".join(map(_short, self.about)), self.also and also, self.words)
+                None,
+                (
+                    head,
+                    " | ".join(map(_short, filter(None, known))),
+                    self.also and also,
+                    self.words,
+                ),
             )
         )
 
@@ -154,6 +172,8 @@ class Answer:
             item, *others = sorted((item, *same), key=lambda one: one.gone is not None)
             item = replace(item, also=tuple(others))
         number = self.already + len(self.quoted) + 1
+        before = enumerate(self.quoted, self.already + 1)
+        item = replace(item, same_as=next((at for at, one in before if one.ref == item.ref), 0))
         around = AROUND if item.words else 1
         left = self.room - sum(len(one.written(number)) + around for one in self.quoted)
         beside = len(replace(item, words="").written(number)) + around
