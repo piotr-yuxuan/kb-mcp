@@ -626,6 +626,54 @@ def test_a_scope_is_browsed_from_its_top(office: Office) -> None:
     assert "The copy has no wiki/HR; it has wiki, wiki/ENG" in office.run("browse", "wiki/HR").aside
 
 
+@pytest.mark.parametrize("read_before", [False, True])
+def test_a_list_below_a_document_names_each_scope_not_looked_at(
+    office: Office, *, read_before: bool
+) -> None:
+    """NoSilenceForProof: an issue may stand below one of another project of the same site."""
+    office.site.raise_issue("PAY-1", "Payouts")
+    office.site.raise_issue("OPS-1", "Night rota")
+    for key in ("PAY", "OPS"):
+        office.run("follow", "jira", SITE, key, "--yes")
+    if read_before:
+        office.run("refresh", "--yes")
+        office.pass_days(1)
+    office.site.raise_issue("OPS-2", "Disk full", parent={"key": "PAY-1"})
+    office.site.fail = lambda path: (
+        httpx.Response(500) if "OPS" in path or path.startswith("/wiki") else None
+    )
+    office.run("refresh", "--yes")
+
+    broken = office.run("browse", "jira:PAY-1").out
+    office.site.fail = lambda _: None
+    office.run("refresh", "--yes")
+    whole = office.run("browse", "jira:PAY-1").out
+
+    assert "Could not look at all of jira/OPS" in broken
+    assert "Nothing was found in" not in broken
+    assert "wiki" not in broken
+    assert "[jira:OPS-2]" in whole
+    assert "Could not look" not in whole
+
+
+def test_a_list_below_a_document_is_as_old_as_the_oldest_scope(office: Office) -> None:
+    """NoSilenceForProof: also one that I follow no more, whose newer issues are not here."""
+    office.site.raise_issue("PAY-1", "Payouts")
+    office.site.raise_issue("OPS-1", "Night rota")
+    for key in ("PAY", "OPS"):
+        office.run("follow", "jira", SITE, key, "--yes")
+    office.run("refresh", "--yes")
+    office.run("unfollow", "jira/OPS", "--yes")
+    office.pass_days(1)
+    office.run("refresh", "--yes")
+
+    said = office.run("browse", "jira:PAY-1").out
+
+    assert "jira/PAY is known whole as of 2026-12-02" in said
+    assert "jira/OPS is known whole as of 2026-12-01" in said
+    assert "Nothing was found in jira:PAY-1, known whole as of 2026-12-01" in said
+
+
 @pytest.fixture
 def busy(office: Office) -> Office:
     """Give an office whose documents were changed on several days, at several depths."""

@@ -200,7 +200,8 @@ def browse(run: Run, place: str, narrowed: Narrowed, behind: Behind = START) -> 
     """Name documents, the newest first: what stands right at a place, or all there that fits."""
     with begun(run):
         above = run.copy.ref(place) if ":" in place else ""
-        within = [str(run.copy.open(above).scope) if above else place] if place else []
+        # What stands below a document may be in any scope of its source.
+        within = [run.copy.open(above).scope.source if above else place] if place else []
         ages = run.copy.ages(within)
         answer = _about(run, within, behind.much)
         narrowing, notes = narrow(run, narrowed)

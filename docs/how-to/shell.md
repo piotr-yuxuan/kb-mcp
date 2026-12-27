@@ -46,7 +46,8 @@ next.
 kb-mcp browse wiki/ENG
 ```
 
-lists what stands at the top of a scope; with a ref, what stands right below that document.
+lists what stands at the top of a scope; with a ref, what stands right below that document, in
+whichever scope of its source.
 
 ## See what has changed
 
