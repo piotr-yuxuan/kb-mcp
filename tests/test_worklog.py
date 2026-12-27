@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import shutil
+import sqlite3
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -253,6 +255,57 @@ def test_a_question_is_asked_about_a_time(office: Office) -> None:
     assert "log:t-20261027-1" in refs("--since", "2026-10-27", "--until", "2026-10-27")
     refused = office.run("ask", "ledger", "--since", "last week")
     assert "last week is no day, month nor year" in refused.aside
+
+
+@pytest.fixture
+def wordless(office: Office, log: Path) -> Office:
+    """Give an office whose log has a transcript of nothing but its title and a label."""
+    written = "#+TITLE: Zebra crossing\n#+FILETAGS: :stripes:\n"
+    (log / "transcripts" / "2026-10-29-zebra.org").write_text(written)
+    office.run("refresh", "--yes")
+    return office
+
+
+WORDLESS = "log:t-20261029-2026-10-29-zebra"
+NARROWED = [
+    ("--in", "log/transcripts"),
+    ("--having", "label=stripes"),
+    ("--since", "2026-10-29", "--until", "2026-10-29"),
+]
+
+
+@pytest.mark.parametrize("asked", NARROWED)
+def test_a_transcript_without_words_is_found_where_it_stands(
+    wordless: Office, asked: tuple[str, ...]
+) -> None:
+    """EveryPassageFits: a scope, a fact and a date are its own, though nobody said a word."""
+    said = wordless.run("ask", "zebra", *asked).out
+
+    assert f"[{WORDLESS}] Zebra crossing" in said
+
+
+@pytest.mark.parametrize("asked", NARROWED)
+def test_one_that_was_kept_without_a_part_is_found_too(
+    wordless: Office, asked: tuple[str, ...]
+) -> None:
+    """The operational principle: the copies that there are get what a mended reader makes."""
+    with contextlib.closing(sqlite3.connect(wordless.folder / "kb.sqlite")) as kept, kept:
+        kept.execute("PRAGMA foreign_keys = ON")
+        kept.execute(
+            "UPDATE copy_document SET made_by = 'worklog 1', parts = '[]' WHERE ref = ?",
+            (WORDLESS,),
+        )
+        kept.execute(
+            "DELETE FROM search_part WHERE passage IN"
+            " (SELECT id FROM search_passage WHERE ref = ?)",
+            (WORDLESS,),
+        )
+    lost = wordless.run("ask", "zebra", *asked).out
+
+    wordless.run("refresh", "--yes")
+
+    assert WORDLESS not in lost
+    assert WORDLESS in wordless.run("ask", "zebra", *asked).out
 
 
 @pytest.mark.usefixtures("log")

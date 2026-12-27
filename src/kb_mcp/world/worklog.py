@@ -68,7 +68,7 @@ class WorkLog:
     """Reads one work log, under the name that I gave to this source."""
 
     kind = "worklog"
-    made_by = "worklog 1"
+    made_by = "worklog 2"
 
     def __init__(self, name: str, folder: str) -> None:
         """Take the name that begins every ref, and the folder."""
