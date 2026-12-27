@@ -10,19 +10,15 @@ and `sandbox/chat/` are the fixtures of a fictional company, never this project'
 
 ## Workflow
 
-The program is being written again from its concepts, on the branch `concepts`, in the
-worktree `.worktree/concepts`; make no other worktree for it. Its plan is the owner's
-brief, `docs/work/concepts-brief.md` in the primary checkout, approved as it stands: read
-it before you change anything. It is the plan that the skill `workflow:plans` asks for,
-and that skill's invariants hold; write no other plan, critic, estimate or script of
-checks. What the brief says of features, reviews and size rules here. Where you cannot read
-it, as in a fresh clone, change nothing before you have asked the owner.
+Each change follows the skill `workflow:plans`: one plan, one branch and one worktree,
+`.worktree/NNN-slug`, made from `main`. The owner approves the plan before it is built, and
+confirms its merge.
 
 - `docs/work/` stands in the primary checkout alone. It is git-ignored and never
-  committed, and no text of it is copied into a tracked file. But for the brief, its records
-  are history, never a contract. Once this work has merged, plans are again
-  `docs/work/plans/NNN-slug.md`, each beside its `NNN-checks.sh`; parked ones are under
-  `docs/work/held/`, done ones under `docs/work/changelog/`.
+  committed, and no text of it is copied into a tracked file. Its records are history,
+  never a contract. Plans are `docs/work/plans/NNN-slug.md`, each beside its
+  `NNN-checks.sh`; parked ones are under `docs/work/held/`, done ones under
+  `docs/work/changelog/`.
 - Checks, `four-loops check` before each commit, and these in full before each review and
   each merge:
   - `uv run ruff check` and `uv run ruff format --check`;
@@ -49,12 +45,12 @@ it, as in a fresh clone, change nothing before you have asked the owner.
   reference test fails, naming them.
 - Messages: an error or a refusal says what was wrong, the value or the valid ones, and
   what to do next; none is shortened to save lines.
-- After this work has merged, a quality plan, one that improves what agents receive or
-  what it costs them, has its lines under `src/` estimated before its approval by three
-  estimators that read the plan and the documents, never the code; from the second such
-  plan on, their median is scaled by the ratio that the last one measured. Its checks fail
-  above that figure plus 20% or plus 50 lines, whichever is more; only the user raises it.
-  Its record gives the ratio of its measured lines to the median.
+- A quality plan, one that improves what agents receive or what it costs them, has its
+  lines under `src/` estimated before its approval by three estimators that read the plan
+  and the documents, never the code; from the second such plan on, their median is scaled
+  by the ratio that the last one measured. Its checks fail above that figure plus 20% or
+  plus 50 lines, whichever is more; only the user raises it. Its record gives the ratio of
+  its measured lines to the median.
 - At most three review rounds.
 
 ## The concepts
