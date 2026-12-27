@@ -15,9 +15,13 @@ from kb_mcp.copy import OvertakenError, Shown, Source
 from kb_mcp.shared.refused import RefusedError
 from kb_mcp.syncs import asking
 from kb_mcp.world import database
+from kb_mcp.world.confluence import Confluence
 from tests.office import SITE
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from kb_mcp.copy import Document
     from tests.office import Office
 
 
@@ -318,6 +322,75 @@ def test_a_page_that_was_kept_with_names_alone_is_not_read_again(office: Office)
 
     assert not [one for one in office.requests if "/pages/" in one.url.path]
     assert office.run("read", "wiki:1").out == before
+
+
+def made_again_while(
+    office: Office, monkeypatch: pytest.MonkeyPatch, happens: Callable[[], None]
+) -> None:
+    """Refresh after an upgrade; once it has begun to make pages again, this happens."""
+    begun = []
+    make = Confluence.make
+
+    def interrupted(reader: Confluence, ref: str, received: bytes) -> Document:
+        if not begun:
+            begun.append(ref)
+            happens()
+            office.pass_days(1)
+            office.run("refresh", "--yes")
+        return make(reader, ref, received)
+
+    monkeypatch.setattr(Confluence, "made_by", "confluence of a later version")
+    monkeypatch.setattr(Confluence, "make", interrupted)
+    office.run("refresh", "--yes")
+    assert begun
+
+
+def test_what_another_refresh_brought_is_not_made_old_again(
+    office: Office, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ReadAsItStood: not as it was received before that, under the date of the newer reading."""
+    office.run("refresh", "--yes")
+
+    made_again_while(
+        office,
+        monkeypatch,
+        lambda: office.site.write("1", "Invoices", "<p>We keep each invoice for twelve years.</p>"),
+    )
+
+    assert "twelve years" in office.run("read", "wiki:1").out
+    assert "twelve years" in office.run("ask", "invoice").out
+
+
+def test_what_came_back_meanwhile_keeps_what_it_came_with(
+    office: Office, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ReadAsItStood: a new label makes no new version of a page, and is new all the same."""
+    office.run("refresh", "--yes")
+
+    def comes_back() -> None:
+        office.site.pages["1"]["labels"] = ["billing"]
+        assert office.run("forget", "wiki:1", "--yes").status == 0
+
+    made_again_while(office, monkeypatch, comes_back)
+
+    assert "[wiki:1]" in office.run("ask", "invoice", "--having", "label=billing").out
+
+
+def test_what_another_refresh_moved_is_found_where_it_stands(
+    office: Office, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """EachInOneScope: the search looks for it where the copy has it, though it did not come."""
+    office.run("follow", "confluence", SITE, "HR", "--name", "wiki", "--yes")
+    office.run("refresh", "--yes")
+
+    def moves() -> None:
+        office.site.write("1", "Invoices", "<p>We keep each invoice.</p>", space="HR")
+        office.site.fail = lambda path: httpx.Response(500) if path.endswith("/pages/1") else None
+
+    made_again_while(office, monkeypatch, moves)
+
+    assert "[wiki:1]" in office.run("ask", "invoice", "--in", "wiki/HR").out
+    assert "[wiki:1]" not in office.run("ask", "invoice", "--in", "wiki/ENG").out
 
 
 def test_moved_is_not_gone(office: Office) -> None:
@@ -624,6 +697,54 @@ def test_a_scope_is_browsed_from_its_top(office: Office) -> None:
     assert "Night rota" not in top
     assert "[wiki:3] Night rota" in below
     assert "The copy has no wiki/HR; it has wiki, wiki/ENG" in office.run("browse", "wiki/HR").aside
+
+
+@pytest.mark.parametrize("read_before", [False, True])
+def test_a_list_below_a_document_names_each_scope_not_looked_at(
+    office: Office, *, read_before: bool
+) -> None:
+    """NoSilenceForProof: an issue may stand below one of another project of the same site."""
+    office.site.raise_issue("PAY-1", "Payouts")
+    office.site.raise_issue("OPS-1", "Night rota")
+    for key in ("PAY", "OPS"):
+        office.run("follow", "jira", SITE, key, "--yes")
+    if read_before:
+        office.run("refresh", "--yes")
+        office.pass_days(1)
+    office.site.raise_issue("OPS-2", "Disk full", parent={"key": "PAY-1"})
+    office.site.fail = lambda path: (
+        httpx.Response(500) if "OPS" in path or path.startswith("/wiki") else None
+    )
+    office.run("refresh", "--yes")
+
+    broken = office.run("browse", "jira:PAY-1").out
+    office.site.fail = lambda _: None
+    office.run("refresh", "--yes")
+    whole = office.run("browse", "jira:PAY-1").out
+
+    assert "Could not look at all of jira/OPS" in broken
+    assert "Nothing was found in" not in broken
+    assert "wiki" not in broken
+    assert "[jira:OPS-2]" in whole
+    assert "Could not look" not in whole
+
+
+def test_a_list_below_a_document_is_as_old_as_the_oldest_scope(office: Office) -> None:
+    """NoSilenceForProof: also one that I follow no more, whose newer issues are not here."""
+    office.site.raise_issue("PAY-1", "Payouts")
+    office.site.raise_issue("OPS-1", "Night rota")
+    for key in ("PAY", "OPS"):
+        office.run("follow", "jira", SITE, key, "--yes")
+    office.run("refresh", "--yes")
+    office.run("unfollow", "jira/OPS", "--yes")
+    office.pass_days(1)
+    office.run("refresh", "--yes")
+
+    said = office.run("browse", "jira:PAY-1").out
+
+    assert "jira/PAY is known whole as of 2026-12-02" in said
+    assert "jira/OPS is known whole as of 2026-12-01" in said
+    assert "Nothing was found in jira:PAY-1, known whole as of 2026-12-01" in said
 
 
 @pytest.fixture

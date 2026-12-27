@@ -97,12 +97,14 @@ def _read(run: Run, scope: Scope, site: Callable[[str], Site]) -> bool:
 
 def _make_again(run: Run, reader: Reader, source: str) -> None:
     """Make the documents of a source as its reader does now, of what was received for them."""
-    for ref, stood, received in run.copy.made_otherwise(source, reader.made_by):
-        # One that cannot be made is read anew with those that changed, and named if it fails.
+    for ref, received in run.copy.made_otherwise(source, reader.made_by):
+        # One that cannot be made is read anew with those that changed, and named if it fails. One
+        # that another refresh has brought anew meanwhile, or that I forgot, is left as it is.
         with contextlib.suppress(RefusedError):
             made = reader.make(ref, received)
             with run.together():
-                put(run, stood, run.copy.make_again(made))
+                run.copy.make_again(made, received)
+                _put_again(run, ref)
 
 
 def _bring(run: Run, reader: Reader, reading: Reading) -> None:

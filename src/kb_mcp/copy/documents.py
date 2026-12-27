@@ -103,7 +103,11 @@ class Document:
     made_by: str = ""
 
     def as_seen(self) -> Document:
-        """Give it as somebody sees it at its source: with nothing hidden in it, or forged by it."""
+        """Give it as somebody sees it at its source: with nothing hidden in it, or forged by it.
+
+        One without words has an empty part all the same: it is by a part that a document is found
+        by its scope, its date and its facts.
+        """
 
         def mention(one: Mention) -> Mention:
             identity = one.identity and line(one.identity)
@@ -114,7 +118,7 @@ class Document:
             title=line(self.title),
             parts=tuple(
                 replace(part, text=words(part.text), by=part.by and mention(part.by))
-                for part in self.parts
+                for part in self.parts or (Part(""),)
             ),
             above=self.above and line(self.above),
             address=self.address and line(self.address),

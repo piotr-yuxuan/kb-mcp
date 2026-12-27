@@ -102,7 +102,7 @@ Each document remembers which version of its reader made it. Say that this is an
 the top of the class `WorkLog`:
 
 ```python
-    made_by = "worklog 2"
+    made_by = "worklog 3"
 ```
 
 The next refresh then makes the documents again, of what it had received for them, and asks no

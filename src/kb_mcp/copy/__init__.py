@@ -32,7 +32,7 @@ from kb_mcp.shared.whole_name import whole_name
 
 if TYPE_CHECKING:
     import sqlite3
-    from collections.abc import Collection, Iterator
+    from collections.abc import Collection
     from datetime import datetime
 
 __all__ = [
@@ -322,25 +322,25 @@ class Copy:
             (seen.line(reason), reading.number),
         )
 
-    def made_otherwise(self, source: str, made_by: str) -> Iterator[tuple[str, Scope, bytes]]:
+    def made_otherwise(self, source: str, made_by: str) -> list[tuple[str, bytes]]:
         """Give what was received for each document that another version of its reader made."""
-        rows = self._kept.execute(
-            "SELECT ref, scope, received FROM copy_document"
+        return self._kept.execute(
+            "SELECT ref, received FROM copy_document"
             " WHERE source = ? AND made_by <> ? AND received IS NOT NULL",
             (source, made_by),
         ).fetchall()
-        for ref, key, received in rows:
-            yield ref, Scope(source, key), received
 
-    def make_again(self, sent: Document) -> Document:
-        """Take the same document as its reader now makes it; it is no younger for that."""
+    def make_again(self, sent: Document, received: bytes) -> None:
+        """Take the same document as its reader now makes it of this; it is no younger for that."""
         held = self.open(sent.ref)
+        if held.document.received != received:
+            message = f"{sent.ref} was read anew meanwhile, and what came then is kept"
+            raise RefusedError(message)
         document = self._keep(held.scope, sent, held.as_of)
         self._kept.execute(
             "UPDATE copy_document SET gone = ? WHERE ref = ?",
             (moments.written(held.gone), document.ref),
         )
-        return document
 
     def has(self, ref: str) -> bool:
         """Say whether the copy has a document by this ref, gone from its source or not."""
