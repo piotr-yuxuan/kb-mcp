@@ -17,7 +17,7 @@ guards against.
 ## Supported versions
 
 Only the latest
-[release](https://github.com/piotr-yuxuan/atlassian-offline-mcp/releases) is supported.
+[release](https://github.com/piotr-yuxuan/kb-mcp/releases) is supported.
 This package is pre-release, so a fix reaches no earlier version.
 
 ## Reporting a vulnerability
