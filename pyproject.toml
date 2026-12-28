@@ -1,6 +1,6 @@
 [project]
 name = "kb-mcp"
-version = "0.2.1"
+version = "0.2.2"
 description = "What I can read at work, copied to my own machine, searched there and quoted to my agents."
 readme = "README.md"
 license = "EUPL-1.2"
